@@ -58,6 +58,7 @@
 <main id="main"><p class="muted">Загрузка…</p></main>
 <script type="module">
 import { bayFigure, bayW, bayMechW } from "/bay-fig.js";
+import { openWalletModal } from "/wallet-modal.js";
 
 const $ = (s) => document.querySelector(s);
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
@@ -153,7 +154,7 @@ function render() {
   const figure = (r, o) => bayFigure({
     whale: !!o.whale, pct: o.pct, mine: false, tip: o.tip, entry: o.entryForState ?? r.e, rate, index: bayN++, dolphin: !!o.dolphin, mech: o.mech, gone: !!o.gone,
     act: act.get(r.wallet)?.act ?? 0, dir: o.whale ? whaleDir(act.get(r.wallet)) : o.mech ? null : fishDir(act.get(r.wallet), o.dolphin),
-    onOpen: () => { location.href = `/?t=${ST.key}&w=${r.wallet}`; },
+    onOpen: (opener) => openWalletModal({ key: ST.key, address: r.wallet, opener, unit: ST.unit }),
   });
   const pnlFig = (fig, widthPx, rz, op) => {
     const sum = Math.abs(rz) + Math.abs(op || 0);

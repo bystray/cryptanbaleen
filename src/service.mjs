@@ -47,12 +47,14 @@ export async function refreshToken(key, { store, log = () => {} } = {}) {
     const cursor = store.cursor(t.address);
     const st = cursor ? stateFromRows(store.loadPositions(t.address), cursor) : newState();
     st.last = store.getMeta(t.address, "last") ?? undefined;
+    for (const [h, o, hi, lo, c] of store.getMeta(t.address, "ohlc") ?? []) st.ohlc.set(h, [o, hi, lo, c]);
     const from = cursor ? cursor + 1 : t.startBlock;
     if (from > head) return { mode: "none", head, sec: 0, calls: 0 };
     const stats = await runStream(c, t, st, { from, to: head, rate, clock });
     const rows = exportRows(st, t);
     store.savePositions(t.address, rows, head);
     if (st.last) store.setMeta(t.address, "last", st.last);
+    store.setMeta(t.address, "ohlc", [...st.ohlc.entries()].sort((a, b) => a[0] - b[0]).map(([h, c]) => [h, ...c]));
     store.setMeta(t.address, "ethusd", rate(Date.now() - 60_000));
     const res = { mode: cursor ? "incremental" : "full", from, head, blocks: head - from + 1, sec: +((Date.now() - t0) / 1000).toFixed(1), calls: stats.calls, transfers: stats.transfers,
       swaps: stats.swaps, rows: rows.length, holders: rows.filter((r) => r.remaining > 0.001).length };
@@ -101,6 +103,23 @@ export function bayView(key, store) {
   }
   return { key, symbol: t.symbol, name: t.name, address: t.address, supply: t.supply, built: true, cursor, price: last ? last.px : null, priceAt: last ? last.at : null,
     burnedPct: (burned / t.supply) * 100, hiddenN, hiddenPct, rows };
+}
+
+/** Данные окна «Сделки кошелька»: позиция, сделки (последние 400) и часовые свечи токена. */
+export function tradesView(key, addr, store) {
+  const cfg = loadConfig();
+  const t = cfg.tokens[key];
+  const r = store.db.prepare("select * from position where token = ? and wallet = ?").get(t.address, String(addr).toLowerCase());
+  if (!r) return null;
+  const last = store.getMeta(t.address, "last");
+  return {
+    key, symbol: t.symbol, name: t.name, supply: t.supply, address: r.wallet, price: last ? last.px : null, priceAt: last ? last.at : null,
+    position: { balance: r.balance, remaining: r.remaining, priced: r.priced_amount, unpriced: r.unpriced_amount, cost: r.cost_usd, entry: r.entry_usd, entryAt: r.entry_at, realized: r.realized_usd,
+      lots: JSON.parse(r.lots).map(([amt, px, at, inh]) => ({ amt, px, at, inherited: !!inh })) },
+    ntr: r.ntr,
+    trades: JSON.parse(r.trades).map(([sec, code, tokens, px]) => ({ t: sec * 1000, kind: ["", "buy", "sell", "in", "out"][code], tokens, px })),
+    candles: store.getMeta(t.address, "ohlc") ?? [],
+  };
 }
 
 export function walletView(key, addr, store) {

@@ -2,7 +2,7 @@
 import { createServer } from "node:http";
 import { readFileSync, existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { loadConfig, openDb, refreshToken, tokenView, walletView, bayView } from "../src/service.mjs";
+import { loadConfig, openDb, refreshToken, tokenView, walletView, bayView, tradesView } from "../src/service.mjs";
 import { makeClient } from "../src/resolver.mjs";
 import { position, makeCtx } from "../src/position.mjs";
 import { ethUsdCoinbase, makeRate } from "../src/price.mjs";
@@ -47,6 +47,10 @@ createServer(async (req, res) => {
     if (u.pathname === "/api/bay") {
       const v = bayView(u.searchParams.get("key"), store);
       return v ? json(res, 200, v) : json(res, 404, { error: "нет токена" });
+    }
+    if (u.pathname === "/api/trades") {
+      const v = tradesView(u.searchParams.get("key"), u.searchParams.get("addr") || "", store);
+      return v ? json(res, 200, v) : json(res, 404, { error: "нет кошелька" });
     }
     if (u.pathname === "/api/wallet") {
       const v = walletView(u.searchParams.get("key"), u.searchParams.get("addr") || "", store);

@@ -86,9 +86,16 @@ async function fetchWindow(c, cfg, lo, hi) {
   return Promise.all(reqs);
 }
 
-export function newState() { return { stacks: new Map(), cursor: null }; }
+export function newState() { return { stacks: new Map(), cursor: null, ohlc: new Map() }; }
 const ACT_DAYS = 14;
-const stackOf = (st, a) => st.stacks.get(a) ?? st.stacks.set(a, { lots: [], realized: 0, unk: 0, bal: 0, peak: 0, buys: 0, acts: [] }).get(a);
+const stackOf = (st, a) => st.stacks.get(a) ?? st.stacks.set(a, { lots: [], realized: 0, unk: 0, bal: 0, peak: 0, buys: 0, acts: [], trades: [], ntr: 0 }).get(a);
+/** Операция кошелька для окна сделок: код 1 покупка, 2 продажа, 3 приход переводом, 4 уход переводом; хранятся последние MAX_TRADES. */
+const MAX_TRADES = 400;
+function pushTrade(s, ms, code, tokens, px) {
+  s.ntr++;
+  s.trades.push([Math.round(ms / 1000), code, +tokens.toPrecision(10), px ? +px.toPrecision(8) : null]);
+  if (s.trades.length > MAX_TRADES) s.trades.shift();
+}
 /** Сделка кошелька на пуле: хранятся только последние ACT_DAYS суток ([время мс, +1 покупка / −1 продажа]). */
 function pushAct(s, ms, side) {
   s.acts.push([Math.round(ms), side]);
@@ -153,7 +160,11 @@ function applyWindow(st, cfg, clock, rate, T, S, K, stats) {
     }
     const px = deal ? deal.ethPerTok * rate(ms) : null;
     if (deal) stats[deal.src] = (stats[deal.src] || 0) + 1;
-    if (px) st.last = { px, at: ms, src: deal.src };
+    if (px) {
+      st.last = { px, at: ms, src: deal.src };
+      const h = Math.floor(ms / 3_600_000) * 3_600_000, c = st.ohlc.get(h);
+      if (c) { if (px > c[1]) c[1] = px; if (px < c[2]) c[2] = px; c[3] = px; } else st.ohlc.set(h, [px, px, px, px]);
+    }
 
     const neg = [], pos = [];
     for (const [a, n] of nets) { if (n < -EPS) neg.push([a, -n]); else if (n > EPS) pos.push([a, n]); }
@@ -165,7 +176,7 @@ function applyWindow(st, cfg, clock, rate, T, S, K, stats) {
     let avail = pre ? pre.rem : 0;
     const newLots = [];
     for (const [a, n] of pos) {
-      if (deal && deal.side === "buy") { newLots.push([a, { amt: n, px, at: ms, inh: false }]); const s = stackOf(st, a); s.buys++; pushAct(s, ms, 1); continue; }
+      if (deal && deal.side === "buy") { newLots.push([a, { amt: n, px, at: ms, inh: false }]); const s = stackOf(st, a); s.buys++; pushAct(s, ms, 1); pushTrade(s, ms, 1, n, px); continue; }
       if (pre && avail > EPS) {
         const take = Math.min(n, avail);
         avail -= take;
@@ -174,8 +185,9 @@ function applyWindow(st, cfg, clock, rate, T, S, K, stats) {
       } else {
         newLots.push([a, { amt: n, px: null, at: ms, inh: false }]);
       }
+      pushTrade(stackOf(st, a), ms, 3, n, null);
     }
-    for (const [a, n] of neg) { const s = stackOf(st, a); consume(s, n, deal && deal.side === "sell" ? px : null); if (deal && deal.side === "sell") pushAct(s, ms, -1); }
+    for (const [a, n] of neg) { const s = stackOf(st, a); consume(s, n, deal && deal.side === "sell" ? px : null); if (deal && deal.side === "sell") pushAct(s, ms, -1); pushTrade(s, ms, deal && deal.side === "sell" ? 2 : 4, n, deal && deal.side === "sell" ? px : null); }
     for (const [a, l] of newLots) stackOf(st, a).lots.push(l);
   }
 }
@@ -218,7 +230,7 @@ export function exportRows(st, cfg) {
       wallet, balance: s.bal, remaining: rem, priced_amount: pAmt, unpriced_amount: rem - pAmt, cost_usd: cost,
       entry_usd: pAmt > EPS ? cost / pAmt : null,
       entry_at: priced.length ? new Date(priced[0].at) : lots.length ? new Date(lots[0].at) : null,
-      realized_usd: s.realized, realized_unknown: s.unk, peak: s.peak, buys: s.buys, acts: s.acts, status: "stream",
+      realized_usd: s.realized, realized_unknown: s.unk, peak: s.peak, buys: s.buys, acts: s.acts, trades: s.trades, ntr: s.ntr, status: "stream",
       lots: lots.map((l) => ({ amt: l.amt, px: l.px, at: new Date(l.at), inherited: l.inh })),
     });
   }
@@ -231,7 +243,7 @@ export function stateFromRows(rows, cursor) {
   st.cursor = cursor;
   for (const r of rows) {
     const lots = JSON.parse(r.lots).map(([amt, px, at, inh]) => ({ amt, px, at: Date.parse(at), inh: !!inh }));
-    st.stacks.set(r.wallet, { lots, realized: r.realized_usd, unk: r.realized_unknown ?? 0, bal: r.balance, peak: r.peak ?? r.balance, buys: r.buys ?? 0, acts: JSON.parse(r.acts || "[]") });
+    st.stacks.set(r.wallet, { lots, realized: r.realized_usd, unk: r.realized_unknown ?? 0, bal: r.balance, peak: r.peak ?? r.balance, buys: r.buys ?? 0, acts: JSON.parse(r.acts || "[]"), trades: JSON.parse(r.trades || "[]"), ntr: r.ntr ?? 0 });
   }
   return st;
 }
