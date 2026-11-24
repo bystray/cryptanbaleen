@@ -86,7 +86,7 @@ async function fetchWindow(c, cfg, lo, hi) {
   return Promise.all(reqs);
 }
 
-export function newState() { return { stacks: new Map(), cursor: null, ohlc: new Map(), links: new Map() }; }
+export function newState() { return { stacks: new Map(), cursor: null, ohlc: new Map(), links: new Map(), codes: new Map() }; }
 /** Связь «кошелёк → кошелёк»: переводы вне сделок на пуле. Хранится сумма, число переводов, первый и последний (сек). */
 function addLink(st, src, dst, tokens, ms) {
   const k = src + "|" + dst, sec = Math.round(ms / 1000), e = st.links.get(k);
@@ -126,7 +126,7 @@ function consume(s, amt, px) {
 }
 
 /** Применяет одно окно логов к состоянию. */
-function applyWindow(st, cfg, clock, rate, T, S, K, stats) {
+async function applyWindow(st, cfg, clock, rate, T, S, K, stats) {
   const swaps = new Map(); // tx → {eth, tok}
   for (const l of S) {
     const e = swaps.get(l.transactionHash) ?? { eth: 0n, tok: 0n };
@@ -177,7 +177,10 @@ function applyWindow(st, cfg, clock, rate, T, S, K, stats) {
     // партнёр-отправитель для наследования: самый крупный уходящий кошелёк
     neg.sort((x, y) => y[1] - x[1]);
     const partner = neg.length ? neg[0][0] : null;
-    const pre = partner ? avgPriced(stackOf(st, partner)) : null;
+    // наследование только в переводах вне сделок на пуле (в сделке получатели без покупки — комиссии и посредники — цену не получают)
+    let pre = partner && !deal ? avgPriced(stackOf(st, partner)) : null;
+    // отправитель-контракт (фабрика запуска, хранитель ликвидности, раздача) цену входа не передаёт: получатель остаётся без цены, как «получил от контракта»
+    if (pre && cfg.isContract && (await cfg.isContract(partner))) { pre = null; stats.fromContract = (stats.fromContract || 0) + 1; }
     let avail = pre ? pre.rem : 0;
     const newLots = [];
     for (const [a, n] of pos) {
@@ -207,6 +210,15 @@ function applyWindow(st, cfg, clock, rate, T, S, K, stats) {
 /** Проход по блокам from..to окнами с дроблением при 10 000 событий. Возвращает счётчики. */
 export async function runStream(c, cfg, st, { from, to, rate, clock, span0 = 2_000_000, onWindow }) {
   const stats = { windows: 0, splits: 0, transfers: 0, swaps: 0, curve: 0, tx: 0, calls0: c.stats.calls };
+  /* Контракт или нет: размер кода отправителя больше 200 байт (смарт-аккаунты и прокси кошельков короче). Результат кэшируется в состоянии. */
+  const isContract = async (a) => {
+    if (st.codes.has(a)) return st.codes.get(a);
+    const code = await c.call("eth_getCode", [a, "latest"], 9);
+    const big = (code.length - 2) / 2 > 200;
+    st.codes.set(a, big);
+    return big;
+  };
+  const cfgx = { ...cfg, isContract };
   let lo = from, span = span0;
   while (lo <= to) {
     const hi = Math.min(to, lo + span - 1);
@@ -218,7 +230,7 @@ export async function runStream(c, cfg, st, { from, to, rate, clock, span0 = 2_0
     }
     const [T, S, K] = w;
     stats.windows++; stats.transfers += T.length; stats.swaps += S.length; stats.curve += K.length;
-    applyWindow(st, cfg, clock, rate, T, S, K, stats);
+    await applyWindow(st, cfgx, clock, rate, T, S, K, stats);
     st.cursor = hi;
     if (onWindow) onWindow({ lo, hi, T: T.length, S: S.length });
     lo = hi + 1;

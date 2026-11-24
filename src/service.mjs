@@ -49,12 +49,14 @@ export async function refreshToken(key, { store, log = () => {} } = {}) {
     st.last = store.getMeta(t.address, "last") ?? undefined;
     for (const [h, o, hi, lo, c] of store.getMeta(t.address, "ohlc") ?? []) st.ohlc.set(h, [o, hi, lo, c]);
     st.links = cursor ? store.loadLinks(t.address) : new Map();
+    for (const [a, v] of store.getMeta(t.address, "codes") ?? []) st.codes.set(a, !!v);
     const from = cursor ? cursor + 1 : t.startBlock;
     if (from > head) return { mode: "none", head, sec: 0, calls: 0 };
     const stats = await runStream(c, t, st, { from, to: head, rate, clock });
     const rows = exportRows(st, t);
     store.savePositions(t.address, rows, head);
     store.saveLinks(t.address, st.links);
+    store.setMeta(t.address, "codes", [...st.codes.entries()].map(([a, v]) => [a, v ? 1 : 0]));
     if (st.last) store.setMeta(t.address, "last", st.last);
     store.setMeta(t.address, "ohlc", [...st.ohlc.entries()].sort((a, b) => a[0] - b[0]).map(([h, c]) => [h, ...c]));
     store.setMeta(t.address, "ethusd", rate(Date.now() - 60_000));
