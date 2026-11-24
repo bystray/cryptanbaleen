@@ -1,0 +1,8 @@
+node_modules/
+data/
+fixtures/*.sqlite
+fixtures/*.log
+fixtures/*.jsonl
+fixtures/*.err
+fixtures/*.done
+*.log

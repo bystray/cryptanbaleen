@@ -1,0 +1,919 @@
+{
+ "rate": {
+  "chain": 173,
+  "candle_rejected": 3,
+  "candle_no_event": 0
+ },
+ "rows": [
+  {
+   "w": "0x1e48c2f1",
+   "rem": [
+    36060714,
+    36060714
+   ],
+   "unpriced": 0,
+   "entry_e6": [
+    45.852,
+    45.697
+   ],
+   "entry_at": [
+    "2026-11-04T17:50",
+    "2026-11-04T17:50"
+   ],
+   "real": [
+    -1878.69,
+    0
+   ],
+   "kinds": {
+    "buy": 3,
+    "sell": 0,
+    "in": 0,
+    "out": 0,
+    "inherited": 0
+   },
+   "curve": 0,
+   "parents": 0,
+   "depth": 0,
+   "busy": 0,
+   "incons": 0,
+   "status": "complete",
+   "calls": 17,
+   "s": 2.6
+  },
+  {
+   "w": "0xea9973d7",
+   "rem": [
+    11695367,
+    0
+   ],
+   "unpriced": 0,
+   "entry_e6": [
+    84.562,
+    null
+   ],
+   "entry_at": [
+    "2026-10-23T02:04",
+    null
+   ],
+   "real": [
+    -677.17,
+    0
+   ],
+   "kinds": {
+    "buy": 0,
+    "sell": 0,
+    "in": 0,
+    "out": 0,
+    "inherited": 0
+   },
+   "curve": 0,
+   "parents": 0,
+   "depth": 0,
+   "busy": 0,
+   "incons": 0,
+   "status": "complete",
+   "calls": 3,
+   "s": 0.4
+  },
+  {
+   "w": "0xc28932b2",
+   "rem": [
+    9999893,
+    9999893
+   ],
+   "unpriced": 376121,
+   "entry_e6": [
+    128.505,
+    128.398
+   ],
+   "entry_at": [
+    "2026-10-01T23:38",
+    "2026-10-01T23:38"
+   ],
+   "real": [
+    260.33,
+    67.37
+   ],
+   "kinds": {
+    "buy": 16,
+    "sell": 3,
+    "in": 3,
+    "out": 3,
+    "inherited": 0
+   },
+   "curve": 0,
+   "parents": 3,
+   "depth": 1,
+   "busy": 0,
+   "incons": 0,
+   "status": "complete",
+   "calls": 123,
+   "s": 27.2
+  },
+  {
+   "w": "0xb4e2d98e",
+   "rem": [
+    6515947,
+    0
+   ],
+   "unpriced": 0,
+   "entry_e6": [
+    77.993,
+    null
+   ],
+   "entry_at": [
+    "2026-10-10T06:56",
+    null
+   ],
+   "real": [
+    279.27,
+    0
+   ],
+   "kinds": {
+    "buy": 0,
+    "sell": 0,
+    "in": 0,
+    "out": 0,
+    "inherited": 0
+   },
+   "curve": 0,
+   "parents": 0,
+   "depth": 0,
+   "busy": 0,
+   "incons": 0,
+   "status": "complete",
+   "calls": 3,
+   "s": 0.5
+  },
+  {
+   "w": "0xeaf5b059",
+   "rem": [
+    5879563,
+    5879563
+   ],
+   "unpriced": 0,
+   "entry_e6": [
+    173.168,
+    173.04
+   ],
+   "entry_at": [
+    "2026-10-01T00:24",
+    "2026-10-01T00:24"
+   ],
+   "real": [
+    313.97,
+    314.03
+   ],
+   "kinds": {
+    "buy": 7,
+    "sell": 2,
+    "in": 0,
+    "out": 0,
+    "inherited": 0
+   },
+   "curve": 0,
+   "parents": 0,
+   "depth": 0,
+   "busy": 0,
+   "incons": 0,
+   "status": "complete",
+   "calls": 44,
+   "s": 9.6
+  },
+  {
+   "w": "0xc59fc0bb",
+   "rem": [
+    4680519,
+    0
+   ],
+   "unpriced": 0,
+   "entry_e6": [
+    34.234,
+    null
+   ],
+   "entry_at": [
+    "2026-10-23T19:20",
+    null
+   ],
+   "real": [
+    448.04,
+    -93.84
+   ],
+   "kinds": {
+    "buy": 3,
+    "sell": 4,
+    "in": 0,
+    "out": 0,
+    "inherited": 0
+   },
+   "curve": 0,
+   "parents": 0,
+   "depth": 0,
+   "busy": 0,
+   "incons": 0,
+   "status": "complete",
+   "calls": 34,
+   "s": 6.3
+  },
+  {
+   "w": "0x5f007f00",
+   "rem": [
+    1800327,
+    1800327
+   ],
+   "unpriced": 0,
+   "entry_e6": [
+    79.318,
+    79.338
+   ],
+   "entry_at": [
+    "2026-10-14T01:45",
+    "2026-10-14T01:44"
+   ],
+   "real": [
+    22.52,
+    22.21
+   ],
+   "kinds": {
+    "buy": 1,
+    "sell": 1,
+    "in": 0,
+    "out": 0,
+    "inherited": 0
+   },
+   "curve": 0,
+   "parents": 0,
+   "depth": 0,
+   "busy": 0,
+   "incons": 0,
+   "status": "complete",
+   "calls": 18,
+   "s": 4.2
+  },
+  {
+   "w": "0xa16797d3",
+   "rem": [
+    1015011,
+    1015011
+   ],
+   "unpriced": 0,
+   "entry_e6": [
+    91.772,
+    91.68
+   ],
+   "entry_at": [
+    "2026-09-29T20:10",
+    "2026-09-29T20:10"
+   ],
+   "real": [
+    367.29,
+    367.2
+   ],
+   "kinds": {
+    "buy": 1,
+    "sell": 4,
+    "in": 0,
+    "out": 0,
+    "inherited": 0
+   },
+   "curve": 0,
+   "parents": 0,
+   "depth": 0,
+   "busy": 0,
+   "incons": 0,
+   "status": "complete",
+   "calls": 31,
+   "s": 6
+  },
+  {
+   "w": "0x505ea2d4",
+   "rem": [
+    439130,
+    439130
+   ],
+   "unpriced": 0,
+   "entry_e6": [
+    111.298,
+    114.223
+   ],
+   "entry_at": [
+    "2026-10-01T16:57",
+    "2026-10-01T16:57"
+   ],
+   "real": [
+    159.13,
+    43.49
+   ],
+   "kinds": {
+    "buy": 3,
+    "sell": 2,
+    "in": 1,
+    "out": 4,
+    "inherited": 0
+   },
+   "curve": 0,
+   "parents": 1,
+   "depth": 1,
+   "busy": 0,
+   "incons": 0,
+   "status": "complete",
+   "calls": 56,
+   "s": 15.2
+  },
+  {
+   "w": "0x01f109ac",
+   "rem": [
+    276236,
+    276236
+   ],
+   "unpriced": 0,
+   "entry_e6": [
+    268.711,
+    267.511
+   ],
+   "entry_at": [
+    "2026-10-01T11:33",
+    "2026-10-01T11:33"
+   ],
+   "real": [
+    218.18,
+    219.21
+   ],
+   "kinds": {
+    "buy": 1,
+    "sell": 1,
+    "in": 0,
+    "out": 0,
+    "inherited": 0
+   },
+   "curve": 0,
+   "parents": 0,
+   "depth": 0,
+   "busy": 0,
+   "incons": 0,
+   "status": "complete",
+   "calls": 22,
+   "s": 6.1
+  },
+  {
+   "w": "0xd4581499",
+   "rem": [
+    100000,
+    100000
+   ],
+   "unpriced": 0,
+   "entry_e6": [
+    998.036,
+    997.559
+   ],
+   "entry_at": [
+    "2026-10-03T02:13",
+    "2026-10-03T02:13"
+   ],
+   "real": [
+    194.59,
+    197.88
+   ],
+   "kinds": {
+    "buy": 2,
+    "sell": 1,
+    "in": 0,
+    "out": 0,
+    "inherited": 0
+   },
+   "curve": 0,
+   "parents": 0,
+   "depth": 0,
+   "busy": 0,
+   "incons": 0,
+   "status": "complete",
+   "calls": 27,
+   "s": 14.5
+  },
+  {
+   "w": "0x1111115a",
+   "rem": [
+    64734,
+    99822
+   ],
+   "unpriced": 846,
+   "entry_e6": [
+    101.23,
+    463.176
+   ],
+   "entry_at": [
+    "2026-09-30T10:08",
+    "2026-09-30T09:43"
+   ],
+   "real": [
+    -28.89,
+    -27.95
+   ],
+   "kinds": {
+    "buy": 9,
+    "sell": 2,
+    "in": 4,
+    "out": 0,
+    "inherited": 0
+   },
+   "curve": 0,
+   "parents": 4,
+   "depth": 1,
+   "busy": 0,
+   "incons": 0,
+   "status": "complete",
+   "calls": 111,
+   "s": 27.1
+  },
+  {
+   "w": "0x8502ceee",
+   "rem": [
+    32753,
+    32753
+   ],
+   "unpriced": 0,
+   "entry_e6": [
+    182.963,
+    182.943
+   ],
+   "entry_at": [
+    "2026-10-01T19:10",
+    "2026-10-01T19:10"
+   ],
+   "real": [
+    250.94,
+    251.41
+   ],
+   "kinds": {
+    "buy": 28,
+    "sell": 27,
+    "in": 0,
+    "out": 1,
+    "inherited": 0
+   },
+   "curve": 0,
+   "parents": 0,
+   "depth": 0,
+   "busy": 0,
+   "incons": 0,
+   "status": "complete",
+   "calls": 217,
+   "s": 79.5
+  },
+  {
+   "w": "0x0b829f8e",
+   "rem": [
+    17013,
+    17013
+   ],
+   "unpriced": 0,
+   "entry_e6": [
+    246.356,
+    246.156
+   ],
+   "entry_at": [
+    "2026-10-01T08:48",
+    "2026-10-01T08:48"
+   ],
+   "real": [
+    8.14,
+    0
+   ],
+   "kinds": {
+    "buy": 1,
+    "sell": 0,
+    "in": 0,
+    "out": 1,
+    "inherited": 0
+   },
+   "curve": 0,
+   "parents": 0,
+   "depth": 0,
+   "busy": 0,
+   "incons": 0,
+   "status": "complete",
+   "calls": 18,
+   "s": 2.3
+  },
+  {
+   "w": "0x720487fe",
+   "rem": [
+    9573,
+    9573
+   ],
+   "unpriced": 0,
+   "entry_e6": [
+    1329.519,
+    1330.111
+   ],
+   "entry_at": [
+    "2026-10-05T07:42",
+    "2026-10-05T07:42"
+   ],
+   "real": [
+    5.48,
+    0
+   ],
+   "kinds": {
+    "buy": 1,
+    "sell": 0,
+    "in": 0,
+    "out": 0,
+    "inherited": 0
+   },
+   "curve": 0,
+   "parents": 0,
+   "depth": 0,
+   "busy": 0,
+   "incons": 0,
+   "status": "complete",
+   "calls": 17,
+   "s": 3.6
+  },
+  {
+   "w": "0x7f282088",
+   "rem": [
+    5603,
+    5603
+   ],
+   "unpriced": 0,
+   "entry_e6": [
+    222.162,
+    222.052
+   ],
+   "entry_at": [
+    "2026-10-20T17:08",
+    "2026-10-20T17:09"
+   ],
+   "real": [
+    -3.7,
+    -3.7
+   ],
+   "kinds": {
+    "buy": 1,
+    "sell": 2,
+    "in": 0,
+    "out": 0,
+    "inherited": 0
+   },
+   "curve": 0,
+   "parents": 0,
+   "depth": 0,
+   "busy": 0,
+   "incons": 0,
+   "status": "complete",
+   "calls": 23,
+   "s": 9.3
+  },
+  {
+   "w": "0x749fe188",
+   "rem": [
+    3075,
+    3075
+   ],
+   "unpriced": 3075,
+   "entry_e6": [
+    1612.093,
+    null
+   ],
+   "entry_at": [
+    "2026-10-04T18:41",
+    "2026-10-04T18:41"
+   ],
+   "real": [
+    115.35,
+    0
+   ],
+   "kinds": {
+    "buy": 0,
+    "sell": 0,
+    "in": 1,
+    "out": 0,
+    "inherited": 0
+   },
+   "curve": 0,
+   "parents": 0,
+   "depth": 0,
+   "busy": 0,
+   "incons": 0,
+   "status": "complete",
+   "calls": 20,
+   "s": 8.5
+  },
+  {
+   "w": "0xc4a4a64e",
+   "rem": [
+    2098,
+    2098
+   ],
+   "unpriced": 2098,
+   "entry_e6": [
+    1175.663,
+    null
+   ],
+   "entry_at": [
+    "2026-10-04T07:33",
+    "2026-10-04T07:34"
+   ],
+   "real": [
+    14.02,
+    0
+   ],
+   "kinds": {
+    "buy": 0,
+    "sell": 1,
+    "in": 1,
+    "out": 0,
+    "inherited": 0
+   },
+   "curve": 0,
+   "parents": 1,
+   "depth": 1,
+   "busy": 0,
+   "incons": 0,
+   "status": "complete",
+   "calls": 39,
+   "s": 20.5
+  },
+  {
+   "w": "0x3406a197",
+   "rem": [
+    782,
+    782
+   ],
+   "unpriced": 0,
+   "entry_e6": [
+    688.14,
+    688.032
+   ],
+   "entry_at": [
+    "2026-10-05T18:21",
+    "2026-10-05T18:21"
+   ],
+   "real": [
+    -2.25,
+    0
+   ],
+   "kinds": {
+    "buy": 1,
+    "sell": 0,
+    "in": 0,
+    "out": 1,
+    "inherited": 0
+   },
+   "curve": 0,
+   "parents": 0,
+   "depth": 0,
+   "busy": 0,
+   "incons": 0,
+   "status": "complete",
+   "calls": 22,
+   "s": 8.9
+  },
+  {
+   "w": "0x59206e2c",
+   "rem": [
+    359,
+    359
+   ],
+   "unpriced": 0,
+   "entry_e6": [
+    78.172,
+    78.131
+   ],
+   "entry_at": [
+    "2026-10-17T14:38",
+    "2026-10-17T14:38"
+   ],
+   "real": [
+    0.6,
+    0.6
+   ],
+   "kinds": {
+    "buy": 1,
+    "sell": 1,
+    "in": 0,
+    "out": 0,
+    "inherited": 0
+   },
+   "curve": 0,
+   "parents": 0,
+   "depth": 0,
+   "busy": 0,
+   "incons": 0,
+   "status": "complete",
+   "calls": 19,
+   "s": 5.5
+  },
+  {
+   "w": "0xadc2be71",
+   "rem": [
+    138,
+    138
+   ],
+   "unpriced": 0,
+   "entry_e6": [
+    177.179,
+    177.127
+   ],
+   "entry_at": [
+    "2026-10-08T14:06",
+    "2026-10-08T14:07"
+   ],
+   "real": [
+    0,
+    0
+   ],
+   "kinds": {
+    "buy": 1,
+    "sell": 1,
+    "in": 0,
+    "out": 0,
+    "inherited": 0
+   },
+   "curve": 0,
+   "parents": 0,
+   "depth": 0,
+   "busy": 0,
+   "incons": 0,
+   "status": "complete",
+   "calls": 22,
+   "s": 10.7
+  },
+  {
+   "w": "0x57c0dc32",
+   "rem": [
+    63,
+    63
+   ],
+   "unpriced": 0,
+   "entry_e6": [
+    172.29,
+    172.024
+   ],
+   "entry_at": [
+    "2026-10-01T18:08",
+    "2026-10-01T18:08"
+   ],
+   "real": [
+    6.38,
+    6.16
+   ],
+   "kinds": {
+    "buy": 3,
+    "sell": 2,
+    "in": 2,
+    "out": 0,
+    "inherited": 0
+   },
+   "curve": 0,
+   "parents": 2,
+   "depth": 1,
+   "busy": 0,
+   "incons": 0,
+   "status": "complete",
+   "calls": 67,
+   "s": 23.2
+  },
+  {
+   "w": "0xdaf09810",
+   "rem": [
+    23,
+    23
+   ],
+   "unpriced": 23,
+   "entry_e6": [
+    1422.754,
+    null
+   ],
+   "entry_at": [
+    "2026-10-04T09:28",
+    "2026-10-04T09:28"
+   ],
+   "real": [
+    0.09,
+    0
+   ],
+   "kinds": {
+    "buy": 0,
+    "sell": 1,
+    "in": 1,
+    "out": 0,
+    "inherited": 0
+   },
+   "curve": 0,
+   "parents": 1,
+   "depth": 1,
+   "busy": 0,
+   "incons": 0,
+   "status": "complete",
+   "calls": 39,
+   "s": 17.3
+  },
+  {
+   "w": "0x3bcaed2f",
+   "rem": [
+    7,
+    7
+   ],
+   "unpriced": 0,
+   "entry_e6": [
+    727.931,
+    708.326
+   ],
+   "entry_at": [
+    "2026-10-02T11:48",
+    "2026-10-02T11:48"
+   ],
+   "real": [
+    16.64,
+    15.2
+   ],
+   "kinds": {
+    "buy": 1,
+    "sell": 2,
+    "in": 0,
+    "out": 1,
+    "inherited": 0
+   },
+   "curve": 0,
+   "parents": 0,
+   "depth": 0,
+   "busy": 0,
+   "incons": 0,
+   "status": "complete",
+   "calls": 31,
+   "s": 13.2
+  },
+  {
+   "w": "0xb4054e9d",
+   "rem": [
+    1,
+    1
+   ],
+   "unpriced": 0,
+   "entry_e6": [
+    1444.608,
+    1444.031
+   ],
+   "entry_at": [
+    "2026-10-04T09:33",
+    "2026-10-04T09:33"
+   ],
+   "real": [
+    -2715.09,
+    -2709.17
+   ],
+   "kinds": {
+    "buy": 3,
+    "sell": 1,
+    "in": 0,
+    "out": 0,
+    "inherited": 0
+   },
+   "curve": 0,
+   "parents": 0,
+   "depth": 0,
+   "busy": 0,
+   "incons": 0,
+   "status": "complete",
+   "calls": 32,
+   "s": 16.6
+  },
+  {
+   "w": "0x72cc9fb2",
+   "rem": [
+    0,
+    0
+   ],
+   "unpriced": 0,
+   "entry_e6": [
+    314.051,
+    309.716
+   ],
+   "entry_at": [
+    "2026-10-06T02:33",
+    "2026-10-06T02:32"
+   ],
+   "real": [
+    -1.95,
+    -2.59
+   ],
+   "kinds": {
+    "buy": 14,
+    "sell": 15,
+    "in": 6,
+    "out": 2,
+    "inherited": 0
+   },
+   "curve": 0,
+   "parents": 6,
+   "depth": 1,
+   "busy": 0,
+   "incons": 0,
+   "status": "complete",
+   "calls": 196,
+   "s": 58.1
+  }
+ ]
+}

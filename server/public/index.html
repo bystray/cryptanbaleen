@@ -1,0 +1,219 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Позиции держателей — Robinhood Chain</title>
+<style>
+  :root { --bg:#f6f7f9; --card:#fff; --ink:#15181d; --mute:#6a7280; --line:#e3e6eb; --accent:#2f6bff; --up:#0e9f6e; --down:#d64545; --warn:#b7791f; }
+  @media (prefers-color-scheme: dark) { :root { --bg:#0f1216; --card:#171b21; --ink:#e8ebf0; --mute:#8b94a3; --line:#262c35; --accent:#6c93ff; --up:#34d399; --down:#f87171; --warn:#e0a84a; } }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--ink); font:14px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; }
+  header { padding:18px 24px 0; display:flex; flex-wrap:wrap; align-items:center; gap:12px 20px; }
+  h1 { font-size:18px; margin:0; font-weight:650; }
+  .tabs { display:flex; gap:6px; flex-wrap:wrap; }
+  .tab { padding:6px 12px; border:1px solid var(--line); border-radius:8px; background:var(--card); cursor:pointer; color:var(--ink); font:inherit; }
+  .tab[aria-selected="true"] { border-color:var(--accent); color:var(--accent); font-weight:600; }
+  .tab:disabled { opacity:.45; cursor:default; }
+  main { padding:16px 24px 40px; max-width:1280px; margin:0 auto; }
+  .bar { display:flex; flex-wrap:wrap; align-items:center; gap:10px 16px; margin:4px 0 14px; color:var(--mute); }
+  button.act { padding:7px 14px; border:1px solid var(--accent); background:var(--accent); color:#fff; border-radius:8px; cursor:pointer; font:inherit; }
+  button.act:disabled { opacity:.6; cursor:wait; }
+  button.ghost { padding:6px 12px; border:1px solid var(--line); background:var(--card); color:var(--ink); border-radius:8px; cursor:pointer; font:inherit; }
+  .cards { display:grid; grid-template-columns:repeat(auto-fit,minmax(170px,1fr)); gap:10px; margin-bottom:14px; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:12px 14px; }
+  .card .k { color:var(--mute); font-size:12px; }
+  .card .v { font-size:20px; font-weight:650; margin-top:2px; font-variant-numeric:tabular-nums; }
+  .card .s { color:var(--mute); font-size:12px; margin-top:2px; }
+  .panel { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:14px; margin-bottom:14px; }
+  .panel h2 { font-size:13px; margin:0 0 10px; font-weight:600; }
+  .hist { display:flex; align-items:flex-end; gap:10px; height:120px; }
+  .hist .col { flex:1; display:flex; flex-direction:column; align-items:center; justify-content:flex-end; height:100%; min-width:0; }
+  .hist .b { width:100%; border-radius:6px 6px 0 0; min-height:2px; }
+  .hist .n { font-size:12px; font-variant-numeric:tabular-nums; margin-bottom:3px; }
+  .hist .l { font-size:11px; color:var(--mute); margin-top:5px; text-align:center; }
+  .tools { display:flex; flex-wrap:wrap; gap:10px 16px; align-items:center; margin-bottom:10px; }
+  input[type=search] { padding:7px 10px; border:1px solid var(--line); border-radius:8px; background:var(--card); color:var(--ink); font:inherit; min-width:260px; }
+  label.chk { color:var(--mute); display:flex; gap:6px; align-items:center; cursor:pointer; }
+  .tbl { overflow:auto; border:1px solid var(--line); border-radius:12px; background:var(--card); }
+  table { border-collapse:collapse; width:100%; font-variant-numeric:tabular-nums; }
+  th, td { padding:8px 10px; text-align:right; white-space:nowrap; border-bottom:1px solid var(--line); }
+  th { position:sticky; top:0; background:var(--card); color:var(--mute); font-weight:600; font-size:12px; cursor:pointer; user-select:none; }
+  th:first-child, td:first-child, th:nth-child(2), td:nth-child(2) { text-align:left; }
+  tbody tr { cursor:pointer; }
+  tbody tr:hover { background:color-mix(in srgb, var(--accent) 7%, transparent); }
+  .up { color:var(--up); } .down { color:var(--down); } .mute { color:var(--mute); }
+  .tag { font-size:11px; padding:1px 6px; border-radius:6px; border:1px solid var(--line); color:var(--mute); margin-left:6px; }
+  .tag.w { color:var(--warn); border-color:var(--warn); }
+  aside { position:fixed; top:0; right:0; width:min(520px,100%); height:100%; background:var(--card); border-left:1px solid var(--line); box-shadow:-8px 0 30px rgba(0,0,0,.18); padding:18px; overflow:auto; transform:translateX(105%); transition:transform .18s; z-index:5; }
+  aside.open { transform:none; }
+  aside h3 { margin:0 0 4px; font-size:15px; word-break:break-all; }
+  .kv { display:grid; grid-template-columns:auto 1fr; gap:4px 14px; margin:12px 0; }
+  .kv div:nth-child(odd) { color:var(--mute); }
+  .kv div:nth-child(even) { text-align:right; font-variant-numeric:tabular-nums; }
+  .note { color:var(--mute); font-size:12px; margin-top:8px; }
+  .err { color:var(--down); }
+  .empty { padding:40px; text-align:center; color:var(--mute); }
+</style>
+</head>
+<body>
+<header>
+  <h1>Позиции держателей</h1>
+  <div class="tabs" id="tabs" role="tablist"></div>
+</header>
+<main>
+  <div class="bar" id="bar"></div>
+  <div class="cards" id="cards"></div>
+  <div class="panel"><h2>Какая доля токенов в каком положении (цена сейчас к цене входа)</h2><div class="hist" id="hist"></div></div>
+  <div class="tools">
+    <input type="search" id="q" placeholder="Поиск по адресу кошелька">
+    <label class="chk"><input type="checkbox" id="onlyHold" checked> только держатели</label>
+    <span class="mute" id="count"></span>
+  </div>
+  <div class="tbl"><table id="tbl"><thead></thead><tbody></tbody></table></div>
+  <p class="note">Себестоимость по LIFO: продажа закрывает последнюю купленную партию первой. Перевод между кошельками передаёт получателю вход отправителя. Цена сделки берётся из события Swap пула (до листинга — из контракта запуска), курс ETH/USD из часовых свечей. Данные считаются потоком по журналу цепи, сам журнал не хранится.</p>
+</main>
+<aside id="side"></aside>
+<script>
+const $ = (s) => document.querySelector(s);
+const nf = (d = 0) => new Intl.NumberFormat("ru-RU", { maximumFractionDigits: d, minimumFractionDigits: d });
+const usd = (v) => v == null ? "—" : (v < 0 ? "−" : "") + "$" + (Math.abs(v) >= 1000 ? nf(0).format(Math.abs(v)) : nf(2).format(Math.abs(v)));
+const price = (v) => v == null ? "—" : "$" + (v >= 0.01 ? nf(4).format(v) : Number(v.toPrecision(3)).toLocaleString("ru-RU", { maximumSignificantDigits: 3, minimumFractionDigits: 0, maximumFractionDigits: 10 }));
+const tokens = (v) => v >= 1e6 ? nf(2).format(v / 1e6) + " млн" : v >= 1e3 ? nf(1).format(v / 1e3) + " тыс" : nf(1).format(v);
+const pct = (v) => v == null ? "—" : (v > 0 ? "+" : "") + nf(1).format(v * 100) + "%";
+const cls = (v) => v == null ? "mute" : v > 0 ? "up" : v < 0 ? "down" : "mute";
+const short = (a) => a.slice(0, 6) + "…" + a.slice(-4);
+const when = (iso) => iso ? new Date(iso).toLocaleString("ru-RU", { day: "2-digit", month: "2-digit", year: "2-digit", hour: "2-digit", minute: "2-digit" }) : "—";
+const ago = (iso) => { if (!iso) return "—"; const m = Math.round((Date.now() - new Date(iso)) / 60000); return m < 1 ? "только что" : m < 90 ? m + " мин назад" : m < 2880 ? Math.round(m / 60) + " ч назад" : Math.round(m / 1440) + " дн назад"; };
+
+let state = { key: null, data: null, sort: { k: "remaining", dir: -1 }, shown: 200 };
+
+async function api(path, opt) { const r = await fetch(path, opt); const j = await r.json(); if (!r.ok) throw new Error(j.error || r.status); return j; }
+
+async function init() {
+  const list = await api("/api/tokens");
+  $("#tabs").innerHTML = list.map((t) => `<button class="tab" role="tab" data-k="${t.key}" ${t.built ? "" : "disabled title=\"данные ещё не собраны\""}>${t.symbol}</button>`).join("");
+  $("#tabs").onclick = (e) => { const b = e.target.closest(".tab"); if (b && !b.disabled) load(b.dataset.k); };
+  const first = list.find((t) => t.built);
+  if (first) load(new URLSearchParams(location.search).get("t") || first.key); else $("#bar").innerHTML = '<span class="err">Нет собранных данных. Выполните: npm run build</span>';
+}
+
+async function load(key) {
+  state.key = key; state.shown = 200;
+  history.replaceState(null, "", "?t=" + key);
+  document.querySelectorAll(".tab").forEach((b) => b.setAttribute("aria-selected", b.dataset.k === key));
+  state.data = await api("/api/token?key=" + key);
+  render();
+}
+
+function derive(r, p) {
+  const value = p != null ? r.remaining * p : null;
+  const pnl = r.entry && p != null ? p / r.entry - 1 : null;
+  return { ...r, value, pnl, share: r.remaining / state.data.supply, upnl: value != null && r.priced > 0 ? r.priced * p - r.cost : null };
+}
+
+function render() {
+  const d = state.data, p = d.price;
+  const rowsAll = d.rows.map((r) => derive(r, p));
+  const hold = rowsAll.filter((r) => r.remaining > 0.001);
+  const priced = hold.filter((r) => r.pnl != null);
+  const inProfit = priced.filter((r) => r.pnl > 0).length;
+  const totCost = priced.reduce((s, r) => s + r.cost, 0), totVal = priced.reduce((s, r) => s + r.priced * p, 0);
+  const sorted = [...priced].sort((a, b) => a.entry - b.entry);
+  const median = sorted.length ? sorted[sorted.length >> 1].entry : null;
+  const top10 = hold.slice().sort((a, b) => b.remaining - a.remaining).slice(0, 10).reduce((s, r) => s + r.share, 0);
+  const realizedTot = rowsAll.reduce((s, r) => s + r.realized, 0);
+  $("#bar").innerHTML = `<button class="act" id="refresh">Обновить</button><span id="rstat"></span><span>Блок ${nf(0).format(d.cursor)} · пересчитано ${ago(d.updatedAt)} · ${d.name} <span class="mute">${short(d.address)}</span></span>`;
+  $("#refresh").onclick = refresh;
+  $("#cards").innerHTML = [
+    ["Цена сейчас", price(p), "по последней сделке пула · " + ago(d.priceAt ? new Date(d.priceAt).toISOString() : null)],
+    ["Держателей", nf(0).format(hold.length), `с историей: ${nf(0).format(rowsAll.length)}` + (d.burned > 1 ? `, сожжено ${nf(1).format(d.burned / d.supply * 100)}% предложения` : "")],
+    ["В плюсе", priced.length ? nf(0).format(inProfit / priced.length * 100) + "%" : "—", `${nf(0).format(inProfit)} из ${nf(0).format(priced.length)} с известной ценой входа`],
+    ["Общий результат позиций", totCost ? `<span class="${cls(totVal - totCost)}">${usd(totVal - totCost)}</span>` : "—", totCost ? `вложено ${usd(totCost)}, сейчас ${usd(totVal)}` : ""],
+    ["Медианный вход", price(median), median && p ? `к цене сейчас: <span class="${cls(p / median - 1)}">${pct(p / median - 1)}</span>` : ""],
+    ["10 крупнейших держат", nf(1).format(top10 * 100) + "%", "от общего предложения"],
+    ["Зафиксировано продажами", `<span class="${cls(realizedTot)}">${usd(realizedTot)}</span>`, "по всем кошелькам с историей"],
+  ].map(([k, v, s]) => `<div class="card"><div class="k">${k}</div><div class="v">${v}</div><div class="s">${s || "&nbsp;"}</div></div>`).join("");
+  // распределение токенов по P&L позиции
+  const buckets = [["< −50%", -Infinity, -0.5, "var(--down)"], ["−50…−20%", -0.5, -0.2, "var(--down)"], ["−20…0%", -0.2, 0, "var(--down)"], ["0…+50%", 0, 0.5, "var(--up)"], ["+50…+100%", 0.5, 1, "var(--up)"], ["> +100%", 1, Infinity, "var(--up)"]];
+  const sums = buckets.map(([, lo, hi]) => priced.filter((r) => r.pnl >= lo && r.pnl < hi).reduce((s, r) => s + r.remaining, 0));
+  const unp = hold.filter((r) => r.pnl == null).reduce((s, r) => s + r.remaining, 0);
+  const all = sums.reduce((a, b) => a + b, 0) + unp || 1, max = Math.max(...sums, unp, 1);
+  $("#hist").innerHTML = buckets.map(([l, , , c], i) => `<div class="col"><div class="n">${nf(1).format(sums[i] / all * 100)}%</div><div class="b" style="height:${sums[i] / max * 80}px;background:${c}"></div><div class="l">${l}</div></div>`).join("")
+    + `<div class="col"><div class="n">${nf(1).format(unp / all * 100)}%</div><div class="b" style="height:${unp / max * 80}px;background:var(--mute)"></div><div class="l">цена входа<br>неизвестна</div></div>`;
+  renderTable(rowsAll);
+}
+
+const COLS = [
+  ["#", null], ["Кошелёк", "wallet"], ["Держит", "remaining"], ["% предложения", "share"], ["Вход", "entry"], ["Дата входа", "entryAt"],
+  ["Вложено", "cost"], ["Сейчас", "value"], ["Результат", "pnl"], ["Зафиксировано", "realized"], ["Партий", "lots"],
+];
+
+function renderTable(rowsAll) {
+  const q = $("#q").value.trim().toLowerCase();
+  let rows = rowsAll.filter((r) => (!$("#onlyHold").checked || r.remaining > 0.001) && (!q || r.wallet.includes(q)));
+  const { k, dir } = state.sort;
+  rows.sort((a, b) => { const x = a[k], y = b[k]; if (x == null && y == null) return 0; if (x == null) return 1; if (y == null) return -1; return (x < y ? -1 : x > y ? 1 : 0) * dir; });
+  $("#count").textContent = `${nf(0).format(rows.length)} кошельков`;
+  $("#tbl thead").innerHTML = "<tr>" + COLS.map(([n, key]) => `<th data-k="${key || ""}">${n}${key === k ? (dir > 0 ? " ↑" : " ↓") : ""}</th>`).join("") + "</tr>";
+  const vis = rows.slice(0, state.shown);
+  $("#tbl tbody").innerHTML = vis.map((r, i) => `<tr data-a="${r.wallet}"><td class="mute">${i + 1}</td><td>${short(r.wallet)}${r.inherited ? '<span class="tag" title="часть позиции получена переводом, вход унаследован">переданные</span>' : ""}${r.unpriced > 0.001 ? '<span class="tag w" title="часть токенов без известной цены входа">без цены</span>' : ""}</td>`
+    + `<td>${tokens(r.remaining)}</td><td>${nf(2).format(r.share * 100)}%</td><td>${price(r.entry)}</td><td>${when(r.entryAt)}</td><td>${r.remaining > 0.001 ? usd(r.cost) : "—"}</td><td>${r.value != null && r.remaining > 0.001 ? usd(r.value) : "—"}</td>`
+    + `<td class="${cls(r.pnl)}">${r.remaining > 0.001 ? pct(r.pnl) : "—"}</td><td class="${cls(r.realized)}">${Math.abs(r.realized) < 0.005 ? "—" : usd(r.realized)}</td><td>${r.lots}</td></tr>`).join("")
+    + (rows.length > vis.length ? `<tr><td colspan="${COLS.length}" class="empty"><button class="ghost" id="more">Показать ещё (${nf(0).format(rows.length - vis.length)})</button></td></tr>` : "");
+  if ($("#more")) $("#more").onclick = (e) => { e.stopPropagation(); state.shown += 500; renderTable(rowsAll); };
+}
+
+$("#tbl").addEventListener("click", (e) => {
+  const th = e.target.closest("th");
+  if (th && th.dataset.k) { state.sort = { k: th.dataset.k, dir: state.sort.k === th.dataset.k ? -state.sort.dir : -1 }; return renderTable(state.data.rows.map((r) => derive(r, state.data.price))); }
+  const tr = e.target.closest("tr[data-a]"); if (tr) openWallet(tr.dataset.a);
+});
+$("#q").addEventListener("input", () => renderTable(state.data.rows.map((r) => derive(r, state.data.price))));
+$("#onlyHold").addEventListener("change", () => renderTable(state.data.rows.map((r) => derive(r, state.data.price))));
+
+async function refresh() {
+  const b = $("#refresh"); b.disabled = true; $("#rstat").textContent = "считаю…";
+  try {
+    const r = await api("/api/refresh?key=" + state.key, { method: "POST" });
+    $("#rstat").innerHTML = r.mode === "none" ? "новых блоков нет" : `<span class="up">${r.mode === "full" ? "полный расчёт" : "обновлено"}: ${nf(0).format(r.blocks)} блоков, ${r.transfers} переводов, ${r.calls} запросов, ${r.sec} с</span>`;
+    state.data = await api("/api/token?key=" + state.key); const keep = $("#rstat").innerHTML; render(); $("#rstat").innerHTML = keep;
+  } catch (e) { $("#rstat").innerHTML = `<span class="err">${e.message}</span>`; b.disabled = false; }
+}
+
+async function openWallet(addr) {
+  const s = $("#side"); s.classList.add("open");
+  s.innerHTML = `<button class="ghost" id="close">Закрыть</button><p class="mute">Загрузка…</p>`;
+  $("#close").onclick = () => s.classList.remove("open");
+  const w = await api(`/api/wallet?key=${state.key}&addr=${addr}`);
+  const p = state.data.price, d = derive({ ...w, priced: w.remaining - w.unpriced }, p);
+  const lots = w.lots.map((l) => `<tr><td>${when(l.at)}</td><td>${tokens(l.amt)}</td><td>${price(l.px)}${l.inherited ? ' <span class="tag">унаследован</span>' : ""}</td><td class="${cls(l.px && p ? p / l.px - 1 : null)}">${l.px && p ? pct(p / l.px - 1) : "—"}</td></tr>`).join("");
+  s.innerHTML = `<button class="ghost" id="close">Закрыть</button>
+    <h3>${w.wallet}</h3>
+    <div class="note"><a href="https://robinhoodchain.blockscout.com/address/${w.wallet}" target="_blank" rel="noreferrer">открыть в обозревателе</a></div>
+    <div class="kv"><div>Держит</div><div>${nf(0).format(w.remaining)} (${nf(2).format(d.share * 100)}%)</div><div>Средний вход</div><div>${price(w.entry)}</div><div>Дата входа</div><div>${when(w.entryAt)}</div>
+    <div>Вложено в остаток</div><div>${usd(w.cost)}</div><div>Стоимость сейчас</div><div>${d.value != null ? usd(d.value) : "—"}</div><div>Результат позиции</div><div class="${cls(d.pnl)}">${pct(d.pnl)}</div>
+    <div>Зафиксировано продажами</div><div class="${cls(w.realized)}">${usd(w.realized)}</div></div>
+    <table><thead><tr><th>Куплено</th><th>Токенов</th><th>Цена</th><th>Сейчас</th></tr></thead><tbody>${lots || '<tr><td colspan="4" class="mute">Открытых партий нет</td></tr>'}</tbody></table>
+    <p><button class="act" id="wb">Пересчитать проходом назад</button></p><div id="wbres" class="note">Проверка: тот же кошелёк считается заново от текущего баланса назад, без потока. Занимает несколько секунд.</div>`;
+  $("#close").onclick = () => s.classList.remove("open");
+  $("#wb").onclick = async () => {
+    $("#wb").disabled = true; $("#wbres").textContent = "считаю…";
+    try {
+      const r = await api(`/api/walkback?key=${state.key}&addr=${addr}`);
+      const same = (a, b, t) => Math.abs(a - b) <= t * Math.max(Math.abs(a), Math.abs(b), 1e-12);
+      const row = (n, a, b, f, ok) => `<tr><td>${n}</td><td>${f(a)}</td><td>${f(b)}</td><td class="${ok ? "up" : "down"}">${ok ? "совпало" : "расходится"}</td></tr>`;
+      $("#wbres").innerHTML = `<table><thead><tr><th></th><th>Поток</th><th>Проход назад</th><th></th></tr></thead><tbody>`
+        + row("Держит", w.remaining, r.remaining, (x) => nf(0).format(x), same(w.remaining, r.remaining, 1e-3))
+        + row("Вход", w.entry, r.entry, price, w.entry == null && r.entry == null || (w.entry && r.entry && same(w.entry, r.entry, 0.01)))
+        + row("Дата входа", w.entryAt, r.entryAt, when, w.entryAt && r.entryAt && Math.abs(new Date(w.entryAt) - new Date(r.entryAt)) < 300000)
+        + `</tbody></table><div class="note">Проход назад: ${r.sec} с, ${r.calls} запросов${r.parents ? ", родителей " + r.parents : ""}. Результат продаж проход назад считает только по окну позиции, поэтому не сравнивается.</div>`;
+    } catch (e) { $("#wbres").innerHTML = `<span class="err">${e.message}</span>`; }
+    $("#wb").disabled = false;
+  };
+}
+document.addEventListener("keydown", (e) => { if (e.key === "Escape") $("#side").classList.remove("open"); });
+init().catch((e) => { $("#bar").innerHTML = `<span class="err">${e.message}</span>`; });
+</script>
+</body>
+</html>

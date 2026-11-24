@@ -1,0 +1,12 @@
+{
+  "name": "position-resolver",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Позиции кошельков в токенах Robinhood Chain: потоковый расчёт LIFO и проход назад, без хранения журнала",
+  "engines": { "node": ">=22.13" },
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "serve": "node server/server.mjs"
+  }
+}

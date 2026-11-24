@@ -1,0 +1,582 @@
+[
+ {
+  "w": "0xa51be41b",
+  "ref_rem": 41162035,
+  "my_rem": 41162035,
+  "unpriced": 0,
+  "ref_entry": 59.22,
+  "my_entry": 59.13,
+  "d_entry_pct": -0.14,
+  "ref_real": 1761.2,
+  "my_real": 815.41,
+  "real_unk": 0,
+  "kinds": {
+   "buy": 170,
+   "sell": 23,
+   "in": 0,
+   "out": 0
+  },
+  "txs": 193,
+  "ms": 43119
+ },
+ {
+  "w": "0x0cf6a433",
+  "ref_rem": 35027996,
+  "my_rem": 35027996,
+  "unpriced": 0,
+  "ref_entry": 31.72,
+  "my_entry": 31.65,
+  "d_entry_pct": -0.19,
+  "ref_real": -72.38,
+  "my_real": -4.73,
+  "real_unk": 0,
+  "kinds": {
+   "buy": 16,
+   "sell": 5,
+   "in": 0,
+   "out": 0
+  },
+  "txs": 21,
+  "ms": 5739
+ },
+ {
+  "w": "0xfae13d95",
+  "ref_rem": 34158468,
+  "my_rem": 34158468,
+  "unpriced": 0,
+  "ref_entry": 23.28,
+  "my_entry": 23.24,
+  "d_entry_pct": -0.16,
+  "ref_real": 270.97,
+  "my_real": 0,
+  "real_unk": 0,
+  "kinds": {
+   "buy": 4,
+   "sell": 0,
+   "in": 0,
+   "out": 0
+  },
+  "txs": 4,
+  "ms": 2198
+ },
+ {
+  "w": "0xcf0ef607",
+  "ref_rem": 30077371,
+  "my_rem": 30077371,
+  "unpriced": 0,
+  "ref_entry": 29.12,
+  "my_entry": 29.12,
+  "d_entry_pct": -0.02,
+  "ref_real": 1857.11,
+  "my_real": 659.44,
+  "real_unk": 0,
+  "kinds": {
+   "buy": 7,
+   "sell": 8,
+   "in": 0,
+   "out": 0
+  },
+  "txs": 15,
+  "ms": 4427
+ },
+ {
+  "w": "0xf16156e6",
+  "ref_rem": 19051425,
+  "my_rem": 19051425,
+  "unpriced": 0,
+  "ref_entry": 18.81,
+  "my_entry": 18.83,
+  "d_entry_pct": 0.1,
+  "ref_real": 337.96,
+  "my_real": 0,
+  "real_unk": 0,
+  "kinds": {
+   "buy": 1,
+   "sell": 0,
+   "in": 0,
+   "out": 0
+  },
+  "txs": 1,
+  "ms": 1120
+ },
+ {
+  "w": "0x748efdf8",
+  "ref_rem": 19000000,
+  "my_rem": 19000000,
+  "unpriced": 0,
+  "ref_entry": 20.09,
+  "my_entry": 20.06,
+  "d_entry_pct": -0.12,
+  "ref_real": 2.95,
+  "my_real": 2.96,
+  "real_unk": 0,
+  "kinds": {
+   "buy": 2,
+   "sell": 1,
+   "in": 0,
+   "out": 0
+  },
+  "txs": 3,
+  "ms": 2379
+ },
+ {
+  "w": "0x08ffd1db",
+  "ref_rem": 11000000,
+  "my_rem": 11000000,
+  "unpriced": 0,
+  "ref_entry": 25,
+  "my_entry": 24.94,
+  "d_entry_pct": -0.24,
+  "ref_real": 17.14,
+  "my_real": 17.4,
+  "real_unk": 0,
+  "kinds": {
+   "buy": 1,
+   "sell": 1,
+   "in": 0,
+   "out": 0
+  },
+  "txs": 2,
+  "ms": 2057
+ },
+ {
+  "w": "0x471a6b3c",
+  "ref_rem": 9982081,
+  "my_rem": 9982081,
+  "unpriced": 0,
+  "ref_entry": 32.36,
+  "my_entry": 32.32,
+  "d_entry_pct": -0.11,
+  "ref_real": 235.6,
+  "my_real": 235.74,
+  "real_unk": 0,
+  "kinds": {
+   "buy": 13,
+   "sell": 11,
+   "in": 0,
+   "out": 0
+  },
+  "txs": 24,
+  "ms": 6464
+ },
+ {
+  "w": "0xe99b9b71",
+  "ref_rem": 9324205,
+  "my_rem": 0,
+  "unpriced": 0,
+  "ref_entry": 15.45,
+  "my_entry": null,
+  "d_entry_pct": null,
+  "ref_real": 58.14,
+  "my_real": 52.38,
+  "real_unk": 0,
+  "kinds": {
+   "buy": 1,
+   "sell": 1,
+   "in": 0,
+   "out": 0
+  },
+  "txs": 2,
+  "ms": 1462
+ },
+ {
+  "w": "0x148443a6",
+  "ref_rem": 6639666,
+  "my_rem": 6639666,
+  "unpriced": 0,
+  "ref_entry": 37.96,
+  "my_entry": 38.07,
+  "d_entry_pct": 0.28,
+  "ref_real": 51.03,
+  "my_real": 50.89,
+  "real_unk": 0,
+  "kinds": {
+   "buy": 39,
+   "sell": 9,
+   "in": 0,
+   "out": 3
+  },
+  "txs": 51,
+  "ms": 12409
+ },
+ {
+  "w": "0x404804fd",
+  "ref_rem": 4842885,
+  "my_rem": 4842885,
+  "unpriced": 0,
+  "ref_entry": 21.46,
+  "my_entry": 21.47,
+  "d_entry_pct": 0.01,
+  "ref_real": -9.21,
+  "my_real": 0,
+  "real_unk": 0,
+  "kinds": {
+   "buy": 1,
+   "sell": 0,
+   "in": 0,
+   "out": 0
+  },
+  "txs": 1,
+  "ms": 1330
+ },
+ {
+  "w": "0x811b8aa9",
+  "ref_rem": 2532907,
+  "my_rem": 2532907,
+  "unpriced": 0,
+  "ref_entry": 27.37,
+  "my_entry": 27.35,
+  "d_entry_pct": -0.08,
+  "ref_real": 157.79,
+  "my_real": 156.98,
+  "real_unk": 0,
+  "kinds": {
+   "buy": 8,
+   "sell": 5,
+   "in": 0,
+   "out": 0
+  },
+  "txs": 13,
+  "ms": 3896
+ },
+ {
+  "w": "0xd8e1cb73",
+  "ref_rem": 2196076,
+  "my_rem": 2196076,
+  "unpriced": 0,
+  "ref_entry": 33.49,
+  "my_entry": 31.26,
+  "d_entry_pct": -6.68,
+  "ref_real": 3.97,
+  "my_real": 4.11,
+  "real_unk": 0,
+  "kinds": {
+   "buy": 5,
+   "sell": 1,
+   "in": 0,
+   "out": 0
+  },
+  "txs": 6,
+  "ms": 3017
+ },
+ {
+  "w": "0x2fa8f11f",
+  "ref_rem": 2031225,
+  "my_rem": 2031225,
+  "unpriced": 0,
+  "ref_entry": 26.11,
+  "my_entry": 26.11,
+  "d_entry_pct": 0,
+  "ref_real": 18.39,
+  "my_real": 0,
+  "real_unk": 0,
+  "kinds": {
+   "buy": 2,
+   "sell": 0,
+   "in": 0,
+   "out": 0
+  },
+  "txs": 2,
+  "ms": 1319
+ },
+ {
+  "w": "0x8a134ec2",
+  "ref_rem": 1693519,
+  "my_rem": 1167590,
+  "unpriced": 0,
+  "ref_entry": 23.63,
+  "my_entry": 22.94,
+  "d_entry_pct": -2.92,
+  "ref_real": -53.61,
+  "my_real": -48.67,
+  "real_unk": 0,
+  "kinds": {
+   "buy": 68,
+   "sell": 55,
+   "in": 0,
+   "out": 0
+  },
+  "txs": 123,
+  "ms": 27544
+ },
+ {
+  "w": "0xb2e9d8d4",
+  "ref_rem": 1332334,
+  "my_rem": 1332334,
+  "unpriced": 1332334,
+  "ref_entry": 43.26,
+  "my_entry": null,
+  "d_entry_pct": null,
+  "ref_real": -0.06,
+  "my_real": 0,
+  "real_unk": 500000,
+  "kinds": {
+   "buy": 0,
+   "sell": 2,
+   "in": 3,
+   "out": 0
+  },
+  "txs": 5,
+  "ms": 1893
+ },
+ {
+  "w": "0xc4afb9fa",
+  "ref_rem": 1148822,
+  "my_rem": 1148822,
+  "unpriced": 1148822,
+  "ref_entry": 28.23,
+  "my_entry": null,
+  "d_entry_pct": null,
+  "ref_real": 0.28,
+  "my_real": 0,
+  "real_unk": 243763,
+  "kinds": {
+   "buy": 0,
+   "sell": 1,
+   "in": 2,
+   "out": 0
+  },
+  "txs": 3,
+  "ms": 2323
+ },
+ {
+  "w": "0x9fb3d5c7",
+  "ref_rem": 811928,
+  "my_rem": 811928,
+  "unpriced": 0,
+  "ref_entry": 63.9,
+  "my_entry": 63.87,
+  "d_entry_pct": -0.06,
+  "ref_real": -205.19,
+  "my_real": -204.79,
+  "real_unk": 0,
+  "kinds": {
+   "buy": 26,
+   "sell": 4,
+   "in": 0,
+   "out": 0
+  },
+  "txs": 30,
+  "ms": 7883
+ },
+ {
+  "w": "0xcc8d43d4",
+  "ref_rem": 606280,
+  "my_rem": 606280,
+  "unpriced": 0,
+  "ref_entry": 26.71,
+  "my_entry": 26.8,
+  "d_entry_pct": 0.33,
+  "ref_real": 16.85,
+  "my_real": 16.94,
+  "real_unk": 0,
+  "kinds": {
+   "buy": 1,
+   "sell": 1,
+   "in": 0,
+   "out": 0
+  },
+  "txs": 2,
+  "ms": 2348
+ },
+ {
+  "w": "0x3add78a2",
+  "ref_rem": 427540,
+  "my_rem": 427540,
+  "unpriced": 0,
+  "ref_entry": 43.89,
+  "my_entry": 43.89,
+  "d_entry_pct": 0,
+  "ref_real": -12.66,
+  "my_real": -12.71,
+  "real_unk": 0,
+  "kinds": {
+   "buy": 1,
+   "sell": 3,
+   "in": 0,
+   "out": 0
+  },
+  "txs": 4,
+  "ms": 2619
+ },
+ {
+  "w": "0xea764aba",
+  "ref_rem": 291313,
+  "my_rem": 475737,
+  "unpriced": 184424,
+  "ref_entry": 130.39,
+  "my_entry": 130.59,
+  "d_entry_pct": 0.15,
+  "ref_real": 0,
+  "my_real": 0,
+  "real_unk": 184424,
+  "kinds": {
+   "buy": 1,
+   "sell": 1,
+   "in": 1,
+   "out": 0
+  },
+  "txs": 3,
+  "ms": 2537
+ },
+ {
+  "w": "0x3bc296a6",
+  "ref_rem": 108552,
+  "my_rem": 108552,
+  "unpriced": 0,
+  "ref_entry": 26.56,
+  "my_entry": 26.56,
+  "d_entry_pct": -0.01,
+  "ref_real": 0.01,
+  "my_real": 0,
+  "real_unk": 0,
+  "kinds": {
+   "buy": 1,
+   "sell": 0,
+   "in": 0,
+   "out": 0
+  },
+  "txs": 1,
+  "ms": 1234
+ },
+ {
+  "w": "0x92d6be8b",
+  "ref_rem": 73802,
+  "my_rem": 73802,
+  "unpriced": 0,
+  "ref_entry": 24.03,
+  "my_entry": 24.07,
+  "d_entry_pct": 0.16,
+  "ref_real": -0.23,
+  "my_real": 0,
+  "real_unk": 0,
+  "kinds": {
+   "buy": 1,
+   "sell": 0,
+   "in": 0,
+   "out": 0
+  },
+  "txs": 1,
+  "ms": 1159
+ },
+ {
+  "w": "0xaa003db9",
+  "ref_rem": 65938,
+  "my_rem": 65938,
+  "unpriced": 0,
+  "ref_entry": 50.75,
+  "my_entry": 50.75,
+  "d_entry_pct": 0,
+  "ref_real": 4,
+  "my_real": 4,
+  "real_unk": 0,
+  "kinds": {
+   "buy": 1,
+   "sell": 1,
+   "in": 0,
+   "out": 0
+  },
+  "txs": 2,
+  "ms": 2086
+ },
+ {
+  "w": "0xf11a345c",
+  "ref_rem": 46859,
+  "my_rem": 46859,
+  "unpriced": 0,
+  "ref_entry": 26.44,
+  "my_entry": 27.77,
+  "d_entry_pct": 5.06,
+  "ref_real": 8.72,
+  "my_real": 8.22,
+  "real_unk": 0,
+  "kinds": {
+   "buy": 1,
+   "sell": 1,
+   "in": 0,
+   "out": 0
+  },
+  "txs": 2,
+  "ms": 2101
+ },
+ {
+  "w": "0xede4de8a",
+  "ref_rem": 11991,
+  "my_rem": 11991,
+  "unpriced": 0,
+  "ref_entry": 29.7,
+  "my_entry": 29.74,
+  "d_entry_pct": 0.13,
+  "ref_real": -0.22,
+  "my_real": -0.22,
+  "real_unk": 0,
+  "kinds": {
+   "buy": 2,
+   "sell": 2,
+   "in": 0,
+   "out": 1
+  },
+  "txs": 5,
+  "ms": 2221
+ },
+ {
+  "w": "0x76089bbf",
+  "ref_rem": 3470,
+  "my_rem": 3470,
+  "unpriced": 0,
+  "ref_entry": 137.34,
+  "my_entry": 137.36,
+  "d_entry_pct": 0.01,
+  "ref_real": -17.47,
+  "my_real": -17.46,
+  "real_unk": 0,
+  "kinds": {
+   "buy": 2,
+   "sell": 1,
+   "in": 0,
+   "out": 0
+  },
+  "txs": 3,
+  "ms": 2045
+ },
+ {
+  "w": "0xc7f9f203",
+  "ref_rem": 177,
+  "my_rem": 177,
+  "unpriced": 0,
+  "ref_entry": 24.03,
+  "my_entry": 24.02,
+  "d_entry_pct": -0.03,
+  "ref_real": -16.64,
+  "my_real": -16.62,
+  "real_unk": 0,
+  "kinds": {
+   "buy": 1,
+   "sell": 1,
+   "in": 0,
+   "out": 0
+  },
+  "txs": 2,
+  "ms": 2204
+ },
+ {
+  "w": "0x51b5ff39",
+  "ref_rem": 51,
+  "my_rem": 51,
+  "unpriced": 0,
+  "ref_entry": 43.53,
+  "my_entry": 43.55,
+  "d_entry_pct": 0.03,
+  "ref_real": -0.05,
+  "my_real": -0.05,
+  "real_unk": 0,
+  "kinds": {
+   "buy": 1,
+   "sell": 1,
+   "in": 0,
+   "out": 0
+  },
+  "txs": 2,
+  "ms": 2095
+ }
+]

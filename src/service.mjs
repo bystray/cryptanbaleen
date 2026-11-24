@@ -1,0 +1,92 @@
+// Сервисный слой: сборка и обновление позиций токена потоковым режимом, чтение для страницы.
+import { readFileSync, mkdirSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import { makeClient } from "./resolver.mjs";
+import { ethUsdCoinbase } from "./price.mjs";
+import { blockClock, linearRate, runStream, exportRows, newState, stateFromRows } from "./stream.mjs";
+import { openStore } from "./store.mjs";
+
+const root = (p) => fileURLToPath(new URL("../" + p, import.meta.url));
+const ZERO = "0x0000000000000000000000000000000000000000";
+const DEAD = new Set(["0x000000000000000000000000000000000000dead", "0x00000000000000000000000000000000000dead0"]);
+
+export function loadConfig() {
+  const cfg = JSON.parse(readFileSync(root("config/tokens.json"), "utf8"));
+  for (const [key, t] of Object.entries(cfg.tokens)) {
+    t.key = key;
+    t.token = t.address;
+    t.manager = cfg.manager;
+    t.skip = new Set([ZERO, cfg.manager, t.address, ...(t.curve ? [t.curve] : [])]);
+  }
+  return cfg;
+}
+
+export function openDb() {
+  mkdirSync(root("data"), { recursive: true });
+  return openStore(root("data/positions.sqlite"));
+}
+
+const locks = new Map();
+
+/** Полная сборка (нет курсора) или инкрементальное обновление до головы цепи. */
+export async function refreshToken(key, { store, log = () => {} } = {}) {
+  const cfg = loadConfig();
+  const t = cfg.tokens[key];
+  if (!t) throw new Error("неизвестный токен " + key);
+  if (locks.get(key)) throw new Error("обновление уже идёт");
+  locks.set(key, true);
+  try {
+    const own = !store;
+    store = store ?? openDb();
+    const c = makeClient("robinhood");
+    const t0 = Date.now();
+    const head = parseInt(await c.call("eth_blockNumber", []), 16) - 20;
+    const series = await ethUsdCoinbase(Date.parse("2026-08-01"), Date.now(), root("data/eth-usd.json"));
+    const rate = linearRate(series);
+    const clock = await blockClock(c, { from: t.startBlock - 100_000, to: head, step: 50_000, cachePath: root("data/anchors.json") });
+    const cursor = store.cursor(t.address);
+    const st = cursor ? stateFromRows(store.loadPositions(t.address), cursor) : newState();
+    st.last = store.getMeta(t.address, "last") ?? undefined;
+    const from = cursor ? cursor + 1 : t.startBlock;
+    if (from > head) return { mode: "none", head, sec: 0, calls: 0 };
+    const stats = await runStream(c, t, st, { from, to: head, rate, clock });
+    const rows = exportRows(st, t);
+    store.savePositions(t.address, rows, head);
+    if (st.last) store.setMeta(t.address, "last", st.last);
+    store.setMeta(t.address, "ethusd", rate(Date.now() - 60_000));
+    const res = { mode: cursor ? "incremental" : "full", from, head, blocks: head - from + 1, sec: +((Date.now() - t0) / 1000).toFixed(1), calls: stats.calls, transfers: stats.transfers,
+      swaps: stats.swaps, rows: rows.length, holders: rows.filter((r) => r.remaining > 0.001).length };
+    log(JSON.stringify(res));
+    if (own) store.db.close();
+    return res;
+  } finally {
+    locks.delete(key);
+  }
+}
+
+/** Данные для страницы: токен, курсор, цена и все позиции. */
+export function tokenView(key, store) {
+  const cfg = loadConfig();
+  const t = cfg.tokens[key];
+  if (!t) return null;
+  const cursor = store.cursor(t.address);
+  if (!cursor) return { key, symbol: t.symbol, name: t.name, address: t.address, supply: t.supply, built: false };
+  const last = store.getMeta(t.address, "last");
+  let burned = 0;
+  const rows = store.loadPositions(t.address).filter((r) => { if (DEAD.has(r.wallet)) { burned += r.remaining; return false; } return true; }).map((r) => ({
+    wallet: r.wallet, balance: r.balance, remaining: r.remaining, priced: r.priced_amount, unpriced: r.unpriced_amount, cost: r.cost_usd,
+    entry: r.entry_usd, entryAt: r.entry_at, realized: r.realized_usd, lots: JSON.parse(r.lots).length, inherited: JSON.parse(r.lots).some((l) => l[3]),
+    computedAt: r.computed_at,
+  }));
+  return { key, symbol: t.symbol, name: t.name, address: t.address, supply: t.supply, built: true, burned, cursor, price: last ? last.px : null, priceAt: last ? last.at : null,
+    ethUsd: store.getMeta(t.address, "ethusd"), updatedAt: rows[0]?.computedAt ?? null, rows };
+}
+
+export function walletView(key, addr, store) {
+  const cfg = loadConfig();
+  const t = cfg.tokens[key];
+  const r = store.db.prepare("select * from position where token = ? and wallet = ?").get(t.address, addr.toLowerCase());
+  if (!r) return null;
+  return { wallet: r.wallet, balance: r.balance, remaining: r.remaining, cost: r.cost_usd, entry: r.entry_usd, entryAt: r.entry_at, realized: r.realized_usd,
+    unpriced: r.unpriced_amount, lots: JSON.parse(r.lots).map(([amt, px, at, inh]) => ({ amt, px, at, inherited: !!inh })) };
+}

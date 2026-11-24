@@ -1,0 +1,1270 @@
+[
+ {
+  "wallet": "0xa51be41b",
+  "ref_rem": 41162035.383615,
+  "bal": 41162035.3836171,
+  "lots_amount": 41162035.38361711,
+  "lots": 64,
+  "status": "complete",
+  "windows": 5,
+  "transfers": 298,
+  "ms": 1963,
+  "ref_entry_at": "2026-10-18T21:49:45",
+  "my_entry_at": "2026-10-18T21:49:44",
+  "d_entry_min": 0,
+  "lots_detail": [
+   {
+    "block": 118186253,
+    "tx": "0x669e61be1dd0e79207f138bf11b6405183fcf7af9372c507ffb7c3dfc206e91a",
+    "amount": 1756814.642098438
+   },
+   {
+    "block": 118186231,
+    "tx": "0xb1492c09a94b3b78fe076c243b1133dc2b7eaedf48c97b23b85f9f99cb68c9e6",
+    "amount": 1779764.0225044505
+   },
+   {
+    "block": 118186218,
+    "tx": "0xdba012ef07f0e0b594a4c43c45c25968be89e6abac43aa0bbf20b4ac2b0d2e86",
+    "amount": 1803166.0431486422
+   },
+   {
+    "block": 118185109,
+    "tx": "0xa6d9025f311d2877bfea41d9503e3cb4274d67636c29ba36651ebb466ad59823",
+    "amount": 1561165.1988823111
+   },
+   {
+    "block": 118185080,
+    "tx": "0x1bd208179d846b084a1e4875476be9ebca59759be07540cd322aecfb5ebf7783",
+    "amount": 1580378.9318034295
+   },
+   {
+    "block": 118184978,
+    "tx": "0x1af42be3b511ec175f3249896e2b27297c8d3fde79ce226c67ddcebd898715e5",
+    "amount": 1599949.564808531
+   },
+   {
+    "block": 118184945,
+    "tx": "0xd18295bec582a06d62bf98dade674c19db2e9524d04173d7b4b55a81a29ec888",
+    "amount": 1619885.9923188018
+   },
+   {
+    "block": 118184917,
+    "tx": "0x1285ed0c553a0547fa1c40d62e8e3f2b633bbea7f7d19ba96c0f6df3ffdf435e",
+    "amount": 1640197.3875684193
+   },
+   {
+    "block": 118184904,
+    "tx": "0x8463723a9cbe8b38dea4c55cc5de378b1363ae8e5aaa0e3d6fa38d32799e7d81",
+    "amount": 1660893.2131586468
+   },
+   {
+    "block": 117553375,
+    "tx": "0x147076886c7d803e88de9d478b70e669610a58b178ac78b03b745f9918875e83",
+    "amount": 1217125.6946571737
+   },
+   {
+    "block": 117553350,
+    "tx": "0x33d496f6bd5fa312ad1d8d30a6b41e524f0401b9d7799dc123ef579511630533",
+    "amount": 1230337.8338375639
+   },
+   {
+    "block": 117177113,
+    "tx": "0x230d1ce07075d8ae4cfad24e82d449658c497b7fe311e14fa4dd39c0dad79e0f",
+    "amount": 560822.1153904973
+   },
+   {
+    "block": 117177086,
+    "tx": "0x9ec89075cc2e6077169f4d48f165b3201efdb7f27fc35dd2a3ca288f9d390f13",
+    "amount": 563731.8886448283
+   },
+   {
+    "block": 116600484,
+    "tx": "0x7265a8f5cfa170298449905826ac691c7cfbe6d513923d88b7ab722c549490ba",
+    "amount": 1145820.9667431067
+   },
+   {
+    "block": 116600450,
+    "tx": "0xf9dc8535db79d4a4a31f444cc3725abbb9e9dab5a8962250b90ea1ead321dcea",
+    "amount": 1157886.321976575
+   },
+   {
+    "block": 116600416,
+    "tx": "0x0bbd4920ab73e9d6beee16f6400cdb78cee0427e1f31bcca4389324ad9aadf15",
+    "amount": 1170143.255942206
+   },
+   {
+    "block": 97767398,
+    "tx": "0x4ab4190a1bf9a74996a50677134ec7ee62265ed8b151cf188151ec97e455a7a3",
+    "amount": 1202376.1291008287
+   },
+   {
+    "block": 94784364,
+    "tx": "0x2034a89c49df5e6d820556802c1a9104df359a4aae604652bbc6373a47a0ee26",
+    "amount": 435595.78994498285
+   },
+   {
+    "block": 94310850,
+    "tx": "0x219c2bd5f0a473d13a1a9cafe7ca2f4e8ace384b6f06f974c59b7a4477021820",
+    "amount": 71246.13419628277
+   },
+   {
+    "block": 94310849,
+    "tx": "0x0af49c8f36e978148437da8f3fee1fe2170b74f2bd3ca5bd720d39ecf9a4ad5b",
+    "amount": 475420.5111799189
+   },
+   {
+    "block": 94310847,
+    "tx": "0xfda006bf29465ed7bcb9728258dc11aae7806a9e12d95b6832efe4cc8f470060",
+    "amount": 478636.1250502456
+   },
+   {
+    "block": 94310845,
+    "tx": "0x63b07056afdf313b2799f6a4e8e14c30c5ce5f4763ed517b884be1088efbb708",
+    "amount": 481884.4739205114
+   },
+   {
+    "block": 94310844,
+    "tx": "0xcc1387e684afbea014b50cdc2299c949d454ec6b809db28fb7e99b9825ff16d8",
+    "amount": 485166.0036273454
+   },
+   {
+    "block": 94307252,
+    "tx": "0x11928d4048b994332c16dc0280986d51aa9580be29533f7485bfe8ae90a5c74e",
+    "amount": 473220.1858971154
+   },
+   {
+    "block": 94307251,
+    "tx": "0xb6d269c87525b94fb7f9070185bea3217b3c19839627480ce38696ab5c09da11",
+    "amount": 476413.4645142185
+   },
+   {
+    "block": 94307250,
+    "tx": "0xdcee90eb77821dbccacf9b3613cf8b015f19a010ee43608bb5df575d50630e79",
+    "amount": 479639.1748082391
+   },
+   {
+    "block": 94307248,
+    "tx": "0x7b7a778588866ba653fea3cbb21304c2133a741be0ac3b45675a445509d1d2a7",
+    "amount": 482897.75744918495
+   },
+   {
+    "block": 94307246,
+    "tx": "0x2db83c6ee8377e8b1b29ea0b7d5e2eb8fa579a855e335be5c7ae610dd29c0531",
+    "amount": 486189.6606171576
+   },
+   {
+    "block": 94280620,
+    "tx": "0x8c4ca09640921bded899c68945f8a8acf634ecba091ad143b32d5617df41ceca",
+    "amount": 429392.7077396585
+   },
+   {
+    "block": 94280618,
+    "tx": "0x737aeecf426ea9c363bc039e1c1b59eb14aa900bb8252395bfd8e8e7f8c2d012",
+    "amount": 432152.139964531
+   },
+   {
+    "block": 94280616,
+    "tx": "0xd9474e088c81b457412aea8ce706601e29432f30a9f42eabe10770ba30b7da81",
+    "amount": 434938.2575927182
+   },
+   {
+    "block": 94263305,
+    "tx": "0x61de0b14b76be44135cc12e22d00f8b6a6adc233c669bea7490cf3c7fa78199e",
+    "amount": 222353.74585444038
+   },
+   {
+    "block": 94263285,
+    "tx": "0xe7dfe19890498c08690d4d271f92273b5ec01f8a4bca42169616f2fefd9d23b8",
+    "amount": 223079.12145019276
+   },
+   {
+    "block": 94263272,
+    "tx": "0x248a93473e926f8d82bb16649d4831d31ac7e756222a083b96fe00243c7a0ff5",
+    "amount": 223808.05239019767
+   },
+   {
+    "block": 94246120,
+    "tx": "0xff3d29e158cdea7e0b1758bdfbeca561b5ded2b68d5719c0412b4f51a18d65ae",
+    "amount": 451202.0717892003
+   },
+   {
+    "block": 94246112,
+    "tx": "0xa449faa6d8a9b56f724ba706e9e2cf27d9e73ad3820e7ff416946bd151eaed1c",
+    "amount": 454174.7427245957
+   },
+   {
+    "block": 94246102,
+    "tx": "0xe1fb7aa2a52f60acaf0b9b7893e7a24cbe80cfa3fabc61945427ffa283326875",
+    "amount": 457176.8881872639
+   },
+   {
+    "block": 94246098,
+    "tx": "0x79db6c2d114f42e0278450b9bfb603c3facbec7113f8aad92a7a3e1da062f61c",
+    "amount": 460208.89912911656
+   },
+   {
+    "block": 94238347,
+    "tx": "0x421b4335c538c0d58374b960b86bc406e548d9c1c42ea2b6b1a5310999a6c6bb",
+    "amount": 201305.87367843586
+   },
+   {
+    "block": 94202395,
+    "tx": "0xa36db2ccf0290b48ff86e834fd6c34412de8f4bea41dd6c18ce6767026d315c6",
+    "amount": 229221.51826500468
+   },
+   {
+    "block": 94174706,
+    "tx": "0x0c438a83efb594b584c37e149a2cfb33023a886ee8285c76cc7dedba8d26b981",
+    "amount": 418629.79855890095
+   },
+   {
+    "block": 94174704,
+    "tx": "0x67066fa9ac9de76a7a5ef44f0d930b25780be49d475fe718d05bda443156baa8",
+    "amount": 421285.9727810238
+   },
+   {
+    "block": 94174700,
+    "tx": "0x1a9de45723a80d5ed58f3e724caa49ad77008481241cf9b85e2273d6be16d9d3",
+    "amount": 423967.5072927335
+   },
+   {
+    "block": 94071356,
+    "tx": "0x28a5e0f79469cd66653565890246892078b5881384685a0c60f3a09d6081d926",
+    "amount": 493234.3858116771
+   },
+   {
+    "block": 94071320,
+    "tx": "0x837e58ba4cc1236e480b2df20d05a2fcbacd3fbc5a7ba70db753b954038e8461",
+    "amount": 496632.7343124285
+   },
+   {
+    "block": 93886331,
+    "tx": "0xa6e75e4fd643417b7d62237097d0c9ea04328e244e918d6fa6c82dfde9bfc15b",
+    "amount": 374106.6695587291
+   },
+   {
+    "block": 93886318,
+    "tx": "0x9097d390517e68e8e3f16fcbc943601e3f856a7ff3494045b34d495bca4f4516",
+    "amount": 376349.99152936466
+   },
+   {
+    "block": 93886304,
+    "tx": "0x85f92836ddc801957931198c476438ff7ee91c6edbeb37e4d458c146b3cf3be1",
+    "amount": 378613.5522227972
+   },
+   {
+    "block": 93886281,
+    "tx": "0xef32588cbce3b8716acb0722bb8a1a9c61d69b50cd4555c185a0266d25568842",
+    "amount": 380897.5958253481
+   },
+   {
+    "block": 93858364,
+    "tx": "0x9913cab4ec05d5461072ea3edb7080b5414f2cefbe7548e47a7ea1e0f45798fa",
+    "amount": 350329.0367051161
+   },
+   {
+    "block": 93610410,
+    "tx": "0x1c8266f1a854b0297db882236ef0b6eebc3666089a54a01bb850be3122be067d",
+    "amount": 125937.22092418838
+   },
+   {
+    "block": 93610408,
+    "tx": "0x6ef18f728357d8e9e5d780d1f263af5f79e7c4c286cabc5dfa3db29cb09f4d4d",
+    "amount": 343252.1702607146
+   },
+   {
+    "block": 93610407,
+    "tx": "0x8412b63acc0f66c40cb63910a5e53cb3eca318da1c4986c3275137b813c82aff",
+    "amount": 345223.3950035477
+   },
+   {
+    "block": 92284604,
+    "tx": "0x2f7566fb41f2297e438c5a1d12ffbc2de3f3ac32e6cb99962bc17b9b1c91f745",
+    "amount": 226644.50043742347
+   },
+   {
+    "block": 92257427,
+    "tx": "0xad439ef0965866a08464da914b858333e61b29b5b9825f7a3f930d1c0c34eda2",
+    "amount": 242067.10440239415
+   },
+   {
+    "block": 92227614,
+    "tx": "0xa43806d5ae39f9e4f0e14955f60be9f8376a96cb7ef7baf32f390d3bbd63e225",
+    "amount": 205559.97153332434
+   },
+   {
+    "block": 92227610,
+    "tx": "0x98fb313d2c35ccdd3d9a5ce0c4283aa489cd3339f6e6f460d4b434a2bdabe204",
+    "amount": 206204.67972195
+   },
+   {
+    "block": 92198281,
+    "tx": "0xe99ca40269702391be69e927ae9a1cbc04699f402297e49b428c1e6228fee0d4",
+    "amount": 233348.82611875326
+   },
+   {
+    "block": 92196088,
+    "tx": "0x4145d846c497bcd714becc770b8098d0b2e39a1372f68c73f4c65a40687e5558",
+    "amount": 477534.5819772909
+   },
+   {
+    "block": 92196086,
+    "tx": "0x889381bff4e7621fec52c9964e30cf128a2757de03de4a42118ffcdc24f6819c",
+    "amount": 480771.70461556123
+   },
+   {
+    "block": 92195728,
+    "tx": "0x2a684810da6b9fb6a9d8bace125b36d54f992656f100a5dbfa4fef5483d5cf5f",
+    "amount": 515854.1715729683
+   },
+   {
+    "block": 92195724,
+    "tx": "0x8d3a909b0a6f6c5835aca21968a700932ecf9ee1201c853f73671f8aba2bbe52",
+    "amount": 519489.3787876217
+   },
+   {
+    "block": 92100867,
+    "tx": "0xb41c2d3a3922222910f6e904612cbcf19ec2ad0680a4ba4fd670b8cfafb81e95",
+    "amount": 413853.5775793154
+   },
+   {
+    "block": 92100864,
+    "tx": "0x124b71c46d3514d022790a28e0b55c604db8b7fef5a7de1e30dfaa260764bdf7",
+    "amount": 416464.35352891043
+   }
+  ]
+ },
+ {
+  "wallet": "0x0cf6a433",
+  "ref_rem": 35027995.594162,
+  "bal": 35027995.594161846,
+  "lots_amount": 35027995.59416184,
+  "lots": 15,
+  "status": "complete",
+  "windows": 3,
+  "transfers": 24,
+  "ms": 1153,
+  "ref_entry_at": "2026-11-07T19:35:05",
+  "my_entry_at": "2026-11-07T19:35:07",
+  "d_entry_min": 0,
+  "lots_detail": [
+   {
+    "block": 120778449,
+    "tx": "0x2a652f88ec62f90babbebccd4ba558bd5853e8266458f88396ddceda10f7ca57",
+    "amount": 449448.866435415
+   },
+   {
+    "block": 120775354,
+    "tx": "0x7e9642e1922c6b68f6483a189d1926ce0b8423ce501f40c9bd60a04264e33133",
+    "amount": 577204.093107016
+   },
+   {
+    "block": 120313136,
+    "tx": "0x2e9578789d466d10f96efffeeed4893d84ee92f952388ca193e4610399bdd5c4",
+    "amount": 1977391.4413554994
+   },
+   {
+    "block": 115374045,
+    "tx": "0x6bbf5beb21f4d19df57db723685ebb217d6d8fa5303f19c2b996e649665efacc",
+    "amount": 245959.1995834544
+   },
+   {
+    "block": 115373732,
+    "tx": "0x96b1efbed1f87adf32e364c425b09a50452d07d7f14cbeb872808917341d35b6",
+    "amount": 632395.0126734676
+   },
+   {
+    "block": 115303172,
+    "tx": "0x9f1bbfca87e5fe5b6a31e90fbdb69cbed6ff4188b4a65b5d6ed7a883ec3be85e",
+    "amount": 679186.4959605325
+   },
+   {
+    "block": 115285509,
+    "tx": "0x215f0c380cff4ceda43ba0d7e7501d2bee0ad79502ba7874f12488009408d29a",
+    "amount": 705899.0197990052
+   },
+   {
+    "block": 115285313,
+    "tx": "0x5e988c1e0c572fbb76b88f836ebfa96ed204d712113277a18ef7370a71eae87b",
+    "amount": 1078718.9019300323
+   },
+   {
+    "block": 115285063,
+    "tx": "0x39de9ed8aacfbfa9fa4386c64a2abed6931f5f9360aff7b18f33aca3739200aa",
+    "amount": 732359.7450729505
+   },
+   {
+    "block": 115284650,
+    "tx": "0xcd345218e232fc19ee332086b95f90785dc97aef14a6918c07c17b57846d557f",
+    "amount": 1557143.6612821757
+   },
+   {
+    "block": 114656254,
+    "tx": "0xdb2faf8a967563a3041ca07eaca6fce259eac7f2ded06ea6366f49746c15653f",
+    "amount": 1479786.9172533476
+   },
+   {
+    "block": 114455154,
+    "tx": "0x3e694aa41fb0f4158ed33e445c1747ed11cbc56b1752da9d63ff82569771f4ef",
+    "amount": 2177960.5036096983
+   },
+   {
+    "block": 114290168,
+    "tx": "0xfe2f896be16e15b1ca314dbf7970f8a2ae9f0d6ca15b748733368d3a2f74b45d",
+    "amount": 3675420.08323956
+   },
+   {
+    "block": 109706817,
+    "tx": "0xb66f59ba4bde6cd6a342b5cc4b602740c91cd788b0a31ec8ac94c46ee5a4d607",
+    "amount": 8962455.596673556
+   },
+   {
+    "block": 108652128,
+    "tx": "0x7790c324365a5ce4154dd948431b4466b96b7b04318180f75aa8ddaebed65c32",
+    "amount": 10096666.056186132
+   }
+  ]
+ },
+ {
+  "wallet": "0xfae13d95",
+  "ref_rem": 34158468.332731,
+  "bal": 34158468.33272976,
+  "lots_amount": 34158468.33272976,
+  "lots": 4,
+  "status": "complete",
+  "windows": 3,
+  "transfers": 4,
+  "ms": 1152,
+  "ref_entry_at": "2026-11-15T14:52:05",
+  "my_entry_at": "2026-11-15T14:52:04",
+  "d_entry_min": 0,
+  "lots_detail": [
+   {
+    "block": 120599519,
+    "tx": "0xf1bdc5f099bd249038f254cd5fcc96250014692e52e1cd4fe484ccf4e67bc974",
+    "amount": 90915.99899199724
+   },
+   {
+    "block": 120567010,
+    "tx": "0x9bb7781fe3c716e8942c69c054fb0bb99cc726f92c88cde8301ed01b8d7c2674",
+    "amount": 5263239.243344709
+   },
+   {
+    "block": 119976289,
+    "tx": "0x3d009bf643df1d6bac77e8f6b8e7d2d73cf32d2fad99b1edf6c3a6d53e812e90",
+    "amount": 4085206.045445553
+   },
+   {
+    "block": 115039404,
+    "tx": "0xa756c8d99abbce06740dd9d653f8192705f5cbaf4bac75699a7b2c289aab282f",
+    "amount": 24719107.044947498
+   }
+  ]
+ },
+ {
+  "wallet": "0xcf0ef607",
+  "ref_rem": 30077371.393354,
+  "bal": 30077371.39335458,
+  "lots_amount": 30077371.39335458,
+  "lots": 4,
+  "status": "complete",
+  "windows": 4,
+  "transfers": 19,
+  "ms": 1324,
+  "ref_entry_at": "2026-10-26T13:49:02",
+  "my_entry_at": "2026-10-26T13:50:27",
+  "d_entry_min": 1,
+  "lots_detail": [
+   {
+    "block": 108573031,
+    "tx": "0x96df914b0b83fdefb80b6a5f7338dde97f4812b4d114ae64bac901b3e30f88a3",
+    "amount": 13279.672894984484
+   },
+   {
+    "block": 101728763,
+    "tx": "0x7d42beb306b7a9530705ed7fb742cc42b7149abf9daa93b82620eeba7aab76dc",
+    "amount": 9949272.474803694
+   },
+   {
+    "block": 100904737,
+    "tx": "0x08572ff4eede8135e73b80bbed54c4dcea56b52560502a994426aeaaf7344e8e",
+    "amount": 10109097.291310873
+   },
+   {
+    "block": 98459570,
+    "tx": "0x0f96336ce2a855f7fc61eedcfe067e100b2562023494ab60e0fd6eebf16aa048",
+    "amount": 10005721.954345029
+   }
+  ]
+ },
+ {
+  "wallet": "0xf16156e6",
+  "ref_rem": 19051424.800857,
+  "bal": 19051424.800856736,
+  "lots_amount": 19051424.800856736,
+  "lots": 1,
+  "status": "complete",
+  "windows": 2,
+  "transfers": 1,
+  "ms": 942,
+  "ref_entry_at": "2026-11-22T09:30:23",
+  "my_entry_at": "2026-11-22T09:30:13",
+  "d_entry_min": 0,
+  "lots_detail": [
+   {
+    "block": 120531647,
+    "tx": "0xc944fa883310b124bdbef09bb9344d24a736ae6ad0848d486a9f59b2ba42abf3",
+    "amount": 19051424.800856736
+   }
+  ]
+ },
+ {
+  "wallet": "0x748efdf8",
+  "ref_rem": 18999999.789919,
+  "bal": 18999999.789918218,
+  "lots_amount": 18999999.789918218,
+  "lots": 2,
+  "status": "complete",
+  "windows": 6,
+  "transfers": 3,
+  "ms": 1715,
+  "ref_entry_at": "2026-10-10T01:26:21",
+  "my_entry_at": "2026-10-10T01:26:15",
+  "d_entry_min": 0,
+  "lots_detail": [
+   {
+    "block": 113539266,
+    "tx": "0x275397cbc91ba0f61aed3caef29ac34d8a5a23941da911040839b8fb3a260edf",
+    "amount": 2250989.6569376867
+   },
+   {
+    "block": 84612380,
+    "tx": "0x300b30b6da3c86f6576b0f16a38b705763358efcac7bb570681a0431b06b099a",
+    "amount": 16749010.132980531
+   }
+  ]
+ },
+ {
+  "wallet": "0x08ffd1db",
+  "ref_rem": 11000000,
+  "bal": 11000000,
+  "lots_amount": 11000000,
+  "lots": 1,
+  "status": "complete",
+  "windows": 6,
+  "transfers": 2,
+  "ms": 1856,
+  "ref_entry_at": "2026-10-10T01:28:32",
+  "my_entry_at": "2026-10-10T01:28:25",
+  "d_entry_min": 0,
+  "lots_detail": [
+   {
+    "block": 84613646,
+    "tx": "0xa7f595bdf0365f7932a08e22899f2eca726abcb6d14f084a5a1e0174a61c295b",
+    "amount": 11000000
+   }
+  ]
+ },
+ {
+  "wallet": "0x471a6b3c",
+  "ref_rem": 9982081.294986,
+  "bal": 9982081.294987625,
+  "lots_amount": 9982081.294987625,
+  "lots": 6,
+  "status": "complete",
+  "windows": 5,
+  "transfers": 24,
+  "ms": 1522,
+  "ref_entry_at": "2026-10-17T19:39:07",
+  "my_entry_at": "2026-10-17T19:39:08",
+  "d_entry_min": 0,
+  "lots_detail": [
+   {
+    "block": 98842413,
+    "tx": "0x856b1a2ae76c5c698aec99d90239773ed6375b10e31e136628bf81620b32e282",
+    "amount": 402883.89719483966
+   },
+   {
+    "block": 98840486,
+    "tx": "0x8cb22a74730ca921153a253ef08e219c1e7baf005028ab39c5e3b95723dc03cd",
+    "amount": 900250.4904579218
+   },
+   {
+    "block": 98840432,
+    "tx": "0x0708fdc2d87205710015789318fc79d6ec09e49b63d324d28ce7f5458bd7eb52",
+    "amount": 1139534.0553736796
+   },
+   {
+    "block": 98840402,
+    "tx": "0xa098bdc7efcf86d64d575d737fb77a6fc4560083dd5f0aa393f81e839c0206c7",
+    "amount": 4107939.8486821116
+   },
+   {
+    "block": 98840387,
+    "tx": "0x9197a66cfce4c1c49d1bd4aa7cbc0a1ade70e143cec60b75af86cf41f5ba0c56",
+    "amount": 1399940.793335248
+   },
+   {
+    "block": 91180426,
+    "tx": "0xb080f5b3b5560d423aa017cb6dc1a701b7405d2654da0f0737785854116fbb88",
+    "amount": 2031532.2099438228
+   }
+  ]
+ },
+ {
+  "wallet": "0xe99b9b71",
+  "ref_rem": 9324205.091839,
+  "bal": 0,
+  "lots_amount": 0,
+  "lots": 0,
+  "status": "complete",
+  "windows": 2,
+  "transfers": 4,
+  "ms": 798,
+  "ref_entry_at": "2026-11-22T00:26:39",
+  "my_entry_at": null,
+  "d_entry_min": null,
+  "lots_detail": []
+ },
+ {
+  "wallet": "0x148443a6",
+  "ref_rem": 6639666.058361,
+  "bal": 6639666.0583613785,
+  "lots_amount": 6639666.058361379,
+  "lots": 29,
+  "status": "complete",
+  "windows": 5,
+  "transfers": 51,
+  "ms": 1563,
+  "ref_entry_at": "2026-10-21T03:58:18",
+  "my_entry_at": "2026-10-21T03:59:21",
+  "d_entry_min": 1,
+  "lots_detail": [
+   {
+    "block": 117598468,
+    "tx": "0x9af854cca45a91a7ceff854b1a06f52c2467a917223e96b9b26a140557e20572",
+    "amount": 304501.85103557934
+   },
+   {
+    "block": 117587514,
+    "tx": "0xcae61b28663a2990eccc11b8a8f2701a18683e6f50b447f806dd713f4b0c2e93",
+    "amount": 908146.2425227518
+   },
+   {
+    "block": 117303238,
+    "tx": "0xfcaf86e070ab4c913f617999956cc4762c90fcf718d4644312b2dfa55121d624",
+    "amount": 318405.50870510977
+   },
+   {
+    "block": 105655239,
+    "tx": "0x2b11bd4abb01148d8824147d44acab995998d98f223afd191847b89f68496201",
+    "amount": 218754.43414461316
+   },
+   {
+    "block": 105642418,
+    "tx": "0x740912a3a92a381810cabe5d1291c964145896f99239f401c9b988bc096ac407",
+    "amount": 291386.8048846366
+   },
+   {
+    "block": 105633009,
+    "tx": "0x4cf32b6f51522b92b88995440e5b91e831f6051ef45f98e91b5f694cdcae780f",
+    "amount": 322537.7955451178
+   },
+   {
+    "block": 105632720,
+    "tx": "0x9dcdeca32e5153da0fc2e1d095f134290f31f2790aa80f4dcef092f5e72f62ef",
+    "amount": 323605.11917639646
+   },
+   {
+    "block": 105503041,
+    "tx": "0x3908f26b6208637ad9fe4fd707e2daed58621fd82c80835850ae0118bc65efe2",
+    "amount": 332046.3479440383
+   },
+   {
+    "block": 105486403,
+    "tx": "0xa074f618cb9065cf1c24a1f62cee6dbde7b21a6c96cdf0f6ba9f3a39283e578c",
+    "amount": 331776.52060166467
+   },
+   {
+    "block": 103524644,
+    "tx": "0x7231a81eaf3dfea0851a9647ac66a040f7afd22238ff8422dd8eb72d5a01c6f0",
+    "amount": 198223.75541185465
+   },
+   {
+    "block": 103524543,
+    "tx": "0xefaadd89ed8f6dce1f81d35966c8228147d45aa9de1f2ea8c14a0c56df917744",
+    "amount": 366410.7733413385
+   },
+   {
+    "block": 98337554,
+    "tx": "0xeec7958c3b55c916b3914663ff89d3ad0ac22de5f8f71f12c79a1d85ddc9777a",
+    "amount": 189536.11865078384
+   },
+   {
+    "block": 98337423,
+    "tx": "0x8e86e8d4fa24de6fd71bb1654eece7b737e901e7aba40a193724c978cc1257a6",
+    "amount": 397314.45142426057
+   },
+   {
+    "block": 94816655,
+    "tx": "0x73b15c86ea7a7c507c0365e4499940cd6610ff646bf293e778b4286a644ca5c7",
+    "amount": 20806.444713635166
+   },
+   {
+    "block": 94814874,
+    "tx": "0x9c358d88a7983855eee42f359daa3b10ec98f522813b2ff87c373bfe391c3b04",
+    "amount": 176761.5332677287
+   },
+   {
+    "block": 94814533,
+    "tx": "0xe32735240fbca9539fe4d8af46175d680555dc8dd73d9990564e9b19d232c46c",
+    "amount": 177080.28873290663
+   },
+   {
+    "block": 94814249,
+    "tx": "0x5bb2432614ae8241a0a5cec594f6c75a3bf91acf2a2118335756761057ecc3b4",
+    "amount": 177316.88882264876
+   },
+   {
+    "block": 94813317,
+    "tx": "0x031f52e9895f20cf9cf9416d79ab9cd880a677231afc569e2011366c20e6e44f",
+    "amount": 177707.50030920983
+   },
+   {
+    "block": 94811614,
+    "tx": "0x20229c36445826dade22bdb950d86b687cb47deb90eae09e93772f03e30faf6d",
+    "amount": 90450.46392268283
+   },
+   {
+    "block": 94811043,
+    "tx": "0x9ad019c330b2a9a9f37e1e510ed79aa0285fb341315755aebd6bae96cfaf478e",
+    "amount": 181610.81004286453
+   },
+   {
+    "block": 94796346,
+    "tx": "0xd1d4f932117702f692fc769ec8a443a94c7afbb30481bead80a1e990fb995488",
+    "amount": 196396.07065130264
+   },
+   {
+    "block": 94789948,
+    "tx": "0xdc7ffc7d193dca5f80cfc6bceb3a3580344d68915a2547e1e918967558b7714d",
+    "amount": 174495.94251733113
+   },
+   {
+    "block": 94668588,
+    "tx": "0x671d47a662d11b863c9b77f80e29973efe97feae2ce8e03ee6e618c0177f89d6",
+    "amount": 152544.59749975326
+   },
+   {
+    "block": 94661300,
+    "tx": "0xabd2f76c79b16167bd234f9595e775f3362b2507af2ddb5921154847fb4bcb5b",
+    "amount": 138429.0159455577
+   },
+   {
+    "block": 94441885,
+    "tx": "0xe004271a19f4219f55daebd613760c396e69a7ee24b5d8d300a80c5b9a31f108",
+    "amount": 107528.40443169669
+   },
+   {
+    "block": 94441542,
+    "tx": "0xfea7421981f70d7b1636c8b5dfcde7089738348cf000c2ad40d599f9e2741fdb",
+    "amount": 107702.11989722443
+   },
+   {
+    "block": 94438297,
+    "tx": "0xfc7ae5504a71301de378e0bbfc9cb1a5f00fd3af1f5642477ee5f55751f1fcad",
+    "amount": 107580.17846276218
+   },
+   {
+    "block": 94436485,
+    "tx": "0x0963e8652fda109c36cacbf28818f47f88b2e5c948bea9562592138623e9d65d",
+    "amount": 53705.942974457845
+   },
+   {
+    "block": 93986126,
+    "tx": "0xd747051a4257c726b09b3435f12a7a8dfced8ce91fe4d6ff86d47cf3c41a0e54",
+    "amount": 96904.13278147049
+   }
+  ]
+ },
+ {
+  "wallet": "0x404804fd",
+  "ref_rem": 4842885.12197,
+  "bal": 4842885.1219701525,
+  "lots_amount": 4842885.1219701525,
+  "lots": 1,
+  "status": "complete",
+  "windows": 2,
+  "transfers": 1,
+  "ms": 940,
+  "ref_entry_at": "2026-11-22T11:38:07",
+  "my_entry_at": "2026-11-22T11:38:20",
+  "d_entry_min": 0,
+  "lots_detail": [
+   {
+    "block": 120599655,
+    "tx": "0x23a06897b21dff27e04c6ec3ff0b1932ece69dc4add3a116965c423110bd855b",
+    "amount": 4842885.1219701525
+   }
+  ]
+ },
+ {
+  "wallet": "0x811b8aa9",
+  "ref_rem": 2532906.930542,
+  "bal": 2532906.930541826,
+  "lots_amount": 2532906.930541826,
+  "lots": 2,
+  "status": "complete",
+  "windows": 3,
+  "transfers": 13,
+  "ms": 1186,
+  "ref_entry_at": "2026-11-06T02:17:13",
+  "my_entry_at": "2026-11-06T02:17:13",
+  "d_entry_min": 0,
+  "lots_detail": [
+   {
+    "block": 118387203,
+    "tx": "0x917be8b8017877dd942d8a3de142663f4ce27a02e50e6c0086a71391162cf8de",
+    "amount": 9686.125124496408
+   },
+   {
+    "block": 107224190,
+    "tx": "0x77e092c58bc4a4beb3f4753175342795587821bd0622a5e59351aacf11de1efb",
+    "amount": 2523220.8054173295
+   }
+  ]
+ },
+ {
+  "wallet": "0xd8e1cb73",
+  "ref_rem": 2196076.406064,
+  "bal": 2196076.4060647083,
+  "lots_amount": 2196076.4060647083,
+  "lots": 4,
+  "status": "complete",
+  "windows": 6,
+  "transfers": 6,
+  "ms": 1739,
+  "ref_entry_at": "2026-10-06T18:46:20",
+  "my_entry_at": "2026-10-06T18:46:10",
+  "d_entry_min": 0,
+  "lots_detail": [
+   {
+    "block": 104261441,
+    "tx": "0x442b7b153b841b40a5ac61152d0d4b651d100829bb143f4f4f929646a7e52799",
+    "amount": 1054825.719187982
+   },
+   {
+    "block": 87351134,
+    "tx": "0xb4659cd334edb7899213e11d3aafe6c3c9524e295c65ed5c6431301649386a23",
+    "amount": 6282.745034366148
+   },
+   {
+    "block": 81853197,
+    "tx": "0x5961b482d475b5805310a8e38fc24eb13c39b066de70a80f08dc0f9b4418d566",
+    "amount": 348295.54094742663
+   },
+   {
+    "block": 81852542,
+    "tx": "0xd1b1d44ef90ec542bd1c6b668d4fd38b1e930f2610015d160d27a7eb70283890",
+    "amount": 786672.4008949336
+   }
+  ]
+ },
+ {
+  "wallet": "0x2fa8f11f",
+  "ref_rem": 2031225.464169,
+  "bal": 2031225.4641688692,
+  "lots_amount": 2031225.4641688692,
+  "lots": 2,
+  "status": "complete",
+  "windows": 2,
+  "transfers": 2,
+  "ms": 957,
+  "ref_entry_at": "2026-11-22T13:10:25",
+  "my_entry_at": "2026-11-22T13:10:24",
+  "d_entry_min": 0,
+  "lots_detail": [
+   {
+    "block": 120825945,
+    "tx": "0x6e68016c019c5089b47756231a2e31ac96358814c56aa59e85684622cecc2c53",
+    "amount": 1014213.4520032747
+   },
+   {
+    "block": 120650446,
+    "tx": "0xb25fd599d720cda4d840a4e3253d1656368ce990fab51fb6ef9c866e9fe5f279",
+    "amount": 1017012.0121655945
+   }
+  ]
+ },
+ {
+  "wallet": "0x8a134ec2",
+  "ref_rem": 1693518.745925,
+  "bal": 1167590.4810856276,
+  "lots_amount": 1167590.4810856278,
+  "lots": 6,
+  "status": "complete",
+  "windows": 6,
+  "transfers": 142,
+  "ms": 1752,
+  "ref_entry_at": "2026-10-09T02:17:58",
+  "my_entry_at": "2026-10-09T02:17:59",
+  "d_entry_min": 0,
+  "lots_detail": [
+   {
+    "block": 120646828,
+    "tx": "0xbbde7aa3ae806df9a1358d201b9e502e5a288b0ab14d11a1d6bc72ab64a07270",
+    "amount": 157769.74653694828
+   },
+   {
+    "block": 83973220,
+    "tx": "0x6852030238ab87aafa9e311b68655a0337f1dbf3fd854db2cddcfa7176c20eb2",
+    "amount": 114727.02970117511
+   },
+   {
+    "block": 83914538,
+    "tx": "0x24ba291bb21f99eb8f00891e718d4061674a27eb97803f51416565c067467bf2",
+    "amount": 156564.53088692675
+   },
+   {
+    "block": 83905293,
+    "tx": "0x052ccf3fa403c6ae177ff03bb7376b7fadeebbc9035ca6fce0f797cf5f88f111",
+    "amount": 217417.24473334814
+   },
+   {
+    "block": 83902191,
+    "tx": "0x0fa35905629096df26deb0b65f29c8be94adedc0fca5e4303bac537dfda530c3",
+    "amount": 262455.5687168635
+   },
+   {
+    "block": 83800414,
+    "tx": "0x180cc8ca471b8d931ce63e3fb2356de84af36d411892c3ff0a455e855c333088",
+    "amount": 258656.3605103658
+   }
+  ]
+ },
+ {
+  "wallet": "0xb2e9d8d4",
+  "ref_rem": 1332333.99029,
+  "bal": 1332333.99029,
+  "lots_amount": 1332333.99029,
+  "lots": 2,
+  "status": "complete",
+  "windows": 4,
+  "transfers": 5,
+  "ms": 1362,
+  "ref_entry_at": "2026-10-21T03:58:18",
+  "my_entry_at": "2026-10-27T12:44:31",
+  "d_entry_min": 9166,
+  "lots_detail": [
+   {
+    "block": 99903843,
+    "tx": "0x79c6567c52258d8472c03b8444a22adc6beba45ed9afccf06b15b706b9b75acf",
+    "amount": 1000000
+   },
+   {
+    "block": 99252269,
+    "tx": "0xe7bc8d4a1929127c1bdde571631ac5776bbfe613befc6d4d3c9a273f9340456b",
+    "amount": 332333.99029
+   }
+  ]
+ },
+ {
+  "wallet": "0xc4afb9fa",
+  "ref_rem": 1148822.007963,
+  "bal": 1148822.0079640294,
+  "lots_amount": 1148822.0079640294,
+  "lots": 2,
+  "status": "complete",
+  "windows": 5,
+  "transfers": 3,
+  "ms": 1573,
+  "ref_entry_at": "2026-10-06T16:48:51",
+  "my_entry_at": "2026-10-20T18:38:19",
+  "d_entry_min": 20269,
+  "lots_detail": [
+   {
+    "block": 93664673,
+    "tx": "0x795df25c3752f58f305d6eedf93767c393cf3e4a56c03a0adc558967c1862a2b",
+    "amount": 800675.6961626445
+   },
+   {
+    "block": 93663904,
+    "tx": "0x85e72fcef8ac50f360142c4a271ddd45f6a9be5d5960173c87decd61043cad75",
+    "amount": 348146.3118013849
+   }
+  ]
+ },
+ {
+  "wallet": "0x9fb3d5c7",
+  "ref_rem": 811928.308584,
+  "bal": 811928.3085853981,
+  "lots_amount": 811928.3085853978,
+  "lots": 4,
+  "status": "complete",
+  "windows": 5,
+  "transfers": 30,
+  "ms": 1566,
+  "ref_entry_at": "2026-10-18T16:51:49",
+  "my_entry_at": "2026-10-18T16:51:47",
+  "d_entry_min": 0,
+  "lots_detail": [
+   {
+    "block": 91925178,
+    "tx": "0xde1e87d6ec300343930606885ac722a78f7ffb41a67081c06d91f1167fc0ef96",
+    "amount": 57163.672879538295
+   },
+   {
+    "block": 91925149,
+    "tx": "0x02e70defe460dc40cf8e9162fa44d4d55ef4c0ee272b10b334b2b6f934b4e351",
+    "amount": 224943.16744970944
+   },
+   {
+    "block": 91925118,
+    "tx": "0x07bc1a98a98fadf61a020b1fdce54d2533289f668475d0504f7b07292cb67fae",
+    "amount": 250509.73024611737
+   },
+   {
+    "block": 91925067,
+    "tx": "0x3d807b01273426a5e81d63b215a479517c8647b8b303bd38eef33b45bcb1ec62",
+    "amount": 279311.7380100327
+   }
+  ]
+ },
+ {
+  "wallet": "0xcc8d43d4",
+  "ref_rem": 606279.83023,
+  "bal": 606279.8302303443,
+  "lots_amount": 606279.8302303442,
+  "lots": 1,
+  "status": "complete",
+  "windows": 6,
+  "transfers": 2,
+  "ms": 1850,
+  "ref_entry_at": "2026-10-08T08:04:48",
+  "my_entry_at": "2026-10-08T08:04:54",
+  "d_entry_min": 0,
+  "lots_detail": [
+   {
+    "block": 83160017,
+    "tx": "0x438662fcfe48add9649730d962e3b5bee2b32270a568a74b5e3d35a213d5a5dd",
+    "amount": 606279.8302303442
+   }
+  ]
+ },
+ {
+  "wallet": "0x3add78a2",
+  "ref_rem": 427540.318746,
+  "bal": 427540.31874601834,
+  "lots_amount": 427540.3187460182,
+  "lots": 1,
+  "status": "complete",
+  "windows": 6,
+  "transfers": 4,
+  "ms": 1783,
+  "ref_entry_at": "2026-10-06T12:48:03",
+  "my_entry_at": "2026-10-06T12:48:04",
+  "d_entry_min": 0,
+  "lots_detail": [
+   {
+    "block": 81641787,
+    "tx": "0x0b4bd51770116dafa9da27dfe25f077d11c2204cc804cd66b2ead3878db0ac5b",
+    "amount": 427540.3187460182
+   }
+  ]
+ },
+ {
+  "wallet": "0xea764aba",
+  "ref_rem": 291313.040217,
+  "bal": 475737.4515534468,
+  "lots_amount": 475737.4515534468,
+  "lots": 2,
+  "status": "complete",
+  "windows": 6,
+  "transfers": 3,
+  "ms": 1815,
+  "ref_entry_at": "2026-10-20T12:34:25",
+  "my_entry_at": "2026-10-06T10:26:36",
+  "d_entry_min": -20288,
+  "lots_detail": [
+   {
+    "block": 93454471,
+    "tx": "0x11ba5206dc5ec1d14c86a9d14f8ba67d7dd9c7eaccaae4f8e71b8b2544e5d487",
+    "amount": 291313.0402170499
+   },
+   {
+    "block": 81558717,
+    "tx": "0x2d30761af0c3d7896c65459f4d5e353ae1f8899e9082cc41d217629badc7e7dc",
+    "amount": 184424.4113363969
+   }
+  ]
+ },
+ {
+  "wallet": "0x3bc296a6",
+  "ref_rem": 108552.121616,
+  "bal": 108552.12161552951,
+  "lots_amount": 108552.12161552951,
+  "lots": 1,
+  "status": "complete",
+  "windows": 2,
+  "transfers": 3,
+  "ms": 947,
+  "ref_entry_at": "2026-11-22T12:30:37",
+  "my_entry_at": "2026-11-22T12:30:33",
+  "d_entry_min": 0,
+  "lots_detail": [
+   {
+    "block": 120629205,
+    "tx": "0x492f74d8a8605b51b115bf58d98bc94cd336ed866c504aa5cc89d6d95017ed79",
+    "amount": 108552.12161552951
+   }
+  ]
+ },
+ {
+  "wallet": "0x92d6be8b",
+  "ref_rem": 73801.923869,
+  "bal": 73801.92386899388,
+  "lots_amount": 73801.92386899388,
+  "lots": 1,
+  "status": "complete",
+  "windows": 2,
+  "transfers": 1,
+  "ms": 917,
+  "ref_entry_at": "2026-11-21T15:31:22",
+  "my_entry_at": "2026-11-21T15:31:22",
+  "d_entry_min": 0,
+  "lots_detail": [
+   {
+    "block": 119976375,
+    "tx": "0xd3e0debfa03e01ee72b4421faf8d54e964be3ce62235e274feec532275a24a3e",
+    "amount": 73801.92386899388
+   }
+  ]
+ },
+ {
+  "wallet": "0xaa003db9",
+  "ref_rem": 65938.058367,
+  "bal": 65938.05836675083,
+  "lots_amount": 65938.05836675082,
+  "lots": 1,
+  "status": "complete",
+  "windows": 6,
+  "transfers": 2,
+  "ms": 1756,
+  "ref_entry_at": "2026-10-11T00:36:02",
+  "my_entry_at": "2026-10-11T00:35:59",
+  "d_entry_min": 0,
+  "lots_detail": [
+   {
+    "block": 85422708,
+    "tx": "0x0a73b87cc59fb601d4790256b6d2ed7b6eeb30ad3252c80337a04c788862ba93",
+    "amount": 65938.05836675082
+   }
+  ]
+ },
+ {
+  "wallet": "0xf11a345c",
+  "ref_rem": 46859.097374,
+  "bal": 46859.09737352622,
+  "lots_amount": 46859.09737352622,
+  "lots": 1,
+  "status": "complete",
+  "windows": 6,
+  "transfers": 2,
+  "ms": 1874,
+  "ref_entry_at": "2026-10-08T07:42:20",
+  "my_entry_at": "2026-10-08T07:42:20",
+  "d_entry_min": 0,
+  "lots_detail": [
+   {
+    "block": 83146894,
+    "tx": "0xd6589b53fd6adeaf1e403d18c69faadc7e0148f5ebcafdcac7d9c5c3e10dc125",
+    "amount": 46859.09737352622
+   }
+  ]
+ },
+ {
+  "wallet": "0xede4de8a",
+  "ref_rem": 11991.266721,
+  "bal": 11991.26672071324,
+  "lots_amount": 11991.266720713233,
+  "lots": 1,
+  "status": "complete",
+  "windows": 3,
+  "transfers": 5,
+  "ms": 1119,
+  "ref_entry_at": "2026-11-17T13:05:52",
+  "my_entry_at": "2026-11-17T13:05:52",
+  "d_entry_min": 0,
+  "lots_detail": [
+   {
+    "block": 116598499,
+    "tx": "0x45b11af22cd583c2da454b24c7e1fa9ffe3c634320538e35c49a058d3d3f56d5",
+    "amount": 11991.266720713233
+   }
+  ]
+ },
+ {
+  "wallet": "0x76089bbf",
+  "ref_rem": 3469.534273,
+  "bal": 3469.534272248568,
+  "lots_amount": 3469.534272248568,
+  "lots": 1,
+  "status": "complete",
+  "windows": 5,
+  "transfers": 3,
+  "ms": 1551,
+  "ref_entry_at": "2026-10-19T17:39:43",
+  "my_entry_at": "2026-10-19T17:39:50",
+  "d_entry_min": 0,
+  "lots_detail": [
+   {
+    "block": 92797826,
+    "tx": "0xe6341c465937e41e29d8d8f3bd90cdecba1b015202711118411e7cd24001e71f",
+    "amount": 3469.534272248568
+   }
+  ]
+ },
+ {
+  "wallet": "0xc7f9f203",
+  "ref_rem": 177.200529,
+  "bal": 177.20052997610856,
+  "lots_amount": 177.20052997610856,
+  "lots": 1,
+  "status": "complete",
+  "windows": 6,
+  "transfers": 2,
+  "ms": 1769,
+  "ref_entry_at": "2026-10-06T18:46:36",
+  "my_entry_at": "2026-10-06T18:46:26",
+  "d_entry_min": 0,
+  "lots_detail": [
+   {
+    "block": 81852701,
+    "tx": "0x8de3ca66da36e246947577f5fd65aa2c3821a47f505db7b433f557abcf3eaebe",
+    "amount": 177.20052997610856
+   }
+  ]
+ },
+ {
+  "wallet": "0x51b5ff39",
+  "ref_rem": 51.173568,
+  "bal": 51.17356797162709,
+  "lots_amount": 51.173567971622106,
+  "lots": 1,
+  "status": "complete",
+  "windows": 6,
+  "transfers": 2,
+  "ms": 1903,
+  "ref_entry_at": "2026-10-10T21:32:26",
+  "my_entry_at": "2026-10-10T21:31:30",
+  "d_entry_min": -1,
+  "lots_detail": [
+   {
+    "block": 85315848,
+    "tx": "0x40651dce3add188378976019630c8407aeff31f1f3c9c4a2e1c4762c4a93dafb",
+    "amount": 51.173567971622106
+   }
+  ]
+ }
+]
