@@ -103,6 +103,26 @@ export function bayView(key, store) {
     rows.push({ wallet: r.wallet, remaining: r.remaining, peak: Math.max(r.peak, r.remaining), buys: r.buys, entry: r.entry_usd, cost: r.cost_usd, priced: r.priced_amount,
       realized: r.realized_usd, entryAt: r.entry_at, acts: JSON.parse(r.acts) });
   }
+  // связные кошельки по всему графу; контрагент с числом собственных связей больше HUB считается хабом (контракт запуска, раздача), а не кошельком
+  const HUB = 20, outN = new Map(), inN = new Map();
+  for (const k of store.loadLinks(t.address).keys()) {
+    const [s, d] = k.split("|");
+    if (s === d) continue;
+    (outN.get(s) ?? outN.set(s, new Set()).get(s)).add(d);
+    (inN.get(d) ?? inN.set(d, new Set()).get(d)).add(s);
+  }
+  const degree = (w) => new Set([...(outN.get(w) ?? []), ...(inN.get(w) ?? [])]).size;
+  const hubCache = new Map();
+  const isHub = (w) => hubCache.get(w) ?? (hubCache.set(w, degree(w) > HUB), hubCache.get(w));
+  for (const r of rows) {
+    const o = outN.get(r.wallet) ?? new Set(), i = inN.get(r.wallet) ?? new Set();
+    const lk = { from: 0, to: 0, both: 0, hubs: 0 };
+    for (const x of new Set([...o, ...i])) {
+      if (isHub(x)) { lk.hubs++; continue; }
+      if (o.has(x) && i.has(x)) lk.both++; else if (i.has(x)) lk.from++; else lk.to++;
+    }
+    r.lk = lk;
+  }
   const set = new Set(rows.map((r) => r.wallet));
   const links = [];
   for (const w of set) for (const e of store.linksOf(t.address, w)) if (e.src === w && set.has(e.dst)) links.push([e.src, e.dst, e.tokens, e.n]);
