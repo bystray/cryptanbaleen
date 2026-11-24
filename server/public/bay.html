@@ -49,10 +49,16 @@
   .lm-bay-dw { display:flex; flex-direction:column; align-items:flex-start; gap:2px; }
   .lm-dots { display:inline-flex; align-items:center; gap:3px; padding:2px 3px; border-radius:6px; cursor:pointer; min-height:12px; }
   .lm-dots:hover, .lm-dots:focus-visible { background:color-mix(in srgb, var(--accent) 12%, transparent); outline:none; }
-  .dot { display:inline-block; width:6px; height:6px; border-radius:50%; }
-  .dot.from { background:#378ADD; } .dot.to { background:#888780; } .dot.both { background:linear-gradient(90deg,#378ADD 50%,#888780 50%); }
-  .dot.hub { width:6px; height:6px; border-radius:1px; transform:rotate(45deg); background:transparent; border:1.2px solid #888780; margin-left:2px; }
-  .dots-more { font-size:10px; color:var(--text-muted); line-height:1; }
+  .dot { display:inline-block; width:8px; height:8px; flex:none; }
+  .dot.from { background:#378ADD; clip-path:polygon(100% 0, 0 50%, 100% 100%); }
+  .dot.to { background:#888780; clip-path:polygon(0 0, 100% 50%, 0 100%); }
+  .dot.both { background:linear-gradient(90deg,#378ADD 50%,#888780 50%); clip-path:polygon(50% 0, 100% 50%, 50% 100%, 0 50%); }
+  .dot.hub { width:6px; height:6px; transform:rotate(45deg); background:transparent; border:1.2px solid #888780; margin:0 2px; }
+  .lm-dots .grp { display:inline-flex; align-items:center; gap:2px; }
+  .lm-dots .grp .num { font-size:10px; line-height:1; color:var(--text-secondary); font-variant-numeric:tabular-nums; }
+  .lm-dots .sep { display:inline-block; width:1px; height:9px; background:var(--border-strong); margin:0 3px; }
+  .lk-legend { display:inline-flex; flex-wrap:wrap; gap:4px 12px; font-size:12px; color:var(--text-muted); align-items:center; }
+  .lk-legend span { display:inline-flex; align-items:center; gap:4px; }
   .lm-links { position:absolute; left:0; top:0; pointer-events:none; z-index:4; overflow:visible; }
   .bay-fig.lk-self { outline:2px solid var(--accent); outline-offset:3px; border-radius:6px; }
   .bay-fig.lk-rel { outline:2px dashed #e6b400; outline-offset:3px; border-radius:6px; }
@@ -128,7 +134,8 @@ function fishDir(e, dolphin) {
 
 const tagWallet = (wallet, fig) => { fig.dataset.wallet = wallet; return fig; };
 
-/* Точки связных кошельков под фигурой: до пяти, дальше «+N»; число и состав в подсказке. */
+/* Связные кошельки под фигурой: направление формой. ◀ пришло (кошелёк получил токены от связного), ▶ ушло (кошелёк отправил связному),
+   ◆ оба направления, ◇ контракт-хаб. Слева приходы, справа уходы, между ними разделитель; больше пяти — числами. */
 const DOTS_MAX = 5;
 function dotted(r, fig) {
   const lk = r.lk;
@@ -137,61 +144,87 @@ function dotted(r, fig) {
   const wrap = el("div", "lm-bay-dw");
   wrap.appendChild(fig);
   const row = el("div", "lm-dots"); row.dataset.w = r.wallet; row.setAttribute("role", "button"); row.tabIndex = 0;
-  row.title = (total ? "Связных кошельков: " + total + " (получал от: " + lk.from + ", отправлял: " + lk.to + ", оба направления: " + lk.both + ")" : "Связных кошельков нет") + (lk.hubs ? ". Получено от контракта-хаба: " + lk.hubs : "") + ". Нажмите, чтобы показать линии";
-  const kinds = [["from", lk.from], ["to", lk.to], ["both", lk.both]];
-  let left = DOTS_MAX;
-  for (const [k, n] of kinds) for (let i = 0; i < n && left > 0; i++, left--) row.appendChild(el("i", "dot " + k));
-  if (total > DOTS_MAX) row.appendChild(el("span", "dots-more", "+" + (total - DOTS_MAX)));
+  row.title = (total ? "Связных кошельков: " + total + ". ◀ пришло от: " + lk.from + ", ▶ ушло к: " + lk.to + ", ◆ в обе стороны: " + lk.both + "." : "Связных кошельков нет.") +
+    (lk.hubs ? " ◇ Получено от контракта-хаба: " + lk.hubs + "." : "") + " Нажмите, чтобы показать линии.";
+  const group = (cls, n, glyphFirst) => {
+    const g = el("span", "grp " + cls);
+    if (total <= DOTS_MAX) for (let i = 0; i < n; i++) g.appendChild(el("i", "dot " + cls));
+    else { const t = el("span", "num", String(n)); const d = el("i", "dot " + cls); if (glyphFirst) g.append(d, t); else g.append(t, d); }
+    return g;
+  };
+  if (lk.from) row.appendChild(group("from", lk.from, true));
+  if (lk.both) row.appendChild(group("both", lk.both, true));
+  if (lk.from && lk.to) row.appendChild(el("span", "sep"));
+  if (lk.to) row.appendChild(group("to", lk.to, false));
   if (lk.hubs) row.appendChild(el("i", "dot hub"));
   row.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); row.click(); } });
   wrap.appendChild(row);
   return wrap;
 }
 
-/* Связные кошельки: при наведении на фигуру подсвечиваются те, с кем был обмен переводами вне пула, и рисуются линии от отправителя к получателю. */
+/* Связные кошельки: при наведении на фигуру (или после клика по её точкам) подсвечиваются те, с кем был обмен переводами вне пула, и рисуются стрелки
+   от отправителя к получателю: синяя — приход к выбранной фигуре, серая — уход от неё. */
 function wireLinks(list, links, rows) {
   const adj = new Map(), byPair = new Map();
   for (const [a, b, tok, n] of links) {
     (adj.get(a) ?? adj.set(a, new Set()).get(a)).add(b); (adj.get(b) ?? adj.set(b, new Set()).get(b)).add(a);
     byPair.set(a + ">" + b, { tok, n });
   }
-  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  const NS = "http://www.w3.org/2000/svg";
+  const svg = document.createElementNS(NS, "svg");
   svg.setAttribute("class", "lm-links"); list.appendChild(svg);
   const figs = new Map();
   list.querySelectorAll(".bay-fig[data-wallet]").forEach((f) => figs.set(f.dataset.wallet, f));
+  const defs = () => {
+    const d = document.createElementNS(NS, "defs");
+    for (const [id, color] of [["ar-in", "#378ADD"], ["ar-out", "#888780"]]) {
+      const m = document.createElementNS(NS, "marker");
+      for (const [k, v] of Object.entries({ id, viewBox: "0 0 10 10", refX: "9", refY: "5", markerWidth: "8", markerHeight: "8", orient: "auto-start-reverse" })) m.setAttribute(k, v);
+      const p = document.createElementNS(NS, "path"); p.setAttribute("d", "M0,0 L10,5 L0,10 z"); p.setAttribute("fill", color); m.appendChild(p); d.appendChild(m);
+    }
+    return d;
+  };
   const clear = () => { svg.replaceChildren(); list.querySelectorAll(".lk-self,.lk-rel").forEach((f) => f.classList.remove("lk-self", "lk-rel")); };
-  const centre = (f, lr) => { const r = f.getBoundingClientRect(); return [r.left + r.width / 2 - lr.left, r.top + r.height / 2 - lr.top]; };
+  const geom = (f, lr) => { const r = f.getBoundingClientRect(); return { x: r.left + r.width / 2 - lr.left, y: r.top + r.height / 2 - lr.top, rad: Math.min(r.width, r.height) / 2 + 4 }; };
+  /* Отрезок от центра a к центру b, укороченный на радиусы фигур, со сдвигом вбок, чтобы встречные стрелки не сливались. */
+  const seg = (a, b, shift) => {
+    const dx = b.x - a.x, dy = b.y - a.y, len = Math.hypot(dx, dy) || 1, ux = dx / len, uy = dy / len, nx = -uy * shift, ny = ux * shift;
+    return [a.x + ux * a.rad + nx, a.y + uy * a.rad + ny, b.x - ux * b.rad + nx, b.y - uy * b.rad + ny];
+  };
+  const arrow = (a, b, color, marker, shift) => {
+    const [x1, y1, x2, y2] = seg(a, b, shift);
+    const ln = document.createElementNS(NS, "line");
+    for (const [k, v] of Object.entries({ x1, y1, x2, y2, stroke: color, "stroke-width": 1.6, opacity: 0.9, "marker-end": "url(#" + marker + ")" })) ln.setAttribute(k, v);
+    svg.appendChild(ln);
+  };
   const mark = (w) => {
     clear();
     const me = figs.get(w), rel = adj.get(w);
     if (!me || !rel) return;
     me.classList.add("lk-self");
-    const lr = list.getBoundingClientRect(), [mx, my] = centre(me, lr);
+    const lr = list.getBoundingClientRect(), a = geom(me, lr);
     svg.setAttribute("width", lr.width); svg.setAttribute("height", lr.height);
+    svg.appendChild(defs());
     for (const o of rel) {
       const f = figs.get(o); if (!f) continue;
       f.classList.add("lk-rel");
-      const [ox, oy] = centre(f, lr), out = byPair.has(w + ">" + o), [x1, y1, x2, y2] = out ? [mx, my, ox, oy] : [ox, oy, mx, my];
-      const ln = document.createElementNS("http://www.w3.org/2000/svg", "line");
-      for (const [k, v] of Object.entries({ x1, y1, x2, y2, stroke: "var(--accent)", "stroke-width": 1.6, "stroke-dasharray": "5 3", opacity: 0.85 })) ln.setAttribute(k, v);
-      svg.appendChild(ln);
-      const dot = document.createElementNS("http://www.w3.org/2000/svg", "circle");
-      for (const [k, v] of Object.entries({ cx: x2, cy: y2, r: 3.5, fill: "var(--accent)" })) dot.setAttribute(k, v);
-      svg.appendChild(dot);
+      const b = geom(f, lr), out = byPair.has(w + ">" + o), inn = byPair.has(o + ">" + w), both = out && inn;
+      if (out) arrow(a, b, "#888780", "ar-out", both ? 3 : 0);
+      if (inn) arrow(b, a, "#378ADD", "ar-in", both ? 3 : 0);
     }
   };
   if (ST.links) {
     list.addEventListener("pointerover", (e) => { const f = e.target.closest(".bay-fig[data-wallet]"); if (f) mark(f.dataset.wallet); });
     list.addEventListener("pointerleave", () => { if (ST.pin) mark(ST.pin); else clear(); });
   }
-  /* Клик по точкам закрепляет линии этой фигуры; повторный клик или клик мимо снимает. */
+  /* Клик по точкам закрепляет стрелки этой фигуры; повторный клик или клик по фону списка снимает. */
   list.addEventListener("click", (e) => {
     const dots = e.target.closest(".lm-dots");
     if (dots) { ST.pin = ST.pin === dots.dataset.w ? null : dots.dataset.w; if (ST.pin) mark(ST.pin); else clear(); } else if (!e.target.closest(".bay-fig")) { ST.pin = null; clear(); }
   });
   if (ST.pin) requestAnimationFrame(() => mark(ST.pin));
   const linked = new Set(links.flatMap(([a, b]) => [a, b]));
-  list.parentElement.insertBefore(el("p", "legend", "Точки под фигурой — связные кошельки: с кем был обмен токеном переводами вне пула (синяя — получал от него, серая — отправлял ему, половинчатая — оба направления, ромб — получено от контракта-хаба). Нажмите на точки, чтобы увидеть линии" + (ST.links ? " (или просто наведите на фигуру)" : "") + ". Линия идёт от отправителя к получателю. Между показанными фигурами связей: " + nf(0).format(links.length) + ", связаны " + nf(0).format(linked.size) + " фигур."), list);
+  list.parentElement.insertBefore(el("p", "legend", "Нажмите на значки связей под фигурой" + (ST.links ? " (или наведите на фигуру)" : "") + ", чтобы увидеть стрелки от отправителя к получателю. Между показанными фигурами связей: " + nf(0).format(links.length) + ", связаны " + nf(0).format(linked.size) + " фигур."), list);
 }
 
 function render() {
@@ -221,7 +254,10 @@ function render() {
   set.append(rng, out);
   const lk = el("button", "chip", "Связные кошельки"); lk.setAttribute("aria-pressed", String(ST.links)); lk.title = "При наведении на фигуру подсвечиваются кошельки, с которыми она обменивалась токеном переводами вне пула";
   lk.onclick = () => { ST.links = !ST.links; render(); };
-  bar.append(u1, set, lk);
+  const leg = el("span", "lk-legend");
+  leg.innerHTML = '<span><i class="dot from"></i>пришло</span><span><i class="dot to"></i>ушло</span><span><i class="dot both"></i>в обе стороны</span><span><i class="dot hub"></i>контракт-хаб</span>';
+  leg.title = "Значки под фигурой: связные кошельки (переводы токена вне пула). Слева приходы, справа уходы.";
+  bar.append(u1, set, lk, leg);
   const mechHolders = mechs.filter((m) => m.remaining >= 0.2 * m.peak);
   if (mechs.length) {
     const chip = el("button", "chip exit", `Внизу ${mechs.length} механических хищников без цены входа · держат ${nf(1).format(mechHolders.reduce((s, m) => s + m.pct, 0))} % эмиссии ↓`);
