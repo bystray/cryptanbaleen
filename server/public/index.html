@@ -11,6 +11,7 @@
   body { margin:0; background:var(--bg); color:var(--ink); font:14px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; }
   header { padding:18px 24px 0; display:flex; flex-wrap:wrap; align-items:center; gap:12px 20px; }
   h1 { font-size:18px; margin:0; font-weight:650; }
+  .nav a { color:var(--mute); text-decoration:none; margin-right:14px; } .nav a.on { color:var(--accent); font-weight:600; }
   .tabs { display:flex; gap:6px; flex-wrap:wrap; }
   .tab { padding:6px 12px; border:1px solid var(--line); border-radius:8px; background:var(--card); cursor:pointer; color:var(--ink); font:inherit; }
   .tab[aria-selected="true"] { border-color:var(--accent); color:var(--accent); font-weight:600; }
@@ -59,6 +60,7 @@
 <body>
 <header>
   <h1>Позиции держателей</h1>
+  <nav class="nav"><a href="/" class="on">Позиции</a><a href="/bay.html" id="navbay">Залив</a></nav>
   <div class="tabs" id="tabs" role="tablist"></div>
 </header>
 <main>
@@ -103,7 +105,10 @@ async function load(key) {
   history.replaceState(null, "", "?t=" + key);
   document.querySelectorAll(".tab").forEach((b) => b.setAttribute("aria-selected", b.dataset.k === key));
   state.data = await api("/api/token?key=" + key);
+  $("#navbay").href = "/bay.html?t=" + key;
   render();
+  const w = new URLSearchParams(location.search).get("w");
+  if (w) openWallet(w);
 }
 
 function derive(r, p) {

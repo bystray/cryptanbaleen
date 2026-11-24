@@ -34,7 +34,7 @@ export function makeClient(chain) {
         return j.result;
       } catch (e) {
         if (e.rpc || i === tries - 1) throw e;
-        await new Promise((r) => setTimeout(r, 1500 * (i + 1)));
+        await new Promise((r) => setTimeout(r, e.message === "HTTP 429" ? Math.min(20000, 1500 * 2 ** i) : 1500 * (i + 1)));
       }
     }
   }

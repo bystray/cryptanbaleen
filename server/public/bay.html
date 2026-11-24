@@ -1,0 +1,257 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Залив — Robinhood Chain</title>
+<style>
+  :root { --bg-page:#f6f7f9; --bg-surface:#fff; --surface-1:#fff; --text-primary:#15181d; --text-secondary:#454c58; --text-muted:#6a7280; --border:#e3e6eb; --border-strong:#c9cfd8; --accent:#2f6bff;
+    --buy:#1D9E75; --sell:#E24B4A; --warn:#9A6B00; --shadow-2:0 4px 14px rgba(20,30,60,.18); }
+  @media (prefers-color-scheme: dark) { :root { --bg-page:#0e1217; --bg-surface:#161b22; --surface-1:#161b22; --text-primary:#e8ebf0; --text-secondary:#b5bdc9; --text-muted:#8b94a3; --border:#262c35; --border-strong:#39414d; --accent:#6c93ff; --shadow-2:0 4px 14px rgba(0,0,0,.5); } }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg-page); color:var(--text-primary); font:14px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; }
+  header { padding:18px 24px 0; display:flex; flex-wrap:wrap; align-items:center; gap:10px 20px; }
+  h1 { font-size:18px; margin:0; font-weight:650; }
+  nav a { color:var(--text-muted); text-decoration:none; margin-right:14px; } nav a.on { color:var(--accent); font-weight:600; }
+  .tabs { display:flex; gap:6px; flex-wrap:wrap; }
+  .tab { padding:6px 12px; border:1px solid var(--border); border-radius:8px; background:var(--bg-surface); cursor:pointer; color:var(--text-primary); font:inherit; }
+  .tab[aria-selected="true"] { border-color:var(--accent); color:var(--accent); font-weight:600; }
+  main { padding:12px 24px 40px; max-width:1100px; margin:0 auto; }
+  h2 { margin:0 0 4px; font-size:20px; } .muted { color:var(--text-muted); margin:4px 0; }
+  .lm-bay-bar { display:flex; align-items:center; gap:8px 14px; flex-wrap:wrap; margin:10px 0; }
+  .chip { cursor:pointer; padding:4px 12px; border:1px solid var(--border-strong); border-radius:999px; font:inherit; font-size:12px; color:var(--text-primary); background:var(--surface-1); }
+  .chip[aria-pressed="true"] { border-color:var(--accent); color:var(--accent); }
+  .chip.exit { border-color:var(--sell); white-space:normal; text-align:left; line-height:1.35; }
+  .set { display:flex; align-items:center; gap:8px; font-size:12px; color:var(--text-secondary); }
+  .set input[type=range] { width:120px; } .set output { min-width:44px; color:var(--text-primary); }
+  .lm-bay-list { position:relative; margin-top:12px; border:1px solid var(--border); border-radius:8px; padding:4px 0; background:var(--bg-surface); }
+  .lm-bay-row { display:grid; grid-template-columns:96px 72px minmax(0,1fr); gap:12px; padding:8px 16px; border-top:1px solid var(--border); align-items:center; }
+  .lm-bay-row.lm-bay-head { border-top:0; font-size:12px; color:var(--text-muted); padding-top:4px; padding-bottom:4px; }
+  .lm-bay-c { font-size:13px; white-space:nowrap; } .lm-bay-r { text-align:right; }
+  .lm-bay-fish { display:flex; flex-wrap:wrap; align-items:center; gap:4px 6px; min-height:24px; }
+  .lm-bay-fish .bay-fig { display:block; } .lm-bay-fish .bay-fig[tabindex] { cursor:pointer; }
+  .lm-bay-fish .bay-fig[tabindex]:focus-visible { outline:2px solid var(--accent); outline-offset:2px; border-radius:4px; }
+  .lm-bay-wh { display:flex; flex-direction:column; align-items:flex-start; gap:3px; }
+  .lm-bay-pnl { display:flex; height:5px; border-radius:3px; overflow:hidden; background:var(--border); }
+  .lm-bay-pnl i { display:block; height:100%; } .pn-ru { background:#1D9E75; } .pn-rd { background:#E24B4A; }
+  .pn-ou { background:repeating-linear-gradient(45deg,#1D9E75 0 2px,#9FE1CB 2px 4px); } .pn-od { background:repeating-linear-gradient(45deg,#E24B4A 0 2px,#F7C1C1 2px 4px); }
+  .lm-bay-sub { grid-column:1 / 3; color:var(--text-muted); font-size:12px; }
+  .lm-bay-more { all:unset; cursor:pointer; color:var(--accent); font-size:12px; padding:0 4px; }
+  .line { padding:0 16px; border-top:1px solid var(--border); position:relative; height:22px; display:flex; align-items:center; font-size:11px; }
+  .line::before { content:""; position:absolute; left:0; right:0; top:50%; border-top:2px solid var(--accent); }
+  .line.med::before { border-top:1px dashed var(--text-muted); } .line.mid::before { border-top:1px dotted var(--text-muted); }
+  .line span { position:relative; background:var(--bg-surface); padding:0 8px; margin-left:104px; border-radius:10px; border:1px solid var(--border-strong); color:var(--text-secondary); }
+  .line.mkt span { color:var(--accent); border-color:var(--accent); }
+  .mech { margin:10px 0 4px; border:1px dashed var(--border-strong); border-radius:10px; overflow:hidden; }
+  .mech-h { padding:6px 10px; font-size:12px; color:var(--text-secondary); background:var(--surface-1); }
+  .mech .lm-bay-row { border-top:1px solid var(--border); }
+  .legend { font-size:12px; color:var(--text-muted); }
+  .err { color:var(--sell); }
+</style>
+</head>
+<body>
+<header>
+  <h1>Залив</h1>
+  <nav><a href="/" id="navpos">Позиции</a><a href="/bay.html" class="on">Залив</a></nav>
+  <div class="tabs" id="tabs"></div>
+</header>
+<main id="main"><p class="muted">Загрузка…</p></main>
+<script type="module">
+import { bayFigure, bayW, bayMechW } from "/bay-fig.js";
+
+const $ = (s) => document.querySelector(s);
+const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+const num = (v) => (v == null || Number.isNaN(Number(v)) ? null : Number(v));
+const nf = (d) => new Intl.NumberFormat("ru-RU", { maximumFractionDigits: d, minimumFractionDigits: d });
+const short = (a) => a.slice(0, 6) + "…" + a.slice(-4);
+const pct2 = (v) => nf(2).format(v) + " %";
+const fmtMoney = (v) => (v < 0 ? "−" : "+") + "$" + (Math.abs(v) >= 1000 ? nf(0).format(Math.abs(v)) : nf(2).format(Math.abs(v)));
+const cap = (v) => v >= 1e6 ? "$" + nf(2).format(v / 1e6) + "M" : v >= 1e3 ? "$" + nf(1).format(v / 1e3) + "k" : "$" + nf(0).format(v);
+const price = (v) => "$" + Number(v.toPrecision(3)).toLocaleString("ru-RU", { maximumSignificantDigits: 3, minimumFractionDigits: 0, maximumFractionDigits: 10 });
+
+const ST = { key: new URLSearchParams(location.search).get("t"), data: null, unit: "cap", days: 3, open: new Set() };
+const BAY_W = 440;
+let bayN = 0;
+
+async function api(path) { const r = await fetch(path); const j = await r.json(); if (!r.ok) throw new Error(j.error || r.status); return j; }
+
+async function init() {
+  const list = await api("/api/tokens");
+  $("#tabs").innerHTML = list.map((t) => `<button class="tab" data-k="${t.key}" ${t.built ? "" : "disabled"}>${t.symbol}</button>`).join("");
+  $("#tabs").onclick = (e) => { const b = e.target.closest(".tab"); if (b && !b.disabled) load(b.dataset.k); };
+  load(ST.key || (list.find((t) => t.built) || {}).key);
+}
+async function load(key) {
+  ST.key = key; ST.open.clear();
+  history.replaceState(null, "", "?t=" + key);
+  $("#navpos").href = "/?t=" + key;
+  document.querySelectorAll(".tab").forEach((b) => b.setAttribute("aria-selected", b.dataset.k === key));
+  ST.data = await api("/api/bay?key=" + key);
+  render();
+}
+
+/* Активность и направление за период: те же правила, что в основном проекте (bayDirOf, bayFishDirOf в app/longs.html) */
+function activity(rows, days, now) {
+  const span = days * 86_400_000, out = new Map();
+  let max = 0;
+  for (const r of rows) {
+    let buys = 0, sells = 0, score = 0;
+    for (const [t, s] of r.acts) { const age = now - t; if (age < 0 || age > span) continue; score += 1 - age / span; if (s > 0) buys++; else sells++; }
+    out.set(r.wallet, { buys, sells, score }); if (score > max) max = score;
+  }
+  for (const e of out.values()) e.act = max > 0 ? e.score / max : 0;
+  return out;
+}
+const WHALE_DIR_MIN = 0.6, WHALE_PITCH = [4, 14], FISH_PITCH_MAX = 25, DOLPHIN_LEAP_MIN = 0.6;
+function whaleDir(e) {
+  const n = e ? e.buys + e.sells : 0; if (!n) return null;
+  if (e.buys / n >= WHALE_DIR_MIN) return { fountain: true, pitch: 0 };
+  if (e.sells / n >= WHALE_DIR_MIN) { const t = (e.sells / n - WHALE_DIR_MIN) / (1 - WHALE_DIR_MIN); return { fountain: false, pitch: WHALE_PITCH[0] + (WHALE_PITCH[1] - WHALE_PITCH[0]) * t }; }
+  return null;
+}
+function fishDir(e, dolphin) {
+  const n = e ? e.buys + e.sells : 0; if (!n) return null;
+  const pitch = FISH_PITCH_MAX * (e.sells - e.buys) / n;
+  return Math.abs(pitch) < 1 ? null : { fountain: false, pitch, leap: !!dolphin && e.buys / n >= DOLPHIN_LEAP_MIN };
+}
+
+function render() {
+  const d = ST.data, main = $("#main");
+  main.textContent = ""; bayN = 0;
+  main.appendChild(el("h2", null, "Залив " + d.symbol));
+  main.appendChild(el("p", "muted", "Киты (от 1 % эмиссии) и средние кошельки (0,1–1 %) по цене входа. Данные считаются потоком по журналу цепи."));
+  main.appendChild(el("p", "legend", "Размер — доля эмиссии · цвет и живость — вход относительно рынка · скорость — сделки за период · наклон и фонтан — покупки или продажи · полоска под фигурой: плотная — зафиксировано продажами, штриховка — открытая часть · внизу — механические хищники без цены входа"));
+  if (!d.built) { main.appendChild(el("p", "err", "Данные не собраны: npm run build")); return; }
+  const sup = d.supply, rate = d.price;
+  const now = Math.max(d.priceAt || 0, ...d.rows.flatMap((r) => r.acts.map((a) => a[0])), 0) || Date.now();
+  const act = activity(d.rows, ST.days, now);
+  const enriched = d.rows.map((r) => ({ ...r, pct: r.remaining / sup * 100, peakPct: r.peak / sup * 100, e: r.entry > 0 ? r.entry : null }));
+  const ws = enriched.filter((r) => r.pct >= 1 && r.e).sort((a, b) => b.e - a.e);
+  const fish = enriched.filter((r) => r.pct < 1 && r.pct >= 0.1 && r.e);
+  const mechs = enriched.filter((r) => !r.e && (r.pct >= 0.1 || (r.peakPct >= 1 && r.buys === 0)));
+  const unit = ST.unit, fmtE = (p) => (unit === "cap" ? cap(p * sup) : price(p));
+  const openOf = (r) => (r.priced > 0 && rate > 0 ? r.priced * rate - r.cost : null);
+
+  // панель управления
+  const bar = el("div", "lm-bay-bar");
+  const u1 = el("button", "chip", unit === "cap" ? "Вход: капитализация" : "Вход: цена"); u1.setAttribute("aria-pressed", "true");
+  u1.onclick = () => { ST.unit = unit === "cap" ? "price" : "cap"; render(); };
+  const set = el("label", "set"); set.append("Сделки за период ");
+  const rng = el("input"); rng.type = "range"; rng.min = 1; rng.max = 14; rng.value = ST.days;
+  const out = el("output", null, ST.days + " дн"); rng.oninput = () => { out.textContent = rng.value + " дн"; }; rng.onchange = () => { ST.days = +rng.value; render(); };
+  set.append(rng, out);
+  bar.append(u1, set);
+  const mechHolders = mechs.filter((m) => m.remaining >= 0.2 * m.peak);
+  if (mechs.length) {
+    const chip = el("button", "chip exit", `Внизу ${mechs.length} механических хищников без цены входа · держат ${nf(1).format(mechHolders.reduce((s, m) => s + m.pct, 0))} % эмиссии ↓`);
+    chip.onclick = () => $("#mech")?.scrollIntoView({ behavior: "smooth", block: "center" });
+    bar.append(chip);
+  }
+  main.appendChild(bar);
+  main.appendChild(el("p", "legend", `Показано кошельков: ${nf(0).format(ws.length)} китов, ${nf(0).format(fish.length)} средних, ${nf(0).format(mechs.length)} без цены входа. Мельче 0,1 % эмиссии не показаны: ${nf(0).format(d.hiddenN)} кошельков, ${nf(1).format(d.hiddenPct)} % эмиссии` + (d.burnedPct > 0.01 ? `; сожжено ${nf(1).format(d.burnedPct)} %` : "") + "."));
+
+  const figure = (r, o) => bayFigure({
+    whale: !!o.whale, pct: o.pct, mine: false, tip: o.tip, entry: o.entryForState ?? r.e, rate, index: bayN++, dolphin: !!o.dolphin, mech: o.mech, gone: !!o.gone,
+    act: act.get(r.wallet)?.act ?? 0, dir: o.whale ? whaleDir(act.get(r.wallet)) : o.mech ? null : fishDir(act.get(r.wallet), o.dolphin),
+    onOpen: () => { location.href = `/?t=${ST.key}&w=${r.wallet}`; },
+  });
+  const pnlFig = (fig, widthPx, rz, op) => {
+    const sum = Math.abs(rz) + Math.abs(op || 0);
+    if (!(sum >= 0.005)) return fig;
+    const wrap = el("div", "lm-bay-wh"), b = el("div", "lm-bay-pnl"); b.style.width = widthPx + "px";
+    for (const [v, c] of [[rz, rz >= 0 ? "pn-ru" : "pn-rd"], [op || 0, (op || 0) >= 0 ? "pn-ou" : "pn-od"]]) { if (Math.abs(v) < 0.005) continue; const s = el("i", c); s.style.width = (Math.abs(v) / sum * 100) + "%"; b.appendChild(s); }
+    wrap.append(fig, b); return wrap;
+  };
+  const pnlTxt = (rz, op) => (Math.abs(rz) >= 0.005 || op != null ? " · итого " + fmtMoney(rz + (op || 0)) + (Math.abs(rz) >= 0.005 ? ", продал " + fmtMoney(rz) : "") + (op != null ? ", открытая часть " + fmtMoney(op) : "") : "");
+
+  const flocks = ws.map(() => []), end = [];
+  for (const f of fish) { const k = ws.findIndex((w) => w.e < f.e); (k === -1 ? end : flocks[k]).push(f); }
+
+  const flock = (whale, list, key) => {
+    const box = el("div", "lm-bay-fish");
+    const sorted = list.slice().sort((a, b) => (b.peakPct >= 1) - (a.peakPct >= 1) || b.pct - a.pct);
+    const open = ST.open.has(key);
+    let budget = 2 * BAY_W;
+    if (whale) {
+      const rz = whale.realized, op = openOf(whale);
+      const tip = short(whale.wallet) + " · " + pct2(whale.pct) + " эмиссии · вход " + fmtE(whale.e) + pnlTxt(rz, op);
+      box.appendChild(pnlFig(figure(whale, { whale: true, pct: whale.pct, tip }), bayW(whale.pct, true), rz, op));
+      budget -= bayW(whale.pct, true) + 6;
+    }
+    let shown = 0;
+    for (const f of sorted) {
+      const w = bayW(f.pct) + 6;
+      if (!open && (budget -= w) < 0) break;
+      shown++;
+      const ex = f.peakPct >= 1;
+      const rz = ex ? f.realized : null, op = ex ? openOf(f) : null;
+      const tip = short(f.wallet) + " · " + pct2(f.pct) + " эмиссии · вход " + fmtE(f.e) + (ex ? " · была китом (пик " + pct2(f.peakPct) + ")" + pnlTxt(rz, op) : "");
+      const fig = figure(f, { pct: f.pct, tip, dolphin: ex });
+      box.appendChild(rz != null ? pnlFig(fig, bayW(f.pct), rz, op) : fig);
+    }
+    if (shown < sorted.length || (open && sorted.length > 1)) {
+      const hidden = sorted.slice(shown).reduce((a, f) => a + f.pct, 0);
+      const more = el("button", "lm-bay-more", open ? "свернуть" : "ещё " + (sorted.length - shown) + " · " + nf(1).format(hidden) + " %");
+      more.onclick = () => { if (open) ST.open.delete(key); else ST.open.add(key); render(); };
+      box.appendChild(more);
+    }
+    return box;
+  };
+
+  const med = (a) => (a.length ? (a.length % 2 ? a[a.length >> 1] : (a[(a.length >> 1) - 1] + a[a.length >> 1]) / 2) : null);
+  const medianW = med(ws.map((r) => r.e).sort((a, b) => a - b));
+  const medianM = med(fish.map((r) => r.e).sort((a, b) => a - b));
+  const lines = [];
+  if (rate > 0) lines.push({ p: rate, strict: false, cls: "mkt", text: "Рынок сейчас · " + fmtE(rate) });
+  if (medianW != null) lines.push({ p: medianW, strict: true, cls: "med", text: "Медиана китов · " + fmtE(medianW) });
+  if (medianM != null) lines.push({ p: medianM, strict: true, cls: "mid", text: "Медиана средних · " + fmtE(medianM) });
+  for (const l of lines) { const i = ws.findIndex((r) => (l.strict ? r.e < l.p : r.e <= l.p)); l.at = i === -1 ? ws.length : i; }
+  const lineRow = (l) => { const x = el("div", "line " + l.cls); x.appendChild(el("span", null, l.text)); return x; };
+
+  const list = el("div", "lm-bay-list");
+  const head = el("div", "lm-bay-row lm-bay-head");
+  head.append(el("div", null, unit === "cap" ? "Вход, кап." : "Вход, цена"), el("div", "lm-bay-r", "Остаток"), el("div"));
+  list.appendChild(head);
+  ws.forEach((w, i) => {
+    for (const l of lines.filter((x) => x.at === i)) list.appendChild(lineRow(l));
+    const row = el("div", "lm-bay-row");
+    row.append(el("div", "lm-bay-c", fmtE(w.e)), el("div", "lm-bay-c lm-bay-r", nf(2).format(w.pct) + " %"), flock(w, flocks[i], "w" + i));
+    list.appendChild(row);
+  });
+  for (const l of lines.filter((x) => x.at === ws.length)) list.appendChild(lineRow(l));
+  if (end.length) {
+    const row = el("div", "lm-bay-row");
+    row.append(el("div", "lm-bay-c", ws.length ? "дешевле" : "все"), el("div", "lm-bay-c lm-bay-r", nf(2).format(end.reduce((a, f) => a + f.pct, 0)) + " %"), flock(null, end, "end"));
+    list.appendChild(row);
+  }
+  if (!ws.length && !end.length) list.appendChild(el("div", "lm-bay-row")).appendChild(el("div", "muted", "Нет кошельков от 0,1 % эмиссии с известной ценой входа."));
+  main.appendChild(list);
+
+  // механические хищники: цены входа нет, поэтому в лесенку не встают
+  if (mechs.length) {
+    const kindOf = (p) => (p >= 1 ? "shark" : p >= 0.3 ? "barracuda" : "drone");
+    const NAME = { shark: "акула", barracuda: "барракуда", drone: "дрон" };
+    const box = el("div", "mech"); box.id = "mech";
+    box.appendChild(el("div", "mech-h", "Механические хищники: токены получены без покупки на пуле (нет цены входа). Размер держащих по остатку, вышедших по пику."));
+    for (const [title, grp] of [["держат", mechs.filter((m) => m.remaining >= 0.2 * m.peak)], ["вышли", mechs.filter((m) => m.remaining < 0.2 * m.peak)]]) {
+      if (!grp.length) continue;
+      const row = el("div", "lm-bay-row");
+      const f = el("div", "lm-bay-fish");
+      grp.sort((a, b) => (title === "вышли" ? b.peakPct - a.peakPct : b.pct - a.pct));
+      for (const m of grp.slice(0, 40)) {
+        const gone = title === "вышли", shown = gone ? m.peakPct : m.pct, mech = kindOf(shown);
+        const tip = short(m.wallet) + " · " + NAME[mech] + " · " + (gone ? `вышла: пик ${pct2(m.peakPct)}, сейчас ${pct2(m.pct)}` : `держит ${pct2(m.pct)} (пик ${pct2(m.peakPct)})`) + (m.realized > 0.5 ? ", продала на " + fmtMoney(m.realized) : "");
+        f.appendChild(figure(m, { pct: shown, tip, mech, gone, entryForState: null }));
+      }
+      if (grp.length > 40) f.appendChild(el("span", "muted", "ещё " + (grp.length - 40)));
+      row.append(el("div", "lm-bay-sub", title), el("div"), f);
+      box.appendChild(row);
+    }
+    main.appendChild(box);
+  }
+}
+
+init().catch((e) => { $("#main").innerHTML = `<p class="err">${e.message}</p>`; });
+</script>
+</body>
+</html>

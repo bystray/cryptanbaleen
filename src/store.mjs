@@ -10,10 +10,11 @@ export function openStore(path) {
       token text not null, wallet text not null,
       balance real not null, remaining real not null, priced_amount real not null, unpriced_amount real not null,
       cost_usd real not null, entry_usd real, entry_at text, realized_usd real not null, realized_unknown real not null default 0,
+      peak real not null default 0, buys integer not null default 0, acts text not null default '[]',
       status text not null, lots text not null, computed_block integer not null, computed_at text not null,
       primary key (token, wallet));
   `);
-  const put = db.prepare("insert or replace into position values (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)");
+  const put = db.prepare("insert or replace into position values (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)");
   return {
     db,
     savePositions(token, rows, block) {
@@ -21,7 +22,7 @@ export function openStore(path) {
       for (const p of rows) {
         const lots = JSON.stringify(p.lots.map((l) => [+l.amt.toPrecision(15), l.px ? +l.px.toPrecision(10) : null, l.at.toISOString(), l.inherited ? 1 : 0]));
         put.run(token, p.wallet, p.balance, p.remaining, p.priced_amount, p.unpriced_amount, p.cost_usd, p.entry_usd,
-          p.entry_at ? p.entry_at.toISOString() : null, p.realized_usd, p.realized_unknown ?? 0, p.status, lots, block, new Date().toISOString());
+          p.entry_at ? p.entry_at.toISOString() : null, p.realized_usd, p.realized_unknown ?? 0, p.peak ?? 0, p.buys ?? 0, JSON.stringify(p.acts ?? []), p.status, lots, block, new Date().toISOString());
       }
       db.prepare("insert or replace into token_cursor values (?,?,?)").run(token, block, new Date().toISOString());
       db.exec("commit");

@@ -2,7 +2,7 @@
 import { createServer } from "node:http";
 import { readFileSync, existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { loadConfig, openDb, refreshToken, tokenView, walletView } from "../src/service.mjs";
+import { loadConfig, openDb, refreshToken, tokenView, walletView, bayView } from "../src/service.mjs";
 import { makeClient } from "../src/resolver.mjs";
 import { position, makeCtx } from "../src/position.mjs";
 import { ethUsdCoinbase, makeRate } from "../src/price.mjs";
@@ -44,6 +44,10 @@ createServer(async (req, res) => {
       const v = tokenView(u.searchParams.get("key"), store);
       return v ? json(res, 200, v) : json(res, 404, { error: "нет токена" });
     }
+    if (u.pathname === "/api/bay") {
+      const v = bayView(u.searchParams.get("key"), store);
+      return v ? json(res, 200, v) : json(res, 404, { error: "нет токена" });
+    }
     if (u.pathname === "/api/wallet") {
       const v = walletView(u.searchParams.get("key"), u.searchParams.get("addr") || "", store);
       return v ? json(res, 200, v) : json(res, 404, { error: "нет кошелька" });
@@ -55,8 +59,9 @@ createServer(async (req, res) => {
       return json(res, 200, await walkBack(u.searchParams.get("key"), u.searchParams.get("addr") || ""));
     }
     const file = u.pathname === "/" ? "index.html" : u.pathname.slice(1);
-    if (!/^[\w.\-]+$/.test(file) || !existsSync(pub(file))) { res.writeHead(404); return res.end("не найдено"); }
-    res.writeHead(200, { "content-type": file.endsWith(".html") ? "text/html; charset=utf-8" : "text/plain; charset=utf-8" });
+    if (!/^[\w.\-\/]+$/.test(file) || file.includes("..") || !existsSync(pub(file))) { res.writeHead(404); return res.end("не найдено"); }
+    const MIME = { html: "text/html; charset=utf-8", js: "text/javascript; charset=utf-8", mjs: "text/javascript; charset=utf-8", css: "text/css; charset=utf-8", webp: "image/webp", png: "image/png", svg: "image/svg+xml" };
+    res.writeHead(200, { "content-type": MIME[file.split(".").pop()] || "application/octet-stream", "cache-control": "no-cache" });
     res.end(readFileSync(pub(file)));
   } catch (e) {
     json(res, 500, { error: String(e.message || e) });

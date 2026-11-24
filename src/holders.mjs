@@ -10,7 +10,7 @@ export async function scanBalances(c, { token, decimals = 18, from, to, balances
     const hi = Math.min(to, lo + span - 1);
     let res;
     try {
-      res = await c.call("eth_getLogs", [{ address: token, fromBlock: "0x" + lo.toString(16), toBlock: "0x" + hi.toString(16), topics: [TRANSFER] }], 6);
+      res = await c.call("eth_getLogs", [{ address: token, fromBlock: "0x" + lo.toString(16), toBlock: "0x" + hi.toString(16), topics: [TRANSFER] }], 9);
     } catch (e) {
       if (e.rpc && span > 1000) { span = Math.floor(span / 2); continue; }
       throw e;

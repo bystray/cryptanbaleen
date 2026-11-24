@@ -56,7 +56,7 @@ export function linearRate(series) {
 }
 
 async function range(c, filter) {
-  const r = await c.call("eth_getLogs", [filter], 6);
+  const r = await c.call("eth_getLogs", [filter], 9);
   if (r.length >= 10000) { const e = new Error("too_many_events"); e.tooMany = true; throw e; }
   return r;
 }
@@ -87,7 +87,14 @@ async function fetchWindow(c, cfg, lo, hi) {
 }
 
 export function newState() { return { stacks: new Map(), cursor: null }; }
-const stackOf = (st, a) => st.stacks.get(a) ?? st.stacks.set(a, { lots: [], realized: 0, unk: 0, bal: 0 }).get(a);
+const ACT_DAYS = 14;
+const stackOf = (st, a) => st.stacks.get(a) ?? st.stacks.set(a, { lots: [], realized: 0, unk: 0, bal: 0, peak: 0, buys: 0, acts: [] }).get(a);
+/** Сделка кошелька на пуле: хранятся только последние ACT_DAYS суток ([время мс, +1 покупка / −1 продажа]). */
+function pushAct(s, ms, side) {
+  s.acts.push([Math.round(ms), side]);
+  const cut = ms - ACT_DAYS * 86_400_000;
+  while (s.acts.length && s.acts[0][0] < cut) s.acts.shift();
+}
 
 function avgPriced(s) {
   let rem = 0, cost = 0, at = null;
@@ -150,7 +157,7 @@ function applyWindow(st, cfg, clock, rate, T, S, K, stats) {
 
     const neg = [], pos = [];
     for (const [a, n] of nets) { if (n < -EPS) neg.push([a, -n]); else if (n > EPS) pos.push([a, n]); }
-    for (const [a, n] of nets) stackOf(st, a).bal += n;
+    for (const [a, n] of nets) { const s = stackOf(st, a); s.bal += n; if (s.bal > s.peak) s.peak = s.bal; }
     // партнёр-отправитель для наследования: самый крупный уходящий кошелёк
     neg.sort((x, y) => y[1] - x[1]);
     const partner = neg.length ? neg[0][0] : null;
@@ -158,7 +165,7 @@ function applyWindow(st, cfg, clock, rate, T, S, K, stats) {
     let avail = pre ? pre.rem : 0;
     const newLots = [];
     for (const [a, n] of pos) {
-      if (deal && deal.side === "buy") { newLots.push([a, { amt: n, px, at: ms, inh: false }]); continue; }
+      if (deal && deal.side === "buy") { newLots.push([a, { amt: n, px, at: ms, inh: false }]); const s = stackOf(st, a); s.buys++; pushAct(s, ms, 1); continue; }
       if (pre && avail > EPS) {
         const take = Math.min(n, avail);
         avail -= take;
@@ -168,7 +175,7 @@ function applyWindow(st, cfg, clock, rate, T, S, K, stats) {
         newLots.push([a, { amt: n, px: null, at: ms, inh: false }]);
       }
     }
-    for (const [a, n] of neg) consume(stackOf(st, a), n, deal && deal.side === "sell" ? px : null);
+    for (const [a, n] of neg) { const s = stackOf(st, a); consume(s, n, deal && deal.side === "sell" ? px : null); if (deal && deal.side === "sell") pushAct(s, ms, -1); }
     for (const [a, l] of newLots) stackOf(st, a).lots.push(l);
   }
 }
@@ -211,7 +218,7 @@ export function exportRows(st, cfg) {
       wallet, balance: s.bal, remaining: rem, priced_amount: pAmt, unpriced_amount: rem - pAmt, cost_usd: cost,
       entry_usd: pAmt > EPS ? cost / pAmt : null,
       entry_at: priced.length ? new Date(priced[0].at) : lots.length ? new Date(lots[0].at) : null,
-      realized_usd: s.realized, realized_unknown: s.unk, status: "stream",
+      realized_usd: s.realized, realized_unknown: s.unk, peak: s.peak, buys: s.buys, acts: s.acts, status: "stream",
       lots: lots.map((l) => ({ amt: l.amt, px: l.px, at: new Date(l.at), inherited: l.inh })),
     });
   }
@@ -224,7 +231,7 @@ export function stateFromRows(rows, cursor) {
   st.cursor = cursor;
   for (const r of rows) {
     const lots = JSON.parse(r.lots).map(([amt, px, at, inh]) => ({ amt, px, at: Date.parse(at), inh: !!inh }));
-    st.stacks.set(r.wallet, { lots, realized: r.realized_usd, unk: r.realized_unknown ?? 0, bal: r.balance });
+    st.stacks.set(r.wallet, { lots, realized: r.realized_usd, unk: r.realized_unknown ?? 0, bal: r.balance, peak: r.peak ?? r.balance, buys: r.buys ?? 0, acts: JSON.parse(r.acts || "[]") });
   }
   return st;
 }

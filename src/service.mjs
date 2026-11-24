@@ -82,6 +82,27 @@ export function tokenView(key, store) {
     ethUsd: store.getMeta(t.address, "ethusd"), updatedAt: rows[0]?.computedAt ?? null, rows };
 }
 
+/** Данные Залива: кошельки от 0,1 % эмиссии (по остатку или по пику), с недавними сделками. */
+export function bayView(key, store) {
+  const cfg = loadConfig();
+  const t = cfg.tokens[key];
+  if (!t) return null;
+  const cursor = store.cursor(t.address);
+  if (!cursor) return { key, symbol: t.symbol, built: false };
+  const last = store.getMeta(t.address, "last");
+  let burned = 0, hiddenPct = 0, hiddenN = 0;
+  const rows = [];
+  for (const r of store.loadPositions(t.address)) {
+    if (DEAD.has(r.wallet)) { burned += r.remaining; continue; }
+    const pct = (r.remaining / t.supply) * 100, peakPct = (Math.max(r.peak, r.remaining) / t.supply) * 100;
+    if (pct < 0.1 && !(r.entry_usd == null && r.buys === 0 && peakPct >= 1)) { if (r.remaining > 0.001) { hiddenPct += pct; hiddenN++; } continue; }
+    rows.push({ wallet: r.wallet, remaining: r.remaining, peak: Math.max(r.peak, r.remaining), buys: r.buys, entry: r.entry_usd, cost: r.cost_usd, priced: r.priced_amount,
+      realized: r.realized_usd, entryAt: r.entry_at, acts: JSON.parse(r.acts) });
+  }
+  return { key, symbol: t.symbol, name: t.name, address: t.address, supply: t.supply, built: true, cursor, price: last ? last.px : null, priceAt: last ? last.at : null,
+    burnedPct: (burned / t.supply) * 100, hiddenN, hiddenPct, rows };
+}
+
 export function walletView(key, addr, store) {
   const cfg = loadConfig();
   const t = cfg.tokens[key];
