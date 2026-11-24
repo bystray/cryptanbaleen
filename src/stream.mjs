@@ -86,14 +86,19 @@ async function fetchWindow(c, cfg, lo, hi) {
   return Promise.all(reqs);
 }
 
-export function newState() { return { stacks: new Map(), cursor: null, ohlc: new Map() }; }
+export function newState() { return { stacks: new Map(), cursor: null, ohlc: new Map(), links: new Map() }; }
+/** Связь «кошелёк → кошелёк»: переводы вне сделок на пуле. Хранится сумма, число переводов, первый и последний (сек). */
+function addLink(st, src, dst, tokens, ms) {
+  const k = src + "|" + dst, sec = Math.round(ms / 1000), e = st.links.get(k);
+  if (e) { e[0] += tokens; e[1]++; if (sec < e[2]) e[2] = sec; if (sec > e[3]) e[3] = sec; } else st.links.set(k, [tokens, 1, sec, sec]);
+}
 const ACT_DAYS = 14;
 const stackOf = (st, a) => st.stacks.get(a) ?? st.stacks.set(a, { lots: [], realized: 0, unk: 0, bal: 0, peak: 0, buys: 0, acts: [], trades: [], ntr: 0 }).get(a);
 /** Операция кошелька для окна сделок: код 1 покупка, 2 продажа, 3 приход переводом, 4 уход переводом; хранятся последние MAX_TRADES. */
 const MAX_TRADES = 400;
-function pushTrade(s, ms, code, tokens, px) {
+function pushTrade(s, ms, code, tokens, px, peer = null) {
   s.ntr++;
-  s.trades.push([Math.round(ms / 1000), code, +tokens.toPrecision(10), px ? +px.toPrecision(8) : null]);
+  s.trades.push([Math.round(ms / 1000), code, +tokens.toPrecision(10), px ? +px.toPrecision(8) : null, peer]);
   if (s.trades.length > MAX_TRADES) s.trades.shift();
 }
 /** Сделка кошелька на пуле: хранятся только последние ACT_DAYS суток ([время мс, +1 покупка / −1 продажа]). */
@@ -185,9 +190,16 @@ function applyWindow(st, cfg, clock, rate, T, S, K, stats) {
       } else {
         newLots.push([a, { amt: n, px: null, at: ms, inh: false }]);
       }
-      pushTrade(stackOf(st, a), ms, 3, n, null);
+      pushTrade(stackOf(st, a), ms, 3, n, null, partner && partner !== a ? partner : null);
+      if (!deal && partner && partner !== a) addLink(st, partner, a, n, ms);
     }
-    for (const [a, n] of neg) { const s = stackOf(st, a); consume(s, n, deal && deal.side === "sell" ? px : null); if (deal && deal.side === "sell") pushAct(s, ms, -1); pushTrade(s, ms, deal && deal.side === "sell" ? 2 : 4, n, deal && deal.side === "sell" ? px : null); }
+    const recv = pos.length ? pos.reduce((m, x) => (x[1] > m[1] ? x : m))[0] : null;
+    for (const [a, n] of neg) {
+      const s = stackOf(st, a), sold = deal && deal.side === "sell";
+      consume(s, n, sold ? px : null);
+      if (sold) pushAct(s, ms, -1);
+      pushTrade(s, ms, sold ? 2 : 4, n, sold ? px : null, sold || recv === a ? null : recv);
+    }
     for (const [a, l] of newLots) stackOf(st, a).lots.push(l);
   }
 }

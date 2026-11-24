@@ -7,6 +7,7 @@
  */
 
 const NS = "http://www.w3.org/2000/svg";
+let asCapNow = () => true;
 const HOUR = 3_600_000, DAY = 24 * HOUR;
 const PERIODS = [
   { label: "1Д", span: DAY, step: HOUR }, { label: "1Н", span: 7 * DAY, step: HOUR }, { label: "2Н", span: 14 * DAY, step: HOUR },
@@ -70,6 +71,10 @@ dialog.whale-modal::backdrop { background: rgba(0, 0, 0, .45); }
 .whale-modal th, .whale-modal td { padding: 6px 10px; border-bottom: 1px solid var(--border); text-align: left; white-space: nowrap; font-size: 13px; }
 .whale-modal th { position: sticky; top: 0; background: var(--bg-surface, #fff); color: var(--text-muted); font-size: 12px; }
 .whale-modal td.num, .whale-modal th.num { text-align: right; }
+.whale-modal .filters { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0 2px; }
+.whale-modal .chip { all: unset; cursor: pointer; padding: 2px 10px; border: 1px solid var(--border-strong, #c9cfd8); border-radius: 999px; font-size: 12px; color: var(--text-muted); }
+.whale-modal .chip[aria-pressed="true"] { color: var(--text-primary); border-color: var(--accent); }
+.whale-modal .lnk { all: unset; cursor: pointer; color: var(--accent); font-family: ui-monospace, Consolas, monospace; font-size: 12px; text-decoration: underline dotted; }
 .whale-modal .unit { all: unset; cursor: pointer; padding: 2px 10px; border: 1px solid var(--border-strong, #c9cfd8); border-radius: 999px; font-size: 12px; color: var(--text-primary); }
 `;
   document.head.appendChild(st);
@@ -96,7 +101,7 @@ function niceTicks(hi, n = 4) {
   return out;
 }
 
-export async function openWalletModal({ key, address, opener, unit = "cap" }) {
+export async function openWalletModal({ key, address, opener, unit = "cap", trail = [] }) {
   ensureCss();
   const dlg = el("dialog", "whale-modal");
   const inner = el("div", "whale-modal-inner");
@@ -110,6 +115,11 @@ export async function openWalletModal({ key, address, opener, unit = "cap" }) {
   addrBtn.onclick = async () => { try { await navigator.clipboard.writeText(address); addrBtn.textContent = "Скопировано"; } catch { addrBtn.textContent = "Не вышло"; } setTimeout(() => { addrBtn.textContent = shortAddr(address); }, 1500); };
   const card = el("a", null, "Открыть позиции токена"); card.href = `/?t=${key}&w=${address}`;
   const unitBtn = el("button", "unit", "");
+  if (trail.length) {
+    const back = el("button", "unit", "← " + shortAddr(trail[trail.length - 1])); back.type = "button"; back.title = "Вернуться к предыдущему кошельку";
+    back.onclick = () => { dlg.close(); openWalletModal({ key, address: trail[trail.length - 1], opener, unit: asCapNow() ? "cap" : "price", trail: trail.slice(0, -1) }); };
+    who.append(back);
+  }
   who.append(addrBtn, card, unitBtn);
   titleBox.append(h2, who);
   const x = el("button", "whale-modal-x", "×"); x.type = "button"; x.setAttribute("aria-label", "Закрыть"); x.onclick = () => dlg.close();
@@ -128,6 +138,7 @@ export async function openWalletModal({ key, address, opener, unit = "cap" }) {
   h2.textContent = d.symbol + " · сделки кошелька";
   const sup = d.supply, price = d.price, pos = d.position;
   let asCap = unit === "cap";
+  asCapNow = () => asCap;
   const quote = (v) => (asCap ? capFmt(v * sup) : px(v));
   const syncUnit = () => { unitBtn.textContent = asCap ? "Кап." : "Цена"; unitBtn.title = "Показывать капитализацию или цену"; };
 
@@ -135,7 +146,7 @@ export async function openWalletModal({ key, address, opener, unit = "cap" }) {
   body.replaceChildren();
   const tiles = el("div", "tiles");
   const tile = (label) => { const t = el("div", "stat-tile"), v = el("div", "stat-value", "…"), n = el("div", "stat-note", ""); t.append(el("div", "stat-label", label), v, n); tiles.appendChild(t); return { v, n }; };
-  const posT = tile("Открытая позиция"), resT = tile("Зафиксированный результат"), totT = tile("Итого по токену");
+  const posT = tile("Открытая позиция"), resT = tile("Зафиксированный результат"), totT = tile("Итого по токену"), trT = tile("Переводы");
   body.appendChild(tiles);
   const rem = pos.remaining, hasPos = rem > 0.001;
   let entry = null;
@@ -157,15 +168,30 @@ export async function openWalletModal({ key, address, opener, unit = "cap" }) {
   // график
   const chartWrap = el("div");
   const ch = el("div", "chart-head"); ch.append(el("h3", null, "График кошелька"));
+  const show = { buy: true, sell: true, in: true, out: true };
+  const filters = el("div", "filters");
   chartWrap.append(ch, el("p", "muted", "Свечи токена и сделки этого адреса с пулом. B — покупка, S — продажа, число — несколько сделок рядом. Жёлтый L — вход LIFO открытой позиции."));
   const plot = el("div", "plot"), tip = el("div", "tip"); plot.appendChild(tip);
   const bar = el("div", "period-bar");
   const legend = el("div", "legend");
   chartWrap.append(plot, bar, legend);
   body.appendChild(chartWrap);
+  const linkBox = el("div"); body.appendChild(linkBox);
   const tradesBox = el("div"); body.appendChild(tradesBox);
 
   const allTrades = d.trades.filter((t) => t.kind);
+  // плитка «Переводы»: приходы и уходы вне пула
+  const sum = (k) => allTrades.filter((t) => t.kind === k).reduce((a, t) => a + t.tokens, 0), cnt = (k) => allTrades.filter((t) => t.kind === k).length;
+  trT.v.textContent = "↓ " + cnt("in") + " · ↑ " + cnt("out");
+  trT.n.textContent = cnt("in") + cnt("out") ? "пришло " + compact(sum("in")) + ", ушло " + compact(sum("out")) + " " + d.symbol + " (не сделки: цены нет)" : "переводов нет";
+  const KINDS = [["buy", "Покупки"], ["sell", "Продажи"], ["in", "Приходы"], ["out", "Уходы"]];
+  for (const [k, label] of KINDS) {
+    const n = cnt(k); if (!n) continue;
+    const b = el("button", "chip", label + " " + n); b.type = "button"; b.setAttribute("aria-pressed", "true");
+    b.onclick = () => { show[k] = !show[k]; b.setAttribute("aria-pressed", String(show[k])); draw(); renderTrades(); };
+    filters.appendChild(b);
+  }
+  chartWrap.insertBefore(filters, plot);
   const candlesAll = d.candles;
   const endTs = Math.max(candlesAll.length ? candlesAll[candlesAll.length - 1][0] + HOUR : 0, ...allTrades.map((t) => t.t));
   let period = PERIODS[2];
@@ -175,7 +201,7 @@ export async function openWalletModal({ key, address, opener, unit = "cap" }) {
     const from = period.span ? endTs - period.span : 0;
     const pts = rebin(candlesAll.filter((c) => c[0] >= from), period.step);
     if (!pts.length) { plot.appendChild(el("p", "muted", "Нет свечей за выбранный период")); return; }
-    const trades = allTrades.filter((t) => t.t >= from);
+    const trades = allTrades.filter((t) => t.t >= from && show[t.kind]);
     const W = plot.clientWidth || 700, H = 320, narrow = W < 460, m = { t: 14, r: 16, b: 36, l: narrow ? 56 : 74 };
     const css = getComputedStyle(dlg), col = (n, f) => css.getPropertyValue(n).trim() || f;
     const grid = col("--border", "#e3e6eb"), ink = col("--text-muted", "#6a7280"), surface = col("--bg-surface", "#fff"), buy = col("--buy", "#1D9E75"), sell = col("--sell", "#E24B4A");
@@ -207,7 +233,7 @@ export async function openWalletModal({ key, address, opener, unit = "cap" }) {
       if (home) home.m.push(p); else clusters.push({ x: p.x, y: p.y, m: [p] });
     }
     const showTip = (e, lines) => { tip.textContent = lines.join("\n"); tip.style.display = "block"; const r = plot.getBoundingClientRect(); tip.style.left = Math.min(W - 310, Math.max(0, e.clientX - r.left + 12)) + "px"; tip.style.top = Math.max(0, e.clientY - r.top + 12) + "px"; };
-    const line = (t) => fmtDT(t.t) + " · " + ({ buy: "покупка ", sell: "продажа ", in: "приход переводом ", out: "уход переводом " }[t.kind]) + ru(Math.round(t.tokens)) + " " + d.symbol + (t.px ? " · " + quote(t.px) + " · " + usdCents(t.tokens * t.px) : " · цены нет, значок на свече часа");
+    const line = (t) => fmtDT(t.t) + " · " + ({ buy: "покупка ", sell: "продажа ", in: "приход переводом ", out: "уход переводом " }[t.kind]) + ru(Math.round(t.tokens)) + " " + d.symbol + (t.px ? " · " + quote(t.px) + " · " + usdCents(t.tokens * t.px) : " · цены нет, значок на свече часа") + (t.peer ? (t.kind === "in" ? " · от " : " · на ") + shortAddr(t.peer) : "");
     for (const c of clusters) {
       const k = c.m[0].t.kind, g = sv("g", { cursor: "default" });
       if (k === "in" || k === "out") {
@@ -252,20 +278,46 @@ export async function openWalletModal({ key, address, opener, unit = "cap" }) {
     tradesBox.replaceChildren();
     if (!allTrades.length) { tradesBox.appendChild(el("p", "muted", "Записей по этому кошельку в журнале нет.")); return; }
     const wrap = el("div", "trades-wrap"), table = el("table"), hr = el("tr");
-    ["Время", "Операция", "Количество", asCap ? "Капитализация" : "Цена", "Сумма"].forEach((l, i) => hr.appendChild(Object.assign(el("th", i >= 2 ? "num" : null, l))));
+    ["Время", "Операция", "Контрагент", "Количество", asCap ? "Капитализация" : "Цена", "Сумма"].forEach((l, i) => hr.appendChild(Object.assign(el("th", i >= 3 ? "num" : null, l))));
     table.appendChild(el("thead")).appendChild(hr);
     const tb = el("tbody");
-    for (const r of allTrades.slice().reverse().slice(0, 300)) {
+    const shownRows = allTrades.filter((t) => show[t.kind]);
+    for (const r of shownRows.slice().reverse().slice(0, 300)) {
       const tr = el("tr"), op = el("td", CLS[r.kind], KIND[r.kind]);
       if (r.kind === "in") op.title = "Токены пришли переводом с другого адреса: это не покупка, цены нет"; else if (r.kind === "out") op.title = "Токены ушли переводом на другой адрес: это не продажа, цены нет";
-      tr.append(el("td", null, fmtDT(r.t)), op, el("td", "num", compact(r.tokens)), el("td", "num", r.px ? quote(r.px) : "—"), el("td", "num", r.px ? usdCents(r.tokens * r.px) : "—"));
+      const cp = el("td");
+      if (r.peer) { const a = el("button", "lnk", (r.kind === "in" ? "от " : "на ") + shortAddr(r.peer)); a.type = "button"; a.title = r.peer; a.onclick = () => openOther(r.peer); cp.appendChild(a); }
+      else cp.appendChild(el("span", "muted", r.kind === "buy" || r.kind === "sell" ? "пул" : "—"));
+      tr.append(el("td", null, fmtDT(r.t)), op, cp, el("td", "num", compact(r.tokens)), el("td", "num", r.px ? quote(r.px) : "—"), el("td", "num", r.px ? usdCents(r.tokens * r.px) : "—"));
       tb.appendChild(tr);
     }
     table.appendChild(tb); wrap.appendChild(table); tradesBox.appendChild(wrap);
     tradesBox.appendChild(el("p", "muted", "Приход и уход переводом сделками не считаются. " + (asCap ? "Капитализация = цена сделки × эмиссия токена." : "Цена показана как записана в журнале.") +
       (d.ntr > allTrades.length ? ` Хранятся последние ${ru(allTrades.length)} из ${ru(d.ntr)} операций.` : allTrades.length > 300 ? ` Показаны последние 300 из ${ru(allTrades.length)}.` : "")));
   };
-  const refresh = () => { syncUnit(); posT.n.textContent = posNote(); draw(); renderTrades(); };
+  const openOther = (addr) => { dlg.close(); openWalletModal({ key, address: addr, opener, unit: asCap ? "cap" : "price", trail: [...trail, address] }); };
+  const renderLinks = () => {
+    linkBox.replaceChildren();
+    const L = d.links || [];
+    const h = el("div", "chart-head"); h.append(el("h3", null, "Связные кошельки"));
+    linkBox.append(h, el("p", "muted", "Кошельки, с которыми этот адрес обменивался токеном переводами вне пула: от кого пришло и кому ушло. Сделки на пуле связями не считаются."));
+    if (!L.length) { linkBox.appendChild(el("p", "muted", "Переводов с другими кошельками нет.")); return; }
+    const wrap = el("div", "trades-wrap"), table = el("table"), hr = el("tr");
+    ["Кошелёк", "Получил от него", "Отправил ему", "Держит сейчас", asCap ? "Вход, кап." : "Вход", "Результат", "Период"].forEach((l, i) => hr.appendChild(el("th", i >= 1 && i <= 5 ? "num" : null, l)));
+    table.appendChild(el("thead")).appendChild(hr);
+    const tb = el("tbody");
+    for (const x of L) {
+      const tr = el("tr"), who = el("td"), a = el("button", "lnk", shortAddr(x.wallet)); a.type = "button"; a.title = x.wallet; a.onclick = () => openOther(x.wallet); who.appendChild(a);
+      const dir = x.recv > 0 && x.sent > 0 ? "↔" : x.recv > 0 ? "↓" : "↑";
+      tr.append(who, el("td", "num", x.recv > 0 ? compact(x.recv) + " (" + x.recvN + ")" : "—"), el("td", "num", x.sent > 0 ? compact(x.sent) + " (" + x.sentN + ")" : "—"),
+        el("td", "num", x.remaining != null && x.remaining > 0.001 ? compact(x.remaining) + " · " + ru(x.remaining / sup * 100, 2) + " %" : "—"),
+        el("td", "num", x.entry > 0 ? quote(x.entry) : "—"), el("td", "num " + (x.realized > 0.005 ? "up" : x.realized < -0.005 ? "down" : ""), x.realized != null && Math.abs(x.realized) >= 0.005 ? signedUsd(x.realized) : "—"),
+        el("td", null, dir + " " + fmtD(x.first) + (x.last - x.first > DAY ? " – " + fmtD(x.last) : "")));
+      tb.appendChild(tr);
+    }
+    table.appendChild(tb); wrap.appendChild(table); linkBox.appendChild(wrap);
+  };
+  const refresh = () => { syncUnit(); posT.n.textContent = posNote(); draw(); renderLinks(); renderTrades(); };
   unitBtn.onclick = () => { asCap = !asCap; refresh(); };
   refresh();
   window.addEventListener("resize", () => { if (dlg.isConnected) draw(); });

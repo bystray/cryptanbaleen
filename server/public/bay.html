@@ -46,6 +46,9 @@
   .mech-h { padding:6px 10px; font-size:12px; color:var(--text-secondary); background:var(--surface-1); }
   .mech .lm-bay-row { border-top:1px solid var(--border); }
   .legend { font-size:12px; color:var(--text-muted); }
+  .lm-links { position:absolute; left:0; top:0; pointer-events:none; z-index:4; overflow:visible; }
+  .bay-fig.lk-self { outline:2px solid var(--accent); outline-offset:3px; border-radius:6px; }
+  .bay-fig.lk-rel { outline:2px dashed #e6b400; outline-offset:3px; border-radius:6px; }
   .err { color:var(--sell); }
 </style>
 </head>
@@ -70,7 +73,7 @@ const fmtMoney = (v) => (v < 0 ? "−" : "+") + "$" + (Math.abs(v) >= 1000 ? nf(
 const cap = (v) => v >= 1e6 ? "$" + nf(2).format(v / 1e6) + "M" : v >= 1e3 ? "$" + nf(1).format(v / 1e3) + "k" : "$" + nf(0).format(v);
 const price = (v) => "$" + Number(v.toPrecision(3)).toLocaleString("ru-RU", { maximumSignificantDigits: 3, minimumFractionDigits: 0, maximumFractionDigits: 10 });
 
-const ST = { key: new URLSearchParams(location.search).get("t"), data: null, unit: "cap", days: 3, open: new Set() };
+const ST = { key: new URLSearchParams(location.search).get("t"), data: null, unit: "cap", days: 3, open: new Set(), links: false };
 const BAY_W = 440;
 let bayN = 0;
 
@@ -116,6 +119,46 @@ function fishDir(e, dolphin) {
   return Math.abs(pitch) < 1 ? null : { fountain: false, pitch, leap: !!dolphin && e.buys / n >= DOLPHIN_LEAP_MIN };
 }
 
+const tagWallet = (wallet, fig) => { fig.dataset.wallet = wallet; return fig; };
+
+/* Связные кошельки: при наведении на фигуру подсвечиваются те, с кем был обмен переводами вне пула, и рисуются линии от отправителя к получателю. */
+function wireLinks(list, links, rows) {
+  const adj = new Map(), byPair = new Map();
+  for (const [a, b, tok, n] of links) {
+    (adj.get(a) ?? adj.set(a, new Set()).get(a)).add(b); (adj.get(b) ?? adj.set(b, new Set()).get(b)).add(a);
+    byPair.set(a + ">" + b, { tok, n });
+  }
+  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  svg.setAttribute("class", "lm-links"); list.appendChild(svg);
+  const figs = new Map();
+  list.querySelectorAll(".bay-fig[data-wallet]").forEach((f) => figs.set(f.dataset.wallet, f));
+  const clear = () => { svg.replaceChildren(); list.querySelectorAll(".lk-self,.lk-rel").forEach((f) => f.classList.remove("lk-self", "lk-rel")); };
+  const centre = (f, lr) => { const r = f.getBoundingClientRect(); return [r.left + r.width / 2 - lr.left, r.top + r.height / 2 - lr.top]; };
+  const mark = (w) => {
+    clear();
+    const me = figs.get(w), rel = adj.get(w);
+    if (!me || !rel) return;
+    me.classList.add("lk-self");
+    const lr = list.getBoundingClientRect(), [mx, my] = centre(me, lr);
+    svg.setAttribute("width", lr.width); svg.setAttribute("height", lr.height);
+    for (const o of rel) {
+      const f = figs.get(o); if (!f) continue;
+      f.classList.add("lk-rel");
+      const [ox, oy] = centre(f, lr), out = byPair.has(w + ">" + o), [x1, y1, x2, y2] = out ? [mx, my, ox, oy] : [ox, oy, mx, my];
+      const ln = document.createElementNS("http://www.w3.org/2000/svg", "line");
+      for (const [k, v] of Object.entries({ x1, y1, x2, y2, stroke: "var(--accent)", "stroke-width": 1.6, "stroke-dasharray": "5 3", opacity: 0.85 })) ln.setAttribute(k, v);
+      svg.appendChild(ln);
+      const dot = document.createElementNS("http://www.w3.org/2000/svg", "circle");
+      for (const [k, v] of Object.entries({ cx: x2, cy: y2, r: 3.5, fill: "var(--accent)" })) dot.setAttribute(k, v);
+      svg.appendChild(dot);
+    }
+  };
+  list.addEventListener("pointerover", (e) => { const f = e.target.closest(".bay-fig[data-wallet]"); if (f) mark(f.dataset.wallet); });
+  list.addEventListener("pointerleave", clear);
+  const linked = new Set(links.flatMap(([a, b]) => [a, b]));
+  list.parentElement.insertBefore(el("p", "legend", "Связные кошельки: наведите на фигуру. Линия идёт от отправителя к получателю токена. Связаны " + nf(0).format(linked.size) + " из показанных кошельков, всего " + nf(0).format(links.length) + " связей."), list);
+}
+
 function render() {
   const d = ST.data, main = $("#main");
   main.textContent = ""; bayN = 0;
@@ -141,7 +184,9 @@ function render() {
   const rng = el("input"); rng.type = "range"; rng.min = 1; rng.max = 14; rng.value = ST.days;
   const out = el("output", null, ST.days + " дн"); rng.oninput = () => { out.textContent = rng.value + " дн"; }; rng.onchange = () => { ST.days = +rng.value; render(); };
   set.append(rng, out);
-  bar.append(u1, set);
+  const lk = el("button", "chip", "Связные кошельки"); lk.setAttribute("aria-pressed", String(ST.links)); lk.title = "При наведении на фигуру подсвечиваются кошельки, с которыми она обменивалась токеном переводами вне пула";
+  lk.onclick = () => { ST.links = !ST.links; render(); };
+  bar.append(u1, set, lk);
   const mechHolders = mechs.filter((m) => m.remaining >= 0.2 * m.peak);
   if (mechs.length) {
     const chip = el("button", "chip exit", `Внизу ${mechs.length} механических хищников без цены входа · держат ${nf(1).format(mechHolders.reduce((s, m) => s + m.pct, 0))} % эмиссии ↓`);
@@ -151,11 +196,11 @@ function render() {
   main.appendChild(bar);
   main.appendChild(el("p", "legend", `Показано кошельков: ${nf(0).format(ws.length)} китов, ${nf(0).format(fish.length)} средних, ${nf(0).format(mechs.length)} без цены входа. Мельче 0,1 % эмиссии не показаны: ${nf(0).format(d.hiddenN)} кошельков, ${nf(1).format(d.hiddenPct)} % эмиссии` + (d.burnedPct > 0.01 ? `; сожжено ${nf(1).format(d.burnedPct)} %` : "") + "."));
 
-  const figure = (r, o) => bayFigure({
+  const figure = (r, o) => tagWallet(r.wallet, bayFigure({
     whale: !!o.whale, pct: o.pct, mine: false, tip: o.tip, entry: o.entryForState ?? r.e, rate, index: bayN++, dolphin: !!o.dolphin, mech: o.mech, gone: !!o.gone,
     act: act.get(r.wallet)?.act ?? 0, dir: o.whale ? whaleDir(act.get(r.wallet)) : o.mech ? null : fishDir(act.get(r.wallet), o.dolphin),
     onOpen: (opener) => openWalletModal({ key: ST.key, address: r.wallet, opener, unit: ST.unit }),
-  });
+  }));
   const pnlFig = (fig, widthPx, rz, op) => {
     const sum = Math.abs(rz) + Math.abs(op || 0);
     if (!(sum >= 0.005)) return fig;
@@ -227,6 +272,8 @@ function render() {
   }
   if (!ws.length && !end.length) list.appendChild(el("div", "lm-bay-row")).appendChild(el("div", "muted", "Нет кошельков от 0,1 % эмиссии с известной ценой входа."));
   main.appendChild(list);
+  if (ST.links) wireLinks(list, d.links || [], enriched);
+  else if (d.links && d.links.length) main.appendChild(el("p", "legend", "Включите «Связные кошельки», чтобы увидеть переводы между показанными кошельками (" + nf(0).format(d.links.length) + " связей)."));
 
   // механические хищники: цены входа нет, поэтому в лесенку не встают
   if (mechs.length) {

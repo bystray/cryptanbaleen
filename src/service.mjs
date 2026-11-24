@@ -48,11 +48,13 @@ export async function refreshToken(key, { store, log = () => {} } = {}) {
     const st = cursor ? stateFromRows(store.loadPositions(t.address), cursor) : newState();
     st.last = store.getMeta(t.address, "last") ?? undefined;
     for (const [h, o, hi, lo, c] of store.getMeta(t.address, "ohlc") ?? []) st.ohlc.set(h, [o, hi, lo, c]);
+    st.links = cursor ? store.loadLinks(t.address) : new Map();
     const from = cursor ? cursor + 1 : t.startBlock;
     if (from > head) return { mode: "none", head, sec: 0, calls: 0 };
     const stats = await runStream(c, t, st, { from, to: head, rate, clock });
     const rows = exportRows(st, t);
     store.savePositions(t.address, rows, head);
+    store.saveLinks(t.address, st.links);
     if (st.last) store.setMeta(t.address, "last", st.last);
     store.setMeta(t.address, "ohlc", [...st.ohlc.entries()].sort((a, b) => a[0] - b[0]).map(([h, c]) => [h, ...c]));
     store.setMeta(t.address, "ethusd", rate(Date.now() - 60_000));
@@ -101,8 +103,29 @@ export function bayView(key, store) {
     rows.push({ wallet: r.wallet, remaining: r.remaining, peak: Math.max(r.peak, r.remaining), buys: r.buys, entry: r.entry_usd, cost: r.cost_usd, priced: r.priced_amount,
       realized: r.realized_usd, entryAt: r.entry_at, acts: JSON.parse(r.acts) });
   }
+  const set = new Set(rows.map((r) => r.wallet));
+  const links = [];
+  for (const w of set) for (const e of store.linksOf(t.address, w)) if (e.src === w && set.has(e.dst)) links.push([e.src, e.dst, e.tokens, e.n]);
   return { key, symbol: t.symbol, name: t.name, address: t.address, supply: t.supply, built: true, cursor, price: last ? last.px : null, priceAt: last ? last.at : null,
-    burnedPct: (burned / t.supply) * 100, hiddenN, hiddenPct, rows };
+    burnedPct: (burned / t.supply) * 100, hiddenN, hiddenPct, rows, links };
+}
+
+/** Связные кошельки: прямые контрагенты по переводам вне пула, с их текущей позицией. */
+function linksFor(t, wallet, store) {
+  const by = new Map();
+  for (const e of store.linksOf(t.address, wallet)) {
+    const other = e.src === wallet ? e.dst : e.src;
+    const x = by.get(other) ?? { wallet: other, sent: 0, sentN: 0, recv: 0, recvN: 0, first: e.first_sec, last: e.last_sec };
+    if (e.src === wallet) { x.sent += e.tokens; x.sentN += e.n; } else { x.recv += e.tokens; x.recvN += e.n; }
+    x.first = Math.min(x.first, e.first_sec); x.last = Math.max(x.last, e.last_sec);
+    by.set(other, x);
+  }
+  const out = [];
+  for (const x of by.values()) {
+    const p = store.db.prepare("select remaining, entry_usd, cost_usd, realized_usd from position where token = ? and wallet = ?").get(t.address, x.wallet);
+    out.push({ ...x, first: x.first * 1000, last: x.last * 1000, remaining: p ? p.remaining : null, entry: p ? p.entry_usd : null, realized: p ? p.realized_usd : null });
+  }
+  return out.sort((a, b) => b.sent + b.recv - (a.sent + a.recv)).slice(0, 60);
 }
 
 /** Данные окна «Сделки кошелька»: позиция, сделки (последние 400) и часовые свечи токена. */
@@ -117,7 +140,8 @@ export function tradesView(key, addr, store) {
     position: { balance: r.balance, remaining: r.remaining, priced: r.priced_amount, unpriced: r.unpriced_amount, cost: r.cost_usd, entry: r.entry_usd, entryAt: r.entry_at, realized: r.realized_usd,
       lots: JSON.parse(r.lots).map(([amt, px, at, inh]) => ({ amt, px, at, inherited: !!inh })) },
     ntr: r.ntr,
-    trades: JSON.parse(r.trades).map(([sec, code, tokens, px]) => ({ t: sec * 1000, kind: ["", "buy", "sell", "in", "out"][code], tokens, px })),
+    trades: JSON.parse(r.trades).map(([sec, code, tokens, px, peer]) => ({ t: sec * 1000, kind: ["", "buy", "sell", "in", "out"][code], tokens, px, peer })),
+    links: linksFor(t, r.wallet, store),
     candles: store.getMeta(t.address, "ohlc") ?? [],
   };
 }

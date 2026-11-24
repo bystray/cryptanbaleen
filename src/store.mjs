@@ -5,6 +5,8 @@ export function openStore(path) {
   const db = new DatabaseSync(path);
   db.exec(`
     create table if not exists token_cursor (token text primary key, last_block integer not null, updated_at text not null);
+    create table if not exists link (token text not null, src text not null, dst text not null, tokens real not null, n integer not null, first_sec integer not null, last_sec integer not null, primary key (token, src, dst));
+    create index if not exists link_dst on link (token, dst);
     create table if not exists meta (token text not null, k text not null, v text not null, primary key (token, k));
     create table if not exists position (
       token text not null, wallet text not null,
@@ -29,6 +31,20 @@ export function openStore(path) {
     },
     loadPositions(token) {
       return db.prepare("select * from position where token = ?").all(token);
+    },
+    saveLinks(token, links) {
+      const put = db.prepare("insert or replace into link values (?,?,?,?,?,?,?)");
+      db.exec("begin");
+      for (const [k, [tok, n, first, last]] of links) { const [s, d] = k.split("|"); put.run(token, s, d, tok, n, first, last); }
+      db.exec("commit");
+    },
+    loadLinks(token) {
+      const m = new Map();
+      for (const r of db.prepare("select * from link where token = ?").all(token)) m.set(r.src + "|" + r.dst, [r.tokens, r.n, r.first_sec, r.last_sec]);
+      return m;
+    },
+    linksOf(token, wallet) {
+      return db.prepare("select src, dst, tokens, n, first_sec, last_sec from link where token = ? and (src = ? or dst = ?)").all(token, wallet, wallet);
     },
     setMeta(token, k, v) { db.prepare("insert or replace into meta values (?,?,?)").run(token, k, JSON.stringify(v)); },
     getMeta(token, k) { const r = db.prepare("select v from meta where token = ? and k = ?").get(token, k); return r ? JSON.parse(r.v) : null; },
