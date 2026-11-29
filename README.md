@@ -38,6 +38,7 @@ node scripts/build.mjs hey   # обновить один токен (инкре�
 - [docs/PROJECT.md](docs/PROJECT.md): замысел, алгоритмы, решения.
 - [docs/STAGE0.md](docs/STAGE0.md): результаты прототипа и сверок.
 - [docs/SOURCES.md](docs/SOURCES.md): какие источники данных работают.
+- [docs/BAY-GAPS.md](docs/BAY-GAPS.md): чего нет в новом Заливе по сравнению с сайтом.
 
 ## Залив
 
