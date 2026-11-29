@@ -97,6 +97,13 @@ export function tokenView(key, store) {
     ethUsd: store.getMeta(t.address, "ethusd"), updatedAt: rows[0]?.computedAt ?? null, rows };
 }
 
+/** Время последнего прихода или ухода переводом (коды 3 и 4), мс; нужно фильтрам движения. */
+function lastTransfer(json) {
+  const list = JSON.parse(json || "[]");
+  for (let i = list.length - 1; i >= 0; i--) if (list[i][1] === 3 || list[i][1] === 4) return list[i][0] * 1000;
+  return null;
+}
+
 /** Данные Залива: кошельки от 0,1 % эмиссии (по остатку или по пику), с недавними сделками. */
 export function bayView(key, store) {
   const cfg = loadConfig();
@@ -112,7 +119,7 @@ export function bayView(key, store) {
     const pct = (r.remaining / t.supply) * 100, peakPct = (Math.max(r.peak, r.remaining) / t.supply) * 100;
     if (pct < 0.1 && !(r.entry_usd == null && r.buys === 0 && peakPct >= 1)) { if (r.remaining > 0.001) { hiddenPct += pct; hiddenN++; } continue; }
     rows.push({ wallet: r.wallet, remaining: r.remaining, peak: Math.max(r.peak, r.remaining), buys: r.buys, entry: r.entry_usd, cost: r.cost_usd, priced: r.priced_amount,
-      realized: r.realized_usd, entryAt: r.entry_at, acts: JSON.parse(r.acts) });
+      realized: r.realized_usd, entryAt: r.entry_at, acts: JSON.parse(r.acts), xferAt: lastTransfer(r.trades) });
   }
   // связные кошельки по всему графу; контрагент с числом собственных связей больше HUB считается хабом (контракт запуска, раздача), а не кошельком
   const HUB = 20, outN = new Map(), inN = new Map();

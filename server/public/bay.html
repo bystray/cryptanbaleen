@@ -73,6 +73,26 @@
   .lm-links { position:absolute; left:0; top:0; pointer-events:none; z-index:4; overflow:visible; }
   .bay-fig.lk-self { outline:2px solid var(--accent); outline-offset:3px; border-radius:6px; }
   .bay-fig.lk-rel { outline:2px dashed #e6b400; outline-offset:3px; border-radius:6px; }
+  .lm-bay-flt { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:6px; margin:0 0 8px; } @media (min-width:560px) { .lm-bay-flt { grid-template-columns:repeat(4,minmax(0,1fr)); } }
+  .lm-bay-f { all:unset; cursor:pointer; box-sizing:border-box; display:flex; align-items:center; justify-content:center; gap:5px; min-height:40px; padding:8px 6px; border:1px solid var(--border-strong); border-radius:8px; font-size:14px; line-height:20px; white-space:nowrap; color:var(--text-muted); background:var(--surface-1); }
+  .lm-bay-f b { font-weight:500; } .lm-bay-f:not(.on) .lm-bay-fl { text-decoration:line-through; } .lm-bay-f.on { border-color:var(--text-secondary); color:var(--text-primary); }
+  .lm-bay-f:focus-visible { outline:2px solid var(--accent); outline-offset:2px; } .lm-bay-fi { display:inline-flex; } .lm-bay-fi svg { display:block; }
+  .lm-bay-fcap { margin:8px 0 4px; font-size:12px; color:var(--text-secondary); }
+  .lm-bay-still { visibility:hidden; }
+  .lm-bay-find { margin:4px 0 2px; } .lm-bay-find form { display:flex; flex-wrap:wrap; gap:6px; align-items:center; }
+  .lm-bay-find input { flex:1 1 220px; min-width:0; min-height:40px; padding:6px 10px; border:1px solid var(--border-strong); border-radius:8px; background:var(--surface-1); color:var(--text-primary); font:inherit; }
+  .lm-bay-find button { min-height:40px; }
+  .lm-bay-find-m { margin-top:6px; font-size:12px; overflow-wrap:anywhere; } .lm-bay-find-m:empty { display:none; } .lm-bay-find-m.ok { color:var(--buy); } .lm-bay-find-m.err { color:var(--sell); } .lm-bay-find-m.hint { color:var(--text-secondary); }
+  .bay-find-ring { position:absolute; inset:-5px; border:2px solid var(--accent); border-radius:10px; pointer-events:none; z-index:6; box-shadow:0 0 0 3px color-mix(in srgb,var(--accent) 35%,transparent); animation:lm-find .7s ease-in-out 5; }
+  @keyframes lm-find { 0%,100% { opacity:1; } 50% { opacity:.2; } }
+  @media (prefers-reduced-motion:reduce) { .bay-find-ring { animation:none; } }
+  /* пилюли сделок при наведении: давность показывает плашка (сплошная с заливкой → пунктир → точки), текст всегда непрозрачный */
+  .lm-bay-ov { position:absolute; inset:0; pointer-events:none; overflow:hidden; z-index:5; }
+  .lm-bay-tr { --k:#6B7683; position:absolute; left:104px; height:20px; display:flex; align-items:center; padding:0 8px; border-radius:10px; border:1px solid var(--k); color:var(--k); background:linear-gradient(color-mix(in srgb,var(--k) var(--fl,0%),transparent),color-mix(in srgb,var(--k) var(--fl,0%),transparent)),color-mix(in srgb,var(--surface-1) 88%,transparent); font-size:11px; white-space:nowrap; }
+  .lm-bay-tr-more { --k:#888; --fl:0%; color:var(--text-secondary); border-color:var(--border-strong); display:none; }
+  .lm-bay-tr[data-lv="0"] { --fl:30%; } .lm-bay-tr[data-lv="1"] { --fl:18%; } .lm-bay-tr[data-lv="2"] { --fl:8%; border-style:dashed; } .lm-bay-tr[data-lv="3"] { --fl:0%; border-style:dotted; border-color:color-mix(in srgb,var(--k) 45%,transparent); }
+  @media (prefers-color-scheme: dark) { .lm-bay-tr { --k:#9AA4B2; } }
+  @media (max-width:560px) { .lm-bay-tr { left:120px; } }
   .err { color:var(--sell); }
 </style>
 </head>
@@ -84,7 +104,7 @@
 </header>
 <main id="main"><p class="muted">Загрузка…</p></main>
 <script type="module">
-import { bayFigure, bayW, bayMechW, setBayHintHead, setBayHintExtra } from "/bay-fig.js";
+import { bayFigure, bayW, bayMechW, setBayHintHead, setBayHintExtra, showBayHint, hideBayHint } from "/bay-fig.js";
 import { openWalletModal } from "/wallet-modal.js";
 
 const $ = (s) => document.querySelector(s);
@@ -106,7 +126,7 @@ const fmtMoney = (v) => (v < 0 ? "−" : "+") + "$" + (Math.abs(v) >= 1000 ? nf(
 const cap = (v) => v >= 1e6 ? "$" + nf(2).format(v / 1e6) + "M" : v >= 1e3 ? "$" + nf(1).format(v / 1e3) + "k" : "$" + nf(0).format(v);
 const price = (v) => "$" + Number(v.toPrecision(3)).toLocaleString("ru-RU", { maximumSignificantDigits: 3, minimumFractionDigits: 0, maximumFractionDigits: 10 });
 
-const ST = { key: new URLSearchParams(location.search).get("t"), data: null, unit: "cap", hours: 72, open: new Set(), links: false, pin: null };
+const ST = { key: new URLSearchParams(location.search).get("t"), data: null, unit: "cap", hours: 72, open: new Set(), links: false, pin: null, flt: { buy: true, sell: true, move: true, same: true } };
 
 /* Шесть периодов, как на сайте; выбор запоминается для каждого токена, у нового берётся последний выбранный */
 const PERIODS = [[0.25, "15 мин"], [1, "1 ч"], [3, "3 ч"], [24, "24 ч"], [72, "3 дн"], [336, "14 дн"]];
@@ -126,7 +146,7 @@ async function init() {
   load(ST.key || (list.find((t) => t.built) || {}).key);
 }
 async function load(key) {
-  ST.key = key; ST.open.clear(); ST.hours = loadHours(key);
+  ST.key = key; ST.open.clear(); ST.hours = loadHours(key); hideHover(); tradesCache.clear(); findNode = null;
   history.replaceState(null, "", "?t=" + key);
   $("#navpos").href = "/?t=" + key;
   document.querySelectorAll(".tab").forEach((b) => b.setAttribute("aria-selected", b.dataset.k === key));
@@ -158,6 +178,158 @@ function fishDir(e, dolphin) {
   const n = e ? e.buys + e.sells : 0; if (!n) return null;
   const pitch = FISH_PITCH_MAX * (e.sells - e.buys) / n;
   return Math.abs(pitch) < 1 ? null : { fountain: false, pitch, leap: !!dolphin && e.buys / n >= DOLPHIN_LEAP_MIN };
+}
+
+/* ── Поиск кошелька: фигуры ищутся по реестру, где есть и спрятанные за «ещё N»; их стая раскрывается ── */
+let findNode = null, findReg = [];
+function findBox() {
+  if (findNode) return findNode;
+  const box = el("div", "lm-bay-find"), form = el("form"), inp = el("input"), btn = el("button", "chip", "Найти"), msg = el("div", "lm-bay-find-m");
+  inp.type = "text"; inp.placeholder = "Вставьте адрес кошелька"; inp.autocomplete = "off"; inp.spellcheck = false; inp.setAttribute("aria-label", "Найти кошелёк");
+  btn.type = "submit"; msg.setAttribute("aria-live", "polite");
+  const say = (cls, t) => { msg.className = "lm-bay-find-m " + cls; msg.textContent = t; };
+  let timer = 0;
+  form.onsubmit = (e) => {
+    e.preventDefault();
+    const q = inp.value.trim().toLowerCase();
+    document.querySelectorAll(".bay-find-ring").forEach((r) => r.remove());
+    if (!q) return say("hint", "Адрес полный или сокращённый, как первые и последние знаки: 0xec9c…32ab");
+    const parts = q.split(/…|\.\.\./);
+    if (parts.join("").length < 6) return say("err", "Слишком короткий запрос: нужно не меньше 6 знаков адреса");
+    const hit = findReg.find((r) => r.a.toLowerCase() === q) ??
+      (parts.length > 1 ? findReg.find((r) => r.a.toLowerCase().startsWith(parts[0]) && r.a.toLowerCase().endsWith(parts[parts.length - 1])) : findReg.find((r) => r.a.toLowerCase().startsWith(q)));
+    if (!hit) return say("err", "Этого кошелька нет на Заливе токена: у него меньше 0,1 % эмиссии, он вышел или адрес от другого токена");
+    const sel = '.bay-fig[data-wallet="' + hit.a + '"]';
+    if (!$(sel) && hit.key) { ST.open.add(hit.key); render(); }
+    const fig = $(sel), txt = hit.a + " · " + pct2(hit.pct) + " эмиссии · " + hit.type;
+    if (!fig) return say("ok", "Найден: " + txt + ". Фигуры на схеме нет");
+    say("ok", "Найден: " + txt);
+    fig.closest(".lm-bay-still")?.classList.remove("lm-bay-still"); // скрытую фильтром на время поиска показываем
+    const ring = el("span", "bay-find-ring"); fig.appendChild(ring);
+    fig.scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "center" });
+    clearTimeout(timer); timer = setTimeout(() => ring.remove(), 3700);
+  };
+  form.append(inp, btn); box.append(form, msg);
+  return (findNode = box);
+}
+
+/* ── Фильтры движения: то же деление, что на сайте. Скрытые фигуры остаются на своих местах ── */
+function stateOf(r, kind, e, since) {
+  const n = e ? e.buys + e.sells : 0;
+  let dir = 0; // −1 покупает, 1 продаёт: по той же позе, что у фигуры
+  if (kind === "whale") { const d = whaleDir(e); dir = d ? (d.fountain ? -1 : 1) : 0; }
+  else if (kind === "mech") dir = n ? Math.sign(e.sells - e.buys) : 0;
+  else { const d = fishDir(e); dir = d ? (d.pitch < 0 ? -1 : 1) : 0; }
+  if (dir) return dir < 0 ? "buy" : "sell";
+  return n > 0 || (r.xferAt != null && r.xferAt >= since) ? "move" : "same";
+}
+const poseIcon = (rot, op, wave) => '<svg width="26" height="18" viewBox="0 0 46 32" style="overflow:visible;opacity:' + op + '" aria-hidden="true"><g transform="rotate(' + rot + ' 23 16)"><ellipse cx="26" cy="16" rx="17" ry="6.5" fill="currentColor"/><polygon points="12,16 1,9 1,23" fill="currentColor"/></g>' + (wave ? '<path d="M2 30q4-4 8 0t8 0t8 0" stroke="currentColor" stroke-width="1.4" fill="none"/>' : "") + "</svg>";
+const FILTERS = [
+  ["buy", "Покупают", poseIcon(-25, 1), "у кита фонтан, у рыбки и дельфина нос вверх"],
+  ["sell", "Продают", poseIcon(25, 1), "нос вниз"],
+  ["move", "В движении", poseIcon(0, 1, true), "сделки без перевеса покупок или продаж, переводы"],
+  ["same", "Без изм.", poseIcon(0, 0.5), "ни сделок, ни переводов"],
+];
+
+/* ── Сделки при наведении: пилюли на высоте своей цены по лесенке китов; ушедшие за край экрана собираются стопкой у края ── */
+const HOVER_MAX_N = 10, EDGE_MAX = 3, STEP = 22;
+const tradesCache = new Map();
+const hoursTxt = (h) => PERIODS.find((p) => p[0] === h)[1];
+const hoverAge = (ms) => { const m = Math.max(0, Math.round(ms / 60000)); return m < 60 ? Math.max(m, 1) + " мин" : m < 1440 ? Math.round(m / 60) + " ч" : Math.round(m / 1440) + " дн"; };
+let hoverSeq = 0, hoverOff = null, tapFig = null, hoverCtx = null;
+const baseExtra = new WeakMap();
+const hideHover = () => { hoverSeq++; if (hoverOff) { hoverOff(); hoverOff = null; } document.querySelectorAll(".lm-bay-ov").forEach((o) => o.remove()); };
+const setExtra = (fig, line) => setBayHintExtra(fig, [line, baseExtra.get(fig)].filter(Boolean).join("\n") || null);
+const tradesOf = (key, wallet) => {
+  const k = key + "|" + wallet;
+  if (!tradesCache.has(k)) tradesCache.set(k, api("/api/trades?key=" + key + "&addr=" + wallet).then((x) => x.trades, () => { tradesCache.delete(k); return null; }));
+  return tradesCache.get(k);
+};
+async function showHover(wallet, fig) {
+  hideHover();
+  const seq = hoverSeq, rows = await tradesOf(ST.key, wallet);
+  if (seq !== hoverSeq || !rows || !fig.isConnected) return;
+  const { now, fmtE } = hoverCtx, span = ST.hours * 3_600_000;
+  const trades = rows.filter((r) => (r.kind === "buy" || r.kind === "sell") && r.px > 0 && r.tokens > 0 && now - r.t <= span).sort((a, b) => b.t - a.t).slice(0, HOVER_MAX_N);
+  const title = "Сделок за " + hoursTxt(ST.hours) + (trades.length ? ": " + trades.length : " нет");
+  setExtra(fig, title);
+  const list = $(".lm-bay-list");
+  const anchors = list ? [...list.querySelectorAll(".lm-bay-row[data-p]")].map((r) => ({ p: Number(r.dataset.p), y: r.offsetTop + r.offsetHeight / 2 })) : [];
+  if (!trades.length || !anchors.length) return;
+  const yOf = (p) => {
+    if (p >= anchors[0].p) return anchors[0].y;
+    for (let i = 0; i < anchors.length - 1; i++) {
+      const a = anchors[i], b = anchors[i + 1];
+      if (p <= a.p && p >= b.p) return a.y + (b.y - a.y) * (Math.log(a.p / p) / Math.log(a.p / b.p || 1));
+    }
+    return anchors[anchors.length - 1].y;
+  };
+  const ys = trades.map((tr) => ({ tr, y: yOf(tr.px) })).sort((a, b) => a.y - b.y);
+  for (let i = 1; i < ys.length; i++) if (ys[i].y - ys[i - 1].y < STEP) ys[i].y = ys[i - 1].y + STEP;
+  const ov = el("div", "lm-bay-ov"); ov.setAttribute("aria-hidden", "true");
+  const items = ys.map(({ tr, y }) => {
+    /* возраст подписан от настоящего времени, а насыщенность плашки считается по периоду от последних данных */
+    const text = (tr.kind === "buy" ? "+ " : "− ") + fmtE(tr.px) + " · " + fmtTok(tr.tokens) + " · " + hoverAge(Date.now() - tr.t);
+    const pill = el("div", "lm-bay-tr", text), f = (now - tr.t) / span;
+    pill.dataset.lv = String(f < 1 / 72 ? 0 : f < 1 / 3 ? 1 : f < 1 ? 2 : 3);
+    ov.appendChild(pill);
+    return { pill, text, y };
+  });
+  const upMore = el("div", "lm-bay-tr lm-bay-tr-more"), downMore = el("div", "lm-bay-tr lm-bay-tr-more");
+  ov.append(upMore, downMore); list.appendChild(ov);
+  const layout = () => {
+    const lr = list.getBoundingClientRect(), stick = $(".lm-bay-hd")?.getBoundingClientRect().bottom ?? 0;
+    const lo = Math.max(0, stick - lr.top + 6), hi = Math.min(lr.height, innerHeight - lr.top - 8);
+    const slotsOf = (n) => Math.min(n, EDGE_MAX) + (n > EDGE_MAX ? 1 : 0);
+    let above = [], below = [], su = 0, sd = 0;
+    for (let pass = 0; pass < 4; pass++) {
+      const lo2 = lo + su * STEP, hi2 = hi - sd * STEP;
+      above = items.filter((it) => it.y - 10 < lo2);
+      below = items.filter((it) => !above.includes(it) && it.y + 10 > hi2);
+      const nu = slotsOf(above.length), nd = slotsOf(below.length);
+      if (nu === su && nd === sd) break;
+      su = nu; sd = nd;
+    }
+    for (const it of items) {
+      it.pill.style.display = ""; it.pill.textContent = it.text;
+      if (!above.includes(it) && !below.includes(it)) it.pill.style.top = Math.round(it.y - 10) + "px";
+    }
+    upMore.style.display = downMore.style.display = "none";
+    const stack = (group, more, arrow, atTop) => {
+      const shown = atTop ? group.slice(-EDGE_MAX) : group.slice(0, EDGE_MAX), hidden = group.length - shown.length;
+      for (const it of group) if (!shown.includes(it)) it.pill.style.display = "none";
+      let y = atTop ? lo + 4 : hi - 2 - (shown.length + (hidden > 0 ? 1 : 0)) * STEP;
+      const putMore = () => { more.style.display = "flex"; more.textContent = arrow + " ещё " + hidden; more.style.top = Math.round(y) + "px"; y += STEP; };
+      if (hidden > 0 && atTop) putMore();
+      for (const it of shown) { it.pill.textContent = arrow + " " + it.text; it.pill.style.top = Math.round(y) + "px"; y += STEP; }
+      if (hidden > 0 && !atTop) putMore();
+    };
+    stack(above, upMore, "↑", true); stack(below, downMore, "↓", false);
+    setExtra(fig, title + (above.length || below.length ? " · за экраном" + (above.length ? " ↑" + above.length : "") + (below.length ? " ↓" + below.length : "") : ""));
+  };
+  let raf = 0;
+  const again = () => { if (!raf) raf = requestAnimationFrame(() => { raf = 0; layout(); }); };
+  addEventListener("scroll", again, { passive: true }); addEventListener("resize", again);
+  hoverOff = () => { removeEventListener("scroll", again); removeEventListener("resize", again); cancelAnimationFrame(raf); };
+  layout();
+}
+/* Телефон: первое касание показывает сделки, второе по той же фигуре открывает окно; касание в другом месте снимает показ */
+const tapOff = () => { if (!tapFig) return; const f = tapFig; tapFig = null; hideHover(); setExtra(f, null); hideBayHint(f); };
+document.addEventListener("pointerdown", (e) => { if (tapFig && !tapFig.contains(e.target)) tapOff(); }, true);
+function wireHover(wallet, fig) {
+  fig.addEventListener("pointerenter", (e) => { if (e.pointerType === "mouse") showHover(wallet, fig); });
+  fig.addEventListener("pointerleave", (e) => { if (e.pointerType === "mouse") { hideHover(); setExtra(fig, null); } });
+  let touch = false;
+  fig.addEventListener("pointerdown", (e) => { touch = e.pointerType !== "mouse"; }, true);
+  fig.addEventListener("click", (e) => {
+    const first = touch && tapFig !== fig;
+    touch = false;
+    if (!first) { tapOff(); return; }
+    e.stopImmediatePropagation(); e.preventDefault();
+    tapOff(); tapFig = fig;
+    showHover(wallet, fig);
+    showBayHint(fig, "Тапните ещё раз — окно сделок");
+  }, true);
 }
 
 const tagWallet = (wallet, fig) => { fig.dataset.wallet = wallet; return fig; };
@@ -257,7 +429,8 @@ function wireLinks(list, links, rows) {
 
 function render() {
   const d = ST.data, main = $("#main");
-  main.textContent = ""; bayN = 0;
+  tapOff(); hideHover();
+  main.textContent = ""; bayN = 0; findReg = [];
   const hd = el("div", "lm-bay-hd");
   hd.appendChild(el("h2", null, "Залив " + d.symbol));
   if (d.built) {
@@ -311,6 +484,17 @@ function render() {
   };
   const openOf = (r) => (r.priced > 0 && rate > 0 ? r.priced * rate - r.cost : null);
 
+  hoverCtx = { now, fmtE };
+  const since = now - ST.hours * 3_600_000;
+  const tally = { buy: 0, sell: 0, move: 0, same: 0 };
+  const states = new Map();
+  const classify = (r, kind) => { const st = stateOf(r, kind, act.get(r.wallet), since); states.set(r.wallet, st); tally[st]++; };
+  for (const r of ws) classify(r, "whale");
+  for (const r of fish) classify(r, "fish");
+  for (const r of mechs) classify(r, "mech");
+  /* скрытая фильтром фигура остаётся на месте: схема не сдвигается */
+  const filtered = (node, r) => { if (!ST.flt[states.get(r.wallet)]) node.classList.add("lm-bay-still"); return node; };
+
   // панель управления
   const bar = el("div", "lm-bay-bar");
   const u1 = el("button", "chip", unit === "cap" ? "Вход: капитализация" : "Вход: цена"); u1.setAttribute("aria-pressed", "true");
@@ -328,18 +512,31 @@ function render() {
     bar.append(chip);
   }
   main.appendChild(bar);
+  main.appendChild(findBox());
+  main.appendChild(el("div", "lm-bay-fcap", "Фигуры на схеме за " + hoursTxt(ST.hours) + ": как двигался каждый кошелёк. Скрытые остаются на своих местах."));
+  const flts = el("div", "lm-bay-flt");
+  for (const [k, label, icon, what] of FILTERS) {
+    const b = el("button", "lm-bay-f" + (ST.flt[k] ? " on" : ""));
+    b.type = "button"; b.setAttribute("aria-pressed", String(ST.flt[k])); b.title = label + " за " + hoursTxt(ST.hours) + ": " + what + ". Нажмите, чтобы " + (ST.flt[k] ? "скрыть" : "показать");
+    const ic = el("span", "lm-bay-fi"); ic.innerHTML = icon; // постоянная разметка значка, данных страницы в ней нет
+    b.append(ic, el("span", "lm-bay-fl", label), el("b", null, String(tally[k])));
+    b.onclick = () => { ST.flt[k] = !ST.flt[k]; render(); };
+    flts.appendChild(b);
+  }
+  main.appendChild(flts);
   main.appendChild(el("p", "legend", `Показано кошельков: ${nf(0).format(ws.length)} китов, ${nf(0).format(fish.length)} средних, ${nf(0).format(mechs.length)} без цены входа. Мельче 0,1 % эмиссии не показаны: ${nf(0).format(d.hiddenN)} кошельков, ${nf(1).format(d.hiddenPct)} % эмиссии` + (d.burnedPct > 0.01 ? `; сожжено ${nf(1).format(d.burnedPct)} %` : "") + "."));
 
   const figure = (r, o) => {
     const fig = bayFigure({
       whale: !!o.whale, pct: o.pct, mine: false, tip: o.tip, entry: o.entryForState ?? r.e, rate, index: bayN++, dolphin: !!o.dolphin, mech: o.mech, gone: !!o.gone,
       act: act.get(r.wallet)?.act ?? 0, dir: o.whale ? whaleDir(act.get(r.wallet)) : o.mech ? null : fishDir(act.get(r.wallet), o.dolphin), openHint: "Показать сделки?",
-      onOpen: (opener) => openWalletModal({ key: ST.key, address: r.wallet, opener, unit: ST.unit }),
+      onOpen: (opener) => { hideHover(); openWalletModal({ key: ST.key, address: r.wallet, opener, unit: ST.unit }); },
     });
     /* пузырь при наведении, как на сайте: «Вход, кап.» и «Остаток»; ≈ и пояснение, когда цена входа покрывает меньше половины остатка */
     const partial = r.e && entryNote(r);
     setBayHintHead(fig, { entry: r.e ? (partial ? "≈" : "") + fmtCap(r.e * sup) : null, left: r.remaining > 0 ? fmtTok(r.remaining) : "0" });
-    if (partial) setBayHintExtra(fig, "Цена входа известна только для " + nf(0).format((r.priced / r.remaining) * 100) + " % остатка");
+    if (partial) { baseExtra.set(fig, "Цена входа известна только для " + nf(0).format((r.priced / r.remaining) * 100) + " % остатка"); setExtra(fig, null); }
+    wireHover(r.wallet, fig);
     return dotted(r, tagWallet(r.wallet, fig));
   };
   /* Ныряющий кит повёрнут (до 65°), а поворот на раскладку не влияет: добавляем запас по высоте, чтобы фигура не залезала на соседние строки */
@@ -372,10 +569,12 @@ function render() {
     if (whale) {
       const rz = whale.realized, op = openOf(whale);
       const tip = short(whale.wallet) + " · " + pct2(whale.pct) + " эмиссии · вход " + fmtE(whale.e) + entryNote(whale) + pnlTxt(rz, op);
-      box.appendChild(pnlFig(pitchRoom(figure(whale, { whale: true, pct: whale.pct, tip })), bayW(whale.pct, true), rz, op));
+      findReg.push({ a: whale.wallet, pct: whale.pct, type: "кит" });
+      box.appendChild(filtered(pnlFig(pitchRoom(figure(whale, { whale: true, pct: whale.pct, tip })), bayW(whale.pct, true), rz, op), whale));
       budget -= bayW(whale.pct, true) + 6;
     }
     let shown = 0;
+    for (const f of sorted) findReg.push({ a: f.wallet, pct: f.pct, key, type: f.peakPct >= 1 ? "дельфин" : "рыбка" });
     for (const f of sorted) {
       const w = bayW(f.pct) + 6;
       if (!open && (budget -= w) < 0) break;
@@ -384,7 +583,7 @@ function render() {
       const rz = ex ? f.realized : null, op = ex ? openOf(f) : null;
       const tip = short(f.wallet) + " · " + pct2(f.pct) + " эмиссии · вход " + fmtE(f.e) + entryNote(f) + (ex ? " · была китом (пик " + pct2(f.peakPct) + ")" + pnlTxt(rz, op) : "");
       const fig = figure(f, { pct: f.pct, tip, dolphin: ex });
-      box.appendChild(rz != null ? pnlFig(fig, bayW(f.pct), rz, op) : fig);
+      box.appendChild(filtered(rz != null ? pnlFig(fig, bayW(f.pct), rz, op) : fig, f));
     }
     if (shown < sorted.length || (open && sorted.length > 1)) {
       const hidden = sorted.slice(shown).reduce((a, f) => a + f.pct, 0);
@@ -432,6 +631,7 @@ function render() {
   ws.forEach((w, i) => {
     addLines(i);
     const row = el("div", "lm-bay-row");
+    row.dataset.p = w.e; // опора для пилюль сделок: цена входа кита и высота его ряда
     row.append(entryCell(w.e), rowCell(w, flocks[i]), flock(w, flocks[i], "w" + i));
     list.appendChild(row);
   });
@@ -456,12 +656,18 @@ function render() {
       const row = el("div", "lm-bay-row");
       const f = el("div", "lm-bay-fish");
       grp.sort((a, b) => (title === "вышли" ? b.peakPct - a.peakPct : b.pct - a.pct));
-      for (const m of grp.slice(0, 40)) {
+      const mkey = "mech-" + title, mopen = ST.open.has(mkey);
+      for (const m of grp) findReg.push({ a: m.wallet, pct: m.pct, key: mkey, type: "механический хищник" });
+      for (const m of mopen ? grp : grp.slice(0, 40)) {
         const gone = title === "вышли", shown = gone ? m.peakPct : m.pct, mech = kindOf(shown);
         const tip = short(m.wallet) + " · " + NAME[mech] + " · " + (gone ? `вышла: пик ${pct2(m.peakPct)}, сейчас ${pct2(m.pct)}` : `держит ${pct2(m.pct)} (пик ${pct2(m.peakPct)})`) + (m.realized > 0.5 ? ", продала на " + fmtMoney(m.realized) : "");
-        f.appendChild(figure(m, { pct: shown, tip, mech, gone, entryForState: null }));
+        f.appendChild(filtered(figure(m, { pct: shown, tip, mech, gone, entryForState: null }), m));
       }
-      if (grp.length > 40) f.appendChild(el("span", "muted", "ещё " + (grp.length - 40)));
+      if (grp.length > 40) {
+        const more = el("button", "lm-bay-more", mopen ? "свернуть" : "ещё " + (grp.length - 40));
+        more.onclick = () => { if (mopen) ST.open.delete(mkey); else ST.open.add(mkey); render(); };
+        f.appendChild(more);
+      }
       row.append(el("div", "lm-bay-sub", title), el("div"), f);
       box.appendChild(row);
     }
