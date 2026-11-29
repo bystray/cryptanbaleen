@@ -6,6 +6,7 @@ import { ethUsdCoinbase } from "./price.mjs";
 import { blockClock, linearRate, runStream, exportRows, newState, stateFromRows } from "./stream.mjs";
 import { openStore } from "./store.mjs";
 import { refreshSolana } from "./solana-service.mjs";
+import { PERIOD_HOURS, walletPeriod, addToTotals, markOf, emptyChanges } from "./changes.mjs";
 
 /** Адреса EVM нечувствительны к регистру, адреса Solana чувствительны. */
 export const normAddr = (a) => (String(a).startsWith("0x") ? String(a).toLowerCase() : String(a));
@@ -118,12 +119,26 @@ export function bayView(key, store) {
   const last = store.getMeta(t.address, "last");
   let burned = 0, hiddenPct = 0, hiddenN = 0;
   const rows = [];
-  for (const r of store.loadPositions(t.address)) {
+  const all = store.loadPositions(t.address);
+  /* периоды отсчитываются от последней сделки в данных (расписания обновления нет) */
+  let asOf = last ? last.at : 0;
+  for (const r of all) { const a = JSON.parse(r.acts); if (a.length && a[a.length - 1][0] > asOf) asOf = a[a.length - 1][0]; }
+  if (!asOf) asOf = Date.now();
+  const changes = emptyChanges(), marks = new Map();
+  for (const r of all) {
     if (DEAD.has(r.wallet)) { burned += r.remaining; continue; }
+    /* новые и вышедшие считаются по всем кошелькам, а не только по фигурам Залива; пулы и кривая в позиции не попадают */
+    const w = { balance: r.balance, trades: JSON.parse(r.trades), ntr: r.ntr };
+    for (const h of PERIOD_HOURS) {
+      const p = walletPeriod(w, asOf - h * 3_600_000);
+      addToTotals(changes[h], p, r.balance, t.supply);
+      const m = markOf(p, r.balance, t.supply);
+      if (m) (marks.get(r.wallet) ?? marks.set(r.wallet, {}).get(r.wallet))[h] = m;
+    }
     const pct = (r.remaining / t.supply) * 100, peakPct = (Math.max(r.peak, r.remaining) / t.supply) * 100;
     if (pct < 0.1 && !(r.entry_usd == null && r.buys === 0 && peakPct >= 1)) { if (r.remaining > 0.001) { hiddenPct += pct; hiddenN++; } continue; }
     rows.push({ wallet: r.wallet, remaining: r.remaining, peak: Math.max(r.peak, r.remaining), buys: r.buys, entry: r.entry_usd, cost: r.cost_usd, priced: r.priced_amount,
-      realized: r.realized_usd, entryAt: r.entry_at, acts: JSON.parse(r.acts), xferAt: lastTransfer(r.trades) });
+      realized: r.realized_usd, entryAt: r.entry_at, acts: JSON.parse(r.acts), xferAt: lastTransfer(r.trades), marks: marks.get(r.wallet) ?? null });
   }
   // связные кошельки по всему графу; контрагент с числом собственных связей больше HUB считается хабом (контракт запуска, раздача), а не кошельком
   const HUB = 20, outN = new Map(), inN = new Map();
@@ -149,7 +164,7 @@ export function bayView(key, store) {
   const links = [];
   for (const w of set) for (const e of store.linksOf(t.address, w)) if (e.src === w && set.has(e.dst)) links.push([e.src, e.dst, e.tokens, e.n]);
   return { key, symbol: t.symbol, name: t.name, address: t.address, supply: t.supply, built: true, cursor, price: last ? last.px : null, priceAt: last ? last.at : null,
-    chain: t.chain ?? "robinhood", updatedAt: store.cursorAt(t.address), burnedPct: (burned / t.supply) * 100, hiddenN, hiddenPct, rows, links };
+    asOf, changes, chain: t.chain ?? "robinhood", updatedAt: store.cursorAt(t.address), burnedPct: (burned / t.supply) * 100, hiddenN, hiddenPct, rows, links };
 }
 
 /** Связные кошельки: прямые контрагенты по переводам вне пула, с их текущей позицией. */

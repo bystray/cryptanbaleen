@@ -75,6 +75,27 @@
   .bay-fig.lk-rel { outline:2px dashed #e6b400; outline-offset:3px; border-radius:6px; }
   .upd { display:flex; flex-wrap:wrap; align-items:center; gap:6px 12px; margin:6px 0; font-size:12px; color:var(--text-secondary); }
   .upd .chip { min-height:36px; } .upd .chip:disabled { cursor:progress; opacity:.6; } .upd .err { flex:1 1 100%; overflow-wrap:anywhere; } .upd .err:empty { display:none; }
+  /* плашка «Кошельков с остатком»: было → стало за период, по нажатию разбивка по группам */
+  .lm-chg { margin:8px 0; }
+  .lm-chip { display:inline-block; position:relative; min-width:200px; padding:8px 34px 8px 12px; border:1px solid var(--border); border-radius:14px; background:var(--surface-1); color:var(--text-primary); font:inherit; text-align:left; cursor:pointer; }
+  .lm-chip .v { display:block; font-size:21px; font-weight:700; font-variant-numeric:tabular-nums; } .lm-chip .lbl { display:block; font-size:12px; color:var(--text-secondary); line-height:1.6; }
+  .lm-chip .arr { position:absolute; top:8px; right:12px; font-size:12px; color:var(--text-muted); } .lm-chip:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
+  .lm-chg-panel { margin-top:6px; padding:8px 12px; border:1px solid var(--border); border-radius:10px; background:var(--surface-1); font-size:12px; color:var(--text-secondary); overflow-x:auto; }
+  .lm-chg-panel table { border-collapse:collapse; width:100%; max-width:520px; font-variant-numeric:tabular-nums; }
+  .lm-chg-panel th, .lm-chg-panel td { text-align:right; padding:3px 6px; border-bottom:1px solid var(--border); white-space:nowrap; } .lm-chg-panel th:first-child, .lm-chg-panel td:first-child { text-align:left; padding-left:0; }
+  .lm-chg-panel th { font-weight:500; color:var(--text-muted); } .lm-chg-panel p { margin:6px 0 0; }
+  @media (max-width:560px) { .lm-chg-panel { padding:8px; } .lm-chg-panel th, .lm-chg-panel td { padding:3px 3px; } .lm-chg-panel th:first-child, .lm-chg-panel td:first-child { white-space:normal; } .lm-chg-panel th { white-space:normal; } }
+  /* метки новичков, как на сайте: кольцо вокруг фигуры, метка в углу; у мелких фигур метка общая на стаю */
+  .lm-bay-nw { position:relative; display:inline-flex; align-items:center; padding:18px 7px 5px; border-radius:14px; background:color-mix(in srgb,var(--accent) 7%,transparent); box-shadow:0 0 0 1.5px var(--accent); }
+  .lm-bay-ne { display:inline-flex; } .lm-bay-nw-s { padding:5px 7px; }
+  .lm-bay-ng { align-self:center; font:500 10px/1.6 system-ui,sans-serif; padding:0 6px; border-radius:999px; background:var(--accent); color:#fff; white-space:nowrap; }
+  .lm-bay-nb { position:absolute; left:7px; top:2px; font:500 10px/1.6 system-ui,sans-serif; padding:0 6px; border-radius:999px; background:var(--accent); color:#fff; white-space:nowrap; pointer-events:none; z-index:2; }
+  .lm-bay-nw-pre .lm-bay-ne { opacity:0; } .lm-bay-nw-pre .lm-bay-nb { left:50%; top:50%; transform:translate(-50%,-50%) scale(1.15); }
+  .lm-bay-nw-in .lm-bay-ne { animation:lm-bay-emerge .9s .55s cubic-bezier(.2,.8,.2,1) both; } .lm-bay-nw-in .lm-bay-nb { animation:lm-bay-tag 1.1s ease-in-out both; }
+  .lm-bay-nw-in::after { content:""; position:absolute; left:50%; top:50%; width:44px; height:44px; margin:-22px 0 0 -22px; border:1.5px solid var(--accent); border-radius:50%; pointer-events:none; animation:lm-bay-ripple 1.3s .15s ease-out 1 both; }
+  @keyframes lm-bay-emerge { 0% { opacity:0; transform:translateY(10px) scale(.55); } 60% { opacity:1; } 100% { opacity:1; transform:none; } }
+  @keyframes lm-bay-tag { 0%,45% { left:50%; top:50%; transform:translate(-50%,-50%) scale(1.15); } 100% { left:7px; top:2px; transform:none; } }
+  @keyframes lm-bay-ripple { 0% { transform:scale(.4); opacity:.6; } 100% { transform:scale(1.6); opacity:0; } }
   .lm-bay-flt { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:6px; margin:0 0 8px; } @media (min-width:560px) { .lm-bay-flt { grid-template-columns:repeat(4,minmax(0,1fr)); } }
   .lm-bay-f { all:unset; cursor:pointer; box-sizing:border-box; display:flex; align-items:center; justify-content:center; gap:5px; min-height:40px; padding:8px 6px; border:1px solid var(--border-strong); border-radius:8px; font-size:14px; line-height:20px; white-space:nowrap; color:var(--text-muted); background:var(--surface-1); }
   .lm-bay-f b { font-weight:500; } .lm-bay-f:not(.on) .lm-bay-fl { text-decoration:line-through; } .lm-bay-f.on { border-color:var(--text-secondary); color:var(--text-primary); }
@@ -128,7 +149,7 @@ const fmtMoney = (v) => (v < 0 ? "−" : "+") + "$" + (Math.abs(v) >= 1000 ? nf(
 const cap = (v) => v >= 1e6 ? "$" + nf(2).format(v / 1e6) + "M" : v >= 1e3 ? "$" + nf(1).format(v / 1e3) + "k" : "$" + nf(0).format(v);
 const price = (v) => "$" + Number(v.toPrecision(3)).toLocaleString("ru-RU", { maximumSignificantDigits: 3, minimumFractionDigits: 0, maximumFractionDigits: 10 });
 
-const ST = { key: new URLSearchParams(location.search).get("t"), data: null, unit: "cap", hours: 72, open: new Set(), links: false, pin: null, flt: { buy: true, sell: true, move: true, same: true } };
+const ST = { key: new URLSearchParams(location.search).get("t"), data: null, unit: "cap", hours: 72, open: new Set(), links: false, pin: null, flt: { buy: true, sell: true, move: true, same: true }, chgOpen: false };
 
 /* Шесть периодов, как на сайте; выбор запоминается для каждого токена, у нового берётся последний выбранный */
 const PERIODS = [[0.25, "15 мин"], [1, "1 ч"], [3, "3 ч"], [24, "24 ч"], [72, "3 дн"], [336, "14 дн"]];
@@ -334,6 +355,59 @@ function wireHover(wallet, fig) {
   }, true);
 }
 
+/* ── Новые кошельки за период: плашка с числами и метки у фигур ── */
+const GROUP_NAMES = [["whale", "Киты, от 1 %"], ["mid", "Средние, 0,1–1 %"], ["small", "Мелкие, меньше 0,1 %"]];
+function changesChip(d) {
+  const c = d.changes[ST.hours], per = hoursTxt(ST.hours);
+  const box = el("div", "lm-chg"), b = el("button", "lm-chip");
+  b.type = "button"; b.setAttribute("aria-expanded", String(ST.chgOpen));
+  const arr = el("span", "arr", ST.chgOpen ? "▴" : "▾"); arr.setAttribute("aria-hidden", "true");
+  b.append(el("span", "v", c.was + " → " + c.now), el("span", "lbl", "+" + c.fresh + " новых · −" + c.exited + " вышло"), el("span", "lbl", "Кошельков с остатком за " + per), arr);
+  const panel = el("div", "lm-chg-panel"); panel.hidden = !ST.chgOpen;
+  const table = el("table"), line = (tag, cells) => { const tr = el("tr"); for (const v of cells) tr.appendChild(el(tag, null, String(v))); return tr; };
+  table.appendChild(line("th", ["Группа", "Было → стало", "Новых", "Вышло"]));
+  for (const [k, name] of GROUP_NAMES) { const g = c.groups[k]; table.appendChild(line("td", [name, g.was + " → " + g.now, "+" + g.fresh, "−" + g.exited])); }
+  panel.append(table,
+    el("p", null, "Новые: купили " + c.freshBought + ", получили только переводом " + c.freshTransfer + ". Группа новых — по остатку сейчас, вышедших — по остатку на начало периода, поэтому переходы между группами в эти два столбца не входят."),
+    el("p", null, "Считаются все кошельки с остатком больше 1000 токенов, без пулов и адреса сжигания." + (c.unknown ? " Не посчитаны " + c.unknown + ": сохранённые 400 операций не достают до начала периода." : "")));
+  b.onclick = () => { ST.chgOpen = !ST.chgOpen; panel.hidden = !ST.chgOpen; b.setAttribute("aria-expanded", String(ST.chgOpen)); arr.textContent = ST.chgOpen ? "▴" : "▾"; };
+  box.append(b, panel);
+  return box;
+}
+
+const NEW_TAG_MIN_W = 44;
+const MARK_LABEL = { new: "✦", in: "↑ в Залив ·", whale: "↑ кит ·" };
+const MARK_MANY = { new: (n) => "✦ " + n + " новых", in: (n) => "↑ " + n + " в Залив", whale: (n) => "↑ " + n + " в киты" };
+const markAge = (m) => (m.at != null ? hoverAge(Date.now() - m.at) : "");
+const markText = (m) => (m.kind === "new" ? "Новый: вошёл" : m.kind === "whale" ? "Вырос до кита" : "Дорос до Залива") + (m.at != null ? " " + markAge(m) + " назад" : "") +
+  (m.bought ? " · за период купил на $" + nf(0).format(m.usd) : m.kind === "new" ? " · получил переводом" : "");
+/* появление проигрывается один раз, когда фигура впервые попадает на экран */
+const newSeen = new Set();
+const newIO = "IntersectionObserver" in window && !matchMedia("(prefers-reduced-motion: reduce)").matches
+  ? new IntersectionObserver((list) => { for (const e of list) if (e.isIntersecting) { newIO.unobserve(e.target); newSeen.add(e.target.dataset.key); e.target.classList.replace("lm-bay-nw-pre", "lm-bay-nw-in"); } }, { threshold: 0.6 })
+  : null;
+function markNew(fig, wallet, m) {
+  const small = parseFloat(fig.style.width) < NEW_TAG_MIN_W, key = wallet + "|" + m.kind + "|" + m.at;
+  const w = el("span", "lm-bay-nw" + (small ? " lm-bay-nw-s" : "") + (newIO && !newSeen.has(key) ? " lm-bay-nw-pre" : ""));
+  w.dataset.key = key; w.dataset.kind = m.kind; if (m.at != null) w.dataset.at = m.at;
+  const rise = el("span", "lm-bay-ne"); rise.appendChild(fig); w.appendChild(rise);
+  if (!small) w.appendChild(el("b", "lm-bay-nb", (MARK_LABEL[m.kind] + " " + markAge(m)).replace(/ ·? ?$/, "")));
+  if (newIO && !newSeen.has(key)) newIO.observe(w);
+  return w;
+}
+/* Одна метка на все мелкие отмеченные фигуры ряда, отдельно по видам: «✦ 18 ч» или «✦ 4 новых · 16 ч – 22 ч» */
+function smallTags(box) {
+  const found = [...box.querySelectorAll(".lm-bay-nw-s")];
+  for (const kind of ["new", "in", "whale"]) {
+    const same = found.filter((w) => w.dataset.kind === kind);
+    if (!same.length) continue;
+    const times = same.filter((w) => w.dataset.at).map((w) => Number(w.dataset.at));
+    const lo = times.length ? hoverAge(Date.now() - Math.max(...times)) : "", hi = times.length ? hoverAge(Date.now() - Math.min(...times)) : "";
+    const ages = lo === hi ? lo : lo + " – " + hi;
+    box.appendChild(el("b", "lm-bay-ng", same.length === 1 ? (MARK_LABEL[kind] + " " + lo).replace(/ ·? ?$/, "") : MARK_MANY[kind](same.length) + (ages ? " · " + ages : "")));
+  }
+}
+
 /* ── Обновление открытого токена и свежесть данных. Состояние держится по токенам: расчёт идёт, даже если открыть другой ── */
 const UPD = new Map(); // ключ токена → { startedAt } пока идёт расчёт или { error } после сбоя
 const stamp = (ms) => new Date(ms).toLocaleString("ru-RU", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
@@ -503,7 +577,7 @@ function render() {
   main.appendChild(el("p", "legend", "Размер — доля эмиссии · цвет и живость — вход относительно рынка · скорость — сделки за период · наклон и фонтан — покупки или продажи · полоска под фигурой: плотная — зафиксировано продажами, штриховка — открытая часть · внизу — механические хищники без цены входа"));
   if (!d.built) { main.appendChild(el("p", "err", "Данные не собраны: npm run build")); return; }
   const sup = d.supply, rate = d.price;
-  const now = Math.max(d.priceAt || 0, ...d.rows.flatMap((r) => r.acts.map((a) => a[0])), 0) || Date.now();
+  const now = d.asOf;
   const act = activity(d.rows, ST.hours, now);
   /* расписания обновления нет, поэтому период отсчитывается от последней сделки в данных, а не от часов компьютера */
   main.appendChild(updateBar(d, now));
@@ -565,6 +639,7 @@ function render() {
     chip.onclick = () => $("#mech")?.scrollIntoView({ behavior: "smooth", block: "center" });
     bar.append(chip);
   }
+  main.appendChild(changesChip(d));
   main.appendChild(bar);
   main.appendChild(findBox());
   main.appendChild(el("div", "lm-bay-fcap", "Фигуры на схеме за " + hoursTxt(ST.hours) + ": как двигался каждый кошелёк. Скрытые остаются на своих местах."));
@@ -589,9 +664,12 @@ function render() {
     /* пузырь при наведении, как на сайте: «Вход, кап.» и «Остаток»; ≈ и пояснение, когда цена входа покрывает меньше половины остатка */
     const partial = r.e && entryNote(r);
     setBayHintHead(fig, { entry: r.e ? (partial ? "≈" : "") + fmtCap(r.e * sup) : null, left: r.remaining > 0 ? fmtTok(r.remaining) : "0" });
-    if (partial) { baseExtra.set(fig, "Цена входа известна только для " + nf(0).format((r.priced / r.remaining) * 100) + " % остатка"); setExtra(fig, null); }
+    const mark = o.gone ? null : r.marks?.[ST.hours];
+    const notes = [mark && markText(mark), partial && "Цена входа известна только для " + nf(0).format((r.priced / r.remaining) * 100) + " % остатка"].filter(Boolean);
+    if (notes.length) { baseExtra.set(fig, notes.join("\n")); setExtra(fig, null); }
     wireHover(r.wallet, fig);
-    return dotted(r, tagWallet(r.wallet, fig));
+    const tagged = tagWallet(r.wallet, fig);
+    return dotted(r, mark ? markNew(tagged, r.wallet, mark) : tagged);
   };
   /* Ныряющий кит повёрнут (до 65°), а поворот на раскладку не влияет: добавляем запас по высоте, чтобы фигура не залезала на соседние строки */
   const pitchRoom = (box) => {
@@ -617,7 +695,8 @@ function render() {
 
   const flock = (whale, list, key) => {
     const box = el("div", "lm-bay-fish");
-    const sorted = list.slice().sort((a, b) => (b.peakPct >= 1) - (a.peakPct >= 1) || b.pct - a.pct);
+    /* отмеченные за период идут в стае первыми, чтобы не уйти в «ещё N»; дальше дельфины и по размеру */
+    const sorted = list.slice().sort((a, b) => !!b.marks?.[ST.hours] - !!a.marks?.[ST.hours] || (b.peakPct >= 1) - (a.peakPct >= 1) || b.pct - a.pct);
     const open = ST.open.has(key);
     let budget = 2 * BAY_W;
     if (whale) {
@@ -639,6 +718,7 @@ function render() {
       const fig = figure(f, { pct: f.pct, tip, dolphin: ex });
       box.appendChild(filtered(rz != null ? pnlFig(fig, bayW(f.pct), rz, op) : fig, f));
     }
+    smallTags(box);
     if (shown < sorted.length || (open && sorted.length > 1)) {
       const hidden = sorted.slice(shown).reduce((a, f) => a + f.pct, 0);
       const more = el("button", "lm-bay-more", open ? "свернуть" : "ещё " + (sorted.length - shown) + " · " + nf(1).format(hidden) + " %");
@@ -717,6 +797,7 @@ function render() {
         const tip = short(m.wallet) + " · " + NAME[mech] + " · " + (gone ? `вышла: пик ${pct2(m.peakPct)}, сейчас ${pct2(m.pct)}` : `держит ${pct2(m.pct)} (пик ${pct2(m.peakPct)})`) + (m.realized > 0.5 ? ", продала на " + fmtMoney(m.realized) : "");
         f.appendChild(filtered(figure(m, { pct: shown, tip, mech, gone, entryForState: null }), m));
       }
+      smallTags(f);
       if (grp.length > 40) {
         const more = el("button", "lm-bay-more", mopen ? "свернуть" : "ещё " + (grp.length - 40));
         more.onclick = () => { if (mopen) ST.open.delete(mkey); else ST.open.add(mkey); render(); };
