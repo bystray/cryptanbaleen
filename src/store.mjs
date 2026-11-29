@@ -17,26 +17,45 @@ export function openStore(path) {
       primary key (token, wallet));
   `);
   const put = db.prepare("insert or replace into position values (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)");
+  /* Всё внутри fn записывается целиком или не записывается вовсе. Вложенные вызовы входят во внешнюю транзакцию.
+     fn только синхронная: соединение общее, ожидание внутри транзакции впустило бы в неё чужие записи. */
+  let depth = 0;
+  const atomic = (fn) => {
+    if (depth) return fn();
+    db.exec("begin");
+    depth++;
+    try {
+      const out = fn();
+      db.exec("commit");
+      return out;
+    } catch (e) {
+      db.exec("rollback");
+      throw e;
+    } finally {
+      depth--;
+    }
+  };
   return {
     db,
+    atomic,
     savePositions(token, rows, block) {
-      db.exec("begin");
-      for (const p of rows) {
-        const lots = JSON.stringify(p.lots.map((l) => [+l.amt.toPrecision(15), l.px ? +l.px.toPrecision(10) : null, l.at.toISOString(), l.inherited ? 1 : 0]));
-        put.run(token, p.wallet, p.balance, p.remaining, p.priced_amount, p.unpriced_amount, p.cost_usd, p.entry_usd,
-          p.entry_at ? p.entry_at.toISOString() : null, p.realized_usd, p.realized_unknown ?? 0, p.peak ?? 0, p.buys ?? 0, JSON.stringify(p.acts ?? []), JSON.stringify(p.trades ?? []), p.ntr ?? 0, p.status, lots, block, new Date().toISOString());
-      }
-      db.prepare("insert or replace into token_cursor values (?,?,?)").run(token, block, new Date().toISOString());
-      db.exec("commit");
+      atomic(() => {
+        for (const p of rows) {
+          const lots = JSON.stringify(p.lots.map((l) => [+l.amt.toPrecision(15), l.px ? +l.px.toPrecision(10) : null, l.at.toISOString(), l.inherited ? 1 : 0]));
+          put.run(token, p.wallet, p.balance, p.remaining, p.priced_amount, p.unpriced_amount, p.cost_usd, p.entry_usd,
+            p.entry_at ? p.entry_at.toISOString() : null, p.realized_usd, p.realized_unknown ?? 0, p.peak ?? 0, p.buys ?? 0, JSON.stringify(p.acts ?? []), JSON.stringify(p.trades ?? []), p.ntr ?? 0, p.status, lots, block, new Date().toISOString());
+        }
+        db.prepare("insert or replace into token_cursor values (?,?,?)").run(token, block, new Date().toISOString());
+      });
     },
     loadPositions(token) {
       return db.prepare("select * from position where token = ?").all(token);
     },
     saveLinks(token, links) {
       const put = db.prepare("insert or replace into link values (?,?,?,?,?,?,?)");
-      db.exec("begin");
-      for (const [k, [tok, n, first, last]] of links) { const [s, d] = k.split("|"); put.run(token, s, d, tok, n, first, last); }
-      db.exec("commit");
+      atomic(() => {
+        for (const [k, [tok, n, first, last]] of links) { const [s, d] = k.split("|"); put.run(token, s, d, tok, n, first, last); }
+      });
     },
     loadLinks(token) {
       const m = new Map();
@@ -48,6 +67,11 @@ export function openStore(path) {
     },
     setMeta(token, k, v) { db.prepare("insert or replace into meta values (?,?,?)").run(token, k, JSON.stringify(v)); },
     getMeta(token, k) { const r = db.prepare("select v from meta where token = ? and k = ?").get(token, k); return r ? JSON.parse(r.v) : null; },
+    /** Когда последний раз успешно записан расчёт токена, мс. */
+    cursorAt(token) {
+      const r = db.prepare("select updated_at from token_cursor where token = ?").get(token);
+      return r ? Date.parse(r.updated_at) : null;
+    },
     cursor(token) {
       const r = db.prepare("select last_block from token_cursor where token = ?").get(token);
       return r ? r.last_block : null;

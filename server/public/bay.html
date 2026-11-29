@@ -73,6 +73,8 @@
   .lm-links { position:absolute; left:0; top:0; pointer-events:none; z-index:4; overflow:visible; }
   .bay-fig.lk-self { outline:2px solid var(--accent); outline-offset:3px; border-radius:6px; }
   .bay-fig.lk-rel { outline:2px dashed #e6b400; outline-offset:3px; border-radius:6px; }
+  .upd { display:flex; flex-wrap:wrap; align-items:center; gap:6px 12px; margin:6px 0; font-size:12px; color:var(--text-secondary); }
+  .upd .chip { min-height:36px; } .upd .chip:disabled { cursor:progress; opacity:.6; } .upd .err { flex:1 1 100%; overflow-wrap:anywhere; } .upd .err:empty { display:none; }
   .lm-bay-flt { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:6px; margin:0 0 8px; } @media (min-width:560px) { .lm-bay-flt { grid-template-columns:repeat(4,minmax(0,1fr)); } }
   .lm-bay-f { all:unset; cursor:pointer; box-sizing:border-box; display:flex; align-items:center; justify-content:center; gap:5px; min-height:40px; padding:8px 6px; border:1px solid var(--border-strong); border-radius:8px; font-size:14px; line-height:20px; white-space:nowrap; color:var(--text-muted); background:var(--surface-1); }
   .lm-bay-f b { font-weight:500; } .lm-bay-f:not(.on) .lm-bay-fl { text-decoration:line-through; } .lm-bay-f.on { border-color:var(--text-secondary); color:var(--text-primary); }
@@ -137,7 +139,7 @@ const saveHours = (key, h) => { try { localStorage.setItem(HOURS_KEY, JSON.strin
 const BAY_W = 440;
 let bayN = 0;
 
-async function api(path) { const r = await fetch(path); const j = await r.json(); if (!r.ok) throw new Error(j.error || r.status); return j; }
+async function api(path, options) { const r = await fetch(path, options); const j = await r.json(); if (!r.ok) throw new Error(j.error || r.status); return j; }
 
 async function init() {
   const list = await api("/api/tokens");
@@ -332,6 +334,57 @@ function wireHover(wallet, fig) {
   }, true);
 }
 
+/* ── Обновление открытого токена и свежесть данных. Состояние держится по токенам: расчёт идёт, даже если открыть другой ── */
+const UPD = new Map(); // ключ токена → { startedAt } пока идёт расчёт или { error } после сбоя
+const stamp = (ms) => new Date(ms).toLocaleString("ru-RU", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
+const ago = (ms) => {
+  const m = Math.floor((Date.now() - ms) / 60_000);
+  return m < 1 ? "только что" : m < 60 ? m + " мин назад" : m < 1440 ? Math.floor(m / 60) + " ч назад" : Math.floor(m / 1440) + " дн назад";
+};
+function paintUpdate() {
+  const box = $("#upd");
+  if (!box || !ST.data) return;
+  const u = UPD.get(box.dataset.key), running = u?.startedAt != null;
+  const set = (sel, text) => { const n = box.querySelector(sel); if (n.textContent !== text) n.textContent = text; };
+  box.querySelector("button").disabled = running;
+  set("button", running ? "Обновляется…" : "Обновить");
+  set(".when", running
+    ? "Идёт расчёт: " + Math.round((Date.now() - u.startedAt) / 1000) + " с. Пока показаны прежние данные" + (box.dataset.chain === "solana" ? "; у токена Solana расчёт может идти заметно дольше" : "")
+    : ST.data.updatedAt ? "Обновлено " + stamp(ST.data.updatedAt) + " · " + ago(ST.data.updatedAt) : "Время обновления неизвестно");
+  set(".err", u?.error ? "Не обновилось: " + u.error + ". Показаны прежние данные." : "");
+}
+setInterval(paintUpdate, 1000);
+async function refreshData(key) {
+  if (UPD.get(key)?.startedAt != null) return;
+  UPD.set(key, { startedAt: Date.now() });
+  paintUpdate();
+  try {
+    await api("/api/refresh?key=" + key, { method: "POST" });
+    if (ST.key === key) {
+      const data = await api("/api/bay?key=" + key);
+      if (ST.key === key) {
+        /* период, фильтры, раскрытые стаи, поиск и место прокрутки остаются; сделки для пилюль читаются заново */
+        const y = scrollY;
+        ST.data = data; tradesCache.clear(); UPD.delete(key);
+        render();
+        scrollTo({ top: y, behavior: "instant" });
+      }
+    }
+    UPD.delete(key);
+  } catch (e) {
+    UPD.set(key, { error: String(e.message || e).replace(/\.$/, "") });
+  }
+  paintUpdate();
+}
+function updateBar(d, lastDeal) {
+  const box = el("div", "upd"); box.id = "upd"; box.dataset.key = d.key; box.dataset.chain = d.chain || "";
+  const b = el("button", "chip", "Обновить"); b.type = "button"; b.title = "Дочитать новые сделки токена " + d.symbol + " и пересчитать позиции";
+  b.onclick = () => refreshData(d.key);
+  const err = el("span", "err"); err.setAttribute("role", "status");
+  box.append(b, el("span", "when"), el("span", null, "Последняя сделка в данных: " + stamp(lastDeal) + ", от неё отсчитываются периоды"), err);
+  return box;
+}
+
 const tagWallet = (wallet, fig) => { fig.dataset.wallet = wallet; return fig; };
 
 /* Связные кошельки под фигурой: направление формой. ◀ пришло (кошелёк получил токены от связного), ▶ ушло (кошелёк отправил связному),
@@ -453,7 +506,8 @@ function render() {
   const now = Math.max(d.priceAt || 0, ...d.rows.flatMap((r) => r.acts.map((a) => a[0])), 0) || Date.now();
   const act = activity(d.rows, ST.hours, now);
   /* расписания обновления нет, поэтому период отсчитывается от последней сделки в данных, а не от часов компьютера */
-  main.appendChild(el("p", "legend", "Период отсчитывается от последней сделки в данных: " + new Date(now).toLocaleString("ru-RU", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }) + "."));
+  main.appendChild(updateBar(d, now));
+  paintUpdate();
   const enriched = d.rows.map((r) => ({ ...r, pct: r.remaining / sup * 100, peakPct: r.peak / sup * 100, e: r.entry > 0 ? r.entry : null }));
   const ws = enriched.filter((r) => r.pct >= 1 && r.e).sort((a, b) => b.e - a.e);
   const fish = enriched.filter((r) => r.pct < 1 && r.pct >= 0.1 && r.e);

@@ -69,7 +69,6 @@ export async function refreshSolana(t, store, { log = () => {} } = {}) {
   const lastSig = newVenue || repair.added ? null : store.getMeta(t.address, "lastSig");
   const start = lastSig ? order.indexOf(lastSig) + 1 : 0;
   const full = start <= 0;
-  if (full) { store.db.prepare("delete from position where token = ?").run(t.address); store.db.prepare("delete from link where token = ?").run(t.address); }
   const st = full ? newState() : stateFromRows(store.loadPositions(t.address), store.cursor(t.address));
   if (!full) {
     st.last = store.getMeta(t.address, "last") ?? undefined;
@@ -81,13 +80,6 @@ export async function refreshSolana(t, store, { log = () => {} } = {}) {
   const stats = await runSolana(st, todo, { mint: t.address, venues, usdOf });
   const rows = exportRows(st, t);
   const slot = records[records.length - 1].slot;
-  store.savePositions(t.address, rows, slot);
-  store.saveLinks(t.address, st.links);
-  if (st.last) store.setMeta(t.address, "last", st.last);
-  store.setMeta(t.address, "ohlc", [...st.ohlc.entries()].sort((a, b) => a[0] - b[0]).map(([k, c]) => [k, ...c]));
-  store.setMeta(t.address, "venues", [...venues]);
-  store.setMeta(t.address, "lastSig", order[order.length - 1]);
-
   // сверка восстановленных балансов с цепью по всем владельцам: и держателям, и вышедшим, и площадкам
   const total = new Map();
   for (const r of records) for (const [o, m, v] of r.tok) if (m === t.address) total.set(o, (total.get(o) || 0) + v);
@@ -95,7 +87,18 @@ export async function refreshSolana(t, store, { log = () => {} } = {}) {
   for (const [owner, v] of chain) if (v > 0.001 && !venues.has(owner)) { holders++; if (Math.abs((total.get(owner) || 0) - v) < 0.01) matched++; }
   const diff = repair.bad.map(([o, d]) => [o, Math.round(chain.get(o) || 0), Math.round((chain.get(o) || 0) + d)]);
   const verify = { at: Date.now(), owners: new Set([...total.keys(), ...chain.keys()]).size, holders, matched, differ: diff.length, examples: diff.slice(0, 8) };
-  store.setMeta(t.address, "verify", verify);
+
+  // одной записью: старые данные при полном пересчёте удаляются только вместе с появлением новых, обрыв оставляет всё как было
+  store.atomic(() => {
+    if (full) { store.db.prepare("delete from position where token = ?").run(t.address); store.db.prepare("delete from link where token = ?").run(t.address); }
+    store.savePositions(t.address, rows, slot);
+    store.saveLinks(t.address, st.links);
+    if (st.last) store.setMeta(t.address, "last", st.last);
+    store.setMeta(t.address, "ohlc", [...st.ohlc.entries()].sort((a, b) => a[0] - b[0]).map(([k, c]) => [k, ...c]));
+    store.setMeta(t.address, "venues", [...venues]);
+    store.setMeta(t.address, "lastSig", order[order.length - 1]);
+    store.setMeta(t.address, "verify", verify);
+  });
   const res = { mode: full ? "full" : "incremental", transactions: todo.length, sec: +((Date.now() - t0) / 1000).toFixed(1), venues: [...venues], ...stats, rows: rows.length,
     holders_positive: rows.filter((r) => r.remaining > 0.001).length, programHolders: rows.filter((r) => r.remaining > 0.001 && !onCurve(r.wallet)).length, verify };
   log(JSON.stringify(res));

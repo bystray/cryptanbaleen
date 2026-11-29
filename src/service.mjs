@@ -63,12 +63,16 @@ export async function refreshToken(key, { store, log = () => {} } = {}) {
     if (from > head) return { mode: "none", head, sec: 0, calls: 0 };
     const stats = await runStream(c, t, st, { from, to: head, rate, clock });
     const rows = exportRows(st, t);
-    store.savePositions(t.address, rows, head);
-    store.saveLinks(t.address, st.links);
-    store.setMeta(t.address, "codes", [...st.codes.entries()].map(([a, v]) => [a, v ? 1 : 0]));
-    if (st.last) store.setMeta(t.address, "last", st.last);
-    store.setMeta(t.address, "ohlc", [...st.ohlc.entries()].sort((a, b) => a[0] - b[0]).map(([h, c]) => [h, ...c]));
-    store.setMeta(t.address, "ethusd", rate(Date.now() - 60_000));
+    const ethUsd = rate(Date.now() - 60_000);
+    // позиции, отметка о прочитанном блоке и служебные данные пишутся вместе: иначе после обрыва пропущенный участок не дочитался бы
+    store.atomic(() => {
+      store.savePositions(t.address, rows, head);
+      store.saveLinks(t.address, st.links);
+      store.setMeta(t.address, "codes", [...st.codes.entries()].map(([a, v]) => [a, v ? 1 : 0]));
+      if (st.last) store.setMeta(t.address, "last", st.last);
+      store.setMeta(t.address, "ohlc", [...st.ohlc.entries()].sort((a, b) => a[0] - b[0]).map(([h, c]) => [h, ...c]));
+      store.setMeta(t.address, "ethusd", ethUsd);
+    });
     const res = { mode: cursor ? "incremental" : "full", from, head, blocks: head - from + 1, sec: +((Date.now() - t0) / 1000).toFixed(1), calls: stats.calls, transfers: stats.transfers,
       swaps: stats.swaps, rows: rows.length, holders: rows.filter((r) => r.remaining > 0.001).length };
     log(JSON.stringify(res));
@@ -145,7 +149,7 @@ export function bayView(key, store) {
   const links = [];
   for (const w of set) for (const e of store.linksOf(t.address, w)) if (e.src === w && set.has(e.dst)) links.push([e.src, e.dst, e.tokens, e.n]);
   return { key, symbol: t.symbol, name: t.name, address: t.address, supply: t.supply, built: true, cursor, price: last ? last.px : null, priceAt: last ? last.at : null,
-    burnedPct: (burned / t.supply) * 100, hiddenN, hiddenPct, rows, links };
+    chain: t.chain ?? "robinhood", updatedAt: store.cursorAt(t.address), burnedPct: (burned / t.supply) * 100, hiddenN, hiddenPct, rows, links };
 }
 
 /** Связные кошельки: прямые контрагенты по переводам вне пула, с их текущей позицией. */
