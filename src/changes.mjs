@@ -34,10 +34,13 @@ export function walletPeriod({ balance, trades, ntr }, since) {
   return { before, bought, boughtUsd, crossed };
 }
 
-const emptyTotals = () => ({ was: 0, now: 0, fresh: 0, freshBought: 0, freshTransfer: 0, exited: 0, unknown: 0,
-  groups: Object.fromEntries(GROUPS.map((g) => [g, { was: 0, now: 0, fresh: 0, exited: 0 }])) });
+const emptyTotals = () => ({ was: 0, now: 0, fresh: 0, freshBought: 0, freshTransfer: 0, exited: 0, unknown: 0, moves: {},
+  groups: Object.fromEntries(GROUPS.map((g) => [g, { was: 0, now: 0, fresh: 0, exited: 0, moved: 0 }])) });
 
-/** Добавляет кошелёк в итоги периода: новые считаются по группе нынешнего остатка, вышедшие — по группе остатка на начало. */
+/**
+ * Добавляет кошелёк в итоги периода: новые считаются по группе нынешнего остатка, вышедшие — по группе остатка на начало,
+ * сменившие группу — переходом. Поэтому в каждой группе: стало = было + новые − вышедшие + переходы.
+ */
 export function addToTotals(t, p, balance, supply) {
   if (p.before == null) { t.unknown++; return; }
   const had = p.before > DUST, has = balance > DUST;
@@ -48,6 +51,10 @@ export function addToTotals(t, p, balance, supply) {
     if (p.bought > 0) t.freshBought++; else t.freshTransfer++;
   }
   if (had && !has) { t.exited++; t.groups[groupOf(p.before, supply)].exited++; }
+  if (had && has) {
+    const from = groupOf(p.before, supply), to = groupOf(balance, supply);
+    if (from !== to) { t.groups[from].moved--; t.groups[to].moved++; t.moves[from + ">" + to] = (t.moves[from + ">" + to] || 0) + 1; }
+  }
 }
 
 /**
