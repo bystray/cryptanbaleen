@@ -22,8 +22,14 @@
   .chip { cursor:pointer; padding:4px 12px; border:1px solid var(--border-strong); border-radius:999px; font:inherit; font-size:12px; color:var(--text-primary); background:var(--surface-1); }
   .chip[aria-pressed="true"] { border-color:var(--accent); color:var(--accent); }
   .chip.exit { border-color:var(--sell); white-space:normal; text-align:left; line-height:1.35; }
-  .set { display:flex; align-items:center; gap:8px; font-size:12px; color:var(--text-secondary); }
-  .set input[type=range] { width:120px; } .set output { min-width:44px; color:var(--text-primary); }
+  .lm-bay-hd { position:sticky; top:0; z-index:14; display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:4px 8px; margin:0 0 4px; padding:4px 0; background:var(--bg-page); }
+  .lm-bay-hd h2 { margin:0; }
+  .lm-bay-seg { display:inline-flex; flex:none; border:1px solid var(--border-strong); border-radius:8px; overflow:hidden; }
+  .lm-bay-seg button { all:unset; cursor:pointer; box-sizing:border-box; min-width:44px; height:38px; padding:0 10px; display:inline-flex; align-items:center; justify-content:center; border-right:1px solid var(--border); font-size:14px; color:var(--text-secondary); white-space:nowrap; }
+  .lm-bay-seg button:last-child { border-right:0; } .lm-bay-seg button:hover { color:var(--text-primary); }
+  .lm-bay-seg button[aria-pressed="true"] { background:color-mix(in srgb, var(--accent) 12%, transparent); color:var(--accent); }
+  .lm-bay-seg button:focus-visible { outline:2px solid var(--accent); outline-offset:-2px; }
+  @media (max-width:560px) { .lm-bay-hd h2 { font-size:17px; } .lm-bay-seg { flex:1 1 100%; } .lm-bay-seg button { flex:1 1 0; min-width:0; padding:0 4px; height:42px; } }
   .lm-bay-list { position:relative; margin-top:12px; border:1px solid var(--border); border-radius:8px; padding:4px 0; background:var(--bg-surface); }
   .lm-bay-row { display:grid; grid-template-columns:96px 72px minmax(0,1fr); gap:12px; padding:8px 16px; border-top:1px solid var(--border); align-items:center; }
   .lm-bay-row.lm-bay-head { border-top:0; font-size:12px; color:var(--text-muted); padding-top:4px; padding-bottom:4px; }
@@ -78,7 +84,7 @@
 </header>
 <main id="main"><p class="muted">Загрузка…</p></main>
 <script type="module">
-import { bayFigure, bayW, bayMechW } from "/bay-fig.js";
+import { bayFigure, bayW, bayMechW, setBayHintHead, setBayHintExtra } from "/bay-fig.js";
 import { openWalletModal } from "/wallet-modal.js";
 
 const $ = (s) => document.querySelector(s);
@@ -100,7 +106,14 @@ const fmtMoney = (v) => (v < 0 ? "−" : "+") + "$" + (Math.abs(v) >= 1000 ? nf(
 const cap = (v) => v >= 1e6 ? "$" + nf(2).format(v / 1e6) + "M" : v >= 1e3 ? "$" + nf(1).format(v / 1e3) + "k" : "$" + nf(0).format(v);
 const price = (v) => "$" + Number(v.toPrecision(3)).toLocaleString("ru-RU", { maximumSignificantDigits: 3, minimumFractionDigits: 0, maximumFractionDigits: 10 });
 
-const ST = { key: new URLSearchParams(location.search).get("t"), data: null, unit: "cap", days: 3, open: new Set(), links: false, pin: null };
+const ST = { key: new URLSearchParams(location.search).get("t"), data: null, unit: "cap", hours: 72, open: new Set(), links: false, pin: null };
+
+/* Шесть периодов, как на сайте; выбор запоминается для каждого токена, у нового берётся последний выбранный */
+const PERIODS = [[0.25, "15 мин"], [1, "1 ч"], [3, "3 ч"], [24, "24 ч"], [72, "3 дн"], [336, "14 дн"]];
+const HOURS_KEY = "pr-bay-hours";
+const savedHours = () => { try { return JSON.parse(localStorage.getItem(HOURS_KEY) || "null") || {}; } catch (e) { return {}; } };
+const loadHours = (key) => { const m = savedHours(), h = Number(m[key] ?? m.last); return PERIODS.some((p) => p[0] === h) ? h : 72; };
+const saveHours = (key, h) => { try { localStorage.setItem(HOURS_KEY, JSON.stringify({ ...savedHours(), [key]: h, last: h })); } catch (e) { /* без запоминания */ } };
 const BAY_W = 440;
 let bayN = 0;
 
@@ -113,7 +126,7 @@ async function init() {
   load(ST.key || (list.find((t) => t.built) || {}).key);
 }
 async function load(key) {
-  ST.key = key; ST.open.clear();
+  ST.key = key; ST.open.clear(); ST.hours = loadHours(key);
   history.replaceState(null, "", "?t=" + key);
   $("#navpos").href = "/?t=" + key;
   document.querySelectorAll(".tab").forEach((b) => b.setAttribute("aria-selected", b.dataset.k === key));
@@ -122,18 +135,19 @@ async function load(key) {
 }
 
 /* Активность и направление за период: те же правила, что в основном проекте (bayDirOf, bayFishDirOf в app/longs.html) */
-function activity(rows, days, now) {
-  const span = days * 86_400_000, out = new Map();
+function activity(rows, hours, now) {
+  /* вес сделки, как на сайте (db/396): exp(−возраст / (период в часах × 30 минут)). Доля считается от самого активного из показанных кошельков */
+  const span = hours * 3_600_000, tau = hours * 1_800_000, out = new Map();
   let max = 0;
   for (const r of rows) {
     let buys = 0, sells = 0, score = 0;
-    for (const [t, s] of r.acts) { const age = now - t; if (age < 0 || age > span) continue; score += 1 - age / span; if (s > 0) buys++; else sells++; }
+    for (const [t, s] of r.acts) { const age = now - t; if (age < 0 || age > span) continue; score += Math.exp(-age / tau); if (s > 0) buys++; else sells++; }
     out.set(r.wallet, { buys, sells, score }); if (score > max) max = score;
   }
   for (const e of out.values()) e.act = max > 0 ? e.score / max : 0;
   return out;
 }
-const WHALE_DIR_MIN = 0.6, WHALE_PITCH = [4, 14], FISH_PITCH_MAX = 25, DOLPHIN_LEAP_MIN = 0.6;
+const WHALE_DIR_MIN = 0.6, WHALE_PITCH = [30, 65], FISH_PITCH_MAX = 25, DOLPHIN_LEAP_MIN = 0.6;
 function whaleDir(e) {
   const n = e ? e.buys + e.sells : 0; if (!n) return null;
   if (e.buys / n >= WHALE_DIR_MIN) return { fountain: true, pitch: 0 };
@@ -244,13 +258,29 @@ function wireLinks(list, links, rows) {
 function render() {
   const d = ST.data, main = $("#main");
   main.textContent = ""; bayN = 0;
-  main.appendChild(el("h2", null, "Залив " + d.symbol));
+  const hd = el("div", "lm-bay-hd");
+  hd.appendChild(el("h2", null, "Залив " + d.symbol));
+  if (d.built) {
+    const seg = el("div", "lm-bay-seg");
+    seg.setAttribute("role", "group"); seg.setAttribute("aria-label", "Период");
+    seg.title = "Период, за который сделки определяют движение фигур. У каждого токена свой";
+    for (const [h, t] of PERIODS) {
+      const b = el("button", null, t);
+      b.type = "button"; b.setAttribute("aria-pressed", String(ST.hours === h));
+      b.onclick = () => { if (ST.hours === h) return; ST.hours = h; saveHours(ST.key, h); render(); };
+      seg.appendChild(b);
+    }
+    hd.appendChild(seg);
+  }
+  main.appendChild(hd);
   main.appendChild(el("p", "muted", "Киты (от 1 % эмиссии) и средние кошельки (0,1–1 %) по цене входа. Данные считаются потоком по журналу цепи."));
   main.appendChild(el("p", "legend", "Размер — доля эмиссии · цвет и живость — вход относительно рынка · скорость — сделки за период · наклон и фонтан — покупки или продажи · полоска под фигурой: плотная — зафиксировано продажами, штриховка — открытая часть · внизу — механические хищники без цены входа"));
   if (!d.built) { main.appendChild(el("p", "err", "Данные не собраны: npm run build")); return; }
   const sup = d.supply, rate = d.price;
   const now = Math.max(d.priceAt || 0, ...d.rows.flatMap((r) => r.acts.map((a) => a[0])), 0) || Date.now();
-  const act = activity(d.rows, ST.days, now);
+  const act = activity(d.rows, ST.hours, now);
+  /* расписания обновления нет, поэтому период отсчитывается от последней сделки в данных, а не от часов компьютера */
+  main.appendChild(el("p", "legend", "Период отсчитывается от последней сделки в данных: " + new Date(now).toLocaleString("ru-RU", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }) + "."));
   const enriched = d.rows.map((r) => ({ ...r, pct: r.remaining / sup * 100, peakPct: r.peak / sup * 100, e: r.entry > 0 ? r.entry : null }));
   const ws = enriched.filter((r) => r.pct >= 1 && r.e).sort((a, b) => b.e - a.e);
   const fish = enriched.filter((r) => r.pct < 1 && r.pct >= 0.1 && r.e);
@@ -285,16 +315,12 @@ function render() {
   const bar = el("div", "lm-bay-bar");
   const u1 = el("button", "chip", unit === "cap" ? "Вход: капитализация" : "Вход: цена"); u1.setAttribute("aria-pressed", "true");
   u1.onclick = () => { ST.unit = unit === "cap" ? "price" : "cap"; render(); };
-  const set = el("label", "set"); set.append("Сделки за период ");
-  const rng = el("input"); rng.type = "range"; rng.min = 1; rng.max = 14; rng.value = ST.days;
-  const out = el("output", null, ST.days + " дн"); rng.oninput = () => { out.textContent = rng.value + " дн"; }; rng.onchange = () => { ST.days = +rng.value; render(); };
-  set.append(rng, out);
   const lk = el("button", "chip", "Связные кошельки"); lk.setAttribute("aria-pressed", String(ST.links)); lk.title = "При наведении на фигуру подсвечиваются кошельки, с которыми она обменивалась токеном переводами вне пула";
   lk.onclick = () => { ST.links = !ST.links; render(); };
   const leg = el("span", "lk-legend");
   leg.innerHTML = '<span><i class="dot from"></i>пришло</span><span><i class="dot to"></i>ушло</span><span><i class="dot both"></i>в обе стороны</span><span><i class="dot hub"></i>контракт-хаб</span>';
   leg.title = "Значки под фигурой: связные кошельки (переводы токена вне пула). Слева приходы, справа уходы.";
-  bar.append(u1, set, lk, leg);
+  bar.append(u1, lk, leg);
   const mechHolders = mechs.filter((m) => m.remaining >= 0.2 * m.peak);
   if (mechs.length) {
     const chip = el("button", "chip exit", `Внизу ${mechs.length} механических хищников без цены входа · держат ${nf(1).format(mechHolders.reduce((s, m) => s + m.pct, 0))} % эмиссии ↓`);
@@ -304,11 +330,28 @@ function render() {
   main.appendChild(bar);
   main.appendChild(el("p", "legend", `Показано кошельков: ${nf(0).format(ws.length)} китов, ${nf(0).format(fish.length)} средних, ${nf(0).format(mechs.length)} без цены входа. Мельче 0,1 % эмиссии не показаны: ${nf(0).format(d.hiddenN)} кошельков, ${nf(1).format(d.hiddenPct)} % эмиссии` + (d.burnedPct > 0.01 ? `; сожжено ${nf(1).format(d.burnedPct)} %` : "") + "."));
 
-  const figure = (r, o) => dotted(r, tagWallet(r.wallet, bayFigure({
-    whale: !!o.whale, pct: o.pct, mine: false, tip: o.tip, entry: o.entryForState ?? r.e, rate, index: bayN++, dolphin: !!o.dolphin, mech: o.mech, gone: !!o.gone,
-    act: act.get(r.wallet)?.act ?? 0, dir: o.whale ? whaleDir(act.get(r.wallet)) : o.mech ? null : fishDir(act.get(r.wallet), o.dolphin),
-    onOpen: (opener) => openWalletModal({ key: ST.key, address: r.wallet, opener, unit: ST.unit }),
-  })));
+  const figure = (r, o) => {
+    const fig = bayFigure({
+      whale: !!o.whale, pct: o.pct, mine: false, tip: o.tip, entry: o.entryForState ?? r.e, rate, index: bayN++, dolphin: !!o.dolphin, mech: o.mech, gone: !!o.gone,
+      act: act.get(r.wallet)?.act ?? 0, dir: o.whale ? whaleDir(act.get(r.wallet)) : o.mech ? null : fishDir(act.get(r.wallet), o.dolphin), openHint: "Показать сделки?",
+      onOpen: (opener) => openWalletModal({ key: ST.key, address: r.wallet, opener, unit: ST.unit }),
+    });
+    /* пузырь при наведении, как на сайте: «Вход, кап.» и «Остаток»; ≈ и пояснение, когда цена входа покрывает меньше половины остатка */
+    const partial = r.e && entryNote(r);
+    setBayHintHead(fig, { entry: r.e ? (partial ? "≈" : "") + fmtCap(r.e * sup) : null, left: r.remaining > 0 ? fmtTok(r.remaining) : "0" });
+    if (partial) setBayHintExtra(fig, "Цена входа известна только для " + nf(0).format((r.priced / r.remaining) * 100) + " % остатка");
+    return dotted(r, tagWallet(r.wallet, fig));
+  };
+  /* Ныряющий кит повёрнут (до 65°), а поворот на раскладку не влияет: добавляем запас по высоте, чтобы фигура не залезала на соседние строки */
+  const pitchRoom = (box) => {
+    const fig = box.classList.contains("bay-fig") ? box : box.querySelector(".bay-fig");
+    const pitch = parseFloat(fig.style.getPropertyValue("--pitch"));
+    if (!(pitch > 0)) return box;
+    const w = parseFloat(fig.style.width), h = parseFloat(fig.style.height), a = pitch * Math.PI / 180;
+    const room = Math.ceil((w * Math.sin(a) + h * Math.cos(a) - h) / 2) - 8;
+    if (room > 0) fig.style.marginBlock = room + "px";
+    return box;
+  };
   const pnlFig = (fig, widthPx, rz, op) => {
     const sum = Math.abs(rz) + Math.abs(op || 0);
     if (!(sum >= 0.005)) return fig;
@@ -329,7 +372,7 @@ function render() {
     if (whale) {
       const rz = whale.realized, op = openOf(whale);
       const tip = short(whale.wallet) + " · " + pct2(whale.pct) + " эмиссии · вход " + fmtE(whale.e) + entryNote(whale) + pnlTxt(rz, op);
-      box.appendChild(pnlFig(figure(whale, { whale: true, pct: whale.pct, tip }), bayW(whale.pct, true), rz, op));
+      box.appendChild(pnlFig(pitchRoom(figure(whale, { whale: true, pct: whale.pct, tip })), bayW(whale.pct, true), rz, op));
       budget -= bayW(whale.pct, true) + 6;
     }
     let shown = 0;

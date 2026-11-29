@@ -43,6 +43,7 @@ const BAY_ART = {
     "mech-shark": { ratio: 174 / 346, head: 55, mid: [44, 19], tail: 73, pivot: [56, 23] },
     "mech-barracuda": { ratio: 57 / 240, head: 55, mid: [44, 19], tail: 73, pivot: [56, 23] },
     "mech-drone": { ratio: 84 / 168, head: 55, mid: [44, 19], tail: 73, pivot: [56, 23] },
+    "mech-jelly": { ratio: 283 / 192 },   // медуза: «источник токенов не разобран», одна картинка без сегментов
   },
   dark: {
     whale: { ratio: 156 / 320, strips: 10, amp: 0.029, fins: { front: [54.2, 55.6], back: [66.0, 66.5] } },
@@ -51,6 +52,7 @@ const BAY_ART = {
     "mech-shark": { ratio: 166 / 346, head: 55, mid: [44, 19], tail: 73, pivot: [56, 23] },
     "mech-barracuda": { ratio: 56 / 240, head: 55, mid: [44, 19], tail: 73, pivot: [56, 23] },
     "mech-drone": { ratio: 88 / 168, head: 55, mid: [44, 19], tail: 73, pivot: [56, 23] },
+    "mech-jelly": { ratio: 283 / 192 },
   },
 };
 /* Вид фигуры: кит, дельфин (бывший кит), рыбка и три механических (mech: "shark" | "barracuda" | "drone", картинки mech-<вид>*.webp). */
@@ -83,6 +85,8 @@ const CSS = [
      а сама фигура ходит рывками (бросок вперёд и медленное скольжение). Хвост запаздывает за корпусом: так выглядит волна. */
   ".bay-fish{animation:bay-bob var(--d,4s) ease-in-out infinite,bay-dart var(--dart,2.6s) ease-out infinite;animation-delay:var(--s,0s)}",
   ".bay-seg{position:absolute;inset:0;pointer-events:none}",
+  ".bay-jpulse{transform-origin:50% 14%;animation:bay-jpulse var(--w,3s) ease-in-out infinite;animation-delay:var(--s,0s)}",
+  "@keyframes bay-jpulse{0%,100%{transform:scale(1,1)}50%{transform:scale(1.08,.92)}}",
   ".bay-fbody{transform-origin:56% 50%;animation:bay-fbody var(--w,0.8s) ease-in-out infinite;animation-delay:calc(var(--s,0s) - var(--w,0.8s) * 0.5)}",
   ".bay-ftail{transform-origin:23% 50%;animation:bay-ftail var(--w,0.8s) ease-in-out infinite;animation-delay:calc(var(--s,0s) - var(--w,0.8s) * 0.28)}",
   "@keyframes bay-fbody{0%,100%{transform:rotate(calc(-4deg * var(--k,1)))}50%{transform:rotate(calc(4deg * var(--k,1)))}}",
@@ -97,8 +101,12 @@ const CSS = [
   "@keyframes bay-flip{0%,100%{transform:rotate(calc(-8deg * var(--k,1)))}50%{transform:rotate(calc(8deg * var(--k,1)))}}",
   /* Подсказка над кликабельной фигурой («Want to see my trades?») и монеты изо рта кита: один общий слой в <body>, чтобы её не обрезали
      контейнеры и не ломали filter/transform самой фигуры. */
-  ".bay-hint{position:fixed;z-index:60;left:0;top:0;max-width:220px;white-space:pre-line;padding:6px 10px;border-radius:10px;border:1px solid var(--border-strong,#d6dbe8);background:var(--bg-surface,#fff);color:var(--text-primary,#16213a);font:500 12px/1.3 system-ui,sans-serif;box-shadow:var(--shadow-2,0 4px 14px rgba(20,30,60,.18));pointer-events:none;opacity:0;transition:opacity .15s}",
+  ".bay-hint{position:fixed;z-index:60;left:0;top:0;max-width:240px;white-space:pre-line;padding:6px 10px;border-radius:10px;border:1px solid var(--border-strong,#d6dbe8);background:var(--bg-surface,#fff);color:var(--text-primary,#16213a);font:500 12px/1.3 system-ui,sans-serif;box-shadow:var(--shadow-2,0 4px 14px rgba(20,30,60,.18));pointer-events:none;opacity:0;transition:opacity .15s}",
   ".bay-hint.is-on{opacity:1}",
+  ".bay-hint-pos{display:grid;grid-template-columns:auto auto;gap:1px 12px;white-space:normal;margin-bottom:5px;padding-bottom:5px;border-bottom:1px solid var(--border,#e4e7ee);font-size:11px;font-weight:400;color:var(--text-secondary,#5b6478)}",
+  ".bay-hint-pos b{font-size:12px;font-weight:500;text-align:right;color:var(--text-primary,#16213a)}",
+  ".bay-hint-why{grid-column:1 / -1;margin-top:2px;font-size:11.5px;line-height:1.35;color:var(--text-primary,#16213a)}",
+  ".bay-hint-pos b.mut{font-weight:400;color:var(--text-muted,#8a93a6)}",
   ".bay-hint::after{content:\"\";position:absolute;left:var(--ax,50%);width:8px;height:8px;margin-left:-4px;background:inherit;border:inherit;transform:rotate(45deg);bottom:-5px;border-top:0;border-left:0}",
   ".bay-hint.is-below::after{bottom:auto;top:-5px;border:inherit;border-bottom:0;border-right:0}",
   ".bay-coin{position:fixed;z-index:59;left:0;top:0;width:11px;height:11px;margin:-5.5px 0 0 -5.5px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#ffe9a3,#f5b301 60%,#b07a00);border:1px solid #8a5f00;pointer-events:none}",
@@ -130,7 +138,7 @@ const CSS = [
   "@keyframes bay-mwk{0%{opacity:.9;transform:translate(0,0) scale(.5)}100%{opacity:0;transform:translate(calc(var(--L,60px)*-1),var(--y,0px)) scale(1.5)}}",
   ".bay-gone .bay-mhull,.bay-gone .bay-mrud,.bay-gone .bay-mspin{animation:none}.bay-gone .bay-mwake{display:none}",
   "@media (prefers-reduced-motion:reduce){.bay-mhull,.bay-mrud,.bay-mspin{animation:none}.bay-mwake{display:none}}",
-  "@media (prefers-reduced-motion:reduce){.bay-bob,.bay-st,.bay-flip,.bay-fish,.bay-fbody,.bay-ftail,.bay-slap,.bay-leap,.bay-slap .bay-st{animation:none}}",
+  "@media (prefers-reduced-motion:reduce){.bay-bob,.bay-st,.bay-flip,.bay-fish,.bay-jpulse,.bay-fbody,.bay-ftail,.bay-slap,.bay-leap,.bay-slap .bay-st{animation:none}}",
 ].join("");
 
 let themeWatch = false;
@@ -160,7 +168,8 @@ const MECH_SCALE = { shark: 1.08, barracuda: 1.7, drone: 1.6 };
 const MECH_RIG = {
   shark: {"light": {"pivots": {"dorsal": [56.7, 29.16], "pect": [53.09, 72.28], "fintop": [30.41, 46.41], "finbot": [30.41, 66.94]}, "prop": {"cx": 3.71, "cy": 58.32, "d": 23.71}}, "dark": {"pivots": {"dorsal": [58.25, 37.42], "pect": [56.7, 74.41], "fintop": [30.11, 52.9], "finbot": [30.51, 67.53]}, "prop": {"cx": 9.07, "cy": 58.06, "d": 23.71}}},
 };
-export const bayMechW = (pct, mech) => Math.round(bayW(pct) * (MECH_SCALE[mech] || 1));
+/* Медуза высокая (высота 1,47 ширины): по ширине как у рыбки она втрое выше. Берём 0,62 от ширины и держим в пределах 26–66 px (высота 38–97 px), чтобы большой кошелёк не рисовался великаном. */
+export const bayMechW = (pct, mech) => (mech === "jelly" ? Math.max(26, Math.min(66, Math.round(bayW(pct) * 0.62))) : Math.round(bayW(pct) * (MECH_SCALE[mech] || 1)));
 
 /** Живость фигуры по входу относительно рынка: k — скорость и размах, a — выраженность (0…1), plus — в плюсе (true), в минусе (false) или неизвестно (null). */
 export const bayVit = (entry, rate) => {
@@ -219,6 +228,9 @@ const hideHint = (owner) => {
   hintOwner = null;
   if (hintEl) hintEl.classList.remove("is-on");
 };
+/* Пузырь по требованию страницы (на телефоне первый тап по фигуре: наведения там нет). Текст — основная строка, первая строка от страницы — setBayHintExtra. */
+export const showBayHint = (fig, text) => showHint(fig, null, text);
+export const hideBayHint = (fig) => hideHint(fig);
 /** Монеты вылетают изо рта кита (нос справа) и падают вниз по дуге; один раз за показ подсказки. */
 const spitCoins = (r, mouth, lag) => {
   if (!document.body.animate || matchMedia("(prefers-reduced-motion:reduce)").matches) return;
@@ -245,6 +257,9 @@ const spitCoins = (r, mouth, lag) => {
    Пока строки нет — пузырь как был; пришла в уже открытый пузырь — он перерисовывается на месте. */
 const hintExtra = new WeakMap();
 const hintBase = new WeakMap();
+/* Блок сверху пузыря: «Вход, кап.» и «Остаток» (строки уже отформатированы страницей; null — нет значения). Как и строка выше, приходит от страницы. */
+const hintHead = new WeakMap();
+export const setBayHintHead = (fig, head) => { if (head) hintHead.set(fig, head); else hintHead.delete(fig); };
 export const setBayHintExtra = (fig, line) => {
   if (line) hintExtra.set(fig, line); else hintExtra.delete(fig);
   if (line && hintOwner === fig && hintEl && hintEl.classList.contains("is-on") && hintBase.has(fig)) showHint(fig, null, hintBase.get(fig), hintAuto);
@@ -258,7 +273,28 @@ const showHint = (fig, fx, text, auto = false) => {
     hintEl.setAttribute("aria-hidden", "true");   // у фигуры уже есть роль «кнопка» и подпись
     document.body.appendChild(hintEl);
   }
-  hintEl.textContent = text;
+  hintEl.textContent = "";
+  const head = hintHead.get(fig);
+  if (head) {
+    const g = document.createElement("div");
+    g.className = "bay-hint-pos";
+    for (const [label, val] of [["Вход, кап.", head.entry], ["Остаток", head.left]]) {
+      const l = document.createElement("span");
+      l.textContent = label;
+      const v = document.createElement("b");
+      v.textContent = val == null ? "неизвестен" : val;
+      if (val == null) v.className = "mut";
+      g.append(l, v);
+    }
+    if (head.why) {   // откуда токены (у механиков и неразобранных): отдельная строка под входом и остатком
+      const w = document.createElement("div");
+      w.className = "bay-hint-why";
+      w.textContent = "Откуда: " + head.why;
+      g.appendChild(w);
+    }
+    hintEl.appendChild(g);
+  }
+  hintEl.appendChild(document.createTextNode(text));
   hintOwner = fig;
   hintAuto = auto;
   const r = fig.getBoundingClientRect();
@@ -282,7 +318,7 @@ const showHint = (fig, fx, text, auto = false) => {
   }
 };
 
-export const bayFigure = ({ whale, pct, mine, tip, entry, rate, index, onOpen, hint, idle, dolphin, mech, gone, act, dir }) => {
+export const bayFigure = ({ whale, pct, mine, tip, entry, rate, index, onOpen, hint, openHint, idle, dolphin, mech, gone, act, dir }) => {
   injectBayStyles();
   let dark = bayIsDark();
   let A = artOf(whale, dark, dolphin, mech);
@@ -306,14 +342,14 @@ export const bayFigure = ({ whale, pct, mine, tip, entry, rate, index, onOpen, h
   if (!mine && vit.plus === false) loss = ";--sat:" + (0.25 + 0.75 * vit.k) + ";--op:" + (0.55 + 0.45 * vit.k);
   if (!mine && vit.plus === true) filter = "drop-shadow(0 0 " + ((whale ? 4 : 3) + (whale ? 5 : 3) * vit.a).toFixed(1) + "px rgba(30,158,94," + (0.35 + 0.45 * vit.a).toFixed(2) + "))";
   const s = document.createElement("div");
-  s.className = "bay-fig " + (whale || mech === "shark" ? "bay-bob" : "bay-fish") + (loss ? " bay-loss" : "") + (dolphin && !whale ? " bay-dolphin" : "") + (mech && !whale ? " bay-mech" : "") + (gone ? " bay-gone" : "") + (still ? " bay-still" : "") + (dir && dir.pitch ? " bay-pitch" : "") + (dir && dir.leap && !whale && !mech ? " bay-leap" : "");
+  s.className = "bay-fig " + (whale || mech === "shark" || mech === "jelly" ? "bay-bob" : "bay-fish") + (loss ? " bay-loss" : "") + (dolphin && !whale ? " bay-dolphin" : "") + (mech && !whale ? " bay-mech" : "") + (gone ? " bay-gone" : "") + (still ? " bay-still" : "") + (dir && dir.pitch ? " bay-pitch" : "") + (dir && dir.leap && !whale && !mech ? " bay-leap" : "");
   s.setAttribute("role", "img");
   s.setAttribute("aria-label", tip);
   s.title = onOpen || hint ? "" : tip;   // у кликабельной фигуры вместо нативной подсказки — пузырь; подпись остаётся в aria-label
   s.style.cssText = "width:" + w + "px;height:" + h + "px;--k:" + mk + ";--d:" + (((whale ? 5.5 : 3.2) + (i % 3) * 0.7) / slow) + "s;--s:" + base + "s;--a:" + (whale ? "1.5px" : "2px") + ";--w:" + T + "s;--dart:" + ((2.2 + (i % 4) * 0.45) / slow).toFixed(2) + "s" +
     (filter ? ";filter:" + filter : "") + loss + (vit.k < 0.2 ? ";scale:1 -1;--sg:-1" : "") + (dir && dir.pitch ? ";--pitch:" + dir.pitch.toFixed(1) + "deg;--po:50% 50%" : "") + (dir && dir.leap ? ";--lp:" + ((7 + (i % 4) * 1.1) / slow).toFixed(2) + "s;--lh:" + Math.round(Math.max(12, w * 0.45)) + "px" : "");
   if (onOpen || hint) {
-    const text = onOpen ? HINT_TEXT : hint;
+    const text = onOpen ? (openHint || HINT_TEXT) : hint;
     s.setAttribute("tabindex", "0");
     if (onOpen) {
       const open = () => onOpen(s);
@@ -324,7 +360,7 @@ export const bayFigure = ({ whale, pct, mine, tip, entry, rate, index, onOpen, h
     const fx = whale ? { mouth: w >= 48 ? (vit.k < 0.2 ? 0.55 : 0.45) : 0 } : null;   // кит бьёт хвостом; крупный ещё выплёвывает монеты, мелкие и рыбки — только подсказка
     if (idle && onOpen && whale) { idleFigs.add({ el: s, fx, text }); idleStart(); }
     s.addEventListener("pointerenter", (e) => { if (e.pointerType === "mouse") { idleOff(); clearTimeout(hintTimer); hintTimer = setTimeout(() => showHint(s, fx, text), 150); } });
-    s.addEventListener("pointerleave", () => hideHint(s));
+    s.addEventListener("pointerleave", (e) => { if (e.pointerType === "mouse") hideHint(s); });   // после касания pointerleave приходит сразу за pointerup: пузырь держит страница
     s.addEventListener("focus", () => { if (s.matches(":focus-visible")) showHint(s, null, text); });
     s.addEventListener("blur", () => hideHint(s));
     if (onOpen) s.addEventListener("click", () => { idleOff(); hideHint(s); });
@@ -398,6 +434,7 @@ export const bayFigure = ({ whale, pct, mine, tip, entry, rate, index, onOpen, h
   const build = () => {
     s.textContent = "";
     if (mech === "shark" && !whale) { buildMechShark(); return; }
+    if (mech === "jelly" && !whale) { img("mech-jelly" + (dark ? "-dark" : ""), s, "").className = "bay-jpulse"; return; }
     if (whale) {
       fin("back", A.fins.back, true);
       const n = A.strips;
