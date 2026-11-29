@@ -7,6 +7,7 @@ import { blockClock, linearRate, runStream, exportRows, newState, stateFromRows 
 import { openStore } from "./store.mjs";
 import { refreshSolana } from "./solana-service.mjs";
 import { PERIOD_HOURS, walletPeriod, addToTotals, markOf, emptyChanges } from "./changes.mjs";
+import { ghostOf } from "./ghosts.mjs";
 
 /** Адреса EVM нечувствительны к регистру, адреса Solana чувствительны. */
 export const normAddr = (a) => (String(a).startsWith("0x") ? String(a).toLowerCase() : String(a));
@@ -140,6 +141,17 @@ export function bayView(key, store) {
     rows.push({ wallet: r.wallet, remaining: r.remaining, peak: Math.max(r.peak, r.remaining), buys: r.buys, entry: r.entry_usd, cost: r.cost_usd, priced: r.priced_amount,
       realized: r.realized_usd, entryAt: r.entry_at, acts: JSON.parse(r.acts), xferAt: lastTransfer(r.trades), marks: marks.get(r.wallet) ?? null });
   }
+  /* ушедшие за каждый период: только те, кого сейчас нет на Заливе ни фигурой, ни среди механических хищников */
+  const drawn = new Set(rows.map((r) => r.wallet));
+  const ghosts = Object.fromEntries(PERIOD_HOURS.map((h) => [h, []]));
+  for (const r of all) {
+    if (DEAD.has(r.wallet) || drawn.has(r.wallet) || r.balance >= t.supply * 0.001) continue;
+    const w = { balance: r.balance, trades: JSON.parse(r.trades), ntr: r.ntr };
+    for (const h of PERIOD_HOURS) {
+      const g = ghostOf(w, asOf - h * 3_600_000, t.supply);
+      if (g) ghosts[h].push({ wallet: r.wallet, ...g, realized: r.realized_usd, realizedPartial: r.realized_unknown > 0.001 });
+    }
+  }
   // связные кошельки по всему графу; контрагент с числом собственных связей больше HUB считается хабом (контракт запуска, раздача), а не кошельком
   const HUB = 20, outN = new Map(), inN = new Map();
   for (const k of store.loadLinks(t.address).keys()) {
@@ -164,7 +176,7 @@ export function bayView(key, store) {
   const links = [];
   for (const w of set) for (const e of store.linksOf(t.address, w)) if (e.src === w && set.has(e.dst)) links.push([e.src, e.dst, e.tokens, e.n]);
   return { key, symbol: t.symbol, name: t.name, address: t.address, supply: t.supply, built: true, cursor, price: last ? last.px : null, priceAt: last ? last.at : null,
-    asOf, changes, chain: t.chain ?? "robinhood", updatedAt: store.cursorAt(t.address), burnedPct: (burned / t.supply) * 100, hiddenN, hiddenPct, rows, links };
+    asOf, changes, chain: t.chain ?? "robinhood", updatedAt: store.cursorAt(t.address), burnedPct: (burned / t.supply) * 100, hiddenN, hiddenPct, rows, ghosts, links };
 }
 
 /** Связные кошельки: прямые контрагенты по переводам вне пула, с их текущей позицией. */
