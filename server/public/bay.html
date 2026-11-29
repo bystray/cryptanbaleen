@@ -38,12 +38,15 @@
   .lm-bay-sub { grid-column:1 / 3; color:var(--text-muted); font-size:12px; }
   .lm-bay-more { all:unset; cursor:pointer; color:var(--accent); font-size:12px; padding:0 4px; }
   .line { display:flex; align-items:center; gap:8px; min-height:26px; padding:0 16px; border-top:1px solid var(--border); font-size:12px; font-weight:600; white-space:nowrap; }
-  .line::before, .line::after { content:""; flex:1; border-top:2px solid currentColor; }
+  .line::after { content:""; flex:1; border-top:2px solid var(--accent); }
   .line.mkt { color:var(--accent); }
-  .line.med { color:#B58900; } .line.med::before, .line.med::after { border-top-color:#F2B705; }
-  .line.mid { color:#7C3AED; } .line.mid::before, .line.mid::after { border-top-color:#8B5CF6; }
-  @media (prefers-color-scheme: dark) { .line.med { color:#F2B705; } .line.mid { color:#A78BFA; } }
-  .lm-bay-rem small { display:block; font-size:11px; color:var(--text-muted); }
+  .line.med { color:#7A5800; } .line.med::after { border-top-color:#F2B705; }
+  .line.mid { color:#7C3AED; } .line.mid::after { border-top-color:#8B5CF6; }
+  @media (prefers-color-scheme: dark) { .line.med { color:#B58900; } .line.mid { color:#B79CF7; } }
+  .line { background:color-mix(in srgb,currentColor 12%,transparent); }
+  .lm-bay-row .lm-bay-c { font-size:14px; }
+  .lm-bay-c small { display:block; font-size:12px; font-weight:400; line-height:1.25; color:var(--text-muted); }
+  @media (max-width:560px) { .lm-bay-row { grid-template-columns:76px 64px minmax(0,1fr); gap:8px; padding:8px 10px; } .line { padding:0 10px; } .lm-bay-tm { display:none; } }
   .mech { margin:10px 0 4px; border:1px dashed var(--border-strong); border-radius:10px; overflow:hidden; }
   .mech-h { padding:6px 10px; font-size:12px; color:var(--text-secondary); background:var(--surface-1); }
   .mech .lm-bay-row { border-top:1px solid var(--border); }
@@ -84,7 +87,12 @@ const num = (v) => (v == null || Number.isNaN(Number(v)) ? null : Number(v));
 const nf = (d) => new Intl.NumberFormat("ru-RU", { maximumFractionDigits: d, minimumFractionDigits: d });
 const short = (a) => a.slice(0, 6) + "…" + a.slice(-4);
 const fmtTok = (v) => new Intl.NumberFormat("ru-RU", { notation: "compact", maximumFractionDigits: 1 }).format(v);
-const remCell = (tok, pct) => { const c = el("div", "lm-bay-c lm-bay-r lm-bay-rem", fmtTok(tok)); c.appendChild(el("small", null, nf(2).format(pct) + " %")); return c; };
+/* Деньги крупно, как на сайте: $222,41 тыс; меньше тысячи целым числом */
+const fmtCap = (v) => {
+  const a = Math.abs(v), sign = v < 0 ? "−" : "";
+  for (const [base, word] of [[1e9, "млрд"], [1e6, "млн"], [1e3, "тыс"]]) if (a >= base) return sign + "$" + nf(2).format(a / base) + " " + word;
+  return sign + "$" + Math.round(a);
+};
 /* Цена входа покрывает меньше половины остатка: об этом говорит подсказка фигуры. */
 const entryNote = (r) => (r.remaining > 0 && r.priced / r.remaining < 0.5 ? " · цена входа известна только для " + nf(0).format((r.priced / r.remaining) * 100) + " % остатка" : "");
 const pct2 = (v) => nf(2).format(v) + " %";
@@ -247,7 +255,30 @@ function render() {
   const ws = enriched.filter((r) => r.pct >= 1 && r.e).sort((a, b) => b.e - a.e);
   const fish = enriched.filter((r) => r.pct < 1 && r.pct >= 0.1 && r.e);
   const mechs = enriched.filter((r) => !r.e && (r.pct >= 0.1 || (r.peakPct >= 1 && r.buys === 0)));
-  const unit = ST.unit, fmtE = (p) => (unit === "cap" ? cap(p * sup) : price(p));
+  const unit = ST.unit, fmtE = (p) => (unit === "cap" ? fmtCap(p * sup) : price(p));
+  /* Расстояние от рынка до цены входа: «+14», «−7», у самого рынка с десятой */
+  const distTxt = (p) => {
+    if (!(rate > 0) || !(p > 0)) return null;
+    const x = (p / rate - 1) * 100, a = Math.abs(x) >= 10 ? Math.round(Math.abs(x)) : Math.round(Math.abs(x) * 10) / 10;
+    return (a > 0 ? (x > 0 ? "+" : "−") : "") + a.toLocaleString("ru-RU", { maximumFractionDigits: 1 });
+  };
+  const entryCell = (e, prefix, note) => {
+    const c = el("div", "lm-bay-c", (prefix || "") + fmtE(e));
+    const dist = note ? null : distTxt(e);
+    if (note) c.appendChild(el("small", null, note));
+    else if (dist != null) { const sm = el("small", null, dist + " % "); sm.appendChild(el("span", "lm-bay-tm", "к рынку")); c.appendChild(sm); }
+    return c;
+  };
+  /* «В ряду»: кит и вся его стая в долларах по цене сейчас, под суммой токены. Раскладка — в подсказке. */
+  const rowCell = (whale, flk) => {
+    const wTok = whale ? whale.remaining : 0, fTok = flk.reduce((a, f) => a + f.remaining, 0), tok = wTok + fTok;
+    const c = el("div", "lm-bay-c lm-bay-r");
+    const money = rate > 0 ? fmtCap(tok * rate) : null;
+    if (money != null) { c.appendChild(document.createTextNode(money)); c.appendChild(el("small", null, fmtTok(tok))); } else c.textContent = fmtTok(tok);
+    c.title = "В ряду " + (money != null ? money + " по цене сейчас, " : "") + fmtTok(tok) + " токенов (" + pct2(tok / sup * 100) + " эмиссии)" +
+      (whale ? ": кит " + fmtTok(wTok) + (flk.length ? " и стая (" + flk.length + ") " + fmtTok(fTok) : "") : "");
+    return c;
+  };
   const openOf = (r) => (r.priced > 0 && rate > 0 ? r.priced * rate - r.cost : null);
 
   // панель управления
@@ -325,26 +356,46 @@ function render() {
   const medianW = med(ws.map((r) => r.e).sort((a, b) => a - b));
   const medianM = med(fish.map((r) => r.e).sort((a, b) => a - b));
   const lines = [];
-  if (rate > 0) lines.push({ p: rate, strict: false, cls: "mkt", text: "Рынок сейчас · " + fmtE(rate) });
-  if (medianW != null) lines.push({ p: medianW, strict: true, cls: "med", text: "Медиана китов · " + fmtE(medianW) });
-  if (medianM != null) lines.push({ p: medianM, strict: true, cls: "mid", text: "Медиана средних · " + fmtE(medianM) });
+  if (rate > 0) lines.push({ p: rate, strict: false, cls: "mkt", text: fmtE(rate) + " · Рынок сейчас" });
+  if (medianW != null) lines.push({ p: medianW, strict: true, cls: "med", text: fmtE(medianW) + " · Медиана китов" });
+  if (medianM != null) lines.push({ p: medianM, strict: true, cls: "mid", text: fmtE(medianM) + " · Медиана средних" });
   for (const l of lines) { const i = ws.findIndex((r) => (l.strict ? r.e < l.p : r.e <= l.p)); l.at = i === -1 ? ws.length : i; }
-  const lineRow = (l) => { const x = el("div", "line " + l.cls); x.appendChild(el("span", null, l.text)); return x; };
+  /* Стая первого кита под линией рынка может содержать вошедших выше рынка: их место над линией, отдельным рядом. */
+  const mkLine = lines.find((l) => l.cls === "mkt");
+  let aboveMk = [];
+  if (mkLine) {
+    const src = mkLine.at < ws.length ? flocks[mkLine.at] : end;
+    aboveMk = src.filter((f) => f.e > rate);
+    for (const f of aboveMk) src.splice(src.indexOf(f), 1);
+  }
+  const lineRow = (l) => el("div", "line " + l.cls, l.text);
+  const addLines = (i) => {
+    for (const l of lines.filter((x) => x.at === i).sort((x, y) => y.p - x.p)) {
+      if (l === mkLine && aboveMk.length) {
+        const row = el("div", "lm-bay-row lm-bay-above");
+        const c = entryCell(Math.max(...aboveMk.map((f) => f.e)), "до ", "из ряда ниже");
+        c.title = "Эти кошельки вошли выше рынка, но в стае кита под линией рынка: их место над линией";
+        row.append(c, rowCell(null, aboveMk), flock(null, aboveMk, "mk-hi"));
+        list.appendChild(row);
+      }
+      list.appendChild(lineRow(l));
+    }
+  };
 
   const list = el("div", "lm-bay-list");
   const head = el("div", "lm-bay-row lm-bay-head");
-  head.append(el("div", null, unit === "cap" ? "Вход, кап." : "Вход, цена"), el("div", "lm-bay-r", "Остаток"), el("div"));
+  head.append(el("div", null, unit === "cap" ? "Вход, кап." : "Вход, цена"), el("div", "lm-bay-r", rate > 0 ? "В ряду, $" : "В ряду"), el("div"));
   list.appendChild(head);
   ws.forEach((w, i) => {
-    for (const l of lines.filter((x) => x.at === i).sort((x, y) => y.p - x.p)) list.appendChild(lineRow(l));
+    addLines(i);
     const row = el("div", "lm-bay-row");
-    row.append(el("div", "lm-bay-c", fmtE(w.e)), remCell(w.remaining, w.pct), flock(w, flocks[i], "w" + i));
+    row.append(entryCell(w.e), rowCell(w, flocks[i]), flock(w, flocks[i], "w" + i));
     list.appendChild(row);
   });
-  for (const l of lines.filter((x) => x.at === ws.length).sort((x, y) => y.p - x.p)) list.appendChild(lineRow(l));
+  addLines(ws.length);
   if (end.length) {
     const row = el("div", "lm-bay-row");
-    row.append(el("div", "lm-bay-c", ws.length ? "дешевле" : "все"), remCell(end.reduce((a, f) => a + f.remaining, 0), end.reduce((a, f) => a + f.pct, 0)), flock(null, end, "end"));
+    row.append(el("div", "lm-bay-sub", ws.length ? "дешевле самого дешёвого кита" : "китов нет"), flock(null, end, "end"));
     list.appendChild(row);
   }
   if (!ws.length && !end.length) list.appendChild(el("div", "lm-bay-row")).appendChild(el("div", "muted", "Нет кошельков от 0,1 % эмиссии с известной ценой входа."));
