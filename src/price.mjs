@@ -68,7 +68,7 @@ export function rateAt(series, ms) {
 }
 
 /** Курс ETH/USD по часам из свечей Coinbase Exchange (публично, 300 свечей на запрос). Точка = открытие часа. */
-export async function ethUsdCoinbase(fromMs, toMs, cachePath) {
+export async function ethUsdCoinbase(fromMs, toMs, cachePath, product = "ETH-USD") {
   if (cachePath && existsSync(cachePath)) {
     const c = JSON.parse(readFileSync(cachePath, "utf8"));
     if (c.from <= fromMs && c.to >= toMs) return c.series;
@@ -78,7 +78,7 @@ export async function ethUsdCoinbase(fromMs, toMs, cachePath) {
   for (let s = fromMs; s < toMs; s += 299 * step) {
     const e = Math.min(toMs, s + 299 * step);
     const r = await fetch(
-      `https://api.exchange.coinbase.com/products/ETH-USD/candles?granularity=3600&start=${new Date(s).toISOString()}&end=${new Date(e).toISOString()}`,
+      `https://api.exchange.coinbase.com/products/${product}/candles?granularity=3600&start=${new Date(s).toISOString()}&end=${new Date(e).toISOString()}`,
       { headers: { "user-agent": "research", accept: "application/json" } },
     );
     if (!r.ok) throw new Error("Coinbase HTTP " + r.status);

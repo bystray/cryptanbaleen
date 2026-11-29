@@ -125,6 +125,53 @@ function consume(s, amt, px) {
   }
 }
 
+/**
+ * Одна транзакция: общее правило для всех сетей. nets — нетто токена по кошелькам (пулы уже исключены), ms — время,
+ * side — "buy" / "sell", если в транзакции есть сделка на пуле, иначе null; px — цена сделки в долларах (null, если цены нет);
+ * isContract(address) — отправитель-программа цену входа не передаёт.
+ */
+export async function applyTx(st, { nets, ms, side, px, src, isContract, candle = true, stats = {} }) {
+  if (px && candle) {
+    st.last = { px, at: ms, src };
+    const h = Math.floor(ms / 3_600_000) * 3_600_000, c = st.ohlc.get(h);
+    if (c) { if (px > c[1]) c[1] = px; if (px < c[2]) c[2] = px; c[3] = px; } else st.ohlc.set(h, [px, px, px, px]);
+  }
+
+  const neg = [], pos = [];
+  for (const [a, n] of nets) { if (n < -EPS) neg.push([a, -n]); else if (n > EPS) pos.push([a, n]); }
+  for (const [a, n] of nets) { const s = stackOf(st, a); s.bal += n; if (s.bal > s.peak) s.peak = s.bal; }
+  // партнёр-отправитель для наследования: самый крупный уходящий кошелёк
+  neg.sort((x, y) => y[1] - x[1]);
+  const partner = neg.length ? neg[0][0] : null;
+  // наследование только в переводах вне сделок на пуле (в сделке получатели без покупки — комиссии и посредники — цену не получают)
+  let pre = partner && !side ? avgPriced(stackOf(st, partner)) : null;
+  // отправитель-контракт (фабрика запуска, хранитель ликвидности, раздача) цену входа не передаёт: получатель остаётся без цены, как «получил от контракта»
+  if (pre && isContract && (await isContract(partner))) { pre = null; stats.fromContract = (stats.fromContract || 0) + 1; }
+  let avail = pre ? pre.rem : 0;
+  const newLots = [];
+  for (const [a, n] of pos) {
+    if (side === "buy") { newLots.push([a, { amt: n, px, at: ms, inh: false }]); const s = stackOf(st, a); s.buys++; pushAct(s, ms, 1); pushTrade(s, ms, 1, n, px); continue; }
+    if (pre && avail > EPS) {
+      const take = Math.min(n, avail);
+      avail -= take;
+      newLots.push([a, { amt: take, px: pre.px, at: pre.at, inh: true }]);
+      if (n - take > EPS) newLots.push([a, { amt: n - take, px: null, at: ms, inh: false }]);
+    } else {
+      newLots.push([a, { amt: n, px: null, at: ms, inh: false }]);
+    }
+    pushTrade(stackOf(st, a), ms, 3, n, null, partner && partner !== a ? partner : null);
+    if (!side && partner && partner !== a) addLink(st, partner, a, n, ms);
+  }
+  const recv = pos.length ? pos.reduce((m, x) => (x[1] > m[1] ? x : m))[0] : null;
+  for (const [a, n] of neg) {
+    const s = stackOf(st, a), sold = side === "sell";
+    consume(s, n, sold ? px : null);
+    if (sold) pushAct(s, ms, -1);
+    pushTrade(s, ms, sold ? 2 : 4, n, sold ? px : null, sold || recv === a ? null : recv);
+  }
+  for (const [a, l] of newLots) stackOf(st, a).lots.push(l);
+}
+
 /** Применяет одно окно логов к состоянию. */
 async function applyWindow(st, cfg, clock, rate, T, S, K, stats) {
   const swaps = new Map(); // tx → {eth, tok}
@@ -165,45 +212,7 @@ async function applyWindow(st, cfg, clock, rate, T, S, K, stats) {
     }
     const px = deal ? deal.ethPerTok * rate(ms) : null;
     if (deal) stats[deal.src] = (stats[deal.src] || 0) + 1;
-    if (px) {
-      st.last = { px, at: ms, src: deal.src };
-      const h = Math.floor(ms / 3_600_000) * 3_600_000, c = st.ohlc.get(h);
-      if (c) { if (px > c[1]) c[1] = px; if (px < c[2]) c[2] = px; c[3] = px; } else st.ohlc.set(h, [px, px, px, px]);
-    }
-
-    const neg = [], pos = [];
-    for (const [a, n] of nets) { if (n < -EPS) neg.push([a, -n]); else if (n > EPS) pos.push([a, n]); }
-    for (const [a, n] of nets) { const s = stackOf(st, a); s.bal += n; if (s.bal > s.peak) s.peak = s.bal; }
-    // партнёр-отправитель для наследования: самый крупный уходящий кошелёк
-    neg.sort((x, y) => y[1] - x[1]);
-    const partner = neg.length ? neg[0][0] : null;
-    // наследование только в переводах вне сделок на пуле (в сделке получатели без покупки — комиссии и посредники — цену не получают)
-    let pre = partner && !deal ? avgPriced(stackOf(st, partner)) : null;
-    // отправитель-контракт (фабрика запуска, хранитель ликвидности, раздача) цену входа не передаёт: получатель остаётся без цены, как «получил от контракта»
-    if (pre && cfg.isContract && (await cfg.isContract(partner))) { pre = null; stats.fromContract = (stats.fromContract || 0) + 1; }
-    let avail = pre ? pre.rem : 0;
-    const newLots = [];
-    for (const [a, n] of pos) {
-      if (deal && deal.side === "buy") { newLots.push([a, { amt: n, px, at: ms, inh: false }]); const s = stackOf(st, a); s.buys++; pushAct(s, ms, 1); pushTrade(s, ms, 1, n, px); continue; }
-      if (pre && avail > EPS) {
-        const take = Math.min(n, avail);
-        avail -= take;
-        newLots.push([a, { amt: take, px: pre.px, at: pre.at, inh: true }]);
-        if (n - take > EPS) newLots.push([a, { amt: n - take, px: null, at: ms, inh: false }]);
-      } else {
-        newLots.push([a, { amt: n, px: null, at: ms, inh: false }]);
-      }
-      pushTrade(stackOf(st, a), ms, 3, n, null, partner && partner !== a ? partner : null);
-      if (!deal && partner && partner !== a) addLink(st, partner, a, n, ms);
-    }
-    const recv = pos.length ? pos.reduce((m, x) => (x[1] > m[1] ? x : m))[0] : null;
-    for (const [a, n] of neg) {
-      const s = stackOf(st, a), sold = deal && deal.side === "sell";
-      consume(s, n, sold ? px : null);
-      if (sold) pushAct(s, ms, -1);
-      pushTrade(s, ms, sold ? 2 : 4, n, sold ? px : null, sold || recv === a ? null : recv);
-    }
-    for (const [a, l] of newLots) stackOf(st, a).lots.push(l);
+    await applyTx(st, { nets, ms, side: deal ? deal.side : null, px, src: deal ? deal.src : null, isContract: cfg.isContract, stats });
   }
 }
 
@@ -245,7 +254,8 @@ export function exportRows(st, cfg) {
   const rows = [];
   for (const [wallet, s] of st.stacks) {
     const lots = s.lots.filter((l) => l.amt > EPS);
-    if (!lots.length && Math.abs(s.realized) < 1e-9 && !s.unk) continue;
+    // кошелёк с историей остаётся в выгрузке и после полного выхода: иначе при обновлении в базе зависает его старый остаток
+    if (!lots.length && !s.ntr && Math.abs(s.realized) < 1e-9 && !s.unk) continue;
     const rem = lots.reduce((x, l) => x + l.amt, 0);
     const priced = lots.filter((l) => l.px);
     const pAmt = priced.reduce((x, l) => x + l.amt, 0);

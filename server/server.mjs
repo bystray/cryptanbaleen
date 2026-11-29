@@ -21,6 +21,7 @@ const json = (res, code, body) => {
 /** Проход назад по одному кошельку: те же правила, но без потока, для сверки и разовых запросов. */
 async function walkBack(key, wallet) {
   const t = cfg.tokens[key];
+  if (t.chain === "solana") throw new Error("проход назад для Solana не реализован");
   const c = makeClient("robinhood");
   const series = await ethUsdCoinbase(Date.parse("2026-08-01"), Date.now(), root("data/eth-usd.json"));
   const head = parseInt(await c.call("eth_blockNumber", []), 16) - 20;

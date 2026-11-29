@@ -156,7 +156,7 @@ const COLS = [
 
 function renderTable(rowsAll) {
   const q = $("#q").value.trim().toLowerCase();
-  let rows = rowsAll.filter((r) => (!$("#onlyHold").checked || r.remaining > 0.001) && (!q || r.wallet.includes(q)));
+  let rows = rowsAll.filter((r) => (!$("#onlyHold").checked || r.remaining > 0.001) && (!q || r.wallet.toLowerCase().includes(q)));
   const { k, dir } = state.sort;
   rows.sort((a, b) => { const x = a[k], y = b[k]; if (x == null && y == null) return 0; if (x == null) return 1; if (y == null) return -1; return (x < y ? -1 : x > y ? 1 : 0) * dir; });
   $("#count").textContent = `${nf(0).format(rows.length)} кошельков`;
@@ -195,12 +195,12 @@ async function openWallet(addr) {
   const lots = w.lots.map((l) => `<tr><td>${when(l.at)}</td><td>${tokens(l.amt)}</td><td>${price(l.px)}${l.inherited ? ' <span class="tag">унаследован</span>' : ""}</td><td class="${cls(l.px && p ? p / l.px - 1 : null)}">${l.px && p ? pct(p / l.px - 1) : "—"}</td></tr>`).join("");
   s.innerHTML = `<button class="ghost" id="close">Закрыть</button>
     <h3>${w.wallet}</h3>
-    <div class="note"><a href="https://robinhoodchain.blockscout.com/address/${w.wallet}" target="_blank" rel="noreferrer">открыть в обозревателе</a></div>
+    <div class="note"><a href="${w.wallet.startsWith("0x") ? "https://robinhoodchain.blockscout.com/address/" : "https://solscan.io/account/"}${w.wallet}" target="_blank" rel="noreferrer">открыть в обозревателе</a></div>
     <div class="kv"><div>Держит</div><div>${nf(0).format(w.remaining)} (${nf(2).format(d.share * 100)}%)</div><div>Средний вход</div><div>${price(w.entry)}</div><div>Дата входа</div><div>${when(w.entryAt)}</div>
     <div>Вложено в остаток</div><div>${usd(w.cost)}</div><div>Стоимость сейчас</div><div>${d.value != null ? usd(d.value) : "—"}</div><div>Результат позиции</div><div class="${cls(d.pnl)}">${pct(d.pnl)}</div>
     <div>Зафиксировано продажами</div><div class="${cls(w.realized)}">${usd(w.realized)}</div></div>
     <table><thead><tr><th>Куплено</th><th>Токенов</th><th>Цена</th><th>Сейчас</th></tr></thead><tbody>${lots || '<tr><td colspan="4" class="mute">Открытых партий нет</td></tr>'}</tbody></table>
-    <p><button class="act" id="wb">Пересчитать проходом назад</button></p><div id="wbres" class="note">Проверка: тот же кошелёк считается заново от текущего баланса назад, без потока. Занимает несколько секунд.</div>`;
+    <p ${w.wallet.startsWith("0x") ? "" : "hidden"}><button class="act" id="wb">Пересчитать проходом назад</button></p><div id="wbres" ${w.wallet.startsWith("0x") ? "" : "hidden"} class="note">Проверка: тот же кошелёк считается заново от текущего баланса назад, без потока. Занимает несколько секунд.</div>`;
   $("#close").onclick = () => s.classList.remove("open");
   $("#wb").onclick = async () => {
     $("#wb").disabled = true; $("#wbres").textContent = "считаю…";

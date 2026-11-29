@@ -5,6 +5,10 @@ import { makeClient } from "./resolver.mjs";
 import { ethUsdCoinbase } from "./price.mjs";
 import { blockClock, linearRate, runStream, exportRows, newState, stateFromRows } from "./stream.mjs";
 import { openStore } from "./store.mjs";
+import { refreshSolana } from "./solana-service.mjs";
+
+/** Адреса EVM нечувствительны к регистру, адреса Solana чувствительны. */
+export const normAddr = (a) => (String(a).startsWith("0x") ? String(a).toLowerCase() : String(a));
 
 const root = (p) => fileURLToPath(new URL("../" + p, import.meta.url));
 const ZERO = "0x0000000000000000000000000000000000000000";
@@ -38,6 +42,11 @@ export async function refreshToken(key, { store, log = () => {} } = {}) {
   try {
     const own = !store;
     store = store ?? openDb();
+    if (t.chain === "solana") {
+      const res = await refreshSolana(t, store, { log });
+      if (own) store.db.close();
+      return res;
+    }
     const c = makeClient("robinhood");
     const t0 = Date.now();
     const head = parseInt(await c.call("eth_blockNumber", []), 16) - 20;
@@ -154,7 +163,7 @@ function linksFor(t, wallet, store) {
 export function tradesView(key, addr, store) {
   const cfg = loadConfig();
   const t = cfg.tokens[key];
-  const r = store.db.prepare("select * from position where token = ? and wallet = ?").get(t.address, String(addr).toLowerCase());
+  const r = store.db.prepare("select * from position where token = ? and wallet = ?").get(t.address, normAddr(addr));
   if (!r) return null;
   const last = store.getMeta(t.address, "last");
   return {
@@ -171,7 +180,7 @@ export function tradesView(key, addr, store) {
 export function walletView(key, addr, store) {
   const cfg = loadConfig();
   const t = cfg.tokens[key];
-  const r = store.db.prepare("select * from position where token = ? and wallet = ?").get(t.address, addr.toLowerCase());
+  const r = store.db.prepare("select * from position where token = ? and wallet = ?").get(t.address, normAddr(addr));
   if (!r) return null;
   return { wallet: r.wallet, balance: r.balance, remaining: r.remaining, cost: r.cost_usd, entry: r.entry_usd, entryAt: r.entry_at, realized: r.realized_usd,
     unpriced: r.unpriced_amount, lots: JSON.parse(r.lots).map(([amt, px, at, inh]) => ({ amt, px, at, inherited: !!inh })) };
