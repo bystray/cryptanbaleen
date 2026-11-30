@@ -8,6 +8,7 @@ import { openStore } from "./store.mjs";
 import { refreshSolana } from "./solana-service.mjs";
 import { PERIOD_HOURS, walletPeriod, addToTotals, markOf, emptyChanges } from "./changes.mjs";
 import { ghostOf } from "./ghosts.mjs";
+import { candleDeals, actsOf } from "./candle.mjs";
 
 /** Адреса EVM нечувствительны к регистру, адреса Solana чувствительны. */
 export const normAddr = (a) => (String(a).startsWith("0x") ? String(a).toLowerCase() : String(a));
@@ -162,7 +163,8 @@ export function bayView(key, store) {
     const w = { balance: r.balance, trades: JSON.parse(r.trades), ntr: r.ntr };
     for (const h of PERIOD_HOURS) {
       const g = ghostOf(w, asOf - h * 3_600_000, t.supply);
-      if (g) ghosts[h].push({ wallet: r.wallet, ...g, realized: r.realized_usd, realizedPartial: r.realized_unknown > 0.001 });
+      /* все сделки ушедшего за период: по ним график находит его фигуру в свече */
+      if (g) ghosts[h].push({ wallet: r.wallet, ...g, acts: actsOf(w.trades, asOf - h * 3_600_000), realized: r.realized_usd, realizedPartial: r.realized_unknown > 0.001 });
     }
   }
   // связные кошельки по всему графу; контрагент с числом собственных связей больше HUB считается хабом (контракт запуска, раздача), а не кошельком
@@ -226,6 +228,15 @@ export function tradesView(key, addr, store) {
     links: linksFor(t, r.wallet, store),
     candles: store.getMeta(t.address, "ohlc") ?? [],
   };
+}
+
+/** Сделки всех кошельков за интервал одной свечи (не длиннее суток) или null. */
+export function candleDealsView(key, from, to, store) {
+  const cfg = loadConfig();
+  const t = cfg.tokens[key];
+  if (!t || !(from > 0) || !(to > from) || to - from > 86_400_000) return null;
+  const positions = store.loadPositions(t.address).map((r) => ({ wallet: r.wallet, trades: JSON.parse(r.trades || "[]"), ntr: r.ntr }));
+  return candleDeals(positions, from, to);
 }
 
 export function candlesView(key, store) {

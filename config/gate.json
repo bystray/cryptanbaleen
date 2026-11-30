@@ -10,5 +10,5 @@
   "buyUrl": "https://ponsfamily.com/launchpad/0xf37f0568898475dbc21d3f3fd60e396f4548fe98",
   "recheckMinutes": 15,
   "sessionHours": 24,
-  "gated": ["/api/wallet", "/api/trades", "/api/walkback", "/api/refresh"]
+  "gated": ["/api/wallet", "/api/trades", "/api/walkback", "/api/refresh", "/api/candle-wallets"]
 }

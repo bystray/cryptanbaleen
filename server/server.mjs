@@ -2,7 +2,7 @@
 import { createServer } from "node:http";
 import { readFileSync, existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { loadConfig, openDb, refreshToken, tokenView, walletView, bayView, tradesView, candlesView } from "../src/service.mjs";
+import { loadConfig, openDb, refreshToken, tokenView, walletView, bayView, tradesView, candlesView, candleDealsView } from "../src/service.mjs";
 import { makeClient } from "../src/resolver.mjs";
 import { position, makeCtx } from "../src/position.mjs";
 import { ethUsdCoinbase, makeRate } from "../src/price.mjs";
@@ -57,6 +57,12 @@ createServer(async (req, res) => {
     if (u.pathname === "/api/candles") {
       const v = candlesView(u.searchParams.get("key"), store);
       return v ? json(res, 200, v) : json(res, 404, { error: "нет токена" });
+    }
+    /* итоги свечи открыты всем, кошельки поимённо — только полному деску (config/gate.json) */
+    if (u.pathname === "/api/candle" || u.pathname === "/api/candle-wallets") {
+      const v = candleDealsView(u.searchParams.get("key"), +u.searchParams.get("from"), +u.searchParams.get("to"), store);
+      if (!v) return json(res, 404, { error: "нет токена или неверный интервал" });
+      return json(res, 200, u.pathname === "/api/candle" ? { totals: v.totals, partial: v.partial } : { wallets: v.wallets });
     }
     if (u.pathname === "/api/trades") {
       const v = tradesView(u.searchParams.get("key"), u.searchParams.get("addr") || "", store);

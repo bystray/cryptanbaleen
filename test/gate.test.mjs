@@ -70,6 +70,8 @@ test("закрытые адреса: без входа 401, мало токен�
   const h = await harness({ [rich]: BigInt(g.threshold) * one(g), [poor]: BigInt(g.threshold - 1) * one(g) });
   try {
     assert.equal((await h.call("/api/tokens")).code, 200, "открытый адрес");
+    assert.equal((await h.call("/api/candle")).code, 200, "итоги свечи открыты");
+    assert.equal((await h.call("/api/candle-wallets")).code, 401, "кошельки свечи только полному деску");
     const r0 = await h.call("/api/trades");
     assert.equal(r0.code, 401);
     assert.equal(r0.body.gate, "signin");
