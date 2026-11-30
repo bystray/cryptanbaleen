@@ -68,6 +68,7 @@ function card(t) {
   head.append(el("b", null, t.symbol), el("span", "muted", t.name + " · " + t.chain), el("span", t.public ? "ok" : "muted", t.public ? "на главной" : "скрыт"));
   box.append(head, el("code", null, t.address));
   const state = [t.built ? "посчитан " + stamp(t.updatedAt) + " · держателей " + t.holders : "ещё не посчитан"];
+  if (t.onCurve) state.push("торгуется на кривой запуска, пула ещё нет");
   if (t.verify) state.push("сверка балансов с сетью: " + t.verify.matched + " из " + t.verify.holders);
   if (t.job?.running) state.push("идёт расчёт с " + stamp(t.job.startedAt));
   box.appendChild(el("div", "muted", state.join(" · ")));

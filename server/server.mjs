@@ -18,7 +18,7 @@ const store = openDb();
 const tokens = () => loadConfig().tokens;
 const findToken = (key) => { const all = tokens(); return Object.hasOwn(all, key ?? "") ? all[key] : null; };
 const jobs = makeJobs((key) => refreshToken(key, { store }));
-const adder = makeAdder((address) => discover(address, { manager: loadConfig().manager }));
+const adder = makeAdder((address) => { const { manager, launchHook } = loadConfig(); return discover(address, { manager, launchHook }); });
 const gate = makeGate(loadGateConfig(root("config/gate.json")), { secret: gateSecret(root("data/gate-secret")), refreshKey: serviceKey(root("data/refresh-header")),
   isPublic: (key) => findToken(key)?.public === true, admins: adminList(root("data/admin.json")) });
 /* адреса, отдающие или меняющие данные одного токена из ?key= */
@@ -33,6 +33,7 @@ const json = (res, code, body) => {
 async function walkBack(key, wallet) {
   const t = findToken(key);
   if (t.chain === "solana") throw new Error("проход назад для Solana не реализован");
+  if (!t.poolId) throw new Error("проход назад для токена на кривой не реализован");
   const c = makeClient("robinhood");
   const series = await ethUsdCoinbase(Date.parse("2026-08-01"), Date.now(), root("data/eth-usd.json"));
   const head = parseInt(await c.call("eth_blockNumber", []), 16) - 20;

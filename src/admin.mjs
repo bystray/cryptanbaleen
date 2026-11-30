@@ -115,7 +115,7 @@ function describe({ tokens, store, jobs, registryFile }) {
     const built = store.cursor(t.address) != null;
     const v = built ? store.getMeta(t.address, "verify") : null; // сверка балансов с цепью есть только у Solana
     return { key, symbol: t.symbol, name: t.name, chain: t.chain ?? "robinhood", address: t.address, public: t.public, added: t.added, built,
-      updatedAt: built ? store.cursorAt(t.address) : null, holders: built ? holders.get(t.address).n : null,
+      onCurve: !!t.curve && !t.poolId, updatedAt: built ? store.cursorAt(t.address) : null, holders: built ? holders.get(t.address).n : null,
       verify: v ? { matched: v.matched, holders: v.holders } : null, job: jobs.state(key), notes: notes[key] ?? [],
       settings: t.added ? { decimals: t.decimals, supply: t.supply, poolId: t.poolId, startBlock: t.startBlock, curve: t.curve, curveRange: t.curveRange, quotes: t.quotes } : null };
   });

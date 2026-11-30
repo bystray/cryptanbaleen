@@ -4,8 +4,9 @@ import assert from "node:assert/strict";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { chainOf, cleanNames, freeKey, abiString, ratePool, discoverRobinhood, discoverSolana } from "../src/discover.mjs";
-import { parseToken, readRegistry, mergeTokens } from "../src/registry.mjs";
+import { chainOf, cleanNames, freeKey, abiString, ratePool, discoverRobinhood, discoverSolana, findLaunchPool } from "../src/discover.mjs";
+import { adoptLaunchPool } from "../src/service.mjs";
+import { parseToken, readRegistry, mergeTokens, addToken, setPool, ON_CURVE } from "../src/registry.mjs";
 import { makeAdder } from "../src/admin.mjs";
 import { CURVE_BUY, V4_SWAP } from "../src/price.mjs";
 import { USDC, WSOL } from "../src/solana-stream.mjs";
@@ -25,11 +26,13 @@ const word = (v) => BigInt.asUintN(256, BigInt(v)).toString(16).padStart(64, "0"
 const str = (s) => "0x" + word(32) + word(s.length) + Buffer.from(s).toString("hex").padEnd(64, "0");
 
 /** Узел с токеном: два пула к ETH (второй торгуется активнее), выпуск на кривую, сделки на кривой до второго пула. */
-function fakeChain({ pools = true, curve = true } = {}) {
+function fakeChain({ pools = true, curve = true, held = 0n, hooked = false } = {}) {
+  const HOOK = "0x" + "e".repeat(40);
+  const hookData = "0x" + "0".repeat(128) + "0".repeat(24) + HOOK.slice(2);
   const token = "0x" + "1".repeat(40), holder = "0x" + "2".repeat(40), A = "0x" + "a".repeat(64), B = "0x" + "b".repeat(64);
   const log = (n, topics, data = "0x") => ({ blockNumber: "0x" + n.toString(16), topics, data });
   const events = [
-    ...(pools ? [log(1_000_100, ["init", A, "0x0", token]), log(1_000_900, ["init", B, "0x0", token])] : []),
+    ...(pools ? [log(1_000_100, ["init", A, "0x0", token]), log(1_000_900, ["init", B, "0x0", token], hooked ? hookData : "0x")] : []),
     log(1_000_000, ["transfer", "0x" + "0".repeat(64), "0x" + "0".repeat(24) + holder.slice(2)]),
     log(1_000_050, [CURVE_BUY]), log(1_000_800, [CURVE_BUY]),
     log(1_500_000, [V4_SWAP, A], "0x" + word(1n * 10n ** 18n)), log(1_500_001, [V4_SWAP, B], "0x" + word(-9n * 10n ** 18n)),
@@ -38,6 +41,7 @@ function fakeChain({ pools = true, curve = true } = {}) {
     if (method === "eth_getCode") return "0x6001";
     if (method === "eth_blockNumber") return "0x" + (2_000_000).toString(16);
     if (method === "eth_getBlockByNumber") return { timestamp: "0x" + Math.floor(Date.parse("2026-09-01") / 1000).toString(16) };
+    if (method === "eth_call" && p.data.startsWith("0x70a08231")) return "0x" + word(held);
     if (method === "eth_call") return { "0x06fdde03": str("My Token"), "0x95d89b41": str("MINE"), "0x313ce567": "0x" + word(18), "0x18160ddd": "0x" + word(10n ** 27n) }[p.data];
     const from = parseInt(p.fromBlock, 16), to = parseInt(p.toBlock, 16);
     assert.ok(to - from < 10_000_000, "окно не больше разрешённого узлом");
@@ -47,7 +51,7 @@ function fakeChain({ pools = true, curve = true } = {}) {
     if (p.address === token) return inside.filter((e) => e.topics[0] === "transfer");
     return inside.filter((e) => e.topics[0] === "init");
   } };
-  return { client, token, holder, A, B };
+  return { client, token, holder, A, B, HOOK };
 }
 
 test("Robinhood: берётся самый торгуемый пул, начало по выпуску, кривая по её сделкам", async () => {
@@ -64,7 +68,41 @@ test("Robinhood: без кривой — замечание, без пула к 
   assert.equal(r.token.curve, undefined);
   assert.ok(r.notes.some((n) => /кривая запуска знакомого вида не найдена/.test(n)));
   const none = fakeChain({ pools: false });
-  await assert.rejects(discoverRobinhood(none.token, { manager: "0xm", client: none.client }), /нет пула Uniswap v4 к ETH/);
+  await assert.rejects(discoverRobinhood(none.token, { manager: "0xm", client: none.client }), /ни пула Uniswap v4 к ETH, ни действующей кривой/);
+});
+
+test("на кривой: пула нет в настройках, посторонние пулы не берутся", async () => {
+  for (const pools of [true, false]) {
+    const f = fakeChain({ pools, held: 4n * 10n ** 26n });
+    const { token, notes } = await discoverRobinhood(f.token, { manager: "0xm", launchHook: f.HOOK, client: f.client });
+    assert.deepEqual([token.poolId, token.curve, token.curveRange, token.startBlock], [undefined, f.holder, undefined, 1_000_000]);
+    assert.ok(notes[0].startsWith(ON_CURVE));
+    const parsed = parseToken({ ...token, key: "early" }).token;
+    assert.deepEqual([parsed.curve, parsed.poolId, parsed.curveRange], [f.holder, undefined, undefined]);
+  }
+});
+
+test("после перехода берётся пул площадки, а не самый торгуемый", async () => {
+  const f = fakeChain({ hooked: true });
+  const { token } = await discoverRobinhood(f.token, { manager: "0xm", launchHook: f.HOOK, client: f.client });
+  assert.deepEqual([token.poolId, token.curveRange], [f.B, [1_000_000, 1_000_900]], "кривая закрыта блоком создания пула");
+});
+
+test("переход с кривой: нужны и пустая кривая, и пул площадки; настройки дополняются один раз", async () => {
+  const ask = (f) => findLaunchPool(f.client, { manager: "0xm", launchHook: f.HOOK, token: f.token, curve: f.holder, supply: 1e9, decimals: 18, from: 1_000_000, to: 2_000_000 });
+  assert.equal(await ask(fakeChain({ hooked: true, held: 10n ** 24n })), null, "кривая ещё держит токены");
+  assert.equal(await ask(fakeChain({ hooked: false })), null, "пулы без хука площадки посторонние");
+  const f = fakeChain({ hooked: true });
+  assert.deepEqual(await ask(f), { poolId: f.B, block: 1_000_900 });
+
+  const file = join(mkdtempSync(join(tmpdir(), "baleen-move-")), "tokens-admin.json");
+  addToken(file, {}, { key: "early", chain: "robinhood", symbol: "E", name: "Early", address: f.token, decimals: 18, supply: 1e9, startBlock: 1_000_000, curve: f.holder }, () => false, [ON_CURVE + ": сделок на ней 2"]);
+  const t = { ...mergeTokens({}, readRegistry(file)).early, key: "early", manager: "0xm", launchHook: f.HOOK };
+  await adoptLaunchPool(t, f.client, { head: 2_000_000, from: 1_000_000, file });
+  const saved = readRegistry(file);
+  assert.deepEqual([saved.added.early.poolId, saved.added.early.curveRange, t.poolId], [f.B, [1_000_000, 1_000_900], f.B]);
+  assert.deepEqual(saved.notes.early, ["токен перешёл с кривой на пул в блоке 1000900"]);
+  assert.throws(() => setPool(file, "early", f.A, 1_000_950), /только токену на кривой/);
 });
 
 test("строки ERC-20: обычные и bytes32", () => {

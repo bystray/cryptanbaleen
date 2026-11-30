@@ -3,7 +3,7 @@
 import { keccak256 } from "./evm-sig.mjs";
 import { CURVE_BUY, CURVE_SELL, V4_SWAP } from "./price.mjs";
 import { makeClient } from "./resolver.mjs";
-import { RegistryError } from "./registry.mjs";
+import { RegistryError, ON_CURVE } from "./registry.mjs";
 import { makeSolana } from "./solana-load.mjs";
 import { USDC, WSOL } from "./solana-stream.mjs";
 
@@ -89,7 +89,23 @@ async function poolVolumes(c, manager, ids, from, head) {
   return volume;
 }
 
-export async function discoverRobinhood(address, { manager, client = makeClient("robinhood") }) {
+/* хуки пула — третье слово данных события Initialize */
+const hooksOf = (l) => "0x" + l.data.slice(2 + 2 * 64 + 24, 2 + 3 * 64).toLowerCase();
+const isLaunchPool = (l, hook) => !!hook && hooksOf(l) === hook.toLowerCase();
+const poolLogs = (c, manager, token, from, to) => logs(c, { address: manager, topics: [INITIALIZE, null, ZERO_TOPIC, pad(token)] }, from, to);
+const balanceOf = async (c, token, holder) => BigInt(await c.call("eth_call", [{ to: token, data: "0x70a08231" + pad(holder).slice(2) }, "latest"]));
+
+/**
+ * Пул, в который кривая перенесла ликвидность, или null. Нужны оба признака: у кривой не осталось токенов
+ * (меньше миллионной эмиссии) и есть пул к ETH с хуком площадки. Посторонние пулы появляются и до перехода.
+ */
+export async function findLaunchPool(c, { manager, launchHook, token, curve, supply, decimals, from, to }) {
+  if ((await balanceOf(c, token, curve)) > BigInt(Math.round(supply / 1e6)) * 10n ** BigInt(decimals)) return null;
+  const pool = (await poolLogs(c, manager, token, from, to)).find((l) => isLaunchPool(l, launchHook));
+  return pool ? { poolId: pool.topics[1], block: block(pool) } : null;
+}
+
+export async function discoverRobinhood(address, { manager, launchHook, client = makeClient("robinhood") }) {
   const c = client, token = address.toLowerCase(), notes = [];
   const call = (data) => c.call("eth_call", [{ to: token, data }, "latest"]);
   const code = await c.call("eth_getCode", [token, "latest"]);
@@ -102,34 +118,59 @@ export async function discoverRobinhood(address, { manager, client = makeClient(
   } catch { fail("это не токен ERC-20: контракт не отдаёт decimals и эмиссию"); }
   const head = parseInt(await c.call("eth_blockNumber", []), 16) - 20;
 
-  const pools = await logs(c, { address: manager, topics: [INITIALIZE, null, ZERO_TOPIC, pad(token)] }, 0, head);
-  if (!pools.length) fail("у токена нет пула Uniswap v4 к ETH: пулы к другим монетам и токены, ещё не вышедшие с кривой на пул, не поддерживаются");
-  const ids = pools.map((l) => l.topics[1]);
-  let poolId = ids[0];
-  if (ids.length > 1) {
-    const volume = await poolVolumes(c, manager, ids, Math.min(...pools.map(block)), head);
-    const total = [...volume.values()].reduce((a, v) => a + v, 0);
-    if (!(total > 0)) fail("в пулах токена не было сделок");
-    poolId = ids.reduce((best, id) => (volume.get(id) > volume.get(best) ? id : best));
-    const rest = 1 - volume.get(poolId) / total;
-    notes.push("пулов к ETH: " + ids.length + ", выбран самый торгуемый" + (rest > 0.005 ? "; на остальные приходится " + Math.max(1, Math.round(rest * 100)) + " % недавнего объёма, эти сделки идут без цены" : ""));
-  }
-
-  /* токен выпускается раньше своего первого пула, поэтому дальше читать незачем */
-  const mints = await logs(c, { address: token, topics: [TRANSFER, ZERO_TOPIC] }, 0, Math.min(...pools.map(block)));
+  const pools = await poolLogs(c, manager, token, 0, head);
+  /* токен выпускается раньше своего первого пула; без пулов — читается вся история */
+  const mints = await logs(c, { address: token, topics: [TRANSFER, ZERO_TOPIC] }, 0, pools.length ? Math.min(...pools.map(block)) : head);
   if (!mints.length) fail("не найден выпуск токена: начало истории определить нельзя");
   const startBlock = block(mints[0]);
   const born = await c.call("eth_getBlockByNumber", [hex(startBlock), false]);
   if (parseInt(born.timestamp, 16) * 1000 < RATE_FROM) fail("токен выпущен раньше 01.08.2026: для того времени нет курса ETH");
 
-  const result = { chain: "robinhood", ...cleanNames(symbol, name, token), address: token, decimals, supply: Math.round(supply), poolId, startBlock };
+  const common = { chain: "robinhood", ...cleanNames(symbol, name, token), address: token, decimals, supply: Math.round(supply) };
   /* кривая запуска получает весь первый выпуск и сообщает о сделках своими событиями */
   const holder = "0x" + mints[0].topics[2].slice(26);
+  const trades = (to) => logs(c, { address: holder, topics: [[CURVE_BUY, CURVE_SELL]] }, startBlock, to);
+  const launch = pools.find((l) => isLaunchPool(l, launchHook));
+  const held = launch ? 0n : await balanceOf(c, token, holder);
+  const stillHolds = held > BigInt(Math.round(supply / 1e6)) * 10n ** BigInt(decimals);
+
+  /* пока кривая держит токены и торгует, пулы к ETH, даже если они есть, посторонние */
+  let onCurve = null;
+  if (stillHolds) {
+    const curve = await trades(head);
+    if (curve.length) onCurve = curve;
+  }
+  if (onCurve) {
+    notes.push(ON_CURVE + ": сделок на ней " + onCurve.length + ". Цена и сделки берутся только с кривой; переход на пул расчёт заметит сам");
+    if (pools.length) notes.push("посторонние пулы к ETH не учитываются: " + pools.length);
+    return { token: { ...common, startBlock, curve: holder }, notes };
+  }
+  if (!pools.length) fail("у токена нет ни пула Uniswap v4 к ETH, ни действующей кривой знакомого вида: другие пулы и площадки не поддерживаются");
+
+  let poolId;
+  if (launch) {
+    poolId = launch.topics[1];
+    if (pools.length > 1) notes.push("пулов к ETH: " + pools.length + ", выбран пул, созданный площадкой при переходе с кривой");
+  } else {
+    const ids = pools.map((l) => l.topics[1]);
+    poolId = ids[0];
+    if (ids.length > 1) {
+      const volume = await poolVolumes(c, manager, ids, Math.min(...pools.map(block)), head);
+      const total = [...volume.values()].reduce((a, v) => a + v, 0);
+      if (!(total > 0)) fail("в пулах токена не было сделок");
+      poolId = ids.reduce((best, id) => (volume.get(id) > volume.get(best) ? id : best));
+      const rest = 1 - volume.get(poolId) / total;
+      notes.push("пулов к ETH: " + ids.length + ", выбран самый торгуемый" + (rest > 0.005 ? "; на остальные приходится " + Math.max(1, Math.round(rest * 100)) + " % недавнего объёма, эти сделки идут без цены" : ""));
+    }
+  }
+
+  const result = { ...common, poolId, startBlock };
   /* торги на кривой заканчиваются переносом ликвидности в выбранный пул */
   const migrated = block(pools.find((l) => l.topics[1] === poolId));
-  const curve = await logs(c, { address: holder, topics: [[CURVE_BUY, CURVE_SELL]] }, startBlock, migrated);
+  const curve = await trades(migrated);
   if (curve.length) {
-    Object.assign(result, { curve: holder, curveRange: [startBlock, Math.max(...curve.map(block))] });
+    /* у пула площадки кривая закрывается блоком его создания: так же, как при переходе во время расчёта */
+    Object.assign(result, { curve: holder, curveRange: [startBlock, launch ? migrated : Math.max(...curve.map(block))] });
     notes.push("найдена кривая запуска, сделок на ней: " + curve.length);
   } else notes.push("кривая запуска знакомого вида не найдена: если она была, покупки на ней останутся без цены входа");
   return { token: result, notes };
@@ -191,4 +232,4 @@ export async function discoverSolana(address, { gecko = geckoTerminal, rpc = nul
 }
 
 /** { token (без ключа), notes } по адресу в любой из двух сетей. */
-export const discover = (address, { manager }) => (chainOf(address) === "solana" ? discoverSolana(address) : discoverRobinhood(address, { manager }));
+export const discover = (address, { manager, launchHook }) => (chainOf(address) === "solana" ? discoverSolana(address) : discoverRobinhood(address, { manager, launchHook }));

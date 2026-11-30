@@ -57,14 +57,18 @@ export function parseToken(input) {
   need(EVM.test(t.address), "адрес токена: 0x и 40 знаков");
   t.address = t.address.toLowerCase();
   const poolId = s(input.poolId).toLowerCase(), startBlock = Number(input.startBlock), curve = s(input.curve).toLowerCase();
-  need(POOL.test(poolId), "poolId: 0x и 64 знака");
+  /* без пула — только токен, который ещё торгуется на кривой */
+  need(poolId ? POOL.test(poolId) : !!curve, "poolId: 0x и 64 знака; без пула нужна кривая запуска");
   need(int(startBlock, 1, 2 ** 40), "начальный блок: положительное целое");
-  const extra = { poolId, startBlock };
+  const extra = { ...(poolId ? { poolId } : {}), startBlock };
   if (curve) {
-    const range = (input.curveRange ?? []).map(Number);
     need(EVM.test(curve), "кривая: 0x и 40 знаков");
-    need(range.length === 2 && int(range[0], 1, 2 ** 40) && int(range[1], range[0], 2 ** 40), "для кривой нужны первый и последний блок");
-    Object.assign(extra, { curve, curveRange: range });
+    extra.curve = curve;
+    if (poolId) {
+      const range = (input.curveRange ?? []).map(Number);
+      need(range.length === 2 && int(range[0], 1, 2 ** 40) && int(range[1], range[0], 2 ** 40), "для кривой нужны первый и последний блок");
+      extra.curveRange = range;
+    }
   }
   return { key, token: { ...t, ...extra } };
 }
@@ -86,6 +90,18 @@ export function addToken(file, base, input, hasData = () => false, notes = []) {
   writeRegistry(file, r);
   return key;
 }
+
+/** Токен перешёл с кривой на пул: настройки дополняются, кривая закрывается блоком создания пула. */
+export function setPool(file, key, poolId, poolBlock) {
+  const r = readRegistry(file), t = Object.hasOwn(r.added, key) ? r.added[key] : null;
+  need(t && t.curve && !t.poolId, "пул назначается только токену на кривой");
+  need(POOL.test(poolId) && int(poolBlock, t.startBlock, 2 ** 40), "неверный пул");
+  Object.assign(t, { poolId: poolId.toLowerCase(), curveRange: [t.startBlock, poolBlock] });
+  r.notes[key] = [...(r.notes[key] ?? []).filter((n) => !n.startsWith(ON_CURVE)), "токен перешёл с кривой на пул в блоке " + poolBlock];
+  writeRegistry(file, r);
+}
+
+export const ON_CURVE = "токен ещё торгуется на кривой";
 
 export function setVisible(file, base, key, visible) {
   const r = readRegistry(file);

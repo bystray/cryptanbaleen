@@ -9,7 +9,8 @@ import { refreshSolana } from "./solana-service.mjs";
 import { PERIOD_HOURS, walletPeriod, addToTotals, markOf, emptyChanges } from "./changes.mjs";
 import { ghostOf } from "./ghosts.mjs";
 import { candleDeals, actsOf } from "./candle.mjs";
-import { readRegistry, mergeTokens } from "./registry.mjs";
+import { readRegistry, mergeTokens, setPool } from "./registry.mjs";
+import { findLaunchPool } from "./discover.mjs";
 
 /** Адреса EVM нечувствительны к регистру, адреса Solana чувствительны. */
 export const normAddr = (a) => (String(a).startsWith("0x") ? String(a).toLowerCase() : String(a));
@@ -28,6 +29,7 @@ export function loadConfig() {
     t.key = key;
     t.token = t.address;
     t.manager = cfg.manager;
+    t.launchHook = cfg.launchHook;
     t.skip = new Set([ZERO, cfg.manager, t.address, ...(t.curve ? [t.curve] : [])]);
   }
   return cfg;
@@ -40,8 +42,21 @@ export function openDb() {
 
 const locks = new Map();
 
-/** Полная сборка (нет курсора) или инкрементальное обновление до головы цепи. */
-export async function refreshToken(key, { store, log = () => {} } = {}) {
+/**
+ * Токен на кривой: если к блоку head он перешёл на пул, настройки дополняются до чтения этого участка, поэтому
+ * свопы нового пула не пропускаются, а сделки кривой (она закрывается блоком создания пула) не задваиваются.
+ */
+export async function adoptLaunchPool(t, c, { head, from, log = () => {}, file = REGISTRY_FILE }) {
+  const pool = await findLaunchPool(c, { manager: t.manager, launchHook: t.launchHook, token: t.address, curve: t.curve, supply: t.supply, decimals: t.decimals, from, to: head });
+  if (!pool) return null;
+  setPool(file, t.key, pool.poolId, pool.block);
+  Object.assign(t, { poolId: pool.poolId.toLowerCase(), curveRange: [t.startBlock, pool.block] });
+  log(JSON.stringify({ migrated: t.key, ...pool }));
+  return pool;
+}
+
+/** Полная сборка (нет курсора) или инкрементальное обновление до головы цепи (или до блока upTo). */
+export async function refreshToken(key, { store, log = () => {}, upTo = null } = {}) {
   const cfg = loadConfig();
   const t = cfg.tokens[key];
   if (!t) throw new Error("неизвестный токен " + key);
@@ -57,7 +72,7 @@ export async function refreshToken(key, { store, log = () => {} } = {}) {
     }
     const c = makeClient("robinhood");
     const t0 = Date.now();
-    const head = parseInt(await c.call("eth_blockNumber", []), 16) - 20;
+    const head = upTo ?? parseInt(await c.call("eth_blockNumber", []), 16) - 20; // upTo — остановиться на блоке, для сверок
     const series = await ethUsdCoinbase(Date.parse("2026-08-01"), Date.now(), root("data/eth-usd.json"));
     const rate = linearRate(series);
     const clock = await blockClock(c, { from: t.startBlock - 100_000, to: head, step: 50_000, cachePath: root("data/anchors.json") });
@@ -69,6 +84,7 @@ export async function refreshToken(key, { store, log = () => {} } = {}) {
     for (const [a, v] of store.getMeta(t.address, "codes") ?? []) st.codes.set(a, !!v);
     const from = cursor ? cursor + 1 : t.startBlock;
     if (from > head) return { mode: "none", head, sec: 0, calls: 0 };
+    if (!t.poolId) await adoptLaunchPool(t, c, { head, from: cursor ? Math.max(t.startBlock, cursor - 1000) : t.startBlock, log });
     const minutes = store.getMeta(t.address, "ohlc1m");
     for (const [m, o, hi, lo, c] of minutes ?? []) st.ohlc1m.set(m, [o, hi, lo, c]);
     if (cursor && !minutes) {

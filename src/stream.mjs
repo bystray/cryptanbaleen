@@ -80,7 +80,7 @@ async function fetchWindow(c, cfg, lo, hi) {
   const f = { fromBlock: hex(lo), toBlock: hex(hi) };
   const reqs = [
     range(c, { ...f, address: cfg.token, topics: [TRANSFER] }),
-    range(c, { ...f, address: cfg.manager, topics: [V4_SWAP, cfg.poolId] }),
+    cfg.poolId ? range(c, { ...f, address: cfg.manager, topics: [V4_SWAP, cfg.poolId] }) : [], // на кривой пула ещё нет
     curveLogs(c, cfg, f, lo, hi),
   ];
   return Promise.all(reqs);
