@@ -216,7 +216,7 @@ async function openWallet(addr) {
   const lots = w.lots.map((l) => `<tr><td>${when(l.at)}</td><td>${tokens(l.amt)}</td><td>${price(l.px)}${l.inherited ? ' <span class="tag">унаследован</span>' : ""}</td><td class="${cls(l.px && p ? p / l.px - 1 : null)}">${l.px && p ? pct(p / l.px - 1) : "—"}</td></tr>`).join("");
   s.innerHTML = `<button class="ghost" id="close">Закрыть</button>
     <h3>${w.wallet}</h3>
-    <div class="note"><a href="${w.wallet.startsWith("0x") ? "https://robinhoodchain.blockscout.com/address/" : "https://solscan.io/account/"}${w.wallet}" target="_blank" rel="noreferrer">открыть в обозревателе</a></div>
+    <div class="note"><a href="${window.tokenExplorer(state.list.find((t) => t.key === state.key)?.chain ?? (w.wallet.startsWith("0x") ? "robinhood" : "solana"), w.wallet)}" target="_blank" rel="noreferrer">открыть в обозревателе</a></div>
     <div class="kv"><div>Держит</div><div>${nf(0).format(w.remaining)} (${nf(2).format(d.share * 100)}%)</div><div>Средний вход</div><div>${price(w.entry)}</div><div>Дата входа</div><div>${when(w.entryAt)}</div>
     <div>Вложено в остаток</div><div>${usd(w.cost)}</div><div>Стоимость сейчас</div><div>${d.value != null ? usd(d.value) : "—"}</div><div>Результат позиции</div><div class="${cls(d.pnl)}">${pct(d.pnl)}</div>
     <div>Зафиксировано продажами</div><div class="${cls(w.realized)}">${usd(w.realized)}</div></div>

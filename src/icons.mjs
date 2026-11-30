@@ -3,6 +3,7 @@
 // только свои домены GeckoTerminal и CoinGecko, без перенаправлений, PNG, JPEG или WebP по содержимому и не больше 1 МБ.
 // Чтобы заменить картинку вручную, положите файл data/icons/<адрес токена>.png (или .jpg, .webp).
 import { readFileSync, writeFileSync, renameSync, mkdirSync } from "node:fs";
+import { CHAINS } from "./resolver.mjs";
 import { join } from "node:path";
 
 const HOSTS = new Set(["coin-images.coingecko.com", "assets.coingecko.com", "assets.geckoterminal.com"]);
@@ -35,7 +36,7 @@ async function readLimited(res) {
 
 /** Картинка токена с GeckoTerminal; null — у них её нет или она не подходит. Сбой сети — исключение. */
 async function download(token, get) {
-  const network = token.chain === "solana" ? "solana" : "robinhood";
+  const network = token.chain === "solana" ? "solana" : CHAINS[token.chain ?? "robinhood"]?.gecko ?? "robinhood";
   const info = await get(`https://api.geckoterminal.com/api/v2/networks/${network}/tokens/${token.address}`,
     { headers: { accept: "application/json" }, signal: AbortSignal.timeout(10_000) });
   if (info.status === 404) return null;

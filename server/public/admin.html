@@ -27,7 +27,7 @@
   form { display:flex; flex-direction:column; gap:8px; }
   label { font-size:13px; color:var(--text-muted); } #address { flex:1 1 260px; min-width:0; }
   summary { cursor:pointer; padding:4px 0; } ul { margin:4px 0; padding-left:18px; } .wide { flex:1 1 100%; }
-  input { min-height:40px; padding:6px 10px; border:1px solid var(--border-strong); border-radius:8px; background:var(--bg-surface); color:var(--text-primary); font:inherit; font-size:16px; }
+  input, select { min-height:40px; padding:6px 10px; border:1px solid var(--border-strong); border-radius:8px; background:var(--bg-surface); color:var(--text-primary); font:inherit; font-size:16px; }
   [hidden] { display:none !important; }
 </style>
 </head>
@@ -40,8 +40,10 @@
   <div id="panel" hidden>
     <h2>Добавить токен</h2>
     <form id="add" class="card" autocomplete="off">
-      <label for="address">Адрес токена Robinhood Chain или Solana</label>
-      <div class="row"><input id="address" name="address" required spellcheck="false" placeholder="0x… или адрес Solana"><button class="main" type="submit">Добавить</button></div>
+      <label for="address">Адрес токена Robinhood Chain, Elysium или Solana</label>
+      <div class="row"><input id="address" name="address" required spellcheck="false" placeholder="0x… или адрес Solana">
+        <select id="chain" name="chain" aria-label="Сеть для адреса 0x…"><option value="auto">Сеть: определить</option><option value="robinhood">Robinhood Chain</option><option value="elysium">Elysium</option></select>
+        <button class="main" type="submit">Добавить</button></div>
       <div id="addmsg" class="muted" role="status">Остальные настройки найдутся сами. Новый токен скрыт: проверьте его на «Заливе» и только потом покажите на главной.</div>
     </form>
     <div id="pending"></div>
@@ -179,7 +181,7 @@ $("#add").onsubmit = async (e) => {
   e.preventDefault();
   const form = e.target, note = $("#addmsg");
   note.className = "muted";
-  if (await act("add", { address: form.address.value.trim() }, note)) { form.reset(); note.textContent = "Принято: ход поиска виден ниже."; }
+  if (await act("add", { address: form.address.value.trim(), chain: form.chain.value }, note)) { form.reset(); note.textContent = "Принято: ход поиска виден ниже."; }
 };
 load();
 </script>

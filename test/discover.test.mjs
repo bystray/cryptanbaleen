@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { chainOf, cleanNames, freeKey, abiString, ratePool, discoverRobinhood, discoverSolana, findLaunchPool } from "../src/discover.mjs";
+import { chainOf, evmChainOf, cleanNames, freeKey, abiString, ratePool, discoverRobinhood, discoverEvm, discoverSolana, findLaunchPool } from "../src/discover.mjs";
 import { adoptLaunchPool } from "../src/service.mjs";
 import { parseToken, readRegistry, mergeTokens, addToken, setPool, ON_CURVE } from "../src/registry.mjs";
 import { makeAdder } from "../src/admin.mjs";
@@ -26,7 +26,7 @@ const word = (v) => BigInt.asUintN(256, BigInt(v)).toString(16).padStart(64, "0"
 const str = (s) => "0x" + word(32) + word(s.length) + Buffer.from(s).toString("hex").padEnd(64, "0");
 
 /** Узел с токеном: два пула к ETH (второй торгуется активнее), выпуск на кривую, сделки на кривой до второго пула. */
-function fakeChain({ pools = true, curve = true, held = 0n, hooked = false } = {}) {
+function fakeChain({ pools = true, curve = true, held = 0n, hooked = false, born = "2026-09-01" } = {}) {
   const HOOK = "0x" + "e".repeat(40);
   const hookData = "0x" + "0".repeat(128) + "0".repeat(24) + HOOK.slice(2);
   const token = "0x" + "1".repeat(40), holder = "0x" + "2".repeat(40), A = "0x" + "a".repeat(64), B = "0x" + "b".repeat(64);
@@ -40,7 +40,7 @@ function fakeChain({ pools = true, curve = true, held = 0n, hooked = false } = {
   const client = { call: async (method, [p]) => {
     if (method === "eth_getCode") return "0x6001";
     if (method === "eth_blockNumber") return "0x" + (2_000_000).toString(16);
-    if (method === "eth_getBlockByNumber") return { timestamp: "0x" + Math.floor(Date.parse("2026-09-01") / 1000).toString(16) };
+    if (method === "eth_getBlockByNumber") return { timestamp: "0x" + Math.floor(Date.parse(born) / 1000).toString(16) };
     if (method === "eth_call" && p.data.startsWith("0x70a08231")) return "0x" + word(held);
     if (method === "eth_call") return { "0x06fdde03": str("My Token"), "0x95d89b41": str("MINE"), "0x313ce567": "0x" + word(18), "0x18160ddd": "0x" + word(10n ** 27n) }[p.data];
     const from = parseInt(p.fromBlock, 16), to = parseInt(p.toBlock, 16);
@@ -86,6 +86,30 @@ test("после перехода берётся пул площадки, а н�
   const f = fakeChain({ hooked: true });
   const { token } = await discoverRobinhood(f.token, { manager: "0xm", launchHook: f.HOOK, client: f.client });
   assert.deepEqual([token.poolId, token.curveRange], [f.B, [1_000_000, 1_000_900]], "кривая закрыта блоком создания пула");
+});
+
+test("Elysium: пул площадки к HYPE, кривая не ищется, сеть записана в настройки", async () => {
+  const f = fakeChain({ hooked: true, born: "2026-11-29" });
+  const { token, notes } = await discoverEvm(f.token, { chain: "elysium", manager: "0xm", launchHook: f.HOOK, client: f.client });
+  assert.deepEqual(token, { chain: "elysium", symbol: "MINE", name: "My Token", address: f.token, decimals: 18, supply: 1e9, poolId: f.B, startBlock: 1_000_000 });
+  assert.match(notes[0], /пулов к HYPE: 2, выбран пул, созданный площадкой запуска/);
+  assert.ok(!notes.some((n) => /кривая/.test(n)), "у площадки Elysium кривой нет");
+  const parsed = parseToken({ ...token, key: "mine" }).token;
+  assert.equal(parsed.chain, "elysium");
+  assert.equal(parseToken({ ...token, chain: "robinhood", key: "mine" }).token.chain, undefined, "у Robinhood поле сети по-прежнему не пишется");
+  await assert.rejects(discoverEvm(fakeChain({ born: "2026-10-01" }).token, { chain: "elysium", manager: "0xm", client: fakeChain({ born: "2026-10-01" }).client }), /раньше 19\.10\.2026: для того времени нет курса HYPE/);
+  await assert.rejects(discoverEvm(fakeChain({ pools: false, born: "2026-11-29" }).token, { chain: "elysium", manager: "0xm", client: fakeChain({ pools: false, born: "2026-11-29" }).client }), /нет пула Uniswap v4 к HYPE/);
+});
+
+test("сеть EVM определяется по контракту; в двух сетях сразу — нужен выбор", async () => {
+  const node = (has) => ({ call: async () => (has ? "0x6001" : "0x") });
+  const addr = "0x" + "1".repeat(40);
+  assert.equal(await evmChainOf(addr, { clients: { robinhood: node(false), elysium: node(true) } }), "elysium");
+  assert.equal(await evmChainOf(addr, { clients: { robinhood: node(true), elysium: node(false) } }), "robinhood");
+  await assert.rejects(evmChainOf(addr, { clients: { robinhood: node(true), elysium: node(true) } }), /в нескольких сетях.*выберите сеть/);
+  await assert.rejects(evmChainOf(addr, { clients: { robinhood: node(false), elysium: node(false) } }), /нет контракта ни в одной сети/);
+  assert.equal(await evmChainOf(addr, { want: "elysium" }), "elysium");
+  await assert.rejects(evmChainOf(addr, { want: "base" }), /неизвестная сеть/);
 });
 
 test("переход с кривой: нужны и пустая кривая, и пул площадки; настройки дополняются один раз", async () => {

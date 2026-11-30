@@ -2,14 +2,14 @@
 import { createServer } from "node:http";
 import { readFileSync, existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { loadConfig, openDb, refreshToken, tokenView, walletView, bayView, tradesView, candlesView, candleDealsView, baseTokens, REGISTRY_FILE } from "../src/service.mjs";
+import { loadConfig, openDb, quoteUsd, refreshToken, tokenView, walletView, bayView, tradesView, candlesView, candleDealsView, baseTokens, REGISTRY_FILE } from "../src/service.mjs";
 import { adminList, handleAdmin, makeJobs, makeAdder } from "../src/admin.mjs";
 import { makeMemoryJournal } from "../src/jobs.mjs";
 import { discover } from "../src/discover.mjs";
 import { makeIcons } from "../src/icons.mjs";
 import { makeClient } from "../src/resolver.mjs";
 import { position, makeCtx } from "../src/position.mjs";
-import { ethUsdCoinbase, makeRate } from "../src/price.mjs";
+import { makeRate, rateAt } from "../src/price.mjs";
 import { loadGateConfig, gateSecret, serviceKey, makeGate } from "../src/gate.mjs";
 
 const PORT = +(process.argv[2] || process.env.PORT || 8788);
@@ -28,7 +28,7 @@ const jobs = makeJobs((key, { progress }) => refreshToken(key, { store, progress
   kindOf: async (key) => { const t = findToken(key); return t && (await store.cursor(t.address)) != null ? "refresh" : "build"; },
   addressOf: (key) => findToken(key)?.address ?? null,
 });
-const adder = makeAdder((address) => { const { manager, launchHook } = loadConfig(); return discover(address, { manager, launchHook }); }, { journal, log: logJob });
+const adder = makeAdder((address, chain) => discover(address, { nets: loadConfig().nets, chain }), { journal, log: logJob });
 /* при чтении из Postgres настройки доступа берутся из базы (settings.gate и порог тарифа holder), иначе из config/gate.json */
 const gateRaw = (await store.gateConfig?.()) ?? root("config/gate.json");
 const gate = makeGate(loadGateConfig(gateRaw), { secret: gateSecret(root("data/gate-secret")), refreshKey: serviceKey(root("data/refresh-header")),
@@ -62,12 +62,12 @@ async function walkBack(key, wallet) {
   const t = findToken(key);
   if (t.chain === "solana") throw new Error("проход назад для Solana не реализован");
   if (!t.poolId) throw new Error("проход назад для токена на кривой не реализован");
-  const c = makeClient("robinhood");
-  const series = await ethUsdCoinbase(Date.parse("2026-08-01"), Date.now(), root("data/eth-usd.json"));
+  const chain = t.chain ?? "robinhood", c = makeClient(chain);
+  const series = await quoteUsd(chain);
   const head = parseInt(await c.call("eth_blockNumber", []), 16) - 20;
   const ctx = makeCtx(c, {
-    chain: "robinhood", token: t.address, decimals: t.decimals, minBlock: t.startBlock - 1000, pool: { manager: t.manager, poolId: t.poolId },
-    series, cache: new Map(), anchor: head, rate: makeRate(c, series), curve: t.curve ? { address: t.curve } : null,
+    chain, token: t.address, decimals: t.decimals, minBlock: t.startBlock - 1000, pool: { manager: t.manager, poolId: t.poolId },
+    series, cache: new Map(), anchor: head, rate: chain === "robinhood" ? makeRate(c, series) : async (_block, ms) => rateAt(series, ms), // пул курса в цепи есть только у Robinhood curve: t.curve ? { address: t.curve } : null,
   });
   const t0 = Date.now();
   const p = await position(ctx, { wallet: wallet.toLowerCase() });
