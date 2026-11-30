@@ -137,7 +137,8 @@ export function openPgStore(url = process.env.BALEEN_PG_URL, { max = 4 } = {}) {
     },
     /** Применяет новые файлы db/migrations/*.sql по порядку имён, каждый в своей транзакции. */
     async migrate(dir = MIGRATIONS) {
-      await sql`create schema if not exists baleen`;
+      /* create schema if not exists требует права CREATE на базу даже для готовой схемы, а у baleen_app его нет (db/setup.sql) */
+      if (!(await sql`select 1 from pg_namespace where nspname = 'baleen'`).length) await sql`create schema baleen`;
       await sql`create table if not exists baleen.schema_migrations (name text primary key, applied_at timestamptz not null default now())`;
       const done = new Set((await sql`select name from baleen.schema_migrations`).map((r) => r.name));
       const applied = [];
