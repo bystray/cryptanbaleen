@@ -146,11 +146,20 @@
   .lm-candle { border-top:1px solid var(--border); padding:4px 10px 6px; font-size:12px; color:var(--text-secondary); }
   .lm-candle:empty { display:none; }
   .lm-candle-sum { display:flex; flex-wrap:wrap; gap:2px 14px; font-size:13px; color:var(--text-primary); }
+  .lm-candle-groups { margin:5px 0 0; padding:0; list-style:none; }
+  .lm-candle-groups li { margin:3px 0; padding:4px 8px; border-left:3px solid var(--buy); background:color-mix(in srgb,var(--buy) 8%,transparent); border-radius:0 6px 6px 0; color:var(--text-primary); }
+  .lm-candle-groups li.s { border-left-color:var(--sell); background:color-mix(in srgb,var(--sell) 8%,transparent); }
+  .lm-candle-groups small { display:block; color:var(--text-muted); font-size:11px; }
+  .lm-candle-list .grp-tag { font-size:11px; padding:0 6px; border:1px solid var(--border-strong); border-radius:999px; color:var(--text-primary); }
   .lm-candle-sum .b { color:var(--buy); font-weight:600; } .lm-candle-sum .s { color:var(--sell); font-weight:600; }
   .lm-candle-note { margin:3px 0 0; color:var(--text-muted); }
   .lm-candle-list { max-height:220px; overflow:auto; margin:4px 0 0; padding:0; list-style:none; }
   .lm-candle-list li { display:flex; flex-wrap:wrap; align-items:center; gap:2px 10px; min-height:30px; border-top:1px solid var(--border); font-variant-numeric:tabular-nums; }
   .lm-candle-list .a { min-width:96px; font-family:ui-monospace,Consolas,monospace; }
+  .lm-candle-list button.a { margin-left:0; text-align:left; color:inherit; text-decoration:underline dotted; text-underline-offset:3px; }
+  .lm-candle-list button.a:hover { color:var(--accent); } .lm-candle-list button.a.full { word-break:break-all; user-select:all; }
+  .lm-candle-list .svc { font-size:11px; padding:0 6px; border:1px dashed var(--border-strong); border-radius:999px; color:var(--text-primary); }
+  .lm-candle-list .m { color:var(--text-secondary); }
   .lm-candle-list .b { color:var(--buy); } .lm-candle-list .s { color:var(--sell); }
   .lm-candle-list .off { margin-left:auto; color:var(--text-muted); }
   .lm-candle-list button, .lm-candle-login { all:unset; cursor:pointer; color:var(--accent); padding:4px 0; }
@@ -262,12 +271,65 @@ function totalsLine(totals) {
   }
   return line;
 }
+const GROUPS_SHOWN = 3;
+const exitText = (ms) => (ms < 90_000 ? Math.max(1, Math.round(ms / 1000)) + " с" : hoverAge(ms));
+const shareText = (usd, volume) => { const p = volume > 0 ? usd / volume * 100 : 0; return (p < 1 ? "меньше 1" : Math.round(p)) + " % объёма свечи"; };
+/* сводка по всем группам свечи и подробности о крупнейших */
+function groupList(groups, volume) {
+  const box = el("div"), ul = el("ul", "lm-candle-groups");
+  box.appendChild(el("div", "lm-candle-note", "◆ Групп похожих сделок: " + groups.length + ", вместе " + shareText(groups.reduce((a, g) => a + g.insideUsd, 0), volume) +
+    (groups.length > GROUPS_SHOWN ? ". Крупнейшие:" : "")));
+  groups.slice(0, GROUPS_SHOWN).forEach((g, i) => {
+    const li = el("li", g.side === "sell" ? "s" : null);
+    const each = usdText(g.minUsd) === usdText(g.maxUsd) ? usdText(g.minUsd) : usdText(g.minUsd) + "–" + usdText(g.maxUsd);
+    li.appendChild(el("span", null, "Группа " + (i + 1) + ": кошельков " + g.wallets + (g.side === "buy" ? " купили по " : " продали по ") + each +
+      " за " + Math.max(1, g.seconds) + " с, всего " + usdText(g.usd)));
+    if (g.side === "buy") li.appendChild(el("small", null, g.exited ? "купленное отдали " + g.exited + " из " + g.wallets + ", половина из них за " + exitText(g.exitMedianMs) : "купленное пока у всех"));
+    ul.appendChild(li);
+  });
+  box.appendChild(ul);
+  return box;
+}
+/* короткий адрес, по клику копируется полный; если браузер не даёт буфер, адрес раскрывается для выделения вручную */
+function copyAddress(wallet) {
+  const b = el("button", "a", short(wallet));
+  b.type = "button"; b.title = wallet + " — нажмите, чтобы скопировать"; b.setAttribute("aria-label", "Скопировать адрес " + wallet);
+  let timer = 0;
+  const manual = () => { b.classList.add("full"); b.textContent = wallet; getSelection().selectAllChildren(b); };
+  b.onclick = () => {
+    if (!navigator.clipboard) return manual();
+    navigator.clipboard.writeText(wallet).then(() => {
+      b.textContent = "Скопировано ✓";
+      clearTimeout(timer); timer = setTimeout(() => { b.textContent = short(wallet); }, 1500);
+    }, manual);
+  };
+  return b;
+}
+/* служебные адреса — не участники торгов: показаны отдельно от покупателей и продавцов */
+const SERVICE = { burn: "сжигание", hook: "контракт площадки" };
+function serviceText(totals) {
+  const sum = (a) => fmtTok(a.tokens) + " · " + usdText(a.usd), parts = [];
+  if (totals.burn.tokens) parts.push("сожжено из купленного " + sum(totals.burn));
+  if (totals.hook.buy.tokens) parts.push("контракт площадки получил " + sum(totals.hook.buy));
+  if (totals.hook.sell.tokens) parts.push("контракт площадки продал " + sum(totals.hook.sell));
+  return parts.length ? "Служебное, не в счёт покупателей и продавцов: " + parts.join("; ") : "";
+}
 function walletList(wallets) {
   const ul = el("ul", "lm-candle-list");
   const onBay = new Map(findReg.map((r) => [r.a, r]));
-  for (const w of wallets.slice(0, CANDLE_ROWS)) {
-    const li = el("li"), addr = el("span", "a", short(w.wallet));
-    addr.title = w.wallet; li.appendChild(addr);
+  /* участники групп показываются всегда, даже если не входят в крупнейшие */
+  const shown = wallets.filter((w, i) => i < CANDLE_ROWS || (w.group && w.group <= GROUPS_SHOWN));
+  for (const w of shown) {
+    const li = el("li");
+    li.appendChild(copyAddress(w.wallet));
+    if (w.service) {
+      li.appendChild(el("span", "svc", SERVICE[w.service]));
+      if (w.sell) li.appendChild(el("span", "m", "продал " + fmtTok(w.sell) + " · " + usdText(w.sellUsd)));
+      if (w.buy) li.appendChild(el("span", "m", "получил " + fmtTok(w.buy) + " · " + usdText(w.buyUsd)));
+      ul.appendChild(li);
+      continue;
+    }
+    if (w.group && w.group <= GROUPS_SHOWN) li.appendChild(el("span", "grp-tag", "◆ группа " + w.group));
     if (w.sell) li.appendChild(el("span", "s", "продал " + fmtTok(w.sell) + " · " + usdText(w.sellUsd)));
     if (w.buy) li.appendChild(el("span", "b", "купил " + fmtTok(w.buy) + " · " + usdText(w.buyUsd)));
     const hit = onBay.get(w.wallet);
@@ -275,7 +337,7 @@ function walletList(wallets) {
     else li.appendChild(el("span", "off", "не на Заливе"));
     ul.appendChild(li);
   }
-  if (wallets.length > CANDLE_ROWS) ul.appendChild(el("li", null, "Показаны " + CANDLE_ROWS + " крупнейших из " + wallets.length));
+  if (wallets.length > shown.length) ul.appendChild(el("li", null, "Показано " + shown.length + " из " + wallets.length + ": крупнейшие и участники групп"));
   return ul;
 }
 async function fillCandle(box, bar) {
@@ -287,9 +349,11 @@ async function fillCandle(box, bar) {
   try { sum = await cached("/api/candle" + candleQuery(bar)); } catch (e) { if (!stale()) fail("Не удалось загрузить сделки свечи"); return; }
   if (stale()) return;
   box.textContent = "";
-  const { totals, partial } = sum;
-  if (!totals.buy.wallets && !totals.sell.wallets) { box.appendChild(el("div", "lm-candle-note", "В этом интервале сделок кошельков нет")); return; }
+  const { totals, partial } = sum, service = serviceText(totals);
+  if (!totals.buy.wallets && !totals.sell.wallets && !service) { box.appendChild(el("div", "lm-candle-note", "В этом интервале сделок кошельков нет")); return; }
   box.appendChild(totalsLine(totals));
+  if (service) box.appendChild(el("div", "lm-candle-note", service));
+  if (sum.groups?.length) box.appendChild(groupList(sum.groups, totals.buy.usd + totals.sell.usd));
   box.appendChild(el("div", "lm-candle-note", activeText() + (partial ? " · у " + partial + " кошельков история обрезана, итоги могут быть неполными" : "")));
   const slot = el("div"); box.appendChild(slot);
   try {
@@ -336,6 +400,11 @@ async function api(path, options) { const r = await fetch(path, options); const 
 
 function renderChart(panel, raw, hours) {
   const { candles, stepMs } = chartVisible(raw, hours, ST.data.asOf);
+  const byStart = new Map(candles.map((c, i) => [c.h, i])), groupSides = [];
+  for (const g of raw.groups ?? []) for (const at of g.at) {
+    const i = byStart.get(Math.floor(at / stepMs) * stepMs);
+    if (i != null) (groupSides[i] ??= new Set()).add(g.side);
+  }
   const info = el("div", "lm-chart-info");
   const canvas = el("canvas", "lm-chart-canvas");
   const barInfo = el("div", "lm-chart-bar-info");
@@ -402,6 +471,15 @@ function renderChart(panel, raw, hours) {
       ctx.beginPath(); ctx.moveTo(x, yOf(c.hi)); ctx.lineTo(x, yOf(c.lo)); ctx.stroke();
       ctx.fillStyle = col; ctx.fillRect(x - bw2 / 2, bt, bw2, bh);
       if (sel) { ctx.strokeStyle = C.accent; ctx.lineWidth = 1.5; ctx.strokeRect(x - bw2 / 2 - 1, bt - 1, bw2 + 2, bh + 2); }
+      /* ромб над свечой: в ней была группа похожих сделок; покупки и продажи в одной свече — два ромба друг над другом */
+      let top = yOf(c.hi) - 7;
+      for (const [side, color] of [["buy", C.buy], ["sell", C.sell]]) {
+        if (!groupSides[i]?.has(side)) continue;
+        const gy = Math.max(6, top), r = 4;
+        ctx.beginPath(); ctx.moveTo(x, gy - r); ctx.lineTo(x + r, gy); ctx.lineTo(x, gy + r); ctx.lineTo(x - r, gy); ctx.closePath();
+        ctx.fillStyle = color; ctx.fill(); ctx.strokeStyle = C.bg; ctx.lineWidth = 1; ctx.stroke();
+        top = gy - 2 * r - 1;
+      }
     }
   };
 
@@ -744,6 +822,8 @@ const HELP = [
   "Бледная фигура — ушёл за период (держал от 0,1 %, сейчас меньше): с крестом — продал почти всё, без креста — остаток ещё есть, со стрелкой → — ушёл переводом. Размер и место — на начало периода; в медианы и «В ряду» не входит.",
   LINKS_HELP,
   "Механические хищники внизу — токены получены без покупки, цены входа нет.",
+  "Под свечой адрес сжигания и контракт площадки не считаются покупателями и продавцами: их объёмы названы отдельно. Адрес копируется по клику.",
+  "Ромб над свечой — группа похожих сделок: не меньше 4 разных кошельков за 60 секунд в одну сторону на суммы в пределах ±2 %. Это совпадение в сделках, а не доказательство одного владельца.",
   "График: клик по свече показывает под ним покупки и продажи всех кошельков, даже тех, кого нет на Заливе и список этих кошельков, а на схеме остаются торговавшие в это время. Наклон и фонтан фигур относятся ко всему периоду, а не к свече.",
   "Периоды отсчитываются от времени в строке «Данные на…». Новые данные страница подгружает сама.",
 ];

@@ -80,7 +80,7 @@ createServer(async (req, res) => {
     if (u.pathname === "/api/candle" || u.pathname === "/api/candle-wallets") {
       const v = candleDealsView(u.searchParams.get("key"), +u.searchParams.get("from"), +u.searchParams.get("to"), store);
       if (!v) return json(res, 404, { error: "нет токена или неверный интервал" });
-      return json(res, 200, u.pathname === "/api/candle" ? { totals: v.totals, partial: v.partial } : { wallets: v.wallets });
+      return json(res, 200, u.pathname === "/api/candle" ? { totals: v.totals, partial: v.partial, groups: v.groups } : { wallets: v.wallets });
     }
     if (u.pathname === "/api/trades") {
       const v = tradesView(u.searchParams.get("key"), u.searchParams.get("addr") || "", store);

@@ -8,7 +8,8 @@ import { openStore } from "./store.mjs";
 import { refreshSolana } from "./solana-service.mjs";
 import { PERIOD_HOURS, walletPeriod, addToTotals, markOf, emptyChanges } from "./changes.mjs";
 import { ghostOf } from "./ghosts.mjs";
-import { candleDeals, actsOf } from "./candle.mjs";
+import { candleDeals, actsOf, serviceKind } from "./candle.mjs";
+import { findGroups, groupMarks, groupsInCandle } from "./groups.mjs";
 import { readRegistry, mergeTokens, setPool } from "./registry.mjs";
 import { findLaunchPool } from "./discover.mjs";
 
@@ -251,20 +252,35 @@ export function tradesView(key, addr, store) {
   };
 }
 
+const dealPositions = (token, store) => store.loadPositions(token).map((r) => ({ wallet: r.wallet, trades: JSON.parse(r.trades || "[]"), ntr: r.ntr }));
+/* группы ищутся по всей истории и держатся до следующего расчёта токена */
+const groupCache = new WeakMap();
+function tokenGroups(t, store, positions = null) {
+  const token = t.address;
+  const byToken = groupCache.get(store) ?? groupCache.set(store, new Map()).get(store), at = store.cursorAt(token), cached = byToken.get(token);
+  if (cached && cached.at === at) return cached.groups;
+  const groups = findGroups((positions ?? dealPositions(token, store)).filter((p) => !serviceKind(p.wallet, t.launchHook)));
+  byToken.set(token, { at, groups });
+  return groups;
+}
+
 /** Сделки всех кошельков за интервал одной свечи (не длиннее суток) или null. */
 export function candleDealsView(key, from, to, store) {
   const cfg = loadConfig();
   const t = cfg.tokens[key];
   if (!t || !(from > 0) || !(to > from) || to - from > 86_400_000) return null;
-  const positions = store.loadPositions(t.address).map((r) => ({ wallet: r.wallet, trades: JSON.parse(r.trades || "[]"), ntr: r.ntr }));
-  return candleDeals(positions, from, to);
+  const positions = dealPositions(t.address, store);
+  const deals = candleDeals(positions, from, to, (wallet) => serviceKind(wallet, t.launchHook));
+  const { summaries, of } = groupsInCandle(tokenGroups(t, store, positions), from, to);
+  for (const w of deals.wallets) if (of.has(w.wallet)) w.group = of.get(w.wallet);
+  return { ...deals, groups: summaries };
 }
 
 export function candlesView(key, store) {
   const cfg = loadConfig();
   const t = cfg.tokens[key];
   if (!t) return null;
-  return { key, candles: store.getMeta(t.address, "ohlc") ?? [], minutes: store.getMeta(t.address, "ohlc1m") ?? [] };
+  return { key, candles: store.getMeta(t.address, "ohlc") ?? [], minutes: store.getMeta(t.address, "ohlc1m") ?? [], groups: groupMarks(tokenGroups(t, store)) };
 }
 
 export function walletView(key, addr, store) {

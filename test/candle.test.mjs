@@ -1,7 +1,7 @@
 // Кто торговал в свечу. Пример из PACC 30.11: цену обрушил кошелёк, которого нет на Заливе.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { candleDeals, actsOf } from "../src/candle.mjs";
+import { candleDeals, actsOf, serviceKind } from "../src/candle.mjs";
 
 const FROM = 900_000, TO = 1_800_000; // интервал [900 с, 1800 с)
 const wallet = (name, trades, ntr = trades.length) => ({ wallet: name, trades, ntr });
@@ -18,6 +18,20 @@ test("в итоги и список попадают все торговавши
   assert.deepEqual([r.totals.sell.wallets, r.totals.sell.tokens, r.totals.buy.wallets, r.totals.buy.tokens], [2, 20_200, 1, 1000]);
   assert.ok(Math.abs(r.totals.sell.usd - (152 + 1.4)) < 1e-9);
   assert.equal(r.partial, 0);
+});
+
+test("адрес сжигания и контракт площадки не считаются покупателями и продавцами", () => {
+  const hook = "0x" + "E".repeat(40), dead = "0x000000000000000000000000000000000000dead";
+  const r = candleDeals([
+    wallet(dead, [[1000, 1, 9301, 0.0005]]),
+    wallet(hook.toLowerCase(), [[1000, 1, 287, 0.0005], [1100, 2, 100, 0.0005]]),
+    wallet("human", [[1200, 1, 10, 0.5]]),
+  ], FROM, TO, (w) => serviceKind(w, hook));
+  assert.deepEqual([r.totals.buy.wallets, r.totals.buy.tokens, r.totals.sell.wallets, r.totals.sell.tokens], [1, 10, 0, 0]);
+  assert.deepEqual([r.totals.burn.tokens, r.totals.hook.buy.tokens, r.totals.hook.sell.tokens], [9301, 287, 100]);
+  assert.deepEqual(Object.fromEntries(r.wallets.map((w) => [w.wallet, w.service ?? null])), { human: null, [dead]: "burn", [hook.toLowerCase()]: "hook" });
+  assert.equal(serviceKind("1nc1nerator11111111111111111111111111111111"), "burn");
+  assert.equal(serviceKind(hook.toLowerCase(), undefined), null, "у токена без контракта площадки это обычный адрес");
 });
 
 test("обрезанная история отмечается, только если может не хватать сделок этой свечи", () => {
