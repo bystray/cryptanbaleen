@@ -355,6 +355,7 @@ async function load(key) {
   $("#navpos").href = "/?t=" + key;
   document.querySelectorAll(".tab").forEach((b) => b.setAttribute("aria-selected", b.dataset.k === key));
   ST.data = await api("/api/bay?key=" + key);
+  if (ST.chartOpen) { chartCandles = await api("/api/candles?key=" + key); chartKey = key; }
   render();
 }
 
