@@ -1,0 +1,140 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Администратор — Baleen</title>
+<style>
+  :root { --bg-page:#f6f7f9; --bg-surface:#fff; --text-primary:#15181d; --text-muted:#6a7280; --border:#e3e6eb; --border-strong:#c9cfd8; --accent:#2f6bff; --buy:#1D9E75; --sell:#E24B4A; }
+  @media (prefers-color-scheme: dark) { :root { --bg-page:#0e1217; --bg-surface:#161b22; --text-primary:#e8ebf0; --text-muted:#8b94a3; --border:#262c35; --border-strong:#39414d; --accent:#6c93ff; } }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg-page); color:var(--text-primary); font:14px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; }
+  header { padding:18px 16px 0; display:flex; flex-wrap:wrap; align-items:center; gap:10px 20px; max-width:860px; margin:0 auto; }
+  h1 { font-size:18px; margin:0; } h2 { font-size:16px; margin:24px 0 8px; }
+  main { padding:12px 16px 40px; max-width:860px; margin:0 auto; }
+  nav a { color:var(--accent); text-decoration:none; }
+  .card { border:1px solid var(--border); border-radius:10px; background:var(--bg-surface); padding:10px 12px; margin:0 0 8px; }
+  .row { display:flex; flex-wrap:wrap; align-items:center; gap:6px 12px; }
+  .muted { color:var(--text-muted); font-size:13px; } .ok { color:var(--buy); } .err { color:var(--sell); overflow-wrap:anywhere; }
+  code { font-size:12px; overflow-wrap:anywhere; }
+  button { min-height:40px; padding:6px 14px; border:1px solid var(--border-strong); border-radius:8px; background:var(--bg-surface); color:var(--text-primary); font:inherit; cursor:pointer; }
+  button:disabled { opacity:.6; cursor:progress; } button.main { border-color:var(--accent); color:var(--accent); } button.danger { border-color:var(--sell); color:var(--sell); }
+  form { display:grid; grid-template-columns:repeat(auto-fit,minmax(220px,1fr)); gap:8px 12px; }
+  label { display:flex; flex-direction:column; gap:3px; font-size:13px; color:var(--text-muted); }
+  label.wide, .wide { grid-column:1 / -1; }
+  input, select, textarea { min-height:40px; padding:6px 10px; border:1px solid var(--border-strong); border-radius:8px; background:var(--bg-surface); color:var(--text-primary); font:inherit; font-size:16px; }
+  [hidden] { display:none !important; }
+</style>
+</head>
+<body>
+<header><h1>Администратор</h1><nav><a href="/bay.html">← Залив</a></nav></header>
+<main>
+  <p id="msg" role="status">Загрузка…</p>
+  <div id="panel" hidden>
+    <div id="list"></div>
+    <h2>Добавить токен</h2>
+    <p class="muted">Новый токен скрыт: сначала посчитайте его, проверьте на «Заливе» и только потом покажите на главной.</p>
+    <form id="add" class="card" autocomplete="off">
+      <label>Сеть<select name="chain"><option value="robinhood">Robinhood Chain</option><option value="solana">Solana</option></select></label>
+      <label>Ключ в адресе страницы<input name="key" required placeholder="mytoken"></label>
+      <label>Символ<input name="symbol" required></label>
+      <label>Название<input name="name" required></label>
+      <label class="wide">Адрес токена<input name="address" required spellcheck="false"></label>
+      <label>Decimals<input name="decimals" required inputmode="numeric"></label>
+      <label>Эмиссия, целых токенов<input name="supply" required inputmode="numeric"></label>
+      <label class="wide" data-chain="robinhood">poolId пула Uniswap v4<input name="poolId" spellcheck="false"></label>
+      <label data-chain="robinhood">Начальный блок<input name="startBlock" inputmode="numeric"></label>
+      <label data-chain="robinhood">Кривая запуска, если есть<input name="curve" spellcheck="false"></label>
+      <label data-chain="robinhood">Кривая: первый блок<input name="curveFrom" inputmode="numeric"></label>
+      <label data-chain="robinhood">Кривая: последний блок<input name="curveTo" inputmode="numeric"></label>
+      <label class="wide" data-chain="solana">Котировки в JSON, если пара не к SOL или USDC<textarea name="quotes" rows="3" spellcheck="false" placeholder='{"адрес": {"name": "…", "geckoPool": "…"}}'></textarea></label>
+      <div class="wide row"><button class="main" type="submit">Добавить</button><span id="addmsg" role="status"></span></div>
+    </form>
+  </div>
+</main>
+<script src="/gate.js"></script>
+<script type="module">
+const $ = (s) => document.querySelector(s);
+const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+const stamp = (ms) => new Date(ms).toLocaleString("ru-RU", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
+let tokens = [], removing = null, timer = 0;
+
+async function api(action, body) {
+  const r = await fetch("/api/admin/" + action, body === undefined ? undefined : { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+  const j = await r.json();
+  if (!r.ok) throw Object.assign(new Error(j.error || r.status), { status: r.status });
+  return j;
+}
+async function act(action, body, note) {
+  try { tokens = (await api(action, body)).tokens; note.textContent = ""; paint(); return true; }
+  catch (e) { note.className = "err"; note.textContent = e.message; return false; }
+}
+const button = (text, cls, onclick) => { const b = el("button", cls, text); b.type = "button"; b.onclick = onclick; return b; };
+
+function card(t) {
+  const box = el("div", "card"), head = el("div", "row"), note = el("div", "err");
+  head.append(el("b", null, t.symbol), el("span", "muted", t.name + " · " + t.chain), el("span", t.public ? "ok" : "muted", t.public ? "на главной" : "скрыт"));
+  box.append(head, el("code", null, t.address));
+  const state = [t.built ? "посчитан " + stamp(t.updatedAt) + " · держателей " + t.holders : "ещё не посчитан"];
+  if (t.verify) state.push("сверка балансов с сетью: " + t.verify.matched + " из " + t.verify.holders);
+  if (t.job?.running) state.push("идёт расчёт с " + stamp(t.job.startedAt));
+  box.appendChild(el("div", "muted", state.join(" · ")));
+  if (t.job?.error) box.appendChild(el("div", "err", "Последний расчёт не удался: " + t.job.error));
+  const actions = el("div", "row");
+  const calc = button(t.job?.running ? "Считается…" : t.built ? "Обновить" : "Посчитать", "main", () => act("refresh", { key: t.key }, note));
+  calc.disabled = !!t.job?.running;
+  actions.append(calc, button(t.public ? "Скрыть с главной" : "Показать на главной", null, () => act("visible", { key: t.key, visible: !t.public }, note)));
+  if (t.built) { const a = el("a", null, "Открыть «Залив»"); a.href = "/bay.html?t=" + t.key; actions.appendChild(a); }
+  if (t.added) actions.appendChild(button("Удалить", "danger", () => { removing = t.key; paint(); }));
+  box.appendChild(actions);
+  if (removing === t.key) {
+    const ask = el("div", "row"), input = el("input");
+    input.placeholder = t.key; input.setAttribute("aria-label", "Ключ токена для подтверждения");
+    ask.append(el("span", "muted wide", "Токен пропадёт из списка, расчёт в базе останется. Для подтверждения введите " + t.key + ":"), input,
+      button("Удалить", "danger", async () => { if (await act("remove", { key: t.key, confirm: input.value.trim() }, note)) { removing = null; paint(); } }),
+      button("Отмена", null, () => { removing = null; paint(); }));
+    box.appendChild(ask);
+  }
+  box.appendChild(note);
+  return box;
+}
+
+function paint() {
+  $("#list").replaceChildren(...tokens.map(card));
+  clearTimeout(timer);
+  if (tokens.some((t) => t.job?.running)) timer = setTimeout(load, 3000);
+}
+
+async function load() {
+  try {
+    const s = await api("state");
+    $("#msg").className = "muted"; $("#msg").textContent = "Вход: " + s.address;
+    $("#panel").hidden = false;
+    tokens = s.tokens;
+    /* пока вводят подтверждение удаления, список не перерисовывается */
+    if (removing) timer = setTimeout(load, 3000); else paint();
+  } catch (e) {
+    $("#panel").hidden = true;
+    $("#msg").className = e.status === 401 ? "muted" : "err";
+    $("#msg").textContent = e.status === 401 ? "Войдите кошельком администратора: кнопка «Войти кошельком» вверху страницы." : e.message;
+  }
+}
+
+const form = $("#add");
+const chainFields = () => { for (const l of form.querySelectorAll("[data-chain]")) l.hidden = l.dataset.chain !== form.chain.value; };
+form.chain.onchange = chainFields;
+chainFields();
+form.onsubmit = async (e) => {
+  e.preventDefault();
+  const f = Object.fromEntries(new FormData(form)), note = $("#addmsg");
+  const body = { ...f, decimals: f.decimals.trim() === "" ? null : Number(f.decimals), supply: Number(f.supply.replace(/\s/g, "")), startBlock: Number(f.startBlock), curveRange: [Number(f.curveFrom), Number(f.curveTo)] };
+  try { body.quotes = f.chain === "solana" && f.quotes.trim() ? JSON.parse(f.quotes) : undefined; }
+  catch { note.className = "err"; note.textContent = "Котировки: это не JSON"; return; }
+  if (body.decimals === null) body.decimals = -1;
+  if (await act("add", body, note)) { form.reset(); chainFields(); note.className = "ok"; note.textContent = "Добавлен. Теперь нажмите «Посчитать» в списке выше."; }
+};
+load();
+</script>
+</body>
+</html>

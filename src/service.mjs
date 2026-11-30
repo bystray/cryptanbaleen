@@ -9,6 +9,7 @@ import { refreshSolana } from "./solana-service.mjs";
 import { PERIOD_HOURS, walletPeriod, addToTotals, markOf, emptyChanges } from "./changes.mjs";
 import { ghostOf } from "./ghosts.mjs";
 import { candleDeals, actsOf } from "./candle.mjs";
+import { readRegistry, mergeTokens } from "./registry.mjs";
 
 /** Адреса EVM нечувствительны к регистру, адреса Solana чувствительны. */
 export const normAddr = (a) => (String(a).startsWith("0x") ? String(a).toLowerCase() : String(a));
@@ -17,8 +18,12 @@ const root = (p) => fileURLToPath(new URL("../" + p, import.meta.url));
 const ZERO = "0x0000000000000000000000000000000000000000";
 const DEAD = new Set(["0x000000000000000000000000000000000000dead", "0x00000000000000000000000000000000000dead0"]);
 
+export const REGISTRY_FILE = root("data/tokens-admin.json");
+export const baseTokens = () => JSON.parse(readFileSync(root("config/tokens.json"), "utf8")).tokens;
+
 export function loadConfig() {
   const cfg = JSON.parse(readFileSync(root("config/tokens.json"), "utf8"));
+  cfg.tokens = mergeTokens(cfg.tokens, readRegistry(REGISTRY_FILE));
   for (const [key, t] of Object.entries(cfg.tokens)) {
     t.key = key;
     t.token = t.address;

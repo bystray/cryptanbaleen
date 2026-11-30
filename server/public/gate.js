@@ -1,6 +1,7 @@
 /**
  * Кнопка «Войти кошельком» в шапке и окно доступа к полному деску. Подключается на обеих страницах обычным <script>.
- * Вход: eth_requestAccounts → /api/gate/nonce → personal_sign → /api/gate/login. Остаток и доступ решает сервер,
+ * Вход: eth_requestAccounts → /api/gate/nonce → personal_sign → /api/gate/login. Кошелёк берётся из браузера
+ * (window.ethereum), а где его нет (Safari на телефоне) — через WalletConnect. Остаток и доступ решает сервер,
  * здесь только показ. Если закрытый адрес API ответил отказом (поле gate в ответе), окно открывается само.
  */
 (() => {
@@ -8,15 +9,18 @@
   .gt-btn { margin-left:auto; padding:6px 12px; border:1px solid var(--accent); border-radius:8px; background:transparent; color:var(--accent); font:inherit; cursor:pointer; white-space:nowrap; }
   .gt-btn.full { border-color:var(--up, var(--buy, #0e9f6e)); color:var(--up, var(--buy, #0e9f6e)); }
   .gt-pop { position:fixed; top:64px; right:24px; z-index:100; width:min(360px, calc(100vw - 32px)); padding:16px; border-radius:12px; border:1px solid var(--line, var(--border, #e3e6eb));
-    background:var(--card, var(--bg-surface, #fff)); color:var(--ink, var(--text-primary, #15181d)); box-shadow:0 6px 24px rgba(0,0,0,.18); font:14px/1.45 system-ui,sans-serif; }
+    background:var(--card, var(--bg-surface, #fff)); color:var(--ink, var(--text-primary, #15181d)); box-shadow:0 6px 24px rgba(0,0,0,.18); font:14px/1.45 system-ui,sans-serif; max-height:calc(100vh - 80px); overflow:auto; }
   .gt-pop[hidden] { display:none; }
   .gt-pop h3 { margin:0 0 6px; font-size:16px; } .gt-pop p { margin:6px 0; }
   .gt-mute { color:var(--mute, var(--text-muted, #6a7280)); font-size:13px; }
   .gt-row { display:flex; flex-wrap:wrap; gap:8px; margin-top:12px; }
   .gt-row button, .gt-row a { padding:7px 14px; border-radius:8px; font:inherit; cursor:pointer; text-decoration:none; border:1px solid var(--accent); }
   .gt-go { background:var(--accent); color:#fff; } .gt-sec { background:transparent; color:var(--accent); }
-  .gt-err { color:var(--down, var(--sell, #d64545)); min-height:1em; margin-top:8px; font-size:13px; }
-  .gt-ok { color:var(--up, var(--buy, #0e9f6e)); font-weight:600; }`;
+  .gt-err { color:var(--down, var(--sell, #d64545)); min-height:1em; margin-top:8px; font-size:13px; } .gt-err.info { color:inherit; }
+  .gt-ok { color:var(--up, var(--buy, #0e9f6e)); font-weight:600; }
+  .gt-wc { display:flex; flex-direction:column; gap:8px; margin-top:10px; } .gt-wc:empty { display:none; }
+  .gt-wc a, .gt-wc button { display:block; box-sizing:border-box; width:100%; min-height:44px; padding:11px 14px; border:1px solid var(--accent); border-radius:8px; background:transparent; color:var(--accent); font:inherit; text-align:center; text-decoration:none; cursor:pointer; }
+  .gt-legal { margin-top:10px; font-size:11px; color:var(--mute, var(--text-muted, #6a7280)); } .gt-legal a { color:inherit; }`;
   const st = document.createElement("style");
   st.textContent = css;
   document.head.appendChild(st);
@@ -26,6 +30,7 @@
   const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
   const origFetch = window.fetch.bind(window);
   let S = null, busy = false;
+  const onAdmin = location.pathname === "/admin.html";
 
   const btn = document.createElement("button");
   btn.className = "gt-btn";
@@ -50,49 +55,106 @@
   function paint(reason) {
     if (!S || !S.enabled) { btn.hidden = true; return; }
     /* пока на сайте нечего открывать входом, кнопки нет; вошедшему она нужна, чтобы выйти */
-    btn.hidden = !S.loginButton && !S.address;
+    btn.hidden = !S.loginButton && !S.address && !onAdmin;
     btn.classList.toggle("full", !!S.full);
     btn.textContent = !S.address ? "Войти кошельком" : `${short(S.address)} · ${nf(S.held)} ${S.symbol}` + (S.full ? " ✓" : "");
     const need = `${nf(S.threshold)} ${S.symbol}`;
-    let h = `<h3>Полный деск</h3>`;
+    let h = `<h3>${onAdmin ? "Вход администратора" : "Полный деск"}</h3>`;
     if (reason) h += `<p>${esc(reason)}</p>`;
-    h += `<p class="gt-mute">Токены на главной открыты всем без входа. Остальное открыто держателям ${esc(need)} в сети Robinhood Chain. Вход — подпись одного сообщения: это не транзакция, она ничего не стоит и не даёт права распоряжаться средствами. Остаток сервер перепроверяет каждые 15 минут.</p>`;
+    h += onAdmin ? `<p class="gt-mute">Вход — подпись одного сообщения: это не транзакция, она ничего не стоит и не даёт права распоряжаться средствами.</p>` : `<p class="gt-mute">Токены на главной открыты всем без входа. Остальное открыто держателям ${esc(need)} в сети Robinhood Chain. Вход — подпись одного сообщения: это не транзакция, она ничего не стоит и не даёт права распоряжаться средствами. Остаток сервер перепроверяет каждые 15 минут.</p>`;
     if (S.address) h += S.full ? `<p class="gt-ok">${short(S.address)}: ${esc(nf(S.held))} ${esc(S.symbol)}, доступ открыт</p>` : `<p>${short(S.address)}: ${esc(nf(S.held))} из ${esc(need)}</p>`;
     h += `<div class="gt-row">`;
     if (!S.address || !S.full) h += `<button class="gt-go" data-a="in">${S.address ? "Войти другим кошельком" : "Войти кошельком"}</button>`;
     if (S.address && !S.full) h += `<button class="gt-sec" data-a="re">Проверить снова</button>`;
-    if (S.buyUrl && !S.full) h += `<a class="gt-sec" href="${esc(S.buyUrl)}" target="_blank" rel="noreferrer">Купить ${esc(S.symbol)}</a>`;
+    if (S.buyUrl && !S.full && !onAdmin) h += `<a class="gt-sec" href="${esc(S.buyUrl)}" target="_blank" rel="noreferrer">Купить ${esc(S.symbol)}</a>`;
     if (S.address) h += `<button class="gt-sec" data-a="out">Выйти</button>`;
-    h += `<button class="gt-sec" data-a="x">Закрыть</button></div><div class="gt-err" id="gt-err"></div>`;
+    h += `<button class="gt-sec" data-a="x">Закрыть</button></div><div class="gt-err" id="gt-err" role="status"></div><div class="gt-wc" id="gt-wc"></div>`;
+    /* уведомление требуется лицензией библиотеки */
+    if (!window.ethereum && S.walletConnect) h += `<div class="gt-legal">Подключение через WalletConnect. Portions © 2025 Reown, Inc. All Rights Reserved · <a href="/vendor/walletconnect-LICENSE.md" target="_blank" rel="noreferrer">лицензия</a> · <a href="/vendor/NOTICE.md" target="_blank" rel="noreferrer">сведения</a></div>`;
     pop.innerHTML = h;
   }
-  const say = (m) => { const e = pop.querySelector("#gt-err"); if (e) e.textContent = m; };
+  const say = (m, info) => { const e = pop.querySelector("#gt-err"); if (e) { e.textContent = m; e.classList.toggle("info", !!info); } };
 
   async function refresh(reason) {
     try { S = await getJson("/api/gate"); } catch { return; }
     paint(reason);
   }
 
+  /* ── WalletConnect: связь с приложением кошелька, когда в самом браузере его нет ── */
+  /* ссылки, открывающие приложение кошелька с запросом подключения; «Другой кошелёк» отдаёт схему wc: системе */
+  const WALLETS = [["MetaMask", "https://metamask.app.link/wc?uri="], ["Trust Wallet", "https://link.trustwallet.com/wc?uri="], ["Rainbow", "https://rnbwapp.com/wc?uri="]];
+  const wcBox = () => pop.querySelector("#gt-wc");
+  function link(text, href, newTab) {
+    const a = document.createElement("a");
+    a.textContent = text; a.href = href; a.rel = "noreferrer";
+    if (newTab) a.target = "_blank";
+    return a;
+  }
+  function action(text, onclick) {
+    const b = document.createElement("button");
+    b.type = "button"; b.textContent = text; b.onclick = onclick;
+    return b;
+  }
+  function showWallets(uri) {
+    const box = wcBox();
+    if (!box) return;
+    say("Выберите кошелёк, подтвердите подключение и вернитесь на эту страницу.", true);
+    const copy = action("Скопировать ссылку подключения", () => navigator.clipboard.writeText(uri).then(() => { copy.textContent = "Ссылка скопирована"; }, () => say("Не удалось скопировать ссылку.")));
+    box.replaceChildren(...WALLETS.map(([name, base]) => link(name, base + encodeURIComponent(uri), true)), link("Другой кошелёк", uri), copy, action("Отмена", () => location.reload()));
+  }
+  /* адрес возврата сообщает сам кошелёк: исполняемые схемы не принимаются */
+  function walletLink(provider) {
+    const r = provider.session?.peer?.metadata?.redirect;
+    const href = r?.native || r?.universal;
+    return href && !/^\s*(javascript|data|vbscript):/i.test(href) ? href : null;
+  }
+  async function walletConnect() {
+    say("Загружаю WalletConnect…", true);
+    const { EthereumProvider } = await import("/vendor/walletconnect.js");
+    const provider = await EthereumProvider.init({
+      projectId: S.walletConnect, showQrModal: false, optionalChains: [1, S.chainId], optionalMethods: ["personal_sign"],
+      metadata: { name: "Baleen", description: "Позиции держателей токенов", url: location.origin, icons: [] },
+    });
+    if (provider.session) await provider.disconnect().catch(() => {}); // прошлое подключение могло быть к другому кошельку
+    provider.on("display_uri", showWallets);
+    await provider.connect();
+    return provider;
+  }
+  const hexText = (s) => "0x" + [...new TextEncoder().encode(s)].map((b) => b.toString(16).padStart(2, "0")).join("");
+
   async function signIn() {
     if (busy) return;
-    const eth = window.ethereum;
-    if (!eth) return say("Кошелёк в браузере не найден. Установите MetaMask, Rabby или другой кошелёк EVM.");
-    busy = true; say("Подтвердите в кошельке…");
+    const injected = window.ethereum;
+    if (!injected && !S?.walletConnect) return say("Кошелёк в браузере не найден. Установите MetaMask, Rabby или другой кошелёк EVM.");
+    busy = true; say("Подтвердите в кошельке…", true);
+    let remote = null;
     try {
-      const accts = await eth.request({ method: "eth_requestAccounts" });
+      const eth = injected || (remote = await walletConnect());
+      const accts = injected ? await eth.request({ method: "eth_requestAccounts" }) : eth.accounts;
       const addr = (accts && accts[0] || "").toLowerCase();
       if (!addr) throw new Error("кошелёк не дал адрес");
       const n = await getJson("/api/gate/nonce", { address: addr });
       if (!n.ok) throw new Error(n.error || "не удалось начать вход");
-      const sig = await eth.request({ method: "personal_sign", params: [n.message, addr] }); // порядок: сообщение, адрес
+      let message = n.message;
+      if (remote) {
+        message = hexText(n.message);
+        say("Теперь подпишите сообщение в кошельке и вернитесь на эту страницу.", true);
+        const back = walletLink(remote);
+        wcBox()?.replaceChildren(...(back ? [link("Открыть кошелёк", back)] : []), action("Отмена", () => location.reload()));
+      }
+      const sig = await eth.request({ method: "personal_sign", params: [message, addr] }); // порядок: сообщение, адрес
       const d = await getJson("/api/gate/login", { address: addr, signature: sig });
       if (!d.ok) throw new Error(d.error || "вход не удался");
+      /* нужна была только подпись: дальше действует сессия сайта */
+      if (remote) await remote.disconnect().catch(() => {});
       S = d;
       paint();
-      if (d.full) location.reload(); // перезапросить закрытые данные
+      if (d.full || onAdmin) location.reload(); // перезапросить закрытые данные
     } catch (e) {
       const m = (e && e.message) || "вход не удался";
-      say(/User rejected|denied|4001/i.test(m + (e && e.code)) ? "Вход отменён." : m);
+      wcBox()?.replaceChildren();
+      say(/reject|denied|4001/i.test(m + (e && e.code)) ? "Вход отменён." : m);
+      if (remote) remote.disconnect().catch(() => {});
     } finally { busy = false; }
   }
 
@@ -101,7 +163,7 @@
     const a = e.target.closest("[data-a]")?.dataset.a;
     if (a === "x") pop.hidden = true;
     if (a === "in") signIn();
-    if (a === "re") { say("Проверяю…"); await refresh(); }
+    if (a === "re") { say("Проверяю…", true); await refresh(); }
     if (a === "out") { await getJson("/api/gate/logout", {}); await refresh(); }
   });
   document.addEventListener("keydown", (e) => { if (e.key === "Escape") pop.hidden = true; });

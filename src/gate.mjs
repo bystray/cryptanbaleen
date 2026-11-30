@@ -88,9 +88,9 @@ async function readJson(req, limit = 4096) {
  * Привратник. balanceOf(addr) → BigInt подменяется в тестах; now — часы.
  * handle(req, res, url) отвечает на /api/gate/*; check(req, path) решает, пускать ли на закрытый адрес.
  */
-export function makeGate(g, { secret, refreshKey = null, isPublic = () => false, balanceOf = rpcBalance(g.rpc, g.token), now = () => Date.now() } = {}) {
+export function makeGate(g, { secret, refreshKey = null, isPublic = () => false, admins = () => new Set(), balanceOf = rpcBalance(g.rpc, g.token), now = () => Date.now() } = {}) {
   const isTimer = (req, path) => {
-    if (!refreshKey || path !== "/api/refresh") return false;
+    if (!refreshKey || (path !== "/api/refresh" && path !== "/api/refresh-all")) return false;
     const a = Buffer.from(String(req.headers[SERVICE_HEADER] || "")), b = Buffer.from(refreshKey);
     return a.length === b.length && timingSafeEqual(a, b);
   };
@@ -129,7 +129,7 @@ export function makeGate(g, { secret, refreshKey = null, isPublic = () => false,
   }
 
   async function status(req, addr = session(req), opts) {
-    const base = { enabled: !!g.enabled, loginButton: g.loginButton !== false, chain: g.chain, chainId: g.chainId, token: g.token, symbol: g.symbol, threshold: g.threshold, buyUrl: g.buyUrl, gated: [...g.gated] };
+    const base = { enabled: !!g.enabled, loginButton: g.loginButton !== false, walletConnect: g.walletConnectProjectId || null, chain: g.chain, chainId: g.chainId, token: g.token, symbol: g.symbol, threshold: g.threshold, buyUrl: g.buyUrl, gated: [...g.gated] };
     if (!addr) return { ...base, address: null, held: null, full: !g.enabled };
     const raw = await held(addr, opts);
     return { ...base, address: addr, held: units(raw, g.decimals), full: !g.enabled || raw >= g.needRaw };
@@ -147,6 +147,11 @@ export function makeGate(g, { secret, refreshKey = null, isPublic = () => false,
     res.writeHead(code, { "content-type": "application/json; charset=utf-8", "cache-control": "no-store", ...headers });
     res.end(JSON.stringify(body));
   };
+
+  function isAdmin(req) {
+    const a = session(req);
+    return !!a && admins().has(a);
+  }
 
   async function handle(req, res, u) {
     const p = u.pathname;
@@ -191,6 +196,7 @@ export function makeGate(g, { secret, refreshKey = null, isPublic = () => false,
   async function check(req, path, key = null) {
     if (!g.enabled || !g.gated.has(path) || isTimer(req, path)) return null;
     if (g.tokenPaths.has(path) && isPublic(key)) return null;
+    if (isAdmin(req)) return null;
     const need = `${ruAmount(g.threshold)} ${g.symbol}`;
     const addr = session(req);
     if (!addr) return { code: 401, body: { error: `Это полный деск: войдите кошельком, где лежит ${need}`, gate: "signin", needed: g.threshold, symbol: g.symbol } };
@@ -200,5 +206,5 @@ export function makeGate(g, { secret, refreshKey = null, isPublic = () => false,
     return { code: 403, body: { error: `Это полный деск: на кошельке ${ruAmount(st.held)} ${g.symbol}, нужно ${need}`, gate: "balance", held: st.held, needed: g.threshold, symbol: g.symbol } };
   }
 
-  return { handle, check, session };
+  return { handle, check, session, isAdmin, isTimer };
 }

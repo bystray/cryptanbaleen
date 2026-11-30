@@ -2,7 +2,8 @@
 import { createServer } from "node:http";
 import { readFileSync, existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { loadConfig, openDb, refreshToken, tokenView, walletView, bayView, tradesView, candlesView, candleDealsView } from "../src/service.mjs";
+import { loadConfig, openDb, refreshToken, tokenView, walletView, bayView, tradesView, candlesView, candleDealsView, baseTokens, REGISTRY_FILE } from "../src/service.mjs";
+import { adminList, handleAdmin, makeJobs } from "../src/admin.mjs";
 import { makeClient } from "../src/resolver.mjs";
 import { position, makeCtx } from "../src/position.mjs";
 import { ethUsdCoinbase, makeRate } from "../src/price.mjs";
@@ -12,9 +13,14 @@ const PORT = +(process.argv[2] || process.env.PORT || 8788);
 const pub = (p) => fileURLToPath(new URL("./public/" + p, import.meta.url));
 const root = (p) => fileURLToPath(new URL("../" + p, import.meta.url));
 const store = openDb();
-const cfg = loadConfig();
+/* список читается заново на каждый запрос: администратор меняет его на ходу */
+const tokens = () => loadConfig().tokens;
+const findToken = (key) => { const all = tokens(); return Object.hasOwn(all, key ?? "") ? all[key] : null; };
+const jobs = makeJobs((key) => refreshToken(key, { store }));
 const gate = makeGate(loadGateConfig(root("config/gate.json")), { secret: gateSecret(root("data/gate-secret")), refreshKey: serviceKey(root("data/refresh-header")),
-  isPublic: (key) => Object.hasOwn(cfg.tokens, key ?? "") && cfg.tokens[key].public === true });
+  isPublic: (key) => findToken(key)?.public === true, admins: adminList(root("data/admin.json")) });
+/* адреса, отдающие или меняющие данные одного токена из ?key= */
+const TOKEN_API = new Set(["/api/token", "/api/bay", "/api/candles", "/api/candle", "/api/candle-wallets", "/api/trades", "/api/wallet", "/api/refresh", "/api/walkback"]);
 
 const json = (res, code, body) => {
   res.writeHead(code, { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" });
@@ -23,7 +29,7 @@ const json = (res, code, body) => {
 
 /** Проход назад по одному кошельку: те же правила, но без потока, для сверки и разовых запросов. */
 async function walkBack(key, wallet) {
-  const t = cfg.tokens[key];
+  const t = findToken(key);
   if (t.chain === "solana") throw new Error("проход назад для Solana не реализован");
   const c = makeClient("robinhood");
   const series = await ethUsdCoinbase(Date.parse("2026-08-01"), Date.now(), root("data/eth-usd.json"));
@@ -42,10 +48,18 @@ createServer(async (req, res) => {
   const u = new URL(req.url, "http://x");
   try {
     if (await gate.handle(req, res, u)) return;
+    if (await handleAdmin(req, res, u, { gate, isAdmin: gate.isAdmin, tokens, base: baseTokens, registryFile: REGISTRY_FILE, store, jobs }, json)) return;
     const deny = await gate.check(req, u.pathname, u.searchParams.get("key"));
     if (deny) return json(res, deny.code, deny.body);
+    /* скрытый токен для всех, кроме администратора и таймера, не существует */
+    if (TOKEN_API.has(u.pathname)) {
+      const t = findToken(u.searchParams.get("key"));
+      if (!t || (!t.public && !gate.isAdmin(req) && !gate.isTimer(req, u.pathname))) return json(res, 404, { error: "нет токена" });
+    }
     if (u.pathname === "/api/tokens") {
-      return json(res, 200, Object.values(cfg.tokens).map((t) => ({ key: t.key, symbol: t.symbol, name: t.name, built: store.cursor(t.address) != null })));
+      const admin = gate.isAdmin(req);
+      return json(res, 200, Object.values(tokens()).filter((t) => t.public || admin)
+        .map((t) => ({ key: t.key, symbol: t.symbol + (t.public ? "" : " (скрыт)"), name: t.name, built: store.cursor(t.address) != null })));
     }
     if (u.pathname === "/api/token") {
       const v = tokenView(u.searchParams.get("key"), store);
@@ -74,14 +88,25 @@ createServer(async (req, res) => {
       return v ? json(res, 200, v) : json(res, 404, { error: "нет кошелька" });
     }
     if (u.pathname === "/api/refresh" && req.method === "POST") {
-      return json(res, 200, await refreshToken(u.searchParams.get("key"), { store }));
+      return json(res, 200, await jobs.start(u.searchParams.get("key")));
+    }
+    /* для таймера: все уже посчитанные токены по очереди; первый расчёт запускает администратор */
+    if (u.pathname === "/api/refresh-all" && req.method === "POST") {
+      const results = {};
+      let failed = false;
+      for (const t of Object.values(tokens())) {
+        if (store.cursor(t.address) == null) continue;
+        try { const r = await jobs.start(t.key); results[t.key] = { mode: r.mode, sec: r.sec }; }
+        catch (e) { failed = true; results[t.key] = { error: String(e.message || e) }; }
+      }
+      return json(res, failed ? 500 : 200, results);
     }
     if (u.pathname === "/api/walkback") {
       return json(res, 200, await walkBack(u.searchParams.get("key"), u.searchParams.get("addr") || ""));
     }
     const file = u.pathname === "/" ? "index.html" : u.pathname.slice(1);
     if (!/^[\w.\-\/]+$/.test(file) || file.includes("..") || !existsSync(pub(file))) { res.writeHead(404); return res.end("не найдено"); }
-    const MIME = { html: "text/html; charset=utf-8", js: "text/javascript; charset=utf-8", mjs: "text/javascript; charset=utf-8", css: "text/css; charset=utf-8", webp: "image/webp", png: "image/png", svg: "image/svg+xml" };
+    const MIME = { html: "text/html; charset=utf-8", js: "text/javascript; charset=utf-8", mjs: "text/javascript; charset=utf-8", css: "text/css; charset=utf-8", webp: "image/webp", md: "text/plain; charset=utf-8", txt: "text/plain; charset=utf-8", png: "image/png", svg: "image/svg+xml" };
     res.writeHead(200, { "content-type": MIME[file.split(".").pop()] || "application/octet-stream", "cache-control": "no-cache" });
     res.end(readFileSync(pub(file)));
   } catch (e) {

@@ -1,0 +1,119 @@
+// Администратор: проверка описания токена, список токенов и права на /api/admin/*. Сеть не нужна.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { createServer, request } from "node:http";
+import { mkdtempSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { readRegistry, mergeTokens, parseToken, addToken, setVisible, removeToken } from "../src/registry.mjs";
+import { adminList, handleAdmin, makeJobs } from "../src/admin.mjs";
+import { loadGateConfig, makeGate } from "../src/gate.mjs";
+import { openStore } from "../src/store.mjs";
+import { signHash, personalHash, addressOf, mul, G } from "../src/evm-sig.mjs";
+
+const tmp = () => mkdtempSync(join(tmpdir(), "baleen-admin-"));
+const base = { main: { symbol: "MAIN", name: "Main", address: "0x" + "1".repeat(40), public: true } };
+const good = { key: "newone", chain: "robinhood", symbol: "NEW", name: "New token", address: "0x" + "A".repeat(40), decimals: 18, supply: 1e9, poolId: "0x" + "b".repeat(64), startBlock: 100 };
+
+test("описание токена: лишние поля отбрасываются, разметка и неверные адреса не проходят", () => {
+  const { token } = parseToken({ ...good, public: true, extra: 1 });
+  assert.deepEqual(Object.keys(token).sort(), ["address", "decimals", "name", "poolId", "startBlock", "supply", "symbol"]);
+  assert.equal(token.address, "0x" + "a".repeat(40));
+  for (const bad of [{ symbol: "<img>" }, { name: 'a"b' }, { key: "constructor" }, { key: "a b" }, { address: "0x12" }, { poolId: "" }, { startBlock: 0 }, { decimals: -1 }, { supply: 0 }, { curve: "0x" + "c".repeat(40) },
+    { chain: "solana", address: "3RkzUvj17tpcFrWYatMCALtv6LWgALZqJiszDCwpen49", quotes: { x: { name: "q", geckoPool: "../../a" } } }])
+    assert.throws(() => parseToken({ ...good, ...bad }), JSON.stringify(bad));
+});
+
+test("добавленный токен скрыт; удаляется только он и только с подтверждением", () => {
+  const file = join(tmp(), "tokens-admin.json");
+  addToken(file, base, good);
+  let all = mergeTokens(base, readRegistry(file));
+  assert.deepEqual([all.main.public, all.newone.public, all.newone.added], [true, false, true]);
+  assert.throws(() => addToken(file, base, good), /занят/);
+  assert.throws(() => addToken(file, base, { ...good, key: "other" }), /уже есть/);
+  setVisible(file, base, "main", false);
+  setVisible(file, base, "newone", true);
+  all = mergeTokens(base, readRegistry(file));
+  assert.deepEqual([all.main.public, all.newone.public], [false, true]);
+  assert.throws(() => removeToken(file, "main", "main"), /только токены, добавленные/);
+  assert.throws(() => removeToken(file, "newone", "да"), /введите ключ/);
+  removeToken(file, "newone", "newone");
+  assert.ok(!Object.hasOwn(mergeTokens(base, readRegistry(file)), "newone"));
+  /* в базе остался расчёт: вернуть можно только с теми же настройками */
+  assert.throws(() => addToken(file, base, { ...good, startBlock: 200 }, () => true), /другими настройками/);
+  addToken(file, base, good, () => true);
+});
+
+test("адреса администраторов: нет файла или он испорчен — администраторов нет", () => {
+  const file = join(tmp(), "admin.json"), list = adminList(file);
+  assert.equal(list().size, 0);
+  writeFileSync(file, "{");
+  assert.equal(list().size, 0);
+  writeFileSync(file, JSON.stringify({ admins: ["0xABC"] }));
+  assert.deepEqual([...list()], ["0xabc"]);
+});
+
+test("расчёт токена не запускается дважды и помнит ошибку", async () => {
+  let runs = 0, fail;
+  const jobs = makeJobs(() => { runs++; return new Promise((_, rej) => { fail = rej; }); });
+  const a = jobs.start("x"), b = jobs.start("x");
+  assert.equal(a, b);
+  await Promise.resolve(); await Promise.resolve();
+  assert.deepEqual([runs, jobs.state("x").running], [1, true]);
+  fail(new Error("узел недоступен"));
+  await assert.rejects(a);
+  assert.deepEqual([jobs.state("x").running, jobs.state("x").error], [false, "узел недоступен"]);
+});
+
+test("/api/admin: без входа 401, чужой кошелёк 403, администратор без токенов проходит, чужой сайт — нет", async () => {
+  const dir = tmp(), dAdmin = 0x1234n * 0x9e3779b97f4a7c15n, dUser = 0x5678n * 0x9e3779b97f4a7c15n;
+  const adminFile = join(dir, "admin.json"), registryFile = join(dir, "tokens-admin.json");
+  writeFileSync(adminFile, JSON.stringify({ admins: [addressOf(mul(G, dAdmin))] }));
+  const store = openStore(join(dir, "db.sqlite"));
+  const gate = makeGate(loadGateConfig(fileURLToPath(new URL("../config/gate.json", import.meta.url))), { secret: "t", admins: adminList(adminFile), balanceOf: async () => 0n });
+  const ctx = { gate, isAdmin: gate.isAdmin, tokens: () => mergeTokens(base, readRegistry(registryFile)), base: () => base, registryFile, store, jobs: makeJobs(async () => ({})) };
+  const send = (res, code, body) => { res.writeHead(code, { "content-type": "application/json" }); res.end(JSON.stringify(body)); };
+  const srv = createServer(async (req, res) => {
+    const u = new URL(req.url, "http://x");
+    if (await gate.handle(req, res, u)) return;
+    if (await handleAdmin(req, res, u, ctx, send)) return;
+    const deny = await gate.check(req, u.pathname, u.searchParams.get("key"));
+    send(res, deny ? deny.code : 200, deny ? deny.body : {});
+  });
+  await new Promise((r) => srv.listen(0, "127.0.0.1", r));
+  const port = srv.address().port;
+  /* node:http, а не fetch: нужен свой заголовок Origin */
+  const call = (path, { cookie = "", body, headers = {} } = {}) => new Promise((resolve, reject) => {
+    const r = request({ port, host: "127.0.0.1", path, method: body ? "POST" : "GET", headers: { cookie, ...(body ? { "content-type": "application/json" } : {}), ...headers } }, (res) => {
+      let data = "";
+      res.on("data", (c) => { data += c; });
+      res.on("end", () => resolve({ code: res.statusCode, body: JSON.parse(data), cookies: res.headers["set-cookie"] ?? [] }));
+    });
+    r.on("error", reject);
+    r.end(body ? JSON.stringify(body) : undefined);
+  });
+  const jar = (list) => list.map((c) => c.split(";")[0]).join("; ");
+  const login = async (d) => {
+    const address = addressOf(mul(G, d)), n = await call("/api/gate/nonce", { body: { address } });
+    const res = await call("/api/gate/login", { cookie: jar(n.cookies), body: { address, signature: signHash(personalHash(n.body.message), d, 0x9e3779b97f4a7c15n * 99n) } });
+    return jar(res.cookies.filter((c) => c.startsWith("bln_s=")));
+  };
+  try {
+    assert.equal((await call("/api/admin/state")).code, 401);
+    const user = await login(dUser), admin = await login(dAdmin);
+    assert.equal((await call("/api/admin/state", { cookie: user })).code, 403);
+    assert.equal((await call("/api/admin/add", { cookie: user, body: good })).code, 403);
+    assert.equal((await call("/api/admin/state", { cookie: admin })).code, 200);
+    assert.equal((await call("/api/admin/add", { cookie: admin, body: good, headers: { origin: "https://evil.example" } })).code, 403);
+    assert.equal((await call("/api/admin/add", { cookie: admin, body: good, headers: { "content-type": "text/plain" } })).code, 403);
+    assert.equal(Object.keys(readRegistry(registryFile).added).length, 0);
+    assert.equal((await call("/api/admin/add", { cookie: admin, body: good, headers: { origin: "http://127.0.0.1:" + port } })).code, 200);
+    const early = await call("/api/admin/visible", { cookie: admin, body: { key: "newone", visible: true } });
+    assert.equal(early.code, 400, "непосчитанный токен на главную не выводится");
+    assert.equal((await call("/api/refresh", { cookie: admin })).code, 200, "администратору порог по токену не нужен");
+    assert.equal((await call("/api/refresh", { cookie: user })).code, 403);
+    writeFileSync(adminFile, JSON.stringify({ admins: [] }));
+    assert.equal((await call("/api/admin/state", { cookie: admin })).code, 403, "отозванный администратор теряет доступ сразу");
+  } finally { srv.close(); store.db.close(); }
+});
