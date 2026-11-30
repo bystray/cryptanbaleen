@@ -49,13 +49,14 @@
 
   function paint(reason) {
     if (!S || !S.enabled) { btn.hidden = true; return; }
-    btn.hidden = false;
+    /* пока на сайте нечего открывать входом, кнопки нет; вошедшему она нужна, чтобы выйти */
+    btn.hidden = !S.loginButton && !S.address;
     btn.classList.toggle("full", !!S.full);
     btn.textContent = !S.address ? "Войти кошельком" : `${short(S.address)} · ${nf(S.held)} ${S.symbol}` + (S.full ? " ✓" : "");
     const need = `${nf(S.threshold)} ${S.symbol}`;
     let h = `<h3>Полный деск</h3>`;
     if (reason) h += `<p>${esc(reason)}</p>`;
-    h += `<p class="gt-mute">Детали кошелька, сделки, пересчёт и обновление данных открыты держателям ${esc(need)} в сети Robinhood Chain. Вход — подпись одного сообщения: это не транзакция, она ничего не стоит и не даёт права распоряжаться средствами. Остаток сервер перепроверяет каждые 15 минут.</p>`;
+    h += `<p class="gt-mute">Токены на главной открыты всем без входа. Остальное открыто держателям ${esc(need)} в сети Robinhood Chain. Вход — подпись одного сообщения: это не транзакция, она ничего не стоит и не даёт права распоряжаться средствами. Остаток сервер перепроверяет каждые 15 минут.</p>`;
     if (S.address) h += S.full ? `<p class="gt-ok">${short(S.address)}: ${esc(nf(S.held))} ${esc(S.symbol)}, доступ открыт</p>` : `<p>${short(S.address)}: ${esc(nf(S.held))} из ${esc(need)}</p>`;
     h += `<div class="gt-row">`;
     if (!S.address || !S.full) h += `<button class="gt-go" data-a="in">${S.address ? "Войти другим кошельком" : "Войти кошельком"}</button>`;

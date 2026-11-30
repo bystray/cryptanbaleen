@@ -108,6 +108,21 @@ test("ключ таймера открывает только обновлени
   assert.equal((await noKey.check({ headers: { "x-baleen-service": "" } }, "/api/refresh")).code, 401);
 });
 
+test("у открытого токена сделки и кошельки доступны без входа, пересчёт и проход назад — нет", async () => {
+  const gate = makeGate(loadGateConfig(cfgPath), { secret: "test", isPublic: (key) => key === "shown" });
+  const check = (path, key) => gate.check({ headers: {} }, path, key);
+  for (const path of ["/api/wallet", "/api/trades", "/api/candle-wallets"]) {
+    assert.equal(await check(path, "shown"), null, path);
+    for (const key of ["private", "", null, "constructor"]) assert.equal((await check(path, key)).code, 401, path + " " + key);
+  }
+  for (const path of ["/api/refresh", "/api/walkback"]) assert.equal((await check(path, "shown")).code, 401, path);
+});
+
+test("токены из списка помечены открытыми явно", () => {
+  const { tokens } = JSON.parse(readFileSync(fileURLToPath(new URL("../config/tokens.json", import.meta.url)), "utf8"));
+  assert.deepEqual(Object.entries(tokens).filter(([, t]) => t.public === true).map(([k]) => k), ["offrouter", "pacc"]);
+});
+
 test("подпись не того текста, повтор nonce и подделка cookie не проходят", async () => {
   const d = key(3), addr = addressOf(mul(G, d));
   const h = await harness({ [addr]: 10n ** 40n });

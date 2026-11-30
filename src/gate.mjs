@@ -20,6 +20,7 @@ export function loadGateConfig(path) {
   const g = JSON.parse(readFileSync(path, "utf8"));
   g.token = g.token.toLowerCase();
   g.gated = new Set(g.gated || []);
+  g.tokenPaths = new Set(g.tokenPaths || []);
   g.needRaw = BigInt(Math.round(g.threshold)) * 10n ** BigInt(g.decimals);
   return g;
 }
@@ -87,7 +88,7 @@ async function readJson(req, limit = 4096) {
  * Привратник. balanceOf(addr) → BigInt подменяется в тестах; now — часы.
  * handle(req, res, url) отвечает на /api/gate/*; check(req, path) решает, пускать ли на закрытый адрес.
  */
-export function makeGate(g, { secret, refreshKey = null, balanceOf = rpcBalance(g.rpc, g.token), now = () => Date.now() } = {}) {
+export function makeGate(g, { secret, refreshKey = null, isPublic = () => false, balanceOf = rpcBalance(g.rpc, g.token), now = () => Date.now() } = {}) {
   const isTimer = (req, path) => {
     if (!refreshKey || path !== "/api/refresh") return false;
     const a = Buffer.from(String(req.headers[SERVICE_HEADER] || "")), b = Buffer.from(refreshKey);
@@ -128,7 +129,7 @@ export function makeGate(g, { secret, refreshKey = null, balanceOf = rpcBalance(
   }
 
   async function status(req, addr = session(req), opts) {
-    const base = { enabled: !!g.enabled, chain: g.chain, chainId: g.chainId, token: g.token, symbol: g.symbol, threshold: g.threshold, buyUrl: g.buyUrl, gated: [...g.gated] };
+    const base = { enabled: !!g.enabled, loginButton: g.loginButton !== false, chain: g.chain, chainId: g.chainId, token: g.token, symbol: g.symbol, threshold: g.threshold, buyUrl: g.buyUrl, gated: [...g.gated] };
     if (!addr) return { ...base, address: null, held: null, full: !g.enabled };
     const raw = await held(addr, opts);
     return { ...base, address: addr, held: units(raw, g.decimals), full: !g.enabled || raw >= g.needRaw };
@@ -183,9 +184,13 @@ export function makeGate(g, { secret, refreshKey = null, balanceOf = rpcBalance(
     }
   }
 
-  /** null — пускать; иначе {code, body} для отказа. */
-  async function check(req, path) {
+  /**
+   * null — пускать; иначе {code, body} для отказа. key — токен из запроса: у открытого токена (isPublic)
+   * адреса из tokenPaths доступны без входа, остальные закрытые адреса (пересчёт, проход назад) — нет.
+   */
+  async function check(req, path, key = null) {
     if (!g.enabled || !g.gated.has(path) || isTimer(req, path)) return null;
+    if (g.tokenPaths.has(path) && isPublic(key)) return null;
     const need = `${ruAmount(g.threshold)} ${g.symbol}`;
     const addr = session(req);
     if (!addr) return { code: 401, body: { error: `Это полный деск: войдите кошельком, где лежит ${need}`, gate: "signin", needed: g.threshold, symbol: g.symbol } };

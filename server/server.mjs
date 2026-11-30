@@ -13,7 +13,8 @@ const pub = (p) => fileURLToPath(new URL("./public/" + p, import.meta.url));
 const root = (p) => fileURLToPath(new URL("../" + p, import.meta.url));
 const store = openDb();
 const cfg = loadConfig();
-const gate = makeGate(loadGateConfig(root("config/gate.json")), { secret: gateSecret(root("data/gate-secret")), refreshKey: serviceKey(root("data/refresh-header")) });
+const gate = makeGate(loadGateConfig(root("config/gate.json")), { secret: gateSecret(root("data/gate-secret")), refreshKey: serviceKey(root("data/refresh-header")),
+  isPublic: (key) => Object.hasOwn(cfg.tokens, key ?? "") && cfg.tokens[key].public === true });
 
 const json = (res, code, body) => {
   res.writeHead(code, { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" });
@@ -41,7 +42,7 @@ createServer(async (req, res) => {
   const u = new URL(req.url, "http://x");
   try {
     if (await gate.handle(req, res, u)) return;
-    const deny = await gate.check(req, u.pathname);
+    const deny = await gate.check(req, u.pathname, u.searchParams.get("key"));
     if (deny) return json(res, deny.code, deny.body);
     if (u.pathname === "/api/tokens") {
       return json(res, 200, Object.values(cfg.tokens).map((t) => ({ key: t.key, symbol: t.symbol, name: t.name, built: store.cursor(t.address) != null })));
@@ -58,7 +59,7 @@ createServer(async (req, res) => {
       const v = candlesView(u.searchParams.get("key"), store);
       return v ? json(res, 200, v) : json(res, 404, { error: "нет токена" });
     }
-    /* итоги свечи открыты всем, кошельки поимённо — только полному деску (config/gate.json) */
+    /* итоги свечи открыты всегда; кошельки поимённо у закрытого токена — только после входа (config/gate.json) */
     if (u.pathname === "/api/candle" || u.pathname === "/api/candle-wallets") {
       const v = candleDealsView(u.searchParams.get("key"), +u.searchParams.get("from"), +u.searchParams.get("to"), store);
       if (!v) return json(res, 404, { error: "нет токена или неверный интервал" });
