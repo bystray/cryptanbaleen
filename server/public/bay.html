@@ -134,6 +134,7 @@
   <div class="tabs" id="tabs"></div>
 </header>
 <main id="main"><p class="muted">Загрузка…</p></main>
+<script src="/gate.js"></script>
 <script type="module">
 import { bayFigure, bayW, bayMechW, setBayHintHead, setBayHintExtra, showBayHint, hideBayHint } from "/bay-fig.js";
 import { openWalletModal } from "/wallet-modal.js";
@@ -273,7 +274,7 @@ const hideHover = () => { hoverSeq++; if (hoverOff) { hoverOff(); hoverOff = nul
 const setExtra = (fig, line) => setBayHintExtra(fig, [line, baseExtra.get(fig)].filter(Boolean).join("\n") || null);
 const tradesOf = (key, wallet) => {
   const k = key + "|" + wallet;
-  if (!tradesCache.has(k)) tradesCache.set(k, api("/api/trades?key=" + key + "&addr=" + wallet).then((x) => x.trades, () => { tradesCache.delete(k); return null; }));
+  if (!tradesCache.has(k)) tradesCache.set(k, api("/api/trades?key=" + key + "&addr=" + wallet, { headers: { "x-gate-quiet": "1" } }).then((x) => x.trades, () => { tradesCache.delete(k); return null; }));
   return tradesCache.get(k);
 };
 async function showHover(wallet, fig) {
