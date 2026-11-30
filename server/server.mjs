@@ -21,7 +21,9 @@ const findToken = (key) => { const all = tokens(); return Object.hasOwn(all, key
 const icons = makeIcons(root("data/icons"));
 const jobs = makeJobs((key) => refreshToken(key, { store }));
 const adder = makeAdder((address) => { const { manager, launchHook } = loadConfig(); return discover(address, { manager, launchHook }); });
-const gate = makeGate(loadGateConfig(root("config/gate.json")), { secret: gateSecret(root("data/gate-secret")), refreshKey: serviceKey(root("data/refresh-header")),
+/* при чтении из Postgres настройки доступа берутся из базы (settings.gate и порог тарифа holder), иначе из config/gate.json */
+const gateRaw = (await store.gateConfig?.()) ?? root("config/gate.json");
+const gate = makeGate(loadGateConfig(gateRaw), { secret: gateSecret(root("data/gate-secret")), refreshKey: serviceKey(root("data/refresh-header")),
   isPublic: (key) => findToken(key)?.public === true, admins: adminList(root("data/admin.json")) });
 /* адреса, отдающие или меняющие данные одного токена из ?key= */
 const TOKEN_API = new Set(["/api/icon", "/api/token", "/api/bay", "/api/candles", "/api/candle", "/api/candle-wallets", "/api/trades", "/api/wallet", "/api/refresh", "/api/walkback"]);
@@ -63,8 +65,10 @@ createServer(async (req, res) => {
     }
     if (u.pathname === "/api/tokens") {
       const admin = gate.isAdmin(req);
-      return json(res, 200, Object.values(tokens()).filter((t) => t.public || admin)
-        .map((t) => ({ key: t.key, symbol: t.symbol + (t.public ? "" : " (скрыт)"), name: t.name, chain: t.chain ?? "robinhood", address: t.address, built: store.cursor(t.address) != null })));
+      const list = [];
+      for (const t of Object.values(tokens())) if (t.public || admin)
+        list.push({ key: t.key, symbol: t.symbol + (t.public ? "" : " (скрыт)"), name: t.name, chain: t.chain ?? "robinhood", address: t.address, built: (await store.cursor(t.address)) != null });
+      return json(res, 200, list);
     }
     if (u.pathname === "/api/icon") {
       const icon = await icons(findToken(u.searchParams.get("key")));
@@ -73,29 +77,29 @@ createServer(async (req, res) => {
       return res.end(icon.body);
     }
     if (u.pathname === "/api/token") {
-      const v = tokenView(u.searchParams.get("key"), store);
+      const v = await tokenView(u.searchParams.get("key"), store);
       return v ? json(res, 200, v) : json(res, 404, { error: "нет токена" });
     }
     if (u.pathname === "/api/bay") {
-      const v = bayView(u.searchParams.get("key"), store);
+      const v = await bayView(u.searchParams.get("key"), store);
       return v ? json(res, 200, v) : json(res, 404, { error: "нет токена" });
     }
     if (u.pathname === "/api/candles") {
-      const v = candlesView(u.searchParams.get("key"), store);
+      const v = await candlesView(u.searchParams.get("key"), store);
       return v ? json(res, 200, v) : json(res, 404, { error: "нет токена" });
     }
     /* итоги свечи открыты всегда; кошельки поимённо у закрытого токена — только после входа (config/gate.json) */
     if (u.pathname === "/api/candle" || u.pathname === "/api/candle-wallets") {
-      const v = candleDealsView(u.searchParams.get("key"), +u.searchParams.get("from"), +u.searchParams.get("to"), store);
+      const v = await candleDealsView(u.searchParams.get("key"), +u.searchParams.get("from"), +u.searchParams.get("to"), store);
       if (!v) return json(res, 404, { error: "нет токена или неверный интервал" });
       return json(res, 200, u.pathname === "/api/candle" ? { totals: v.totals, partial: v.partial, groups: v.groups } : { wallets: v.wallets });
     }
     if (u.pathname === "/api/trades") {
-      const v = tradesView(u.searchParams.get("key"), u.searchParams.get("addr") || "", store);
+      const v = await tradesView(u.searchParams.get("key"), u.searchParams.get("addr") || "", store);
       return v ? json(res, 200, v) : json(res, 404, { error: "нет кошелька" });
     }
     if (u.pathname === "/api/wallet") {
-      const v = walletView(u.searchParams.get("key"), u.searchParams.get("addr") || "", store);
+      const v = await walletView(u.searchParams.get("key"), u.searchParams.get("addr") || "", store);
       return v ? json(res, 200, v) : json(res, 404, { error: "нет кошелька" });
     }
     if (u.pathname === "/api/refresh" && req.method === "POST") {
@@ -106,7 +110,7 @@ createServer(async (req, res) => {
       const results = {};
       let failed = false;
       for (const t of Object.values(tokens())) {
-        if (store.cursor(t.address) == null) continue;
+        if ((await store.cursor(t.address)) == null) continue;
         try { const r = await jobs.start(t.key); results[t.key] = { mode: r.mode, sec: r.sec }; }
         catch (e) { failed = true; results[t.key] = { error: String(e.message || e) }; }
       }

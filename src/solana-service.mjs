@@ -75,23 +75,23 @@ export async function refreshSolana(t, store, { log = () => {} } = {}) {
   const rank = new Map(h.order.map((sig, i) => [sig, i]));
   const records = [...h.byId.values()].sort((a, b) => a.slot - b.slot || (rank.get(a.sig) ?? Infinity) - (rank.get(b.sig) ?? Infinity));
   const order = records.map((r) => r.sig);
-  const known = store.getMeta(t.address, "venues") ?? [];
+  const known = (await store.getMeta(t.address, "venues")) ?? [];
   const { venues } = findVenues(records, t.address, known);
   const newVenue = [...venues].some((v) => !known.includes(v));
   // новая площадка меняет смысл прошлых транзакций, поэтому тогда пересчёт с начала
   // дозагруженная старая транзакция тоже меняет прошлое
-  const lastSig = newVenue || repair.added ? null : store.getMeta(t.address, "lastSig");
+  const lastSig = newVenue || repair.added ? null : await store.getMeta(t.address, "lastSig");
   const start = lastSig ? order.indexOf(lastSig) + 1 : 0;
   const full = start <= 0;
-  const st = full ? newState() : stateFromRows(store.loadPositions(t.address), store.cursor(t.address));
+  const st = full ? newState() : stateFromRows(await store.loadPositions(t.address), await store.cursor(t.address));
   if (!full) {
-    st.last = store.getMeta(t.address, "last") ?? undefined;
-    for (const [hh, o, hi, lo, c] of store.getMeta(t.address, "ohlc") ?? []) st.ohlc.set(hh, [o, hi, lo, c]);
-    st.links = store.loadLinks(t.address);
+    st.last = (await store.getMeta(t.address, "last")) ?? undefined;
+    for (const [hh, o, hi, lo, c] of (await store.getMeta(t.address, "ohlc")) ?? []) st.ohlc.set(hh, [o, hi, lo, c]);
+    st.links = await store.loadLinks(t.address);
   }
   const usdOf = await rates(t, records[0].t * 1000);
   if (!full) {
-    const minutes = store.getMeta(t.address, "ohlc1m");
+    const minutes = await store.getMeta(t.address, "ohlc1m");
     for (const [m, o, hi, lo, c] of minutes ?? []) st.ohlc1m.set(m, [o, hi, lo, c]);
     if (!minutes) {
       // один раз: минутные свечи из уже посчитанных транзакций последних суток, позиции чернового состояния отбрасываются
@@ -114,17 +114,14 @@ export async function refreshSolana(t, store, { log = () => {} } = {}) {
   const verify = { at: Date.now(), owners: new Set([...total.keys(), ...chain.keys()]).size, holders, matched, differ: diff.length, examples: diff.slice(0, 8) };
 
   // одной записью: старые данные при полном пересчёте удаляются только вместе с появлением новых, обрыв оставляет всё как было
-  store.atomic(() => {
-    if (full) { store.db.prepare("delete from position where token = ?").run(t.address); store.db.prepare("delete from link where token = ?").run(t.address); }
-    store.savePositions(t.address, rows, slot);
-    store.saveLinks(t.address, st.links);
-    if (st.last) store.setMeta(t.address, "last", st.last);
-    store.setMeta(t.address, "ohlc", [...st.ohlc.entries()].sort((a, b) => a[0] - b[0]).map(([k, c]) => [k, ...c]));
-    store.setMeta(t.address, "ohlc1m", [...st.ohlc1m.entries()].map(([k, c]) => [k, ...c]));
-    store.setMeta(t.address, "venues", [...venues]);
-    store.setMeta(t.address, "lastSig", order[order.length - 1]);
-    store.setMeta(t.address, "verify", verify);
-  });
+  await store.saveState(t, { rows, block: slot, links: st.links, replace: full, meta: {
+    last: st.last,
+    ohlc: [...st.ohlc.entries()].sort((a, b) => a[0] - b[0]).map(([k, c]) => [k, ...c]),
+    ohlc1m: [...st.ohlc1m.entries()].map(([k, c]) => [k, ...c]),
+    venues: [...venues],
+    lastSig: order[order.length - 1],
+    verify,
+  } });
   const res = { mode: full ? "full" : "incremental", transactions: todo.length, sec: +((Date.now() - t0) / 1000).toFixed(1), venues: [...venues], ...stats, rows: rows.length,
     holders_positive: rows.filter((r) => r.remaining > 0.001).length, programHolders: rows.filter((r) => r.remaining > 0.001 && !onCurve(r.wallet)).length, verify };
   log(JSON.stringify(res));

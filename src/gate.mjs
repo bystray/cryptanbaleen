@@ -16,8 +16,9 @@ const NONCE_TTL = 10 * 60_000;
 const NONCE_MAX = 5000;
 const SESSION = "bln_s", NONCE = "bln_n";
 
-export function loadGateConfig(path) {
-  const g = JSON.parse(readFileSync(path, "utf8"));
+/** Настройки доступа: путь к config/gate.json или уже прочитанный объект (из базы). */
+export function loadGateConfig(source) {
+  const g = typeof source === "string" ? JSON.parse(readFileSync(source, "utf8")) : structuredClone(source);
   g.token = g.token.toLowerCase();
   g.gated = new Set(g.gated || []);
   g.tokenPaths = new Set(g.tokenPaths || []);

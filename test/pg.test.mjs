@@ -1,0 +1,201 @@
+// Хранилище в Postgres против SQLite на записанном расчёте OffRouter: те же строки, те же ответы страниц,
+// перенос, сверка, двойная запись и настройки продукта. Нужна пустая база, которую тест может портить:
+//   BALEEN_TEST_PG_URL=postgres://postgres@127.0.0.1:55432/baleen_test npm test
+// Без переменной тесты пропускаются. Схема baleen в этой базе удаляется и создаётся заново.
+import { test, before, after } from "node:test";
+import assert from "node:assert/strict";
+import { copyFileSync, mkdtempSync, readFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { blockClock, runStream, newState, exportRows, stateFromRows } from "../src/stream.mjs";
+import { openStore } from "../src/store.mjs";
+import { openPgStore, dualStore } from "../src/pg-store.mjs";
+import { copySqliteToPg, compareStores } from "../src/pg-copy.mjs";
+import { loadConfig, tokenView, bayView, tradesView, walletView, candlesView, candleDealsView } from "../src/service.mjs";
+import { OFFROUTER, fixtureRate } from "./offrouter-setup.mjs";
+import { replay } from "./replay.mjs";
+
+const URL_ = process.env.BALEEN_TEST_PG_URL;
+const skip = URL_ ? false : "нет BALEEN_TEST_PG_URL";
+const fx = (f) => fileURLToPath(new URL("../fixtures/" + f, import.meta.url));
+const tmp = mkdtempSync(join(tmpdir(), "baleen-pg-"));
+const { START, HEAD, cfg } = OFFROUTER;
+const T = loadConfig().tokens.offrouter; // описание токена, как его видит сервис
+
+async function compute(from, to, st = newState()) {
+  const c = replay(fx("offrouter-rpc.json.gz"));
+  const anchors = join(tmp, "anchors.json");
+  copyFileSync(fx("block-anchors-robinhood.json"), anchors);
+  const clock = await blockClock(c, { from: START - 100_000, to: HEAD, step: 50_000, cachePath: anchors });
+  await runStream(c, cfg, st, { from, to, rate: fixtureRate(), clock });
+  return st;
+}
+const metaOf = (st) => ({
+  codes: [...st.codes.entries()].map(([a, v]) => [a, v ? 1 : 0]), last: st.last,
+  ohlc: [...st.ohlc.entries()].sort((a, b) => a[0] - b[0]).map(([h, c]) => [h, ...c]),
+  ohlc1m: [...st.ohlc1m.entries()].map(([m, c]) => [m, ...c]), ethusd: 3000.5,
+});
+
+let pg, lite, st;
+before(async () => {
+  if (skip) return;
+  pg = openPgStore(URL_);
+  await pg.sql`drop schema if exists baleen cascade`;
+  assert.deepEqual(await pg.migrate(), ["001_baleen.sql"]);
+  lite = openStore(join(tmp, "a.sqlite"));
+  st = await compute(START, HEAD);
+});
+after(async () => { lite?.close(); await pg?.close(); });
+
+test("двойная запись: обе базы получают одно и то же до последнего знака", { skip }, async () => {
+  const dual = dualStore(lite, pg);
+  await dual.saveState(T, { rows: exportRows(st, cfg), block: HEAD, links: st.links, meta: metaOf(st) });
+  assert.equal(dual.lag.size, 0);
+  const res = await compareStores(lite, pg, [T.address]);
+  assert.ok(res.ok, JSON.stringify(res.tokens[0].problems));
+  assert.equal(res.tokens[0].positions, 2_197);
+  assert.equal(await pg.holders(T.address), await lite.holders(T.address));
+  assert.equal(await pg.cursor(T.address), HEAD);
+});
+
+test("страницы из Postgres отдают то же, что из SQLite", { skip }, async () => {
+  const same = async (name, f) => assert.deepEqual(await f(pg), await f(lite), name);
+  await same("token", (s) => tokenView("offrouter", s));
+  await same("bay", (s) => bayView("offrouter", s));
+  await same("candles", (s) => candlesView("offrouter", s));
+  const top = (await lite.loadPositions(T.address)).sort((a, b) => b.remaining - a.remaining).slice(0, 5).map((r) => r.wallet);
+  for (const w of [...top, Object.keys(Object.fromEntries(st.links))[0].split("|")[0]]) {
+    await same("trades " + w, (s) => tradesView("offrouter", w, s));
+    await same("wallet " + w, (s) => walletView("offrouter", w.toUpperCase().replace("0X", "0x"), s));
+  }
+  const h = (await lite.getMeta(T.address, "ohlc")).at(-2); // предпоследний час: в нём есть сделки
+  await same("candle", (s) => candleDealsView("offrouter", h[0], h[0] + 3_600_000, s));
+  assert.equal(await tradesView("offrouter", "0x0000000000000000000000000000000000000001", pg), null);
+});
+
+test("инкремент через Postgres даёт то же, что полный проход", { skip }, async () => {
+  const split = HEAD - 3_000_000;
+  const part = await compute(START, split);
+  const t2 = { ...T, address: "0x" + "ab".repeat(20), key: "inc" }; // отдельный токен, чтобы не трогать данные других тестов
+  await pg.saveState(t2, { rows: exportRows(part, cfg), block: split, links: part.links, meta: {} });
+  const loaded = stateFromRows(await pg.loadPositions(t2.address), await pg.cursor(t2.address));
+  loaded.codes = part.codes;
+  loaded.links = await pg.loadLinks(t2.address);
+  await compute(split + 1, HEAD, loaded);
+  const full = new Map(exportRows(st, cfg).map((r) => [r.wallet, r]));
+  const inc = exportRows(loaded, cfg);
+  assert.equal(inc.length, full.size);
+  for (const r of inc) {
+    const x = full.get(r.wallet);
+    assert.ok(x && Math.abs(x.remaining - r.remaining) < 1e-3 && Math.abs(x.realized_usd - r.realized_usd) < 1e-3, "расхождение у " + r.wallet);
+  }
+});
+
+test("перенос из SQLite: копия совпадает, сверка ловит расхождение, повтор безопасен", { skip }, async () => {
+  const src = openStore(join(tmp, "b.sqlite"));
+  try {
+    const rows = exportRows(st, cfg).slice(0, 300);
+    src.saveState(T, { rows, block: HEAD - 1, links: st.links, meta: { last: st.last, venues: ["x"] }, at: "2026-11-30T10:00:00.123Z" });
+    const { copied, skipped } = await copySqliteToPg(src, pg, { offrouter: T });
+    assert.deepEqual([copied.length, copied[0].positions, skipped.length], [1, 300, 0]);
+    let res = await compareStores(src, pg, [T.address]);
+    assert.ok(res.ok, JSON.stringify(res.tokens[0].problems)); // строки сверх 300 из прошлого теста удалены заменой
+    assert.equal(await pg.cursorAt(T.address), Date.parse("2026-11-30T10:00:00.123Z"));
+    await pg.sql`update baleen.positions set realized_usd = realized_usd + 1e-9 where token = ${T.address} and wallet = ${rows[7].wallet}`;
+    res = await compareStores(src, pg, [T.address]);
+    assert.equal(res.ok, false);
+    assert.deepEqual(res.tokens[0].problems.map((p) => [p.wallet, p.column]), [[rows[7].wallet, "realized_usd"]]);
+    await copySqliteToPg(src, pg, { offrouter: T });
+    assert.ok((await compareStores(src, pg, [T.address])).ok);
+    const unknown = await copySqliteToPg(src, pg, {});
+    assert.deepEqual(unknown.skipped, [T.address]);
+  } finally { src.close(); }
+});
+
+test("сбой второй базы не роняет расчёт, а следующая запись её догоняет", { skip }, async () => {
+  const src = openStore(join(tmp, "c.sqlite"));
+  let fail = true;
+  const flaky = { ...pg, saveState: (t, s) => (fail ? Promise.reject(new Error("нет связи")) : pg.saveState(t, s)), close: async () => {} };
+  const logs = [];
+  const dual = dualStore(src, flaky, { log: (m) => logs.push(m) });
+  const rows = exportRows(st, cfg);
+  try {
+    await dual.saveState(T, { rows: rows.slice(0, 50), block: HEAD, links: new Map(), meta: { last: st.last } });
+    assert.equal(src.loadPositions(T.address).length, 50);
+    assert.deepEqual([...dual.lag.keys()], [T.address]);
+    assert.match(logs[0], /нет связи/);
+    fail = false;
+    await dual.saveState(T, { rows: rows.slice(0, 60), block: HEAD, links: new Map(), meta: { last: st.last } });
+    assert.equal(dual.lag.size, 0);
+    assert.equal((await pg.loadPositions(T.address)).length, 60, "запись после сбоя идёт заменой");
+  } finally { src.close(); }
+});
+
+test("настройки продукта: доступ по токену и администраторы переносятся без дублей", { skip }, async () => {
+  const gate = JSON.parse(readFileSync(fileURLToPath(new URL("../config/gate.json", import.meta.url)), "utf8"));
+  const admin = "0xB2e9d8d429c426f8D9CCa7935f18E0452315F404";
+  await pg.importProduct({ gate, admins: [admin] });
+  await pg.importProduct({ gate, admins: [admin] });
+  assert.deepEqual(await pg.gateConfig(), gate);
+  const users = await pg.sql`select wallet, role from baleen.users`;
+  assert.deepEqual(users.map((u) => [u.wallet, u.role]), [[admin.toLowerCase(), "admin"]]);
+  const tiers = await pg.sql`select id, min_balance, token_slots from baleen.tiers order by position`;
+  assert.deepEqual(tiers.map((t) => [t.id, t.min_balance, t.token_slots]), [["guest", 0, 0], ["holder", gate.threshold, 1]]);
+  await pg.syncTokens({ offrouter: { ...T, public: false } });
+  assert.equal((await pg.sql`select public from baleen.tokens where address = ${T.address}`)[0].public, false);
+});
+
+/* Политики в миграции создаются только там, где есть схема auth (Supabase). Здесь auth.uid() устроена как в Supabase:
+   берёт sub из настроек запроса. Тест создаёт роли anon и authenticated, поэтому нужен суперпользователь. */
+test("RLS: публичный токен видят все, свой — владелец, настройки — только администратор", { skip }, async () => {
+  const { sql } = pg;
+  await sql.unsafe(`drop schema if exists baleen cascade;
+    create schema if not exists auth;
+    create or replace function auth.uid() returns uuid language sql stable as $$ select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid $$;
+    do $$ begin
+      if not exists (select 1 from pg_roles where rolname = 'anon') then create role anon nologin; end if;
+      if not exists (select 1 from pg_roles where rolname = 'authenticated') then create role authenticated nologin; end if;
+    end $$;`);
+  await pg.migrate();
+  const owner = "11111111-1111-1111-1111-111111111111", other = "22222222-2222-2222-2222-222222222222", adm = "33333333-3333-3333-3333-333333333333";
+  const pub = { ...T, public: true }, own = { ...T, key: "mine", address: "0x" + "cd".repeat(20), public: false, added: true };
+  const rows = exportRows(st, cfg).slice(0, 3);
+  await pg.saveState(pub, { rows, block: 1, links: new Map(), meta: { last: { px: 1, at: 2 } } });
+  await pg.saveState(own, { rows, block: 1, links: new Map(), meta: { last: { px: 1, at: 2 } } });
+  await pg.importProduct({ gate: { token: "0x1", threshold: 5 }, admins: ["0xadm"] });
+  await sql`update baleen.users set auth_user_id = ${adm} where wallet = '0xadm'`;
+  const [u] = await sql`insert into baleen.users (wallet, auth_user_id) values ('0xowner', ${owner}) returning id`;
+  await sql`insert into baleen.users (wallet, auth_user_id) values ('0xother', ${other})`;
+  await sql`insert into baleen.user_tokens (user_id, token) values (${u.id}, ${own.address})`;
+  const as = (role, sub) => sql.begin(async (tx) => {
+    await tx.unsafe(`set local role ${role}`);
+    if (sub) await tx`select set_config('request.jwt.claim.sub', ${sub}, true)`;
+    const n = async (q) => (await tx.unsafe(q))[0].n;
+    return {
+      tokens: (await tx`select key from baleen.tokens order by key`).map((r) => r.key),
+      positions: await n("select count(*)::int n from baleen.positions"),
+      meta: await n("select count(*)::int n from baleen.token_meta"),
+      settings: await n("select count(*)::int n from baleen.settings"),
+      users: await n("select count(*)::int n from baleen.users"),
+      mine: await n("select count(*)::int n from baleen.user_tokens"),
+      tiers: await n("select count(*)::int n from baleen.tiers"),
+    };
+  });
+  assert.deepEqual(await as("anon"), { tokens: ["offrouter"], positions: 3, meta: 1, settings: 0, users: 0, mine: 0, tiers: 2 });
+  assert.deepEqual(await as("authenticated", other), { tokens: ["offrouter"], positions: 3, meta: 1, settings: 0, users: 1, mine: 0, tiers: 2 });
+  assert.deepEqual(await as("authenticated", owner), { tokens: ["mine", "offrouter"], positions: 6, meta: 2, settings: 0, users: 1, mine: 1, tiers: 2 });
+  assert.deepEqual(await as("authenticated", adm), { tokens: ["mine", "offrouter"], positions: 6, meta: 2, settings: 1, users: 3, mine: 1, tiers: 2 });
+  /* писать рыночные данные посетитель не может ни при каком входе */
+  await assert.rejects(as("authenticated", adm).then(() => sql.begin(async (tx) => {
+    await tx.unsafe("set local role authenticated");
+    await tx`insert into baleen.positions (token, wallet, balance, remaining, priced_amount, unpriced_amount, cost_usd, realized_usd, status, lots, computed_block, computed_at)
+      values (${pub.address}, '0xx', 1, 1, 1, 0, 1, 0, 's', '[]', 1, now())`;
+  })), { code: "42501" }); // нет права на запись
+  /* свой токен добавляется только себе */
+  await assert.rejects(sql.begin(async (tx) => {
+    await tx.unsafe("set local role authenticated");
+    await tx`select set_config('request.jwt.claim.sub', ${other}, true)`;
+    await tx`insert into baleen.user_tokens (user_id, token) values (${u.id}, ${pub.address})`;
+  }), { code: "42501" }); // отказ политики RLS
+});

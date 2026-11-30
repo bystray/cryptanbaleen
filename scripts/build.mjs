@@ -8,4 +8,4 @@ for (const key of keys) {
   console.log("токен", key);
   await refreshToken(key, { store, log: (m) => console.log("  ", m) });
 }
-store.db.close();
+await store.close();

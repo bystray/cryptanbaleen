@@ -1,0 +1,7 @@
+[Unit]
+Description=Baleen: ночная копия схемы baleen из Postgres
+After=docker.service
+
+[Service]
+Type=oneshot
+ExecStart=/opt/baleen/deploy/baleen-pg-backup.sh

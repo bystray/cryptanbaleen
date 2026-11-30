@@ -1,5 +1,20 @@
-// Минимальное хранилище «второй базы» для среза: SQLite (node:sqlite). В проекте это будет отдельный Postgres.
+// Хранилище расчёта в SQLite (node:sqlite). Postgres с тем же набором методов — src/pg-store.mjs.
+// Методы чтения здесь синхронные, у Postgres — асинхронные; вызывающий код всегда пишет await.
 import { DatabaseSync } from "node:sqlite";
+
+/** Колонки позиции в виде записи: партии, действия и сделки — массивы, даты — строки ISO. */
+export function positionRecord(p, block, at) {
+  return {
+    wallet: p.wallet, balance: p.balance, remaining: p.remaining, priced_amount: p.priced_amount, unpriced_amount: p.unpriced_amount, cost_usd: p.cost_usd,
+    entry_usd: p.entry_usd, entry_at: p.entry_at ? p.entry_at.toISOString() : null, realized_usd: p.realized_usd, realized_unknown: p.realized_unknown ?? 0,
+    peak: p.peak ?? 0, buys: p.buys ?? 0, acts: p.acts ?? [], trades: p.trades ?? [], ntr: p.ntr ?? 0, status: p.status,
+    lots: p.lots.map((l) => [+l.amt.toPrecision(15), l.px ? +l.px.toPrecision(10) : null, l.at.toISOString(), l.inherited ? 1 : 0]),
+    computed_block: block, computed_at: at,
+  };
+}
+
+/** Служебные значения токена, которые расчёт пишет вместе с позициями; пустые пропускаются. */
+export const metaEntries = (meta) => Object.entries(meta ?? {}).filter(([, v]) => v !== undefined && v !== null);
 
 export function openStore(path) {
   const db = new DatabaseSync(path);
@@ -38,19 +53,44 @@ export function openStore(path) {
   return {
     db,
     atomic,
-    savePositions(token, rows, block) {
+    savePositions(token, rows, block, at = new Date().toISOString()) {
       atomic(() => {
         for (const p of rows) {
-          const lots = JSON.stringify(p.lots.map((l) => [+l.amt.toPrecision(15), l.px ? +l.px.toPrecision(10) : null, l.at.toISOString(), l.inherited ? 1 : 0]));
-          put.run(token, p.wallet, p.balance, p.remaining, p.priced_amount, p.unpriced_amount, p.cost_usd, p.entry_usd,
-            p.entry_at ? p.entry_at.toISOString() : null, p.realized_usd, p.realized_unknown ?? 0, p.peak ?? 0, p.buys ?? 0, JSON.stringify(p.acts ?? []), JSON.stringify(p.trades ?? []), p.ntr ?? 0, p.status, lots, block, new Date().toISOString());
+          const r = positionRecord(p, block, at);
+          put.run(token, r.wallet, r.balance, r.remaining, r.priced_amount, r.unpriced_amount, r.cost_usd, r.entry_usd, r.entry_at, r.realized_usd, r.realized_unknown,
+            r.peak, r.buys, JSON.stringify(r.acts), JSON.stringify(r.trades), r.ntr, r.status, JSON.stringify(r.lots), block, at);
         }
-        db.prepare("insert or replace into token_cursor values (?,?,?)").run(token, block, new Date().toISOString());
+        db.prepare("insert or replace into token_cursor values (?,?,?)").run(token, block, at);
+      });
+    },
+    /**
+     * Итог расчёта токена одной записью: позиции, курсор, связи и служебные значения. replace — сначала стереть
+     * прежние позиции и связи (полный пересчёт). t — описание токена (здесь нужен только адрес).
+     */
+    saveState(t, { rows, block, links, meta, replace = false, at = new Date().toISOString() }) {
+      atomic(() => {
+        if (replace) { db.prepare("delete from position where token = ?").run(t.address); db.prepare("delete from link where token = ?").run(t.address); }
+        this.savePositions(t.address, rows, block, at);
+        this.saveLinks(t.address, links);
+        for (const [k, v] of metaEntries(meta)) this.setMeta(t.address, k, v);
       });
     },
     loadPositions(token) {
-      return db.prepare("select * from position where token = ?").all(token);
+      return db.prepare("select * from position where token = ? order by wallet").all(token);
     },
+    position(token, wallet) {
+      return db.prepare("select * from position where token = ? and wallet = ?").get(token, wallet) ?? null;
+    },
+    /** Позиции нескольких кошельков: адрес → строка. */
+    positionsOf(token, wallets) {
+      const q = db.prepare("select * from position where token = ? and wallet = ?"), out = new Map();
+      for (const w of wallets) { const r = q.get(token, w); if (r) out.set(w, r); }
+      return out;
+    },
+    holders(token) {
+      return db.prepare("select count(*) n from position where token = ? and remaining > 0.001").get(token).n;
+    },
+    close() { db.close(); },
     saveLinks(token, links) {
       const put = db.prepare("insert or replace into link values (?,?,?,?,?,?,?)");
       atomic(() => {
@@ -59,11 +99,11 @@ export function openStore(path) {
     },
     loadLinks(token) {
       const m = new Map();
-      for (const r of db.prepare("select * from link where token = ?").all(token)) m.set(r.src + "|" + r.dst, [r.tokens, r.n, r.first_sec, r.last_sec]);
+      for (const r of db.prepare("select * from link where token = ? order by src, dst").all(token)) m.set(r.src + "|" + r.dst, [r.tokens, r.n, r.first_sec, r.last_sec]);
       return m;
     },
     linksOf(token, wallet) {
-      return db.prepare("select src, dst, tokens, n, first_sec, last_sec from link where token = ? and (src = ? or dst = ?)").all(token, wallet, wallet);
+      return db.prepare("select src, dst, tokens, n, first_sec, last_sec from link where token = ? and (src = ? or dst = ?) order by src, dst").all(token, wallet, wallet);
     },
     setMeta(token, k, v) { db.prepare("insert or replace into meta values (?,?,?)").run(token, k, JSON.stringify(v)); },
     getMeta(token, k) { const r = db.prepare("select v from meta where token = ? and k = ?").get(token, k); return r ? JSON.parse(r.v) : null; },
