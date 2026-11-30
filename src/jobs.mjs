@@ -149,7 +149,9 @@ export function makeProgress(journal, id, { log = () => {}, every = 3000 } = {})
     const batch = [...pending.entries()]; pending.clear();
     return Promise.all(batch.map(([key, patch]) => write(() => journal.step(id, key, patch))));
   }
+  const totals = new Map(); // последний известный итог этапа: по завершении «сделано» равно ему
   function queue(key, patch, force) {
+    if (patch.total != null) totals.set(key, patch.total);
     pending.set(key, { ...pending.get(key), ...patch });
     if (force || Date.now() - lastWrite >= every) { clearTimeout(timer); return flush(); }
     if (!timer) timer = setTimeout(flush, every - (Date.now() - lastWrite));
@@ -175,7 +177,8 @@ export function makeProgress(journal, id, { log = () => {}, every = 3000 } = {})
     set(key, patch) { return queue(key, patch, false); },
     done(key, note) {
       if (current === key) current = null;
-      return queue(key, { status: "done", finished_at: now(), ...(note !== undefined ? { note } : {}) }, true);
+      const total = totals.get(key);
+      return queue(key, { status: "done", finished_at: now(), ...(total != null ? { done: total } : {}), ...(note !== undefined ? { note } : {}) }, true);
     },
     skip(key, note = null) { return queue(key, { status: "skipped", note }, true); },
     fail(key, note) { return queue(key, { status: "failed", finished_at: now(), note }, true); },
