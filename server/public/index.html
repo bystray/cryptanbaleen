@@ -76,6 +76,7 @@
   <p class="note">Себестоимость по LIFO: продажа закрывает последнюю купленную партию первой. Перевод между кошельками передаёт получателю вход отправителя. Цена сделки берётся из события Swap пула (до листинга — из контракта запуска), курс ETH/USD из часовых свечей. Данные считаются потоком по журналу цепи, сам журнал не хранится.</p>
 </main>
 <aside id="side"></aside>
+<script src="/gate.js"></script>
 <script>
 const $ = (s) => document.querySelector(s);
 const nf = (d = 0) => new Intl.NumberFormat("ru-RU", { maximumFractionDigits: d, minimumFractionDigits: d });
@@ -190,7 +191,9 @@ async function openWallet(addr) {
   const s = $("#side"); s.classList.add("open");
   s.innerHTML = `<button class="ghost" id="close">Закрыть</button><p class="mute">Загрузка…</p>`;
   $("#close").onclick = () => s.classList.remove("open");
-  const w = await api(`/api/wallet?key=${state.key}&addr=${addr}`);
+  let w;
+  try { w = await api(`/api/wallet?key=${state.key}&addr=${addr}`); }
+  catch (e) { s.innerHTML = `<button class="ghost" id="close">Закрыть</button><h3>${addr}</h3><p class="err">${e.message}</p>`; $("#close").onclick = () => s.classList.remove("open"); return; }
   const p = state.data.price, d = derive({ ...w, priced: w.remaining - w.unpriced }, p);
   const lots = w.lots.map((l) => `<tr><td>${when(l.at)}</td><td>${tokens(l.amt)}</td><td>${price(l.px)}${l.inherited ? ' <span class="tag">унаследован</span>' : ""}</td><td class="${cls(l.px && p ? p / l.px - 1 : null)}">${l.px && p ? pct(p / l.px - 1) : "—"}</td></tr>`).join("");
   s.innerHTML = `<button class="ghost" id="close">Закрыть</button>
