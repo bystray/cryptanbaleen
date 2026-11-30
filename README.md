@@ -4,6 +4,8 @@
 
 Только сеть Robinhood и только бесплатные источники: публичный RPC, свечи Coinbase, пул USDG/WETH на цепи.
 
+Сети EVM — Robinhood Chain и Elysium (L2 Kinetiq поверх HyperEVM, chain id 99901); их узлы, котировка и начало ряда курса — в `CHAINS` (`src/resolver.mjs`), PoolManager и хук площадки запуска Elysium — в разделе `chains` файла `config/tokens.json`. В Elysium пулы Uniswap v4 торгуются к HYPE, курс HYPE/USD — часовые свечи Coinbase (`data/hype-usd.json`), кривой запуска у площадки нет. Якоря времени блоков у каждой сети в своём файле (`data/anchors-elysium.json`). Узел можно заменить переменной `BALEEN_RPC_ELYSIUM`. Адрес 0x при добавлении ищется в обеих сетях; если контракт есть в обеих, сеть выбирается в форме администратора. После обновления кода с Elysium в Postgres нужна миграция: `node scripts/pg.mjs migrate` (`db/migrations/003_elysium.sql`).
+
 ## Запуск
 
 Нужен Node 22.13 или новее. Зависимостей нет.

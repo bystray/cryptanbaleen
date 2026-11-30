@@ -1,9 +1,19 @@
 // Прототип резолвера позиций (этап 0): LIFO-остаток кошелька проходом НАЗАД от текущего баланса.
 // Только публичный JSON-RPC, без ключей. Сеть: Robinhood Chain. См. docs/PROJECT.md, раздел 4.
 
+/**
+ * Сети EVM. quote — нативная монета, к которой торгуются пулы; rateProduct — её свечи на Coinbase; rateFrom — начало ряда курса
+ * (раньше этой даты токен не посчитать); gecko — сеть GeckoTerminal; curve: false — у площадки нет кривой запуска.
+ * Узел можно заменить переменной BALEEN_RPC_<СЕТЬ>, например BALEEN_RPC_ELYSIUM.
+ */
 export const CHAINS = {
-  robinhood: { rpc: "https://rpc.mainnet.chain.robinhood.com", maxSpan: 10_000_000, blockSec: 0.1 },
+  robinhood: { rpc: "https://rpc.mainnet.chain.robinhood.com", maxSpan: 10_000_000, blockSec: 0.1, name: "Robinhood Chain", quote: "ETH",
+    rateProduct: "ETH-USD", rateFrom: "2026-08-01", gecko: "robinhood" },
+  /* L2 Kinetiq поверх HyperEVM, chain id 99901; узел отдаёт не больше 10 000 событий за запрос */
+  elysium: { rpc: "https://rpc.elysium.kinetiq.xyz", maxSpan: 10_000_000, blockSec: 0.1, name: "Elysium", quote: "HYPE",
+    rateProduct: "HYPE-USD", rateFrom: "2026-10-19", gecko: "elysium", curve: false },
 };
+export const EVM_CHAINS = Object.keys(CHAINS);
 
 const TRANSFER = "0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef";
 const EPS = 0.001; // допуск пыли, как в wallet_lifo_compute (db/221)
@@ -12,7 +22,8 @@ const pad = (a) => "0x" + "0".repeat(24) + a.toLowerCase().slice(2);
 const hex = (n) => "0x" + n.toString(16);
 
 export function makeClient(chain) {
-  const { rpc: url } = CHAINS[chain];
+  if (!CHAINS[chain]) throw new Error("неизвестная сеть " + chain);
+  const url = process.env["BALEEN_RPC_" + chain.toUpperCase()] || CHAINS[chain].rpc;
   const stats = { calls: 0 };
   const blockTimes = new Map();
   async function call(method, params, tries = 4) {

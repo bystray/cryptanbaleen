@@ -1,13 +1,13 @@
-// Настройки токена по одному адресу. Robinhood Chain — всё из самой цепи; Solana — decimals и эмиссия из цепи,
+// Настройки токена по одному адресу. Сети EVM (Robinhood Chain, Elysium) — всё из самой цепи; Solana — decimals и эмиссия из цепи,
 // название и пулы из GeckoTerminal. Что найти или посчитать нельзя, объясняется ошибкой, а не подставляется наугад.
 import { keccak256 } from "./evm-sig.mjs";
 import { CURVE_BUY, CURVE_SELL, V4_SWAP } from "./price.mjs";
-import { makeClient } from "./resolver.mjs";
+import { makeClient, CHAINS, EVM_CHAINS } from "./resolver.mjs";
 import { RegistryError, ON_CURVE } from "./registry.mjs";
 import { makeSolana } from "./solana-load.mjs";
 import { USDC, WSOL } from "./solana-stream.mjs";
 
-const SPAN = 10_000_000; // больше узел Robinhood Chain за один запрос не отдаёт
+const SPAN = 10_000_000; // больше узлы Robinhood Chain и Elysium за один запрос не отдают
 const topic = (s) => "0x" + keccak256(s).toString("hex");
 const INITIALIZE = topic("Initialize(bytes32,address,address,uint24,int24,address,uint160,int24)");
 const TRANSFER = topic("Transfer(address,address,uint256)");
@@ -15,15 +15,34 @@ const ZERO_TOPIC = "0x" + "0".repeat(64);
 const pad = (a) => "0x" + "0".repeat(24) + a.slice(2);
 const hex = (n) => "0x" + n.toString(16);
 const block = (l) => parseInt(l.blockNumber, 16);
-/* курс ETH/USD в расчёте начинается с этой даты (service.mjs) */
-const RATE_FROM = Date.parse("2026-08-01");
 const EVM = /^0x[0-9a-fA-F]{40}$/, BASE58 = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/;
 const fail = (text) => { throw new RegistryError(text); };
 
+/** Вид адреса: "robinhood" — любой адрес EVM (сеть уточняет evmChainOf), "solana" — Solana. */
 export function chainOf(address) {
   if (EVM.test(address)) return "robinhood";
   if (BASE58.test(address)) return "solana";
-  return fail("адрес не распознан: нужен адрес токена Robinhood Chain (0x…) или Solana");
+  return fail("адрес не распознан: нужен адрес токена Robinhood Chain или Elysium (0x…) или Solana");
+}
+
+/**
+ * Сеть EVM, где по адресу есть контракт. want — сеть, выбранная администратором; без неё адрес с контрактом
+ * в нескольких сетях считается неоднозначным (одинаковые адреса бывают у клонов фабрик).
+ */
+export async function evmChainOf(address, { want = null, clients = {} } = {}) {
+  if (want) {
+    if (!CHAINS[want]) fail("неизвестная сеть: " + want);
+    return want;
+  }
+  const found = [];
+  await Promise.all(EVM_CHAINS.map(async (chain) => {
+    const c = clients[chain] ?? makeClient(chain);
+    try { const code = await c.call("eth_getCode", [address.toLowerCase(), "latest"]); if (code && code !== "0x") found.push(chain); }
+    catch { /* сеть не ответила: решает другая */ }
+  }));
+  if (found.length === 1) return found[0];
+  if (!found.length) fail("по этому адресу нет контракта ни в одной сети EVM: " + EVM_CHAINS.map((c) => CHAINS[c].name).join(", "));
+  return fail("контракт с этим адресом есть в нескольких сетях (" + found.map((c) => CHAINS[c].name).join(", ") + "): выберите сеть");
 }
 
 /** Название и символ страницы вставляют в разметку: лишние знаки убираются. */
@@ -105,11 +124,12 @@ export async function findLaunchPool(c, { manager, launchHook, token, curve, sup
   return pool ? { poolId: pool.topics[1], block: block(pool) } : null;
 }
 
-export async function discoverRobinhood(address, { manager, launchHook, client = makeClient("robinhood") }) {
-  const c = client, token = address.toLowerCase(), notes = [];
+export async function discoverEvm(address, { chain = "robinhood", manager, launchHook, client = makeClient(chain) }) {
+  const c = client, token = address.toLowerCase(), notes = [], net = CHAINS[chain], Q = net.quote;
+  if (!manager) fail("для сети " + net.name + " не задан PoolManager (config/tokens.json)");
   const call = (data) => c.call("eth_call", [{ to: token, data }, "latest"]);
   const code = await c.call("eth_getCode", [token, "latest"]);
-  if (!code || code === "0x") fail("по этому адресу в Robinhood Chain нет контракта");
+  if (!code || code === "0x") fail("по этому адресу в " + net.name + " нет контракта");
   let name, symbol, decimals, supply;
   try {
     [name, symbol] = [abiString(await call("0x06fdde03")), abiString(await call("0x95d89b41"))];
@@ -124,14 +144,16 @@ export async function discoverRobinhood(address, { manager, launchHook, client =
   if (!mints.length) fail("не найден выпуск токена: начало истории определить нельзя");
   const startBlock = block(mints[0]);
   const born = await c.call("eth_getBlockByNumber", [hex(startBlock), false]);
-  if (parseInt(born.timestamp, 16) * 1000 < RATE_FROM) fail("токен выпущен раньше 01.08.2026: для того времени нет курса ETH");
+  if (parseInt(born.timestamp, 16) * 1000 < Date.parse(net.rateFrom)) fail("токен выпущен раньше " + net.rateFrom.split("-").reverse().join(".") + ": для того времени нет курса " + Q);
 
-  const common = { chain: "robinhood", ...cleanNames(symbol, name, token), address: token, decimals, supply: Math.round(supply) };
+  const common = { chain, ...cleanNames(symbol, name, token), address: token, decimals, supply: Math.round(supply) };
+  /* у площадки сети нет кривой запуска: только пулы v4 к нативной монете */
+  const curves = net.curve !== false;
   /* кривая запуска получает весь первый выпуск и сообщает о сделках своими событиями */
   const holder = "0x" + mints[0].topics[2].slice(26);
   const trades = (to) => logs(c, { address: holder, topics: [[CURVE_BUY, CURVE_SELL]] }, startBlock, to);
   const launch = pools.find((l) => isLaunchPool(l, launchHook));
-  const held = launch ? 0n : await balanceOf(c, token, holder);
+  const held = launch || !curves ? 0n : await balanceOf(c, token, holder);
   const stillHolds = held > BigInt(Math.round(supply / 1e6)) * 10n ** BigInt(decimals);
 
   /* пока кривая держит токены и торгует, пулы к ETH, даже если они есть, посторонние */
@@ -142,15 +164,16 @@ export async function discoverRobinhood(address, { manager, launchHook, client =
   }
   if (onCurve) {
     notes.push(ON_CURVE + ": сделок на ней " + onCurve.length + ". Цена и сделки берутся только с кривой; переход на пул расчёт заметит сам");
-    if (pools.length) notes.push("посторонние пулы к ETH не учитываются: " + pools.length);
+    if (pools.length) notes.push("посторонние пулы к " + Q + " не учитываются: " + pools.length);
     return { token: { ...common, startBlock, curve: holder }, notes };
   }
-  if (!pools.length) fail("у токена нет ни пула Uniswap v4 к ETH, ни действующей кривой знакомого вида: другие пулы и площадки не поддерживаются");
+  if (!pools.length) fail(curves ? "у токена нет ни пула Uniswap v4 к " + Q + ", ни действующей кривой знакомого вида: другие пулы и площадки не поддерживаются"
+    : "у токена нет пула Uniswap v4 к " + Q + ": пулы к другим монетам не поддерживаются");
 
   let poolId;
   if (launch) {
     poolId = launch.topics[1];
-    if (pools.length > 1) notes.push("пулов к ETH: " + pools.length + ", выбран пул, созданный площадкой при переходе с кривой");
+    if (pools.length > 1) notes.push("пулов к " + Q + ": " + pools.length + ", выбран пул, созданный площадкой" + (curves ? " при переходе с кривой" : " запуска"));
   } else {
     const ids = pools.map((l) => l.topics[1]);
     poolId = ids[0];
@@ -160,13 +183,14 @@ export async function discoverRobinhood(address, { manager, launchHook, client =
       if (!(total > 0)) fail("в пулах токена не было сделок");
       poolId = ids.reduce((best, id) => (volume.get(id) > volume.get(best) ? id : best));
       const rest = 1 - volume.get(poolId) / total;
-      notes.push("пулов к ETH: " + ids.length + ", выбран самый торгуемый" + (rest > 0.005 ? "; на остальные приходится " + Math.max(1, Math.round(rest * 100)) + " % недавнего объёма, эти сделки идут без цены" : ""));
+      notes.push("пулов к " + Q + ": " + ids.length + ", выбран самый торгуемый" + (rest > 0.005 ? "; на остальные приходится " + Math.max(1, Math.round(rest * 100)) + " % недавнего объёма, эти сделки идут без цены" : ""));
     }
   }
 
   const result = { ...common, poolId, startBlock };
   /* торги на кривой заканчиваются переносом ликвидности в выбранный пул */
   const migrated = block(pools.find((l) => l.topics[1] === poolId));
+  if (!curves) return { token: result, notes };
   const curve = await trades(migrated);
   if (curve.length) {
     /* у пула площадки кривая закрывается блоком его создания: так же, как при переходе во время расчёта */
@@ -232,4 +256,12 @@ export async function discoverSolana(address, { gecko = geckoTerminal, rpc = nul
 }
 
 /** { token (без ключа), notes } по адресу в любой из двух сетей. */
-export const discover = (address, { manager, launchHook }) => (chainOf(address) === "solana" ? discoverSolana(address) : discoverRobinhood(address, { manager, launchHook }));
+/** Старое имя: поиск в Robinhood Chain. */
+export const discoverRobinhood = (address, opts) => discoverEvm(address, { ...opts, chain: "robinhood" });
+
+/** { token (без ключа), notes } по адресу. nets — { сеть: { manager, launchHook } }; chain — сеть, выбранная администратором. */
+export async function discover(address, { nets, chain = null }) {
+  if (chainOf(address) === "solana") return discoverSolana(address);
+  const evm = await evmChainOf(address, { want: chain && chain !== "auto" ? chain : null });
+  return discoverEvm(address, { chain: evm, ...(nets[evm] ?? {}) });
+}

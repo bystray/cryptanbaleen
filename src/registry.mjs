@@ -39,7 +39,7 @@ export function parseToken(input) {
   const s = (v) => String(v ?? "").trim();
   const key = s(input.key).toLowerCase(), chain = s(input.chain) || "robinhood";
   need(KEY.test(key) && !RESERVED.has(key), "ключ: от 2 до 20 латинских букв и цифр");
-  need(chain === "robinhood" || chain === "solana", "сеть: robinhood или solana");
+  need(chain === "robinhood" || chain === "elysium" || chain === "solana", "сеть: robinhood, elysium или solana");
   const t = { symbol: s(input.symbol), name: s(input.name), address: s(input.address), decimals: Number(input.decimals), supply: Number(input.supply) };
   need(SYMBOL.test(t.symbol), "символ: до 16 знаков, латиница, цифры и $ . _ / -");
   need(NAME.test(t.name), "название: до 40 знаков, без кавычек и знаков разметки");
@@ -70,7 +70,8 @@ export function parseToken(input) {
       extra.curveRange = range;
     }
   }
-  return { key, token: { ...t, ...extra } };
+  /* у Robinhood поле сети не пишется: так записаны токены, добавленные до других сетей */
+  return { key, token: { ...(chain === "robinhood" ? {} : { chain }), ...t, ...extra } };
 }
 
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);

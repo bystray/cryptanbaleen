@@ -1,7 +1,7 @@
 // Сервисный слой: сборка и обновление позиций токена потоковым режимом, чтение для страницы.
 import { readFileSync, mkdirSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { makeClient } from "./resolver.mjs";
+import { makeClient, CHAINS } from "./resolver.mjs";
 import { ethUsdCoinbase } from "./price.mjs";
 import { blockClock, linearRate, runStream, exportRows, newState, stateFromRows, MINUTE_KEEP_MS } from "./stream.mjs";
 import { openStore } from "./store.mjs";
@@ -29,12 +29,15 @@ export const baseTokens = () => JSON.parse(readFileSync(root("config/tokens.json
 export function loadConfig() {
   const cfg = JSON.parse(readFileSync(root("config/tokens.json"), "utf8"));
   cfg.tokens = mergeTokens(cfg.tokens, readRegistry(REGISTRY_FILE));
+  /* PoolManager и хук площадки запуска по сетям EVM: Robinhood — верхние поля файла, остальные — раздел chains */
+  cfg.nets = { robinhood: { manager: cfg.manager, launchHook: cfg.launchHook }, ...(cfg.chains ?? {}) };
   for (const [key, t] of Object.entries(cfg.tokens)) {
     t.key = key;
     t.token = t.address;
-    t.manager = cfg.manager;
-    t.launchHook = cfg.launchHook;
-    t.skip = new Set([ZERO, cfg.manager, t.address, ...(t.curve ? [t.curve] : [])]);
+    const net = cfg.nets[t.chain ?? "robinhood"] ?? {};
+    t.manager = net.manager;
+    t.launchHook = net.launchHook;
+    t.skip = new Set([ZERO, ...(t.manager ? [t.manager] : []), t.address, ...(t.curve ? [t.curve] : [])]);
   }
   return cfg;
 }
@@ -66,6 +69,14 @@ export async function adoptLaunchPool(t, c, { head, from, log = () => {}, file =
   return pool;
 }
 
+/** Курс нативной монеты сети к доллару по часам (ETH для Robinhood, HYPE для Elysium); кэш — свой файл у каждой сети. */
+export function quoteUsd(chain) {
+  const net = CHAINS[chain];
+  return ethUsdCoinbase(Date.parse(net.rateFrom), Date.now(), root(chain === "robinhood" ? "data/eth-usd.json" : `data/${net.quote.toLowerCase()}-usd.json`), net.rateProduct);
+}
+/** Якоря времени блоков у каждой сети свои: номера блоков разных цепей не сравнимы. */
+export const anchorsFile = (chain) => root(chain === "robinhood" ? "data/anchors.json" : `data/anchors-${chain}.json`);
+
 /** Полная сборка (нет курсора) или инкрементальное обновление до головы цепи (или до блока upTo). */
 /** Этапы расчёта Robinhood для журнала задач (src/jobs.mjs). */
 export const ROBINHOOD_STEPS = [
@@ -88,14 +99,14 @@ export async function refreshToken(key, { store, log = () => {}, upTo = null, pr
       if (own) await store.close();
       return res;
     }
-    const c = makeClient("robinhood");
+    const chain = t.chain ?? "robinhood", c = makeClient(chain);
     const t0 = Date.now();
     progress.plan(ROBINHOOD_STEPS);
     progress.start("prepare");
     const head = upTo ?? parseInt(await c.call("eth_blockNumber", []), 16) - 20; // upTo — остановиться на блоке, для сверок
-    const series = await ethUsdCoinbase(Date.parse("2026-08-01"), Date.now(), root("data/eth-usd.json"));
+    const series = await quoteUsd(chain);
     const rate = linearRate(series);
-    const clock = await blockClock(c, { from: t.startBlock - 100_000, to: head, step: 50_000, cachePath: root("data/anchors.json") });
+    const clock = await blockClock(c, { from: Math.max(1, t.startBlock - 100_000), to: head, step: 50_000, cachePath: anchorsFile(chain) });
     const cursor = await store.cursor(t.address);
     const st = cursor ? stateFromRows(await store.loadPositions(t.address), cursor) : newState();
     st.last = (await store.getMeta(t.address, "last")) ?? undefined;

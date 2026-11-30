@@ -42,7 +42,7 @@ const sameAddress = (a, b) => (a.startsWith("0x") ? a.toLowerCase() === b.toLowe
  */
 export function makeAdder(discover, { journal = makeMemoryJournal(), log = () => {} } = {}) {
   const pending = new Map(); // адрес → { address, startedAt, error }
-  function start(address, ctx, { by = null, source = "admin", resumedFrom = null, attempt = 1 } = {}) {
+  function start(address, ctx, { by = null, source = "admin", resumedFrom = null, attempt = 1, chain = null } = {}) {
     chainOf(address);
     if (Object.values(ctx.tokens()).some((t) => sameAddress(t.address, address))) throw new RegistryError("этот адрес уже есть в списке");
     const id = address.startsWith("0x") ? address.toLowerCase() : address;
@@ -60,7 +60,7 @@ export function makeAdder(discover, { journal = makeMemoryJournal(), log = () =>
         return p;
       }).catch((e) => { log(JSON.stringify({ journal_error: String(e.message || e) })); return null; });
     const finish = async (patch) => { const p = await opened; if (!p) return; await p.close(); await journal.update(item.jobId, { finished_at: new Date().toISOString(), stage: null, ...patch }).catch(() => {}); };
-    item.done = Promise.resolve().then(() => discover(id)).then(async ({ token, notes }) => {
+    item.done = Promise.resolve().then(() => discover(id, chain)).then(async ({ token, notes }) => {
       const p = await opened;
       p?.done("discover", notes.join("; ").slice(0, 300) || null);
       p?.start("add");
@@ -109,7 +109,7 @@ export async function handleAdmin(req, res, u, ctx, send) {
     if (req.method !== "POST") return send(res, 405, { error: "нужен POST" }), true;
     if (!sameSite(req)) return send(res, 403, { error: "запрос не с этого сайта" }), true;
     const body = await readBody(req);
-    if (action === "add") ctx.adder.start(String(body.address ?? "").trim(), ctx, { by: address });
+    if (action === "add") ctx.adder.start(String(body.address ?? "").trim(), ctx, { by: address, chain: typeof body.chain === "string" && body.chain !== "auto" ? body.chain : null });
     else if (action === "dismiss") ctx.adder.dismiss(body.address);
     else if (action === "visible") {
       const t = Object.hasOwn(ctx.tokens(), body.key ?? "") ? ctx.tokens()[body.key] : null;

@@ -2,9 +2,11 @@
 // window.tokenId(token, title) → элемент; token — запись из /api/tokens.
 (() => {
   const NETS = {
-    robinhood: { name: "Robinhood Chain",
+    robinhood: { name: "Robinhood Chain", explorer: "https://robinhoodchain.blockscout.com/address/",
       mark: '<circle cx="8" cy="8" r="8" fill="#c3f53c"/><path d="M5.6 12V4h3.1a2.4 2.4 0 0 1 .5 4.75L11.2 12H9.3L7.6 9H7.3v3zm1.7-4.4h1.3a1.05 1.05 0 0 0 0-2.1H7.3z" fill="#111"/>' },
-    solana: { name: "Solana",
+    elysium: { name: "Elysium", explorer: "https://elysium.kinetiq.xyz/address/",
+      mark: '<circle cx="8" cy="8" r="8" fill="#0f2f2a"/><path d="M5 4h6v1.6H6.8v1.6h3.7v1.6H6.8v1.6H11V12H5z" fill="#97fce4"/>' },
+    solana: { name: "Solana", explorer: "https://solscan.io/account/",
       mark: '<circle cx="8" cy="8" r="8" fill="#111"/><path d="M5.3 4.2h7l-1.6 1.7h-7zM3.7 7.15h7l1.6 1.7h-7zM5.3 10.1h7l-1.6 1.7h-7z" fill="#2ee6a8"/>' },
   };
   const css = document.createElement("style");
@@ -62,6 +64,8 @@
   }
 
   window.tokenChainName = (chain) => (NETS[chain] || NETS.robinhood).name;
+  /* страница кошелька в обозревателе сети токена */
+  window.tokenExplorer = (chain, address) => (NETS[chain] || NETS.robinhood).explorer + address;
   window.tokenId = (token, title) => {
     const root = node("div", "tid"), text = node("div", "tid-text");
     text.append(title, copyButton(token.address));
