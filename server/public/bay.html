@@ -230,6 +230,7 @@ function groupOhlc(raw, ms) {
 
 /* Правый край и начало периода те же, что у фигур: от последней сделки в данных. Крайние свечи берутся целиком, как в терминале.
    Интервал без сделок рисуется чертой на цене прошлого закрытия, чтобы ось времени оставалась равномерной.
+   Свеча открывается ценой закрытия предыдущей: иначе при редких сделках падение между свечами выглядело бы зелёным.
    Пока минутных свечей нет (токен не обновлялся после их появления), используются часовые. */
 function chartVisible(data, hours, asOf) {
   const wanted = CHART_STEP_MIN[hours], coarse = wanted < 60 && !data.minutes.length;
@@ -240,7 +241,8 @@ function chartVisible(data, hours, asOf) {
   let prev = null;
   for (const c of grouped) if (c.h < first) prev = c.c;
   for (let h = first; h < asOf; h += stepMs) {
-    const c = byTime.get(h) ?? (prev == null ? null : { h, o: prev, hi: prev, lo: prev, c: prev, empty: true });
+    const own = byTime.get(h);
+    const c = own ? (prev == null ? own : { ...own, o: prev, hi: Math.max(own.hi, prev), lo: Math.min(own.lo, prev) }) : prev == null ? null : { h, o: prev, hi: prev, lo: prev, c: prev, empty: true };
     if (c) { candles.push(c); prev = c.c; }
   }
   return { candles, stepMs };
@@ -456,7 +458,9 @@ function renderChart(panel, raw, hours) {
     ctx.textAlign = "center"; ctx.textBaseline = "top"; ctx.fillStyle = C.text;
     for (let i = 0; i < n; i += lStep) {
       const x = xOf(i);
-      ctx.fillText(fmtCT(candles[i].h, stepMs), x, H - PAD.b + 4);
+      /* крайняя подпись не выходит за края графика */
+      const label = fmtCT(candles[i].h, stepMs), half = ctx.measureText(label).width / 2;
+      ctx.fillText(label, Math.min(Math.max(x, half + 2), W - half - 2), H - PAD.b + 4);
       ctx.strokeStyle = C.grid; ctx.lineWidth = 0.5;
       ctx.beginPath(); ctx.moveTo(x, H - PAD.b); ctx.lineTo(x, H - PAD.b + 3); ctx.stroke();
     }
@@ -1269,7 +1273,7 @@ function render() {
         more.onclick = () => { if (mopen) ST.open.delete(mkey); else ST.open.add(mkey); render(); };
         f.appendChild(more);
       }
-      row.append(el("div", "lm-bay-sub", title), el("div"), f);
+      row.append(el("div", "lm-bay-sub", title), f);
       box.appendChild(row);
     }
     main.appendChild(box);
