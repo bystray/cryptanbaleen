@@ -209,8 +209,10 @@ export async function bayView(key, store) {
   for (const list of Object.values(passers)) list.sort((a, b) => b.peak - a.peak);
   // связные кошельки по всему графу; контрагент с числом собственных связей больше HUB считается хабом (контракт запуска, раздача), а не кошельком
   const HUB = 20, outN = new Map(), inN = new Map();
-  for (const k of (await store.loadLinks(t.address)).keys()) {
+  const allLinks = await store.loadLinks(t.address), bySrc = new Map();
+  for (const k of allLinks.keys()) {
     const [s, d] = k.split("|");
+    (bySrc.get(s) ?? bySrc.set(s, []).get(s)).push(k); // связи упорядочены по src, dst: порядок как у linksOf
     if (s === d) continue;
     (outN.get(s) ?? outN.set(s, new Set()).get(s)).add(d);
     (inN.get(d) ?? inN.set(d, new Set()).get(d)).add(s);
@@ -229,7 +231,11 @@ export async function bayView(key, store) {
   }
   const set = new Set(rows.map((r) => r.wallet));
   const links = [];
-  for (const w of set) for (const e of await store.linksOf(t.address, w)) if (e.src === w && set.has(e.dst)) links.push([e.src, e.dst, e.tokens, e.n]);
+  /* из уже прочитанных связей, без запроса на каждый кошелёк */
+  for (const w of set) for (const k of bySrc.get(w) ?? []) {
+    const d = k.slice(w.length + 1), [tokens, n] = allLinks.get(k);
+    if (set.has(d)) links.push([w, d, tokens, n]);
+  }
   return { key, symbol: t.symbol, name: t.name, address: t.address, supply: t.supply, built: true, cursor, price: last ? last.px : null, priceAt: last ? last.at : null,
     asOf, changes, passers, chain: t.chain ?? "robinhood", updatedAt: await store.cursorAt(t.address), burnedPct: (burned / t.supply) * 100, hiddenN, hiddenPct, rows, ghosts, links };
 }
