@@ -6,3 +6,11 @@ fixtures/*.jsonl
 fixtures/*.err
 fixtures/*.done
 *.log
+
+# секреты и локальные базы
+.env
+.env.*
+*.sqlite
+*.sqlite-*
+*.db
+*.bundle
