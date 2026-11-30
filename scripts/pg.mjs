@@ -15,6 +15,9 @@ const cmd = process.argv[2];
 if (!["migrate", "copy", "verify"].includes(cmd)) { console.error("использование: node scripts/pg.mjs migrate|copy|verify"); process.exit(2); }
 
 const pg = openPgStore();
+/* числа читаются точно только при extra_float_digits > 0 (db/setup.sql), иначе сверка видит ложные расхождения */
+const [{ efd }] = await pg.sql`select current_setting('extra_float_digits')::int as efd`;
+if (efd < 1) { console.error("extra_float_digits = " + efd + ": Postgres округляет double precision. См. db/setup.sql"); await pg.close(); process.exit(1); }
 try {
   if (cmd === "migrate" || cmd === "copy") console.log("миграции:", (await pg.migrate()).join(", ") || "новых нет");
   if (cmd === "copy" || cmd === "verify") {

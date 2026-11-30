@@ -8,3 +8,6 @@ create schema baleen authorization baleen_app;
 -- политики RLS вызывают auth.uid() из функций, которые выполняются от имени владельца
 grant usage on schema auth to baleen_app;
 grant execute on function auth.uid() to baleen_app;
+-- без этого Postgres отдаёт double precision с 15 знаками и последние цифры теряются (пулер не передаёт параметры клиента);
+-- после изменения перезапустить пулер: docker restart supabase-pooler
+alter role baleen_app set extra_float_digits = 3;
