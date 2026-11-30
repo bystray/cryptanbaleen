@@ -159,8 +159,8 @@ export function openPgStore(url = process.env.BALEEN_PG_URL, { max = 4 } = {}) {
       await sql.begin(async (tx) => {
         const { threshold, ...rest } = gate;
         await tx`insert into baleen.tiers (id, title, min_balance, token_slots, position) values
-          ('guest', 'Гость', 0, 0, 0), ('holder', 'Держатель', ${threshold}, 1, 1)
-          on conflict (id) do update set min_balance = case when excluded.id = 'holder' then excluded.min_balance else baleen.tiers.min_balance end`;
+          ('guest', 'Гость', 0, 0, 0), ('holder', 'Держатель', ${threshold}, 3, 1)
+          on conflict (id) do update set min_balance = excluded.min_balance, token_slots = excluded.token_slots`;
         await tx`insert into baleen.settings (key, value) values ('gate', ${JSON.stringify(rest)}::text::jsonb) on conflict (key) do update set value = excluded.value, updated_at = now()`;
         for (const a of admins) {
           await tx`insert into baleen.users (wallet, role) values (${String(a).toLowerCase()}, 'admin') on conflict (wallet) do update set role = 'admin'`;

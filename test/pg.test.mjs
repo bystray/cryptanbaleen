@@ -141,7 +141,7 @@ test("настройки продукта: доступ по токену и а�
   const users = await pg.sql`select wallet, role from baleen.users`;
   assert.deepEqual(users.map((u) => [u.wallet, u.role]), [[admin.toLowerCase(), "admin"]]);
   const tiers = await pg.sql`select id, min_balance, token_slots from baleen.tiers order by position`;
-  assert.deepEqual(tiers.map((t) => [t.id, t.min_balance, t.token_slots]), [["guest", 0, 0], ["holder", gate.threshold, 1]]);
+  assert.deepEqual(tiers.map((t) => [t.id, t.min_balance, t.token_slots]), [["guest", 0, 0], ["holder", gate.threshold, 3]]);
   await pg.syncTokens({ offrouter: { ...T, public: false } });
   assert.equal((await pg.sql`select public from baleen.tokens where address = ${T.address}`)[0].public, false);
 });
