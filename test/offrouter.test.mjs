@@ -7,7 +7,7 @@ import { copyFileSync, mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { blockClock, runStream, newState, exportRows, stateFromRows } from "../src/stream.mjs";
+import { blockClock, runStream, newState, exportRows, stateFromRows, MINUTE_KEEP_MS } from "../src/stream.mjs";
 import { openStore } from "../src/store.mjs";
 import { OFFROUTER, fixtureRate } from "./offrouter-setup.mjs";
 import { replay } from "./replay.mjs";
@@ -78,6 +78,20 @@ test("остаток, вход и результат против wallet_lifo_co
   assert.ok(m.entry5 >= FLOOR.entry5, `вход в пределах 5 %: ${m.entry5}, ожидалось не меньше ${FLOOR.entry5}`);
   assert.equal(m.at5, m.atComp, "время входа в пределах 5 минут у всех");
   assert.ok(m.realOk >= FLOOR.realOk, `результат в пределах 1 % или 0,5 $: ${m.realOk}, ожидалось не меньше ${FLOOR.realOk}`);
+});
+
+test("минутные свечи хранятся за 26 часов и сходятся с часовыми", () => {
+  const keys = [...full.st.ohlc1m.keys()];
+  assert.ok(keys.length > 0);
+  assert.deepEqual(keys, [...keys].sort((a, b) => a - b), "минуты идут по времени");
+  assert.ok(keys.at(-1) - keys[0] <= MINUTE_KEEP_MS);
+  const hours = new Map();
+  for (const [m, [o, hi, lo, c]] of full.st.ohlc1m) {
+    const h = Math.floor(m / 3_600_000) * 3_600_000, e = hours.get(h);
+    if (e) { e[1] = Math.max(e[1], hi); e[2] = Math.min(e[2], lo); e[3] = c; } else hours.set(h, [o, hi, lo, c]);
+  }
+  // первый час может быть обрезан сроком хранения
+  for (const [h, candle] of [...hours].slice(1)) assert.deepEqual(candle, full.st.ohlc.get(h));
 });
 
 test("инкремент через хранилище даёт то же, что полный проход", async () => {

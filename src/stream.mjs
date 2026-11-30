@@ -86,7 +86,13 @@ async function fetchWindow(c, cfg, lo, hi) {
   return Promise.all(reqs);
 }
 
-export function newState() { return { stacks: new Map(), cursor: null, ohlc: new Map(), links: new Map(), codes: new Map() }; }
+export function newState() { return { stacks: new Map(), cursor: null, ohlc: new Map(), ohlc1m: new Map(), links: new Map(), codes: new Map() }; }
+/** Минутные свечи нужны графику только для периодов до суток; 2 часа сверх — на крайнюю свечу. */
+export const MINUTE_KEEP_MS = 26 * 3_600_000;
+function addCandle(map, key, px) {
+  const c = map.get(key);
+  if (c) { if (px > c[1]) c[1] = px; if (px < c[2]) c[2] = px; c[3] = px; } else map.set(key, [px, px, px, px]);
+}
 /** Связь «кошелёк → кошелёк»: переводы вне сделок на пуле. Хранится сумма, число переводов, первый и последний (сек). */
 function addLink(st, src, dst, tokens, ms) {
   const k = src + "|" + dst, sec = Math.round(ms / 1000), e = st.links.get(k);
@@ -133,8 +139,11 @@ function consume(s, amt, px) {
 export async function applyTx(st, { nets, ms, side, px, src, isContract, candle = true, stats = {} }) {
   if (px && candle) {
     st.last = { px, at: ms, src };
-    const h = Math.floor(ms / 3_600_000) * 3_600_000, c = st.ohlc.get(h);
-    if (c) { if (px > c[1]) c[1] = px; if (px < c[2]) c[2] = px; c[3] = px; } else st.ohlc.set(h, [px, px, px, px]);
+    addCandle(st.ohlc, Math.floor(ms / 3_600_000) * 3_600_000, px);
+    const m = Math.floor(ms / 60_000) * 60_000;
+    addCandle(st.ohlc1m, m, px);
+    // ключи идут по времени, поэтому устаревшие всегда в начале
+    for (const k of st.ohlc1m.keys()) { if (k >= m - MINUTE_KEEP_MS) break; st.ohlc1m.delete(k); }
   }
 
   const neg = [], pos = [];

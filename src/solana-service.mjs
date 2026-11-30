@@ -2,7 +2,7 @@
 import { fileURLToPath } from "node:url";
 import { loadHistory, makeSolana, repairHistory } from "./solana-load.mjs";
 import { runSolana, findVenues, onCurve, USDC, WSOL } from "./solana-stream.mjs";
-import { linearRate, exportRows, newState, stateFromRows } from "./stream.mjs";
+import { linearRate, exportRows, newState, stateFromRows, MINUTE_KEEP_MS } from "./stream.mjs";
 import { ethUsdCoinbase } from "./price.mjs";
 
 const root = (p) => fileURLToPath(new URL("../" + p, import.meta.url));
@@ -90,6 +90,17 @@ export async function refreshSolana(t, store, { log = () => {} } = {}) {
     st.links = store.loadLinks(t.address);
   }
   const usdOf = await rates(t, records[0].t * 1000);
+  if (!full) {
+    const minutes = store.getMeta(t.address, "ohlc1m");
+    for (const [m, o, hi, lo, c] of minutes ?? []) st.ohlc1m.set(m, [o, hi, lo, c]);
+    if (!minutes) {
+      // один раз: минутные свечи из уже посчитанных транзакций последних суток, позиции чернового состояния отбрасываются
+      const done = records.slice(0, start), since = done[done.length - 1].t * 1000 - MINUTE_KEEP_MS;
+      const draft = newState();
+      await runSolana(draft, done.filter((r) => r.t * 1000 >= since), { mint: t.address, venues, usdOf });
+      st.ohlc1m = draft.ohlc1m;
+    }
+  }
   const todo = records.slice(full ? 0 : start);
   const stats = await runSolana(st, todo, { mint: t.address, venues, usdOf });
   const rows = exportRows(st, t);
@@ -109,6 +120,7 @@ export async function refreshSolana(t, store, { log = () => {} } = {}) {
     store.saveLinks(t.address, st.links);
     if (st.last) store.setMeta(t.address, "last", st.last);
     store.setMeta(t.address, "ohlc", [...st.ohlc.entries()].sort((a, b) => a[0] - b[0]).map(([k, c]) => [k, ...c]));
+    store.setMeta(t.address, "ohlc1m", [...st.ohlc1m.entries()].map(([k, c]) => [k, ...c]));
     store.setMeta(t.address, "venues", [...venues]);
     store.setMeta(t.address, "lastSig", order[order.length - 1]);
     store.setMeta(t.address, "verify", verify);

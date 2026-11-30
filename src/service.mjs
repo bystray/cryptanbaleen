@@ -3,7 +3,7 @@ import { readFileSync, mkdirSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { makeClient } from "./resolver.mjs";
 import { ethUsdCoinbase } from "./price.mjs";
-import { blockClock, linearRate, runStream, exportRows, newState, stateFromRows } from "./stream.mjs";
+import { blockClock, linearRate, runStream, exportRows, newState, stateFromRows, MINUTE_KEEP_MS } from "./stream.mjs";
 import { openStore } from "./store.mjs";
 import { refreshSolana } from "./solana-service.mjs";
 import { PERIOD_HOURS, walletPeriod, addToTotals, markOf, emptyChanges } from "./changes.mjs";
@@ -63,6 +63,18 @@ export async function refreshToken(key, { store, log = () => {} } = {}) {
     for (const [a, v] of store.getMeta(t.address, "codes") ?? []) st.codes.set(a, !!v);
     const from = cursor ? cursor + 1 : t.startBlock;
     if (from > head) return { mode: "none", head, sec: 0, calls: 0 };
+    const minutes = store.getMeta(t.address, "ohlc1m");
+    for (const [m, o, hi, lo, c] of minutes ?? []) st.ohlc1m.set(m, [o, hi, lo, c]);
+    if (cursor && !minutes) {
+      // один раз: сделки за последние сутки с небольшим проигрываются в черновом состоянии, из него берутся только минутные свечи
+      let lo = t.startBlock, hi = cursor;
+      const since = clock(cursor) - MINUTE_KEEP_MS;
+      while (hi - lo > 1) { const mid = (lo + hi) >> 1; if (clock(mid) < since) lo = mid; else hi = mid; }
+      const draft = newState();
+      draft.codes = st.codes;
+      await runStream(c, t, draft, { from: hi, to: cursor, rate, clock });
+      st.ohlc1m = draft.ohlc1m;
+    }
     const stats = await runStream(c, t, st, { from, to: head, rate, clock });
     const rows = exportRows(st, t);
     const ethUsd = rate(Date.now() - 60_000);
@@ -73,6 +85,7 @@ export async function refreshToken(key, { store, log = () => {} } = {}) {
       store.setMeta(t.address, "codes", [...st.codes.entries()].map(([a, v]) => [a, v ? 1 : 0]));
       if (st.last) store.setMeta(t.address, "last", st.last);
       store.setMeta(t.address, "ohlc", [...st.ohlc.entries()].sort((a, b) => a[0] - b[0]).map(([h, c]) => [h, ...c]));
+      store.setMeta(t.address, "ohlc1m", [...st.ohlc1m.entries()].map(([m, c]) => [m, ...c]));
       store.setMeta(t.address, "ethusd", ethUsd);
     });
     const res = { mode: cursor ? "incremental" : "full", from, head, blocks: head - from + 1, sec: +((Date.now() - t0) / 1000).toFixed(1), calls: stats.calls, transfers: stats.transfers,
@@ -213,6 +226,13 @@ export function tradesView(key, addr, store) {
     links: linksFor(t, r.wallet, store),
     candles: store.getMeta(t.address, "ohlc") ?? [],
   };
+}
+
+export function candlesView(key, store) {
+  const cfg = loadConfig();
+  const t = cfg.tokens[key];
+  if (!t) return null;
+  return { key, candles: store.getMeta(t.address, "ohlc") ?? [], minutes: store.getMeta(t.address, "ohlc1m") ?? [] };
 }
 
 export function walletView(key, addr, store) {

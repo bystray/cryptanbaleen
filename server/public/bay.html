@@ -125,6 +125,15 @@
   .lm-bay-gh .bay-x line { stroke:var(--text-primary); stroke-opacity:.7; stroke-width:2.4; stroke-linecap:round; vector-effect:non-scaling-stroke; }
   .lm-bay-gh-s .bay-x line { stroke-width:1.6; } .lm-bay-ghostw .lm-bay-pnl { opacity:.55; }
   .lm-bay-gh-mv { position:absolute; left:50%; top:50%; transform:translate(-50%,-50%); font:700 14px/1 system-ui,sans-serif; color:var(--text-primary); opacity:.75; pointer-events:none; z-index:3; }
+  /* ── Ценовой график ── */
+  .lm-chart-btn { all:unset; cursor:pointer; box-sizing:border-box; display:inline-flex; align-items:center; gap:5px; height:38px; padding:0 10px; border:1px solid var(--border-strong); border-radius:8px; color:var(--text-secondary); font-size:13px; white-space:nowrap; }
+  .lm-chart-btn:hover { color:var(--text-primary); }
+  .lm-chart-btn[aria-pressed="true"] { background:color-mix(in srgb,var(--accent) 12%,transparent); border-color:var(--accent); color:var(--accent); }
+  .lm-chart-btn:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
+  .lm-chart-panel { margin:4px 0 2px; border:1px solid var(--border); border-radius:8px; background:var(--bg-surface); overflow:hidden; }
+  .lm-chart-info { padding:4px 10px; font-size:11px; color:var(--text-muted); border-bottom:1px solid var(--border); min-height:22px; }
+  .lm-chart-canvas { display:block; width:100%; height:200px; cursor:crosshair; }
+  .lm-chart-bar-info { padding:3px 10px 4px; font-size:11px; color:var(--text-secondary); border-top:1px solid var(--border); min-height:20px; }
 </style>
 </head>
 <body>
@@ -158,7 +167,7 @@ const fmtMoney = (v) => (v < 0 ? "−" : "+") + "$" + (Math.abs(v) >= 1000 ? nf(
 const cap = (v) => v >= 1e6 ? "$" + nf(2).format(v / 1e6) + "M" : v >= 1e3 ? "$" + nf(1).format(v / 1e3) + "k" : "$" + nf(0).format(v);
 const price = (v) => "$" + Number(v.toPrecision(3)).toLocaleString("ru-RU", { maximumSignificantDigits: 3, minimumFractionDigits: 0, maximumFractionDigits: 10 });
 
-const ST = { key: new URLSearchParams(location.search).get("t"), data: null, unit: "cap", hours: 72, open: new Set(), links: false, pin: null, flt: { buy: true, sell: true, move: true, same: true }, chgOpen: false };
+const ST = { key: new URLSearchParams(location.search).get("t"), data: null, unit: "cap", hours: 72, open: new Set(), links: false, pin: null, flt: { buy: true, sell: true, move: true, same: true }, chgOpen: false, chartOpen: false, chartBar: null };
 
 /* Шесть периодов, как на сайте; выбор запоминается для каждого токена, у нового берётся последний выбранный */
 const PERIODS = [[0.25, "15 мин"], [1, "1 ч"], [3, "3 ч"], [24, "24 ч"], [72, "3 дн"], [336, "14 дн"]];
@@ -169,7 +178,170 @@ const saveHours = (key, h) => { try { localStorage.setItem(HOURS_KEY, JSON.strin
 const BAY_W = 440;
 let bayN = 0;
 
+/* ── Ценовой график ── */
+let chartCandles = null, chartKey = null;
+const figureActsMap = new Map();   // wallet → acts [[ms, side], ...]
+const walletBaseHidden = new Map(); // wallet → baseHidden (от фильтров движения)
+
+/* Длина свечи в минутах для каждого периода: интервалы, привычные по торговым терминалам */
+const CHART_STEP_MIN = { 0.25: 1, 1: 1, 3: 5, 24: 15, 72: 60, 336: 240 };
+
+function groupOhlc(raw, ms) {
+  const m = new Map();
+  for (const [h, o, hi, lo, c] of raw) {
+    const g = Math.floor(h / ms) * ms;
+    if (!m.has(g)) m.set(g, { h: g, o, hi, lo, c });
+    else { const e = m.get(g); if (hi > e.hi) e.hi = hi; if (lo < e.lo) e.lo = lo; e.c = c; }
+  }
+  return [...m.values()].sort((a, b) => a.h - b.h);
+}
+
+/* Правый край и начало периода те же, что у фигур: от последней сделки в данных. Крайние свечи берутся целиком, как в терминале.
+   Интервал без сделок рисуется чертой на цене прошлого закрытия, чтобы ось времени оставалась равномерной.
+   Пока минутных свечей нет (токен не обновлялся после их появления), используются часовые. */
+function chartVisible(data, hours, asOf) {
+  const wanted = CHART_STEP_MIN[hours], coarse = wanted < 60 && !data.minutes.length;
+  const stepMs = (coarse ? 60 : wanted) * 60_000, from = asOf - hours * 3_600_000;
+  const grouped = groupOhlc(wanted < 60 && !coarse ? data.minutes : data.candles, stepMs);
+  const byTime = new Map(grouped.map((c) => [c.h, c]));
+  const first = Math.floor(from / stepMs) * stepMs, candles = [];
+  let prev = null;
+  for (const c of grouped) if (c.h < first) prev = c.c;
+  for (let h = first; h < asOf; h += stepMs) {
+    const c = byTime.get(h) ?? (prev == null ? null : { h, o: prev, hi: prev, lo: prev, c: prev, empty: true });
+    if (c) { candles.push(c); prev = c.c; }
+  }
+  return { candles, stepMs, coarse };
+}
+
+function reapplyChartFilter() {
+  document.querySelectorAll("[data-fw]").forEach((node) => {
+    const w = node.dataset.fw;
+    node.classList.toggle("lm-bay-still", !!walletBaseHidden.get(w) || !activeInBar(w));
+  });
+}
+/* У ушедших нет списка сделок, для них известно только время последнего действия (at) */
+function activeInBar(wallet) {
+  if (!ST.chartBar) return true;
+  const { from, to } = ST.chartBar;
+  return (figureActsMap.get(wallet) ?? []).some(([t]) => t >= from && t < to);
+}
+
+/* Форматирование цены для оси Y */
+function fmtP(p) {
+  if (!p) return "0";
+  if (Math.abs(p) < 0.0001) return p.toExponential(2);
+  if (Math.abs(p) < 1) return String(+p.toPrecision(3));
+  return new Intl.NumberFormat("ru-RU", { maximumFractionDigits: Math.abs(p) < 1000 ? 2 : 0 }).format(p);
+}
+function fmtCT(ms, stepMs) {
+  const d = new Date(ms), pad = (n) => String(n).padStart(2, "0");
+  const hm = pad(d.getHours()) + ":" + pad(d.getMinutes());
+  const dm = pad(d.getDate()) + "." + pad(d.getMonth() + 1);
+  return stepMs >= 86_400_000 ? dm : dm + " " + hm;
+}
+
 async function api(path, options) { const r = await fetch(path, options); const j = await r.json(); if (!r.ok) throw new Error(j.error || r.status); return j; }
+
+function renderChart(panel, raw, hours) {
+  const { candles, stepMs, coarse } = chartVisible(raw, hours, ST.data.asOf);
+  const info = el("div", "lm-chart-info");
+  const canvas = el("canvas", "lm-chart-canvas");
+  const barInfo = el("div", "lm-chart-bar-info");
+  panel.append(info, canvas, barInfo);
+
+  const PAD = { t: 10, r: 10, b: 28, l: 68 };
+
+  const redraw = () => {
+    const W = canvas.clientWidth, H = canvas.clientHeight;
+    if (!W || !H) return;
+    canvas.width = Math.round(W * devicePixelRatio);
+    canvas.height = Math.round(H * devicePixelRatio);
+    const ctx = canvas.getContext("2d");
+    ctx.scale(devicePixelRatio, devicePixelRatio);
+    const cs = getComputedStyle(document.documentElement);
+    const g = (v) => cs.getPropertyValue(v).trim();
+    const C = { bg: g("--bg-surface") || "#fff", grid: g("--border") || "#e3e6eb",
+      text: g("--text-muted") || "#6a7280", buy: g("--buy") || "#1D9E75",
+      sell: g("--sell") || "#E24B4A", accent: g("--accent") || "#2f6bff" };
+    const cw = W - PAD.l - PAD.r, ch = H - PAD.t - PAD.b;
+
+    ctx.fillStyle = C.bg; ctx.fillRect(0, 0, W, H);
+
+    if (!candles.length) {
+      ctx.fillStyle = C.text; ctx.font = "13px system-ui,sans-serif";
+      ctx.textAlign = "center"; ctx.textBaseline = "middle";
+      ctx.fillText("Нет данных о ценах", W / 2, H / 2); return;
+    }
+
+    const plo = Math.min(...candles.map((c) => c.lo)), phi = Math.max(...candles.map((c) => c.hi));
+    const pr = (phi - plo) || plo * 0.1 || 1;
+    const ylo = Math.max(0, plo - pr * 0.04), yhi = phi + pr * 0.06;
+    const yOf = (p) => PAD.t + ch * (1 - (p - ylo) / (yhi - ylo));
+    const n = candles.length, bw = cw / n, bw2 = Math.max(1, bw * 0.68);
+    const xOf = (i) => PAD.l + (i + 0.5) * bw;
+
+    // горизонтальные линии сетки и метки Y
+    ctx.font = "10px system-ui,sans-serif"; ctx.textAlign = "right"; ctx.textBaseline = "middle";
+    for (let i = 0; i <= 4; i++) {
+      const p = ylo + (yhi - ylo) * i / 4, y = yOf(p);
+      ctx.strokeStyle = C.grid; ctx.lineWidth = 0.5;
+      ctx.beginPath(); ctx.moveTo(PAD.l, y); ctx.lineTo(W - PAD.r, y); ctx.stroke();
+      ctx.fillStyle = C.text; ctx.fillText(fmtP(p), PAD.l - 4, y);
+    }
+
+    // метки X
+    const lStep = Math.max(1, Math.ceil(n / Math.max(2, Math.floor(cw / 84))));
+    ctx.textAlign = "center"; ctx.textBaseline = "top"; ctx.fillStyle = C.text;
+    for (let i = 0; i < n; i += lStep) {
+      const x = xOf(i);
+      ctx.fillText(fmtCT(candles[i].h, stepMs), x, H - PAD.b + 4);
+      ctx.strokeStyle = C.grid; ctx.lineWidth = 0.5;
+      ctx.beginPath(); ctx.moveTo(x, H - PAD.b); ctx.lineTo(x, H - PAD.b + 3); ctx.stroke();
+    }
+
+    // свечи
+    for (let i = 0; i < n; i++) {
+      const c = candles[i], x = xOf(i), green = c.c >= c.o, col = c.empty ? C.text : green ? C.buy : C.sell;
+      const sel = ST.chartBar && c.h === ST.chartBar.from;
+      if (sel) { ctx.fillStyle = C.accent + "22"; ctx.fillRect(PAD.l + i * bw, PAD.t, bw, ch); }
+      const bt = yOf(Math.max(c.o, c.c)), bb = yOf(Math.min(c.o, c.c)), bh = Math.max(1, bb - bt);
+      ctx.strokeStyle = col; ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.moveTo(x, yOf(c.hi)); ctx.lineTo(x, yOf(c.lo)); ctx.stroke();
+      ctx.fillStyle = col; ctx.fillRect(x - bw2 / 2, bt, bw2, bh);
+      if (sel) { ctx.strokeStyle = C.accent; ctx.lineWidth = 1.5; ctx.strokeRect(x - bw2 / 2 - 1, bt - 1, bw2 + 2, bh + 2); }
+    }
+  };
+
+  const updateInfo = () => {
+    if (!candles.length) { info.textContent = "Нет данных о ценах"; barInfo.textContent = ""; return; }
+    const stepLabel = stepMs < 3_600_000 ? (stepMs / 60_000) + " мин" : stepMs < 86_400_000 ? (stepMs / 3_600_000) + " ч" : (stepMs / 86_400_000) + " дн";
+    info.textContent = "Период " + hoursTxt(hours) + " · свеча " + stepLabel + (coarse ? " (мелкие появятся после «Обновить»)" : "") + " · клик по свече — активные кошельки";
+    if (!ST.chartBar) { barInfo.textContent = ""; return; }
+    const c = candles.find((x) => x.h === ST.chartBar.from);
+    if (!c) { barInfo.textContent = ""; return; }
+    barInfo.innerHTML = fmtCT(c.h, stepMs) + " → " + fmtCT(c.h + stepMs, stepMs)
+      + " &nbsp;O: " + fmtP(c.o) + " H: " + fmtP(c.hi) + " L: " + fmtP(c.lo) + " C: " + fmtP(c.c)
+      + ' &nbsp;<b style="color:var(--accent)">↑ показаны активные кошельки</b>';
+  };
+
+  canvas.addEventListener("click", (e) => {
+    const rect = canvas.getBoundingClientRect();
+    const x = e.clientX - rect.left;
+    const cw2 = canvas.clientWidth - PAD.l - PAD.r;
+    const idx = Math.floor((x - PAD.l) / (cw2 / candles.length));
+    if (idx >= 0 && idx < candles.length) {
+      const c = candles[idx];
+      ST.chartBar = (ST.chartBar?.from === c.h) ? null : { from: c.h, to: c.h + stepMs };
+      reapplyChartFilter();
+      redraw(); updateInfo();
+    }
+  });
+
+  const ro = new ResizeObserver(() => redraw());
+  ro.observe(canvas);
+  requestAnimationFrame(() => { redraw(); updateInfo(); });
+}
 
 async function init() {
   const list = await api("/api/tokens");
@@ -178,7 +350,7 @@ async function init() {
   load(ST.key || (list.find((t) => t.built) || {}).key);
 }
 async function load(key) {
-  ST.key = key; ST.open.clear(); ST.hours = loadHours(key); hideHover(); tradesCache.clear(); findNode = null;
+  ST.key = key; ST.open.clear(); ST.hours = loadHours(key); ST.chartBar = null; chartCandles = null; chartKey = null; hideHover(); tradesCache.clear(); findNode = null;
   history.replaceState(null, "", "?t=" + key);
   $("#navpos").href = "/?t=" + key;
   document.querySelectorAll(".tab").forEach((b) => b.setAttribute("aria-selected", b.dataset.k === key));
@@ -453,7 +625,9 @@ async function refreshData(key) {
     await api("/api/refresh?key=" + key, { method: "POST" });
     if (ST.key === key) {
       const data = await api("/api/bay?key=" + key);
+      const fresh = chartKey === key ? await api("/api/candles?key=" + key) : null;
       if (ST.key === key) {
+        if (fresh) chartCandles = fresh;
         /* период, фильтры, раскрытые стаи, поиск и место прокрутки остаются; сделки для пилюль читаются заново */
         const y = scrollY;
         ST.data = data; tradesCache.clear(); UPD.delete(key);
@@ -575,6 +749,9 @@ function render() {
   const d = ST.data, main = $("#main");
   tapOff(); hideHover();
   main.textContent = ""; bayN = 0; findReg = [];
+  figureActsMap.clear(); walletBaseHidden.clear();
+  for (const g of d.ghosts?.[ST.hours] || []) if (g.at != null) figureActsMap.set(g.wallet, [[g.at]]);
+  for (const r of d.rows) figureActsMap.set(r.wallet, r.acts);
   const hd = el("div", "lm-bay-hd");
   hd.appendChild(el("h2", null, "Залив " + d.symbol));
   if (d.built) {
@@ -584,12 +761,37 @@ function render() {
     for (const [h, t] of PERIODS) {
       const b = el("button", null, t);
       b.type = "button"; b.setAttribute("aria-pressed", String(ST.hours === h));
-      b.onclick = () => { if (ST.hours === h) return; ST.hours = h; saveHours(ST.key, h); render(); };
+      b.onclick = () => { if (ST.hours === h) return; ST.hours = h; ST.chartBar = null; saveHours(ST.key, h); render(); };
       seg.appendChild(b);
     }
     hd.appendChild(seg);
   }
+  /* кнопка ценового графика */
+  if (d.built) {
+    const chartBtn = el("button", "lm-chart-btn");
+    chartBtn.type = "button";
+    chartBtn.setAttribute("aria-pressed", String(ST.chartOpen));
+    chartBtn.setAttribute("aria-label", "Ценовой график");
+    chartBtn.title = "Показать / скрыть ценовой график";
+    chartBtn.innerHTML = '<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="3" y1="1" x2="3" y2="3"/><rect x="1.5" y="3" width="3" height="5"/><line x1="3" y1="8" x2="3" y2="11"/><line x1="8" y1="2" x2="8" y2="4"/><rect x="6.5" y="4" width="3" height="6"/><line x1="8" y1="10" x2="8" y2="13"/><line x1="13" y1="0.5" x2="13" y2="2.5"/><rect x="11.5" y="2.5" width="3" height="7"/><line x1="13" y1="9.5" x2="13" y2="12"/></svg>График';
+    chartBtn.onclick = async () => {
+      ST.chartOpen = !ST.chartOpen;
+      if (!ST.chartOpen) { ST.chartBar = null; render(); return; }
+      if (chartKey !== ST.key) {
+        chartBtn.disabled = true;
+        try { chartCandles = await api("/api/candles?key=" + ST.key); chartKey = ST.key; }
+        finally { chartBtn.disabled = false; }
+      }
+      render();
+    };
+    hd.appendChild(chartBtn);
+  }
   main.appendChild(hd);
+  if (ST.chartOpen && chartCandles) {
+    const panel = el("div", "lm-chart-panel");
+    main.appendChild(panel);
+    renderChart(panel, chartCandles, ST.hours);
+  }
   main.appendChild(el("p", "muted", "Киты (от 1 % эмиссии) и средние кошельки (0,1–1 %) по цене входа. Данные считаются потоком по журналу цепи."));
   main.appendChild(el("p", "legend", "Размер — доля эмиссии · цвет и живость — вход относительно рынка · скорость — сделки за период · наклон и фонтан — покупки или продажи · полоска под фигурой: плотная — зафиксировано продажами, штриховка — открытая часть · внизу — механические хищники без цены входа"));
   if (!d.built) { main.appendChild(el("p", "err", "Данные не собраны: npm run build")); return; }
@@ -642,7 +844,13 @@ function render() {
   const goneN = { buy: 0, sell: 0, move: 0, same: 0 };
   for (const g of ghosts) { const st = g.why === "sold" ? "sell" : "move"; states.set(g.wallet, st); tally[st]++; goneN[st]++; }
   /* скрытая фильтром фигура остаётся на месте: схема не сдвигается */
-  const filtered = (node, r) => { if (!ST.flt[states.get(r.wallet)]) node.classList.add("lm-bay-still"); return node; };
+  const filtered = (node, r) => {
+    const baseHidden = !ST.flt[states.get(r.wallet)];
+    walletBaseHidden.set(r.wallet, baseHidden);
+    node.dataset.fw = r.wallet;
+    if (baseHidden || !activeInBar(r.wallet)) node.classList.add("lm-bay-still");
+    return node;
+  };
 
   // панель управления
   const bar = el("div", "lm-bay-bar");
