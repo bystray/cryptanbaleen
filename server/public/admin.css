@@ -1,0 +1,31 @@
+/* Общий вид страниц администратора (/admin, /admin/jobs, /admin/access) */
+:root { --bg-page:#f6f7f9; --bg-surface:#fff; --text-primary:#15181d; --text-muted:#6a7280; --border:#e3e6eb; --border-strong:#c9cfd8; --accent:#2f6bff; --buy:#1D9E75; --sell:#E24B4A; --warn:#b7791f; --track:#e9ecf1; }
+@media (prefers-color-scheme: dark) { :root { --bg-page:#0e1217; --bg-surface:#161b22; --text-primary:#e8ebf0; --text-muted:#8b94a3; --border:#262c35; --border-strong:#39414d; --accent:#6c93ff; --warn:#e0a84a; --track:#232a33; } }
+* { box-sizing:border-box; }
+body { margin:0; background:var(--bg-page); color:var(--text-primary); font:14px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; }
+header { padding:18px 16px 0; display:flex; flex-wrap:wrap; align-items:center; gap:10px 20px; max-width:860px; margin:0 auto; }
+h1 { font-size:18px; margin:0; } h2 { font-size:16px; margin:24px 0 8px; }
+main { padding:12px 16px 40px; max-width:860px; margin:0 auto; }
+nav.admin { display:flex; flex-wrap:wrap; gap:4px; }
+nav.admin a { color:var(--text-muted); text-decoration:none; padding:6px 10px; border-radius:8px; }
+nav.admin a[aria-current="page"] { color:var(--text-primary); background:var(--bg-surface); border:1px solid var(--border); }
+nav.admin a:hover { color:var(--accent); }
+.card { border:1px solid var(--border); border-radius:10px; background:var(--bg-surface); padding:10px 12px; margin:0 0 8px; }
+.row { display:flex; flex-wrap:wrap; align-items:center; gap:6px 12px; }
+.muted { color:var(--text-muted); font-size:13px; } .ok { color:var(--buy); } .err { color:var(--sell); overflow-wrap:anywhere; } .warn { color:var(--warn); }
+code { font-size:12px; overflow-wrap:anywhere; }
+button { min-height:36px; padding:4px 12px; border:1px solid var(--border-strong); border-radius:8px; background:var(--bg-surface); color:var(--text-primary); font:inherit; cursor:pointer; }
+button:disabled { opacity:.6; cursor:progress; } button.main { border-color:var(--accent); color:var(--accent); } button.danger { border-color:var(--sell); color:var(--sell); }
+input { min-height:36px; padding:4px 10px; border:1px solid var(--border-strong); border-radius:8px; background:var(--bg-surface); color:var(--text-primary); font:inherit; }
+summary { cursor:pointer; padding:4px 0; } ul { margin:4px 0; padding-left:18px; }
+.bar { height:6px; background:var(--track); border-radius:3px; overflow:hidden; margin:4px 0 2px; }
+.bar > i { display:block; height:100%; background:var(--accent); }
+.steps { list-style:none; padding:0; margin:6px 0 0; }
+.steps li { display:grid; grid-template-columns:18px 1fr; gap:2px 8px; padding:4px 0; border-top:1px solid var(--border); }
+.steps li:first-child { border-top:0; }
+.steps .mark { text-align:center; } .steps .running .mark { color:var(--accent); } .steps .done .mark { color:var(--buy); } .steps .failed .mark { color:var(--sell); }
+.steps .pending, .steps .skipped { color:var(--text-muted); }
+.tag { display:inline-block; font-size:12px; padding:1px 8px; border-radius:10px; border:1px solid var(--border-strong); }
+.tag.running { border-color:var(--accent); color:var(--accent); } .tag.done { border-color:var(--buy); color:var(--buy); }
+.tag.failed, .tag.interrupted { border-color:var(--sell); color:var(--sell); } .tag.cancelled { color:var(--text-muted); }
+[hidden] { display:none !important; }

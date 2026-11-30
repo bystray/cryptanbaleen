@@ -1,7 +1,11 @@
 // Администратор: адреса кошельков из файла на сервере (data/admin.json: { "admins": ["0x…"] }). Через сайт этот файл
 // не меняется. Вход тот же, что у посетителей: подпись сообщения; порог по остатку токена на администратора не действует.
 import { readFileSync, existsSync } from "node:fs";
-import { addToken, setVisible, removeToken, readRegistry, RegistryError } from "./registry.mjs";
+import { addToken, setVisible, removeToken, setHistoryDays, readRegistry, RegistryError } from "./registry.mjs";
+import { makeJobs, makeMemoryJournal, makeProgress } from "./jobs.mjs";
+
+/** Окно истории по умолчанию для нового токена Solana: полная история с бесплатных узлов у бурного запуска грузится сутками. */
+export const DEFAULT_SOLANA_DAYS = 7;
 import { chainOf, freeKey } from "./discover.mjs";
 
 /** Адреса читаются при каждом обращении: смена администратора не требует перезапуска. */
@@ -27,22 +31,8 @@ async function readBody(req, limit = 16_384) {
   try { return JSON.parse(body || "{}") ?? {}; } catch { throw new RegistryError("ожидался JSON"); }
 }
 
-/** Расчёты токенов: один одновременный на токен, с памятью о последней ошибке. */
-export function makeJobs(run) {
-  const jobs = new Map();
-  const start = (key) => {
-    const cur = jobs.get(key);
-    if (cur?.promise) return cur.promise;
-    const job = { startedAt: Date.now(), okAt: cur?.okAt ?? null, error: null, promise: null };
-    jobs.set(key, job);
-    job.promise = Promise.resolve().then(() => run(key)).then(
-      (res) => { job.okAt = Date.now(); job.promise = null; return res; },
-      (e) => { job.error = String(e.message || e); job.promise = null; throw e; });
-    return job.promise;
-  };
-  const state = (key) => { const j = jobs.get(key); return j ? { running: !!j.promise, startedAt: j.startedAt, okAt: j.okAt, error: j.error } : null; };
-  return { start, state };
-}
+/* расчёты токенов с журналом задач: src/jobs.mjs */
+export { makeJobs };
 
 const sameAddress = (a, b) => (a.startsWith("0x") ? a.toLowerCase() === b.toLowerCase() : a === b);
 
@@ -50,28 +40,49 @@ const sameAddress = (a, b) => (a.startsWith("0x") ? a.toLowerCase() === b.toLowe
  * Добавление по одному адресу: поиск настроек идёт в фоне (бывает несколько минут), найденный токен добавляется
  * скрытым и сразу ставится на расчёт. discover(address) → { token без ключа, notes }.
  */
-export function makeAdder(discover) {
+export function makeAdder(discover, { journal = makeMemoryJournal(), log = () => {} } = {}) {
   const pending = new Map(); // адрес → { address, startedAt, error }
-  function start(address, ctx) {
+  function start(address, ctx, { by = null, source = "admin", resumedFrom = null, attempt = 1 } = {}) {
     chainOf(address);
     if (Object.values(ctx.tokens()).some((t) => sameAddress(t.address, address))) throw new RegistryError("этот адрес уже есть в списке");
     const id = address.startsWith("0x") ? address.toLowerCase() : address;
     const cur = pending.get(id);
     if (cur && !cur.error) return cur.done;
-    const item = { address: id, startedAt: Date.now(), error: null, done: null };
+    const item = { address: id, startedAt: Date.now(), error: null, done: null, jobId: null };
     pending.set(id, item);
+    /* поиск настроек — тоже задача журнала: после перезапуска он продолжится, а ошибка видна в «Задачах» */
+    const opened = journal.create({ kind: "discover", address: id, source, requested_by: by, resumed_from: resumedFrom, attempt })
+      .then(async (jobId) => {
+        item.jobId = jobId;
+        const p = makeProgress(journal, jobId, { log });
+        await p.plan([["discover", "Поиск настроек: пул, площадки, котировки"], ["add", "Добавление в список"]]);
+        await p.start("discover");
+        return p;
+      }).catch((e) => { log(JSON.stringify({ journal_error: String(e.message || e) })); return null; });
+    const finish = async (patch) => { const p = await opened; if (!p) return; await p.close(); await journal.update(item.jobId, { finished_at: new Date().toISOString(), stage: null, ...patch }).catch(() => {}); };
     item.done = Promise.resolve().then(() => discover(id)).then(async ({ token, notes }) => {
+      const p = await opened;
+      p?.done("discover", notes.join("; ").slice(0, 300) || null);
+      p?.start("add");
       const taken = new Set([...Object.keys(ctx.tokens()), ...Object.keys(readRegistry(ctx.registryFile).removed)]);
       /* вернувшийся после удаления токен получает прежний ключ */
       const old = Object.entries(readRegistry(ctx.registryFile).removed).find(([, t]) => t.address === token.address);
       const key = old && !Object.hasOwn(ctx.tokens(), old[0]) ? old[0] : freeKey(token.symbol, taken);
       const built = (await ctx.store.cursor(token.address)) != null;
       addToken(ctx.registryFile, ctx.base(), { ...token, key }, () => built, notes);
+      if ((token.chain ?? chainOf(token.address)) === "solana" && !built) setHistoryDays(ctx.registryFile, key, DEFAULT_SOLANA_DAYS);
       await ctx.store.syncTokens?.(ctx.tokens());
       pending.delete(id);
-      ctx.jobs.start(key).catch(() => {}); // ошибка расчёта останется в состоянии токена
+      p?.done("add", "ключ " + key);
+      await finish({ status: "done", token_key: key, result: { key } });
+      ctx.jobs.start(key, { source: "adder", by }).catch(() => {}); // ошибка расчёта останется в журнале
       return key;
-    }).catch((e) => { item.error = String(e.message || e); });
+    }).catch(async (e) => {
+      item.error = String(e.message || e);
+      const p = await opened;
+      if (p?.current) p.fail(p.current, item.error.slice(0, 300));
+      await finish({ status: "failed", error: item.error });
+    });
     return item.done;
   }
   const list = () => [...pending.values()].map(({ address, startedAt, error }) => ({ address, startedAt, error }));
@@ -88,10 +99,17 @@ export async function handleAdmin(req, res, u, ctx, send) {
   const action = u.pathname.slice("/api/admin/".length);
   try {
     if (action === "state" && req.method === "GET") return send(res, 200, { address, tokens: await describe(ctx), pending: ctx.adder.list() }), true;
+    /* журнал задач: последние задачи с этапами; одна задача — по id */
+    if (action === "jobs" && req.method === "GET") return send(res, 200, { address, now: new Date().toISOString(), jobs: await ctx.jobs.journal.list({ limit: Math.min(200, +u.searchParams.get("limit") || 60) }) }), true;
+    if (action === "access" && req.method === "GET") return send(res, 200, { address, ...(await ctx.access?.() ?? {}) }), true;
+    if (action === "job" && req.method === "GET") {
+      const job = await ctx.jobs.journal.get(u.searchParams.get("id"));
+      return send(res, job ? 200 : 404, job ? { now: new Date().toISOString(), job } : { error: "нет такой задачи" }), true;
+    }
     if (req.method !== "POST") return send(res, 405, { error: "нужен POST" }), true;
     if (!sameSite(req)) return send(res, 403, { error: "запрос не с этого сайта" }), true;
     const body = await readBody(req);
-    if (action === "add") ctx.adder.start(String(body.address ?? "").trim(), ctx);
+    if (action === "add") ctx.adder.start(String(body.address ?? "").trim(), ctx, { by: address });
     else if (action === "dismiss") ctx.adder.dismiss(body.address);
     else if (action === "visible") {
       const t = Object.hasOwn(ctx.tokens(), body.key ?? "") ? ctx.tokens()[body.key] : null;
@@ -102,7 +120,21 @@ export async function handleAdmin(req, res, u, ctx, send) {
       removeToken(ctx.registryFile, body.key, body.confirm);
     } else if (action === "refresh") {
       if (!Object.hasOwn(ctx.tokens(), body.key ?? "")) throw new RegistryError("нет такого токена");
-      ctx.jobs.start(body.key).catch(() => {}); // первый расчёт долгий: ошибка останется в состоянии
+      ctx.jobs.start(body.key, { by: address }).catch(() => {}); // первый расчёт долгий: ошибка останется в журнале
+    } else if (action === "window") {
+      if (ctx.jobs.state(body.key)?.running) throw new RegistryError("идёт расчёт этого токена: поменяйте окно после него или снимите задачу");
+      setHistoryDays(ctx.registryFile, body.key, +body.days);
+    } else if (action === "cancel") {
+      if (!(await ctx.jobs.cancel(body.id))) throw new RegistryError("задача уже закончилась");
+    } else if (action === "retry") {
+      const job = await ctx.jobs.journal.get(body.id);
+      if (!job) throw new RegistryError("нет такой задачи");
+      if (["queued", "running"].includes(job.status)) throw new RegistryError("задача ещё идёт");
+      if (job.kind === "discover") ctx.adder.start(job.address, ctx, { by: address, resumedFrom: job.id });
+      else {
+        if (!Object.hasOwn(ctx.tokens(), job.token_key ?? "")) throw new RegistryError("токена уже нет в списке");
+        ctx.jobs.start(job.token_key, { by: address, resumedFrom: job.id }).catch(() => {});
+      }
     } else return send(res, 404, { error: "нет такого действия" }), true;
     await ctx.store.syncTokens?.(ctx.tokens()); // каталог в Postgres следует за списком администратора
     return send(res, 200, { ok: true, tokens: await describe(ctx), pending: ctx.adder.list() }), true;
@@ -113,6 +145,7 @@ export async function handleAdmin(req, res, u, ctx, send) {
 
 async function describe({ tokens, store, jobs, registryFile }) {
   const { notes } = readRegistry(registryFile);
+  const last = await jobs.journal.lastByToken().catch(() => ({}));
   const out = [];
   for (const [key, t] of Object.entries(tokens())) {
     const built = (await store.cursor(t.address)) != null;
@@ -120,8 +153,9 @@ async function describe({ tokens, store, jobs, registryFile }) {
     const updatedAt = built ? await store.cursorAt(t.address) : null, holders = built ? await store.holders(t.address) : null;
     out.push({ key, symbol: t.symbol, name: t.name, chain: t.chain ?? "robinhood", address: t.address, public: t.public, added: t.added, built,
       onCurve: !!t.curve && !t.poolId, updatedAt, holders,
-      verify: v ? { matched: v.matched, holders: v.holders } : null, job: jobs.state(key), notes: notes[key] ?? [],
-      settings: t.added ? { decimals: t.decimals, supply: t.supply, poolId: t.poolId, startBlock: t.startBlock, curve: t.curve, curveRange: t.curveRange, quotes: t.quotes } : null });
+      verify: v ? { matched: v.matched, holders: v.holders } : null, job: jobs.state(key), lastJob: last[key] ?? null, notes: notes[key] ?? [],
+      window: built ? await store.getMeta(t.address, "window") : null, historyDays: t.historyDays ?? null,
+      settings: t.added ? { decimals: t.decimals, supply: t.supply, poolId: t.poolId, startBlock: t.startBlock, curve: t.curve, curveRange: t.curveRange, quotes: t.quotes, historyDays: t.historyDays } : null });
   }
   return out;
 }

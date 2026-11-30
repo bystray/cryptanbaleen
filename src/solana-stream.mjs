@@ -76,10 +76,12 @@ export function dealOf(rec, mint, venues, usdOf, ms) {
 }
 
 /** Проигрывает записи по порядку в состоянии st (newState() или восстановленное из хранилища). */
-export async function runSolana(st, records, { mint, venues, usdOf }) {
+export async function runSolana(st, records, { mint, venues, usdOf, progress = null }) {
+  let n = 0;
   const stats = { tx: 0, deals: 0, transfers: 0, unknownQuote: 0, noChange: 0, fromProgram: 0 };
   const isContract = async (a) => !onCurve(a);
   for (const rec of records) {
+    if (progress && ++n % 500 === 0) { progress.checkpoint(); progress.set("compute", { done: n }); }
     const ms = rec.t * 1000;
     const nets = netOf(rec, mint);
     for (const v of venues) nets.delete(v);

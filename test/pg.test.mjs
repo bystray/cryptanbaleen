@@ -42,7 +42,7 @@ before(async () => {
   if (skip) return;
   pg = openPgStore(URL_);
   await pg.sql`drop schema if exists baleen cascade`;
-  assert.deepEqual(await pg.migrate(), ["001_baleen.sql"]);
+  assert.deepEqual(await pg.migrate(), ["001_baleen.sql", "002_jobs.sql"]);
   lite = openStore(join(tmp, "a.sqlite"));
   st = await compute(START, HEAD);
 });
@@ -198,4 +198,30 @@ test("RLS: публичный токен видят все, свой — вла�
     await tx`select set_config('request.jwt.claim.sub', ${other}, true)`;
     await tx`insert into baleen.user_tokens (user_id, token) values (${u.id}, ${pub.address})`;
   }), { code: "42501" }); // отказ политики RLS
+});
+
+test("журнал задач в Postgres: этапы, ход, последняя задача токена, прерывание при старте", { skip }, async () => {
+  const { makeJobs } = await import("../src/jobs.mjs");
+  const j = pg.jobs;
+  const jobs = makeJobs(async (key, { progress }) => {
+    await progress.plan([["signatures", "Список подписей", "подписей"], ["save", "Запись"]]);
+    await progress.start("signatures");
+    await progress.set("signatures", { done: 1500, note: "дошли до 22.11" });
+    await progress.done("signatures", "1500");
+    await progress.start("save"); await progress.done("save");
+    return { rows: 7, window: { days: 7, since: 1 } };
+  }, { journal: j, kindOf: () => "build", addressOf: () => "ADDR" });
+  await jobs.start("zol", { by: "0xadmin" });
+  const [last] = await j.list({ limit: 1 });
+  assert.deepEqual([last.kind, last.token_key, last.address, last.status, last.requested_by, last.result], ["build", "zol", "ADDR", "done", "0xadmin", { rows: 7, window: { days: 7, since: 1 } }]);
+  assert.deepEqual(last.steps.map((s) => [s.key, s.status, s.done, s.unit, s.note]), [["signatures", "done", 1500, "подписей", "1500"], ["save", "done", null, null, null]]);
+  const stuck = await j.create({ kind: "build", token_key: "zol", source: "admin" });
+  await j.step(stuck, "transactions", { label: "Загрузка", status: "running", done: 136, total: 870 });
+  assert.equal((await j.lastByToken()).zol.id, stuck);
+  assert.equal(await j.requestCancel(stuck), true);
+  assert.equal(await j.cancelRequested(stuck), true);
+  const gone = await j.interruptActive();
+  assert.deepEqual(gone.map((x) => [x.id, x.status]), [[stuck, "interrupted"]]);
+  assert.deepEqual((await j.get(stuck)).steps.map((s) => [s.status, s.done, s.total]), [["failed", 136, 870]]);
+  assert.equal(await j.requestCancel(stuck), false);
 });

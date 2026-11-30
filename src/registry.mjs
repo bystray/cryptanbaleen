@@ -110,6 +110,16 @@ export function setVisible(file, base, key, visible) {
   writeRegistry(file, r);
 }
 
+/** Окно истории токена Solana: считать только последние days дней (0 — всю историю). Только для добавленных с сайта. */
+export function setHistoryDays(file, key, days) {
+  const r = readRegistry(file), t = Object.hasOwn(r.added, key) ? r.added[key] : null;
+  need(t, "окно истории задаётся только токенам, добавленным с сайта");
+  need(t.chain === "solana", "окно истории есть только у токенов Solana");
+  need(Number.isInteger(days) && days >= 0 && days <= 365, "число дней от 0 до 365");
+  if (days) t.historyDays = days; else delete t.historyDays;
+  writeRegistry(file, r);
+}
+
 /** Убирает из списка только добавленный с сайта; расчёт в базе остаётся. confirm должен повторять ключ. */
 export function removeToken(file, key, confirm) {
   const r = readRegistry(file);
