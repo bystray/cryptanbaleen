@@ -59,6 +59,9 @@
   .mech { margin:10px 0 4px; border:1px dashed var(--border-strong); border-radius:10px; overflow:hidden; }
   .mech-h { padding:6px 10px; font-size:12px; color:var(--text-secondary); background:var(--surface-1); }
   .mech .lm-bay-row { border-top:1px solid var(--border); }
+  .pass { border-style:solid; }
+  /* цен по рядам здесь нет, поэтому фигуры занимают всю ширину, подпись над ними */
+  .pass .lm-bay-row { display:block; } .pass .lm-bay-sub { margin:0 0 4px; } .pass .lm-bay-fish { min-height:30px; }
   .legend { font-size:12px; color:var(--text-muted); }
   .lm-bay-dw { display:flex; flex-direction:column; align-items:flex-start; gap:2px; }
   .lm-dots { display:inline-flex; align-items:center; gap:3px; padding:2px 3px; border-radius:6px; cursor:pointer; min-height:12px; }
@@ -248,8 +251,10 @@ function chartVisible(data, hours, asOf) {
   return { candles, stepMs };
 }
 
+let refillPassers = null;
 function reapplyChartFilter() {
   $("#main").classList.toggle("lm-bar-on", !!ST.chartBar);
+  refillPassers?.();
   document.querySelectorAll("[data-fw]").forEach((node) => {
     const w = node.dataset.fw;
     node.classList.toggle("lm-bay-still", !!walletBaseHidden.get(w) || !activeInBar(w));
@@ -590,7 +595,7 @@ function findBox() {
     if (parts.join("").length < 6) return say("err", "Слишком короткий запрос: нужно не меньше 6 знаков адреса");
     const hit = findReg.find((r) => r.a.toLowerCase() === q) ??
       (parts.length > 1 ? findReg.find((r) => r.a.toLowerCase().startsWith(parts[0]) && r.a.toLowerCase().endsWith(parts[parts.length - 1])) : findReg.find((r) => r.a.toLowerCase().startsWith(q)));
-    if (!hit) return say("err", "Этого кошелька нет на Заливе за выбранный период: у него меньше 0,1 % эмиссии (и на начало периода было меньше) или адрес от другого токена");
+    if (!hit) return say("err", "Этого кошелька нет на Заливе за выбранный период: он не держал от 0,1 % эмиссии или адрес от другого токена");
     const txt = hit.a + " · " + pct2(hit.pct) + " эмиссии · " + hit.type;
     say("ok", revealFigure(hit) ? "Найден: " + txt : "Найден: " + txt + ". Фигуры на схеме нет");
   };
@@ -825,6 +830,7 @@ const HELP = [
   "Полоска под фигурой: плотная — зафиксировано продажами, штриховка — открытая часть.",
   "Бледная фигура — ушёл за период (держал от 0,1 %, сейчас меньше): с крестом — продал почти всё, без креста — остаток ещё есть, со стрелкой → — ушёл переводом. Размер и место — на начало периода; в медианы и «В ряду» не входит.",
   LINKS_HELP,
+  "«Зашли и вышли за период» под таблицей — в начале периода и сейчас меньше 0,1 % эмиссии, а внутри периода было больше. Фильтры движения на этот раздел не действуют.",
   "Механические хищники внизу — токены получены без покупки, цены входа нет.",
   "Под свечой адрес сжигания и контракт площадки не считаются покупателями и продавцами: их объёмы названы отдельно. Адрес копируется по клику.",
   "Ромб над свечой — группа похожих сделок: не меньше 4 разных кошельков за 60 секунд в одну сторону на суммы в пределах ±2 %. Это совпадение в сделках, а не доказательство одного владельца.",
@@ -933,7 +939,8 @@ function render() {
   tapOff(); hideHover();
   main.textContent = ""; bayN = 0; findReg = [];
   main.classList.toggle("lm-bar-on", !!ST.chartBar);
-  figureActsMap.clear(); walletBaseHidden.clear();
+  figureActsMap.clear(); walletBaseHidden.clear(); refillPassers = null;
+  for (const x of d.passers?.[ST.hours] || []) figureActsMap.set(x.wallet, x.acts);
   for (const g of d.ghosts?.[ST.hours] || []) figureActsMap.set(g.wallet, g.acts ?? []);
   for (const r of d.rows) figureActsMap.set(r.wallet, r.acts);
   const hd = el("div", "lm-bay-hd");
@@ -1242,6 +1249,68 @@ function render() {
   if (!ws.length && !end.length && !ghosts.length) list.appendChild(el("div", "lm-bay-row")).appendChild(el("div", "muted", "Нет кошельков от 0,1 % эмиссии с известной ценой входа."));
   main.appendChild(list);
   wireLinks(list, d.links || [], enriched);
+
+  /* ── Зашли и вышли за период: ни на начало, ни сейчас на Заливе их нет ── */
+  const passers = d.passers?.[ST.hours] || [];
+  const PASS_SHOWN = { "pass-whale": 12, "pass-mid": 30 };
+  const passerFigure = (x) => {
+    const pct = x.peak / sup * 100, whale = pct >= 1;
+    const since0 = (ms) => hoverAge(Date.now() - ms) + " назад";
+    const when = "Зашёл " + since0(x.enteredAt) + (x.leftAt != null ? ", вышел " + since0(x.leftAt) : "");
+    const fig = bayFigure({
+      whale, pct, mine: false, tip: short(x.wallet) + " · зашёл и вышел · на пике " + pct2(pct) + " эмиссии", entry: x.entry, rate, index: bayN++, gone: true, act: 0, dir: null, openHint: "Показать сделки?",
+      onOpen: (opener) => { hideHover(); openWalletModal({ key: ST.key, address: x.wallet, opener, unit: ST.unit }); },
+    });
+    fig.classList.add("lm-bay-ghost", "bay-gone");
+    setBayHintHead(fig, { entry: x.entry ? fmtCap(x.entry * sup) : null, left: x.left > 0.5 ? fmtTok(x.left) : "0" });
+    baseExtra.set(fig, [
+      when,
+      "Вход здесь — средняя цена покупок за период",
+      "Наибольший остаток: " + fmtTok(x.peak) + " (" + pct2(pct) + " эмиссии)",
+      x.bought > 0 && "Купил " + fmtTok(x.bought) + (x.boughtUsd > 0 ? " на " + usdText(x.boughtUsd) : ""),
+      x.sold > 0 && "Продал " + fmtTok(x.sold) + (x.soldUsd > 0 ? " на " + usdText(x.soldUsd) : ""),
+      Math.abs(x.realized) >= 0.5 && "Зафиксировано за всю историю " + fmtMoney(x.realized) + (x.realizedPartial ? " (неполный: часть продаж без цены входа)" : ""),
+    ].filter(Boolean).join("\n"));
+    setExtra(fig, null);
+    wireHover(x.wallet, fig);
+    /* та же полоска и то же правило, что у ушедших на лесенке */
+    const tagged = tagWallet(x.wallet, fig), rz = Math.abs(x.realized) >= 0.5 ? x.realized : null;
+    const node = rz == null ? tagged : pnlFig(tagged, bayW(pct, whale), rz, 0);
+    if (node !== tagged) node.classList.add("lm-bay-ghostw");
+    node.dataset.fw = x.wallet;
+    walletBaseHidden.set(x.wallet, false);
+    return node;
+  };
+  if (passers.length) {
+    const box = el("div", "mech pass"); box.id = "passers";
+    const head = el("div", "mech-h"), body = el("div");
+    box.append(head, body);
+    const groups = [["пик от 1 %", "pass-whale", passers.filter((x) => x.peak >= sup * 0.01)], ["пик 0,1–1 %", "pass-mid", passers.filter((x) => x.peak < sup * 0.01)]];
+    for (const [, key, all] of groups) for (const x of all) findReg.push({ a: x.wallet, pct: x.peak / sup * 100, key, type: "зашёл и вышел за период (доля на пике)" });
+    const fill = () => {
+      body.textContent = "";
+      const inBar = ST.chartBar ? passers.filter((x) => activeInBar(x.wallet)).length : null;
+      head.textContent = "Зашли и вышли за " + hoursTxt(ST.hours) + ": " + nf(0).format(passers.length) + ", из них на пике от 1 % эмиссии — " + nf(0).format(groups[0][2].length) +
+        (inBar == null ? ". Сейчас и в начале периода меньше 0,1 %; размер — наибольший остаток за период." : ". В выбранную свечу из них торговали: " + inBar + ".");
+      for (const [title, key, all] of groups) {
+        const list = ST.chartBar ? all.filter((x) => activeInBar(x.wallet)) : all;
+        if (!list.length) continue;
+        const row = el("div", "lm-bay-row"), f = el("div", "lm-bay-fish"), open = ST.open.has(key);
+        for (const x of open ? list : list.slice(0, PASS_SHOWN[key])) f.appendChild(passerFigure(x));
+        if (list.length > PASS_SHOWN[key]) {
+          const more = el("button", "lm-bay-more", open ? "свернуть" : "ещё " + (list.length - PASS_SHOWN[key]));
+          more.type = "button"; more.onclick = () => { if (open) ST.open.delete(key); else ST.open.add(key); render(); };
+          f.appendChild(more);
+        }
+        /* подпись занимает две узкие колонки, фигуры — широкую третью */
+        row.append(el("div", "lm-bay-sub", title), f);
+        body.appendChild(row);
+      }
+    };
+    fill();
+    refillPassers = fill;
+    main.appendChild(box);
+  }
   main.appendChild(el("p", "legend", "Мельче 0,1 % эмиссии не показаны: кошельков " + nf(0).format(d.hiddenN) + ", " + nf(1).format(d.hiddenPct) + " % эмиссии" + (d.burnedPct > 0.01 ? " · сожжено " + nf(1).format(d.burnedPct) + " %" : "")));
 
   // механические хищники: цены входа нет, поэтому в лесенку не встают

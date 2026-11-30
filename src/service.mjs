@@ -10,6 +10,7 @@ import { PERIOD_HOURS, walletPeriod, addToTotals, markOf, emptyChanges } from ".
 import { ghostOf } from "./ghosts.mjs";
 import { candleDeals, actsOf, serviceKind } from "./candle.mjs";
 import { findGroups, groupMarks, groupsInCandle } from "./groups.mjs";
+import { passerOf } from "./passers.mjs";
 import { readRegistry, mergeTokens, setPool } from "./registry.mjs";
 import { findLaunchPool } from "./discover.mjs";
 
@@ -189,6 +190,17 @@ export function bayView(key, store) {
       if (g) ghosts[h].push({ wallet: r.wallet, ...g, acts: actsOf(w.trades, asOf - h * 3_600_000), realized: r.realized_usd, realizedPartial: r.realized_unknown > 0.001 });
     }
   }
+  /* зашедшие и вышедшие внутри периода: их нет ни фигурой, ни среди ушедших */
+  const passers = Object.fromEntries(PERIOD_HOURS.map((h) => [h, []]));
+  for (const r of all) {
+    if (DEAD.has(r.wallet) || serviceKind(r.wallet, t.launchHook) || drawn.has(r.wallet) || r.balance >= t.supply * 0.001) continue;
+    const w = { balance: r.balance, trades: JSON.parse(r.trades), ntr: r.ntr };
+    for (const h of PERIOD_HOURS) {
+      const x = passerOf(w, asOf - h * 3_600_000, t.supply);
+      if (x) passers[h].push({ wallet: r.wallet, ...x, realized: r.realized_usd, realizedPartial: r.realized_unknown > 0.001 });
+    }
+  }
+  for (const list of Object.values(passers)) list.sort((a, b) => b.peak - a.peak);
   // связные кошельки по всему графу; контрагент с числом собственных связей больше HUB считается хабом (контракт запуска, раздача), а не кошельком
   const HUB = 20, outN = new Map(), inN = new Map();
   for (const k of store.loadLinks(t.address).keys()) {
@@ -213,7 +225,7 @@ export function bayView(key, store) {
   const links = [];
   for (const w of set) for (const e of store.linksOf(t.address, w)) if (e.src === w && set.has(e.dst)) links.push([e.src, e.dst, e.tokens, e.n]);
   return { key, symbol: t.symbol, name: t.name, address: t.address, supply: t.supply, built: true, cursor, price: last ? last.px : null, priceAt: last ? last.at : null,
-    asOf, changes, chain: t.chain ?? "robinhood", updatedAt: store.cursorAt(t.address), burnedPct: (burned / t.supply) * 100, hiddenN, hiddenPct, rows, ghosts, links };
+    asOf, changes, passers, chain: t.chain ?? "robinhood", updatedAt: store.cursorAt(t.address), burnedPct: (burned / t.supply) * 100, hiddenN, hiddenPct, rows, ghosts, links };
 }
 
 /** Связные кошельки: прямые контрагенты по переводам вне пула, с их текущей позицией. */
