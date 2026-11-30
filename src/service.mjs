@@ -5,6 +5,7 @@ import { makeClient } from "./resolver.mjs";
 import { ethUsdCoinbase } from "./price.mjs";
 import { blockClock, linearRate, runStream, exportRows, newState, stateFromRows, MINUTE_KEEP_MS } from "./stream.mjs";
 import { openStore } from "./store.mjs";
+import { openPgStore, dualStore } from "./pg-store.mjs";
 import { refreshSolana } from "./solana-service.mjs";
 import { PERIOD_HOURS, walletPeriod, addToTotals, markOf, emptyChanges } from "./changes.mjs";
 import { ghostOf } from "./ghosts.mjs";
@@ -37,9 +38,16 @@ export function loadConfig() {
   return cfg;
 }
 
-export function openDb() {
-  mkdirSync(root("data"), { recursive: true });
-  return openStore(root("data/positions.sqlite"));
+/**
+ * Хранилище по BALEEN_STORE: sqlite (по умолчанию) — только data/positions.sqlite; dual — пишет в обе базы, читает SQLite;
+ * dual-pg — пишет в обе, читает Postgres; pg — только Postgres (BALEEN_PG_URL). Порядок переезда: sqlite → dual → dual-pg → pg.
+ */
+export function openDb(mode = process.env.BALEEN_STORE || "sqlite") {
+  const lite = () => { mkdirSync(root("data"), { recursive: true }); return openStore(root("data/positions.sqlite")); };
+  if (mode === "sqlite") return lite();
+  if (mode === "pg") return openPgStore();
+  if (mode === "dual" || mode === "dual-pg") return dualStore(lite(), openPgStore(), { read: mode === "dual-pg" ? "pg" : "sqlite" });
+  throw new Error("BALEEN_STORE: ожидалось sqlite, dual, dual-pg или pg, а не " + mode);
 }
 
 const locks = new Map();
@@ -69,7 +77,7 @@ export async function refreshToken(key, { store, log = () => {}, upTo = null } =
     store = store ?? openDb();
     if (t.chain === "solana") {
       const res = await refreshSolana(t, store, { log });
-      if (own) store.db.close();
+      if (own) await store.close();
       return res;
     }
     const c = makeClient("robinhood");
@@ -78,16 +86,16 @@ export async function refreshToken(key, { store, log = () => {}, upTo = null } =
     const series = await ethUsdCoinbase(Date.parse("2026-08-01"), Date.now(), root("data/eth-usd.json"));
     const rate = linearRate(series);
     const clock = await blockClock(c, { from: t.startBlock - 100_000, to: head, step: 50_000, cachePath: root("data/anchors.json") });
-    const cursor = store.cursor(t.address);
-    const st = cursor ? stateFromRows(store.loadPositions(t.address), cursor) : newState();
-    st.last = store.getMeta(t.address, "last") ?? undefined;
-    for (const [h, o, hi, lo, c] of store.getMeta(t.address, "ohlc") ?? []) st.ohlc.set(h, [o, hi, lo, c]);
-    st.links = cursor ? store.loadLinks(t.address) : new Map();
-    for (const [a, v] of store.getMeta(t.address, "codes") ?? []) st.codes.set(a, !!v);
+    const cursor = await store.cursor(t.address);
+    const st = cursor ? stateFromRows(await store.loadPositions(t.address), cursor) : newState();
+    st.last = (await store.getMeta(t.address, "last")) ?? undefined;
+    for (const [h, o, hi, lo, c] of (await store.getMeta(t.address, "ohlc")) ?? []) st.ohlc.set(h, [o, hi, lo, c]);
+    st.links = cursor ? await store.loadLinks(t.address) : new Map();
+    for (const [a, v] of (await store.getMeta(t.address, "codes")) ?? []) st.codes.set(a, !!v);
     const from = cursor ? cursor + 1 : t.startBlock;
     if (from > head) return { mode: "none", head, sec: 0, calls: 0 };
     if (!t.poolId) await adoptLaunchPool(t, c, { head, from: cursor ? Math.max(t.startBlock, cursor - 1000) : t.startBlock, log });
-    const minutes = store.getMeta(t.address, "ohlc1m");
+    const minutes = await store.getMeta(t.address, "ohlc1m");
     for (const [m, o, hi, lo, c] of minutes ?? []) st.ohlc1m.set(m, [o, hi, lo, c]);
     if (cursor && !minutes) {
       // один раз: сделки за последние сутки с небольшим проигрываются в черновом состоянии, из него берутся только минутные свечи
@@ -103,19 +111,17 @@ export async function refreshToken(key, { store, log = () => {}, upTo = null } =
     const rows = exportRows(st, t);
     const ethUsd = rate(Date.now() - 60_000);
     // позиции, отметка о прочитанном блоке и служебные данные пишутся вместе: иначе после обрыва пропущенный участок не дочитался бы
-    store.atomic(() => {
-      store.savePositions(t.address, rows, head);
-      store.saveLinks(t.address, st.links);
-      store.setMeta(t.address, "codes", [...st.codes.entries()].map(([a, v]) => [a, v ? 1 : 0]));
-      if (st.last) store.setMeta(t.address, "last", st.last);
-      store.setMeta(t.address, "ohlc", [...st.ohlc.entries()].sort((a, b) => a[0] - b[0]).map(([h, c]) => [h, ...c]));
-      store.setMeta(t.address, "ohlc1m", [...st.ohlc1m.entries()].map(([m, c]) => [m, ...c]));
-      store.setMeta(t.address, "ethusd", ethUsd);
-    });
+    await store.saveState(t, { rows, block: head, links: st.links, meta: {
+      codes: [...st.codes.entries()].map(([a, v]) => [a, v ? 1 : 0]),
+      last: st.last,
+      ohlc: [...st.ohlc.entries()].sort((a, b) => a[0] - b[0]).map(([h, c]) => [h, ...c]),
+      ohlc1m: [...st.ohlc1m.entries()].map(([m, c]) => [m, ...c]),
+      ethusd: ethUsd,
+    } });
     const res = { mode: cursor ? "incremental" : "full", from, head, blocks: head - from + 1, sec: +((Date.now() - t0) / 1000).toFixed(1), calls: stats.calls, transfers: stats.transfers,
       swaps: stats.swaps, rows: rows.length, holders: rows.filter((r) => r.remaining > 0.001).length };
     log(JSON.stringify(res));
-    if (own) store.db.close();
+    if (own) await store.close();
     return res;
   } finally {
     locks.delete(key);
@@ -123,21 +129,21 @@ export async function refreshToken(key, { store, log = () => {}, upTo = null } =
 }
 
 /** Данные для страницы: токен, курсор, цена и все позиции. */
-export function tokenView(key, store) {
+export async function tokenView(key, store) {
   const cfg = loadConfig();
   const t = cfg.tokens[key];
   if (!t) return null;
-  const cursor = store.cursor(t.address);
+  const cursor = await store.cursor(t.address);
   if (!cursor) return { key, symbol: t.symbol, name: t.name, address: t.address, supply: t.supply, built: false };
-  const last = store.getMeta(t.address, "last");
+  const last = await store.getMeta(t.address, "last");
   let burned = 0;
-  const rows = store.loadPositions(t.address).filter((r) => { if (DEAD.has(r.wallet)) { burned += r.remaining; return false; } return true; }).map((r) => ({
+  const rows = (await store.loadPositions(t.address)).filter((r) => { if (DEAD.has(r.wallet)) { burned += r.remaining; return false; } return true; }).map((r) => ({
     wallet: r.wallet, balance: r.balance, remaining: r.remaining, priced: r.priced_amount, unpriced: r.unpriced_amount, cost: r.cost_usd,
     entry: r.entry_usd, entryAt: r.entry_at, realized: r.realized_usd, lots: JSON.parse(r.lots).length, inherited: JSON.parse(r.lots).some((l) => l[3]),
     computedAt: r.computed_at,
   }));
   return { key, symbol: t.symbol, name: t.name, address: t.address, supply: t.supply, built: true, burned, cursor, price: last ? last.px : null, priceAt: last ? last.at : null,
-    ethUsd: store.getMeta(t.address, "ethusd"), updatedAt: rows[0]?.computedAt ?? null, rows };
+    ethUsd: await store.getMeta(t.address, "ethusd"), updatedAt: rows[0]?.computedAt ?? null, rows };
 }
 
 /** Время последнего прихода или ухода переводом (коды 3 и 4), мс; нужно фильтрам движения. */
@@ -148,16 +154,16 @@ function lastTransfer(json) {
 }
 
 /** Данные Залива: кошельки от 0,1 % эмиссии (по остатку или по пику), с недавними сделками. */
-export function bayView(key, store) {
+export async function bayView(key, store) {
   const cfg = loadConfig();
   const t = cfg.tokens[key];
   if (!t) return null;
-  const cursor = store.cursor(t.address);
+  const cursor = await store.cursor(t.address);
   if (!cursor) return { key, symbol: t.symbol, built: false };
-  const last = store.getMeta(t.address, "last");
+  const last = await store.getMeta(t.address, "last");
   let burned = 0, hiddenPct = 0, hiddenN = 0;
   const rows = [];
-  const all = store.loadPositions(t.address);
+  const all = await store.loadPositions(t.address);
   /* периоды отсчитываются от последней сделки в данных (расписания обновления нет) */
   let asOf = last ? last.at : 0;
   for (const r of all) { const a = JSON.parse(r.acts); if (a.length && a[a.length - 1][0] > asOf) asOf = a[a.length - 1][0]; }
@@ -203,7 +209,7 @@ export function bayView(key, store) {
   for (const list of Object.values(passers)) list.sort((a, b) => b.peak - a.peak);
   // связные кошельки по всему графу; контрагент с числом собственных связей больше HUB считается хабом (контракт запуска, раздача), а не кошельком
   const HUB = 20, outN = new Map(), inN = new Map();
-  for (const k of store.loadLinks(t.address).keys()) {
+  for (const k of (await store.loadLinks(t.address)).keys()) {
     const [s, d] = k.split("|");
     if (s === d) continue;
     (outN.get(s) ?? outN.set(s, new Set()).get(s)).add(d);
@@ -223,82 +229,82 @@ export function bayView(key, store) {
   }
   const set = new Set(rows.map((r) => r.wallet));
   const links = [];
-  for (const w of set) for (const e of store.linksOf(t.address, w)) if (e.src === w && set.has(e.dst)) links.push([e.src, e.dst, e.tokens, e.n]);
+  for (const w of set) for (const e of await store.linksOf(t.address, w)) if (e.src === w && set.has(e.dst)) links.push([e.src, e.dst, e.tokens, e.n]);
   return { key, symbol: t.symbol, name: t.name, address: t.address, supply: t.supply, built: true, cursor, price: last ? last.px : null, priceAt: last ? last.at : null,
-    asOf, changes, passers, chain: t.chain ?? "robinhood", updatedAt: store.cursorAt(t.address), burnedPct: (burned / t.supply) * 100, hiddenN, hiddenPct, rows, ghosts, links };
+    asOf, changes, passers, chain: t.chain ?? "robinhood", updatedAt: await store.cursorAt(t.address), burnedPct: (burned / t.supply) * 100, hiddenN, hiddenPct, rows, ghosts, links };
 }
 
 /** Связные кошельки: прямые контрагенты по переводам вне пула, с их текущей позицией. */
-function linksFor(t, wallet, store) {
+async function linksFor(t, wallet, store) {
   const by = new Map();
-  for (const e of store.linksOf(t.address, wallet)) {
+  for (const e of await store.linksOf(t.address, wallet)) {
     const other = e.src === wallet ? e.dst : e.src;
     const x = by.get(other) ?? { wallet: other, sent: 0, sentN: 0, recv: 0, recvN: 0, first: e.first_sec, last: e.last_sec };
     if (e.src === wallet) { x.sent += e.tokens; x.sentN += e.n; } else { x.recv += e.tokens; x.recvN += e.n; }
     x.first = Math.min(x.first, e.first_sec); x.last = Math.max(x.last, e.last_sec);
     by.set(other, x);
   }
-  const out = [];
+  const out = [], pos = await store.positionsOf(t.address, [...by.keys()]);
   for (const x of by.values()) {
-    const p = store.db.prepare("select remaining, entry_usd, cost_usd, realized_usd from position where token = ? and wallet = ?").get(t.address, x.wallet);
+    const p = pos.get(x.wallet);
     out.push({ ...x, first: x.first * 1000, last: x.last * 1000, remaining: p ? p.remaining : null, entry: p ? p.entry_usd : null, realized: p ? p.realized_usd : null });
   }
   return out.sort((a, b) => b.sent + b.recv - (a.sent + a.recv)).slice(0, 60);
 }
 
 /** Данные окна «Сделки кошелька»: позиция, сделки (последние 400) и часовые свечи токена. */
-export function tradesView(key, addr, store) {
+export async function tradesView(key, addr, store) {
   const cfg = loadConfig();
   const t = cfg.tokens[key];
-  const r = store.db.prepare("select * from position where token = ? and wallet = ?").get(t.address, normAddr(addr));
+  const r = await store.position(t.address, normAddr(addr));
   if (!r) return null;
-  const last = store.getMeta(t.address, "last");
+  const last = await store.getMeta(t.address, "last");
   return {
     key, symbol: t.symbol, name: t.name, supply: t.supply, address: r.wallet, price: last ? last.px : null, priceAt: last ? last.at : null,
     position: { balance: r.balance, remaining: r.remaining, priced: r.priced_amount, unpriced: r.unpriced_amount, cost: r.cost_usd, entry: r.entry_usd, entryAt: r.entry_at, realized: r.realized_usd,
       lots: JSON.parse(r.lots).map(([amt, px, at, inh]) => ({ amt, px, at, inherited: !!inh })) },
     ntr: r.ntr,
     trades: JSON.parse(r.trades).map(([sec, code, tokens, px, peer]) => ({ t: sec * 1000, kind: ["", "buy", "sell", "in", "out"][code], tokens, px, peer })),
-    links: linksFor(t, r.wallet, store),
-    candles: store.getMeta(t.address, "ohlc") ?? [],
+    links: await linksFor(t, r.wallet, store),
+    candles: (await store.getMeta(t.address, "ohlc")) ?? [],
   };
 }
 
-const dealPositions = (token, store) => store.loadPositions(token).map((r) => ({ wallet: r.wallet, trades: JSON.parse(r.trades || "[]"), ntr: r.ntr }));
+const dealPositions = async (token, store) => (await store.loadPositions(token)).map((r) => ({ wallet: r.wallet, trades: JSON.parse(r.trades || "[]"), ntr: r.ntr }));
 /* группы ищутся по всей истории и держатся до следующего расчёта токена */
 const groupCache = new WeakMap();
-function tokenGroups(t, store, positions = null) {
+async function tokenGroups(t, store, positions = null) {
   const token = t.address;
-  const byToken = groupCache.get(store) ?? groupCache.set(store, new Map()).get(store), at = store.cursorAt(token), cached = byToken.get(token);
+  const byToken = groupCache.get(store) ?? groupCache.set(store, new Map()).get(store), at = await store.cursorAt(token), cached = byToken.get(token);
   if (cached && cached.at === at) return cached.groups;
-  const groups = findGroups((positions ?? dealPositions(token, store)).filter((p) => !serviceKind(p.wallet, t.launchHook)));
+  const groups = findGroups((positions ?? await dealPositions(token, store)).filter((p) => !serviceKind(p.wallet, t.launchHook)));
   byToken.set(token, { at, groups });
   return groups;
 }
 
 /** Сделки всех кошельков за интервал одной свечи (не длиннее суток) или null. */
-export function candleDealsView(key, from, to, store) {
+export async function candleDealsView(key, from, to, store) {
   const cfg = loadConfig();
   const t = cfg.tokens[key];
   if (!t || !(from > 0) || !(to > from) || to - from > 86_400_000) return null;
-  const positions = dealPositions(t.address, store);
+  const positions = await dealPositions(t.address, store);
   const deals = candleDeals(positions, from, to, (wallet) => serviceKind(wallet, t.launchHook));
-  const { summaries, of } = groupsInCandle(tokenGroups(t, store, positions), from, to);
+  const { summaries, of } = groupsInCandle(await tokenGroups(t, store, positions), from, to);
   for (const w of deals.wallets) if (of.has(w.wallet)) w.group = of.get(w.wallet);
   return { ...deals, groups: summaries };
 }
 
-export function candlesView(key, store) {
+export async function candlesView(key, store) {
   const cfg = loadConfig();
   const t = cfg.tokens[key];
   if (!t) return null;
-  return { key, candles: store.getMeta(t.address, "ohlc") ?? [], minutes: store.getMeta(t.address, "ohlc1m") ?? [], groups: groupMarks(tokenGroups(t, store)) };
+  return { key, candles: (await store.getMeta(t.address, "ohlc")) ?? [], minutes: (await store.getMeta(t.address, "ohlc1m")) ?? [], groups: groupMarks(await tokenGroups(t, store)) };
 }
 
-export function walletView(key, addr, store) {
+export async function walletView(key, addr, store) {
   const cfg = loadConfig();
   const t = cfg.tokens[key];
-  const r = store.db.prepare("select * from position where token = ? and wallet = ?").get(t.address, normAddr(addr));
+  const r = await store.position(t.address, normAddr(addr));
   if (!r) return null;
   return { wallet: r.wallet, balance: r.balance, remaining: r.remaining, cost: r.cost_usd, entry: r.entry_usd, entryAt: r.entry_at, realized: r.realized_usd,
     unpriced: r.unpriced_amount, lots: JSON.parse(r.lots).map(([amt, px, at, inh]) => ({ amt, px, at, inherited: !!inh })) };
