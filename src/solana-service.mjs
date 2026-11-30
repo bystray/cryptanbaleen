@@ -16,13 +16,23 @@ async function geckoHours(pool) {
   return list.map(([t, open]) => [t * 1000, open]).sort((a, b) => a[0] - b[0]);
 }
 
-export async function rates(t, fromMs) {
-  const sources = new Map([[USDC, () => 1]]);
-  const sol = linearRate(await ethUsdCoinbase(fromMs - 7_200_000, Date.now(), root("data/sol-usd.json"), "SOL-USD"));
-  sources.set(WSOL, sol);
+/** Часовые ряды курсов: SOL из свечей Coinbase и котировки из GeckoTerminal. Возвращает {sol, quotes: {mint: series}}. */
+export async function rateSeries(t, fromMs) {
+  const sol = await ethUsdCoinbase(fromMs - 7_200_000, Date.now(), root("data/sol-usd.json"), "SOL-USD");
+  const quotes = {};
   for (const [mint, q] of Object.entries(t.quotes ?? {})) {
     const series = await geckoHours(q.geckoPool);
     if (series[0][0] > fromMs) throw new Error(`свечи ${q.name} начинаются позже первой сделки токена`);
+    quotes[mint] = series;
+  }
+  return { sol, quotes };
+}
+
+/** Курс токена в долларах по рядам rateSeries: usdOf(mint, ms) или null для незнакомого. */
+export function usdFromSeries({ sol, quotes }) {
+  const sources = new Map([[USDC, () => 1]]);
+  sources.set(WSOL, linearRate(sol));
+  for (const [mint, series] of Object.entries(quotes)) {
     const lin = linearRate(series), last = series[series.length - 1];
     // свеча текущего часа может ещё не появиться: не дольше трёх часов держим последнюю цену
     sources.set(mint, (ms) => (ms >= last[0] && ms < last[0] + 3 * 3_600_000 ? last[1] : lin(ms)));
@@ -30,8 +40,12 @@ export async function rates(t, fromMs) {
   return (mint, ms) => (sources.has(mint) ? sources.get(mint)(ms) : null);
 }
 
+export async function rates(t, fromMs) {
+  return usdFromSeries(await rateSeries(t, fromMs));
+}
+
 /** Балансы всех владельцев на цепи одним запросом (по обеим программам токенов). */
-async function chainBalances(sol, mint) {
+export async function chainBalances(sol, mint) {
   const ABC = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
   const b58 = (buf) => { let n = BigInt("0x" + buf.toString("hex")), s = ""; while (n > 0n) { s = ABC[Number(n % 58n)] + s; n /= 58n; } for (const x of buf) { if (x) break; s = "1" + s; } return s; };
   const out = new Map();
