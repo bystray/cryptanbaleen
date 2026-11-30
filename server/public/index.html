@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Позиции держателей — Robinhood Chain</title>
+<title>Позиции держателей</title>
 <style>
   :root { --bg:#f6f7f9; --card:#fff; --ink:#15181d; --mute:#6a7280; --line:#e3e6eb; --accent:#2f6bff; --up:#0e9f6e; --down:#d64545; --warn:#b7791f; }
   @media (prefers-color-scheme: dark) { :root { --bg:#0f1216; --card:#171b21; --ink:#e8ebf0; --mute:#8b94a3; --line:#262c35; --accent:#6c93ff; --up:#34d399; --down:#f87171; --warn:#e0a84a; } }
@@ -17,6 +17,7 @@
   .tab[aria-selected="true"] { border-color:var(--accent); color:var(--accent); font-weight:600; }
   .tab:disabled { opacity:.45; cursor:default; }
   main { padding:16px 24px 40px; max-width:1280px; margin:0 auto; }
+  .bar .tid { color:var(--ink); } .bar h2 { font-size:18px; margin:0; }
   .bar { display:flex; flex-wrap:wrap; align-items:center; gap:10px 16px; margin:4px 0 14px; color:var(--mute); }
   button.act { padding:7px 14px; border:1px solid var(--accent); background:var(--accent); color:#fff; border-radius:8px; cursor:pointer; font:inherit; }
   button.act:disabled { opacity:.6; cursor:wait; }
@@ -77,6 +78,7 @@
 </main>
 <aside id="side"></aside>
 <script src="/gate.js"></script>
+<script src="/token-id.js"></script>
 <script>
 const $ = (s) => document.querySelector(s);
 const nf = (d = 0) => new Intl.NumberFormat("ru-RU", { maximumFractionDigits: d, minimumFractionDigits: d });
@@ -95,6 +97,7 @@ async function api(path, opt) { const r = await fetch(path, opt); const j = awai
 
 async function init() {
   const list = await api("/api/tokens");
+  state.list = list;
   $("#tabs").innerHTML = list.map((t) => `<button class="tab" role="tab" data-k="${t.key}" ${t.built ? "" : "disabled title=\"данные ещё не собраны\""}>${t.symbol}</button>`).join("");
   $("#tabs").onclick = (e) => { const b = e.target.closest(".tab"); if (b && !b.disabled) load(b.dataset.k); };
   const first = list.find((t) => t.built);
@@ -129,7 +132,14 @@ function render() {
   const median = sorted.length ? sorted[sorted.length >> 1].entry : null;
   const top10 = hold.slice().sort((a, b) => b.remaining - a.remaining).slice(0, 10).reduce((s, r) => s + r.share, 0);
   const realizedTot = rowsAll.reduce((s, r) => s + r.realized, 0);
-  $("#bar").innerHTML = `<span>Блок ${nf(0).format(d.cursor)} · пересчитано ${ago(d.updatedAt)} · ${d.name} <span class="mute">${short(d.address)}</span></span>`;
+  $("#bar").innerHTML = `<span>Блок ${nf(0).format(d.cursor)} · пересчитано ${ago(d.updatedAt)}</span>`;
+  const info = state.list.find((t) => t.key === state.key);
+  if (info) {
+    const title = document.createElement("h2");
+    title.textContent = d.name;
+    $("#bar").prepend(window.tokenId(info, title));
+    document.title = "Позиции держателей " + d.symbol + " — " + window.tokenChainName(info.chain);
+  }
   $("#cards").innerHTML = [
     ["Цена сейчас", price(p), "по последней сделке пула · " + ago(d.priceAt ? new Date(d.priceAt).toISOString() : null)],
     ["Держателей", nf(0).format(hold.length), `с историей: ${nf(0).format(rowsAll.length)}` + (d.burned > 1 ? `, сожжено ${nf(1).format(d.burned / d.supply * 100)}% предложения` : "")],

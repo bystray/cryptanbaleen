@@ -5,6 +5,7 @@ import { fileURLToPath } from "node:url";
 import { loadConfig, openDb, refreshToken, tokenView, walletView, bayView, tradesView, candlesView, candleDealsView, baseTokens, REGISTRY_FILE } from "../src/service.mjs";
 import { adminList, handleAdmin, makeJobs, makeAdder } from "../src/admin.mjs";
 import { discover } from "../src/discover.mjs";
+import { makeIcons } from "../src/icons.mjs";
 import { makeClient } from "../src/resolver.mjs";
 import { position, makeCtx } from "../src/position.mjs";
 import { ethUsdCoinbase, makeRate } from "../src/price.mjs";
@@ -17,12 +18,13 @@ const store = openDb();
 /* список читается заново на каждый запрос: администратор меняет его на ходу */
 const tokens = () => loadConfig().tokens;
 const findToken = (key) => { const all = tokens(); return Object.hasOwn(all, key ?? "") ? all[key] : null; };
+const icons = makeIcons(root("data/icons"));
 const jobs = makeJobs((key) => refreshToken(key, { store }));
 const adder = makeAdder((address) => { const { manager, launchHook } = loadConfig(); return discover(address, { manager, launchHook }); });
 const gate = makeGate(loadGateConfig(root("config/gate.json")), { secret: gateSecret(root("data/gate-secret")), refreshKey: serviceKey(root("data/refresh-header")),
   isPublic: (key) => findToken(key)?.public === true, admins: adminList(root("data/admin.json")) });
 /* адреса, отдающие или меняющие данные одного токена из ?key= */
-const TOKEN_API = new Set(["/api/token", "/api/bay", "/api/candles", "/api/candle", "/api/candle-wallets", "/api/trades", "/api/wallet", "/api/refresh", "/api/walkback"]);
+const TOKEN_API = new Set(["/api/icon", "/api/token", "/api/bay", "/api/candles", "/api/candle", "/api/candle-wallets", "/api/trades", "/api/wallet", "/api/refresh", "/api/walkback"]);
 
 const json = (res, code, body) => {
   res.writeHead(code, { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" });
@@ -62,7 +64,13 @@ createServer(async (req, res) => {
     if (u.pathname === "/api/tokens") {
       const admin = gate.isAdmin(req);
       return json(res, 200, Object.values(tokens()).filter((t) => t.public || admin)
-        .map((t) => ({ key: t.key, symbol: t.symbol + (t.public ? "" : " (скрыт)"), name: t.name, built: store.cursor(t.address) != null })));
+        .map((t) => ({ key: t.key, symbol: t.symbol + (t.public ? "" : " (скрыт)"), name: t.name, chain: t.chain ?? "robinhood", address: t.address, built: store.cursor(t.address) != null })));
+    }
+    if (u.pathname === "/api/icon") {
+      const icon = await icons(findToken(u.searchParams.get("key")));
+      if (!icon) return json(res, 404, { error: "нет иконки" });
+      res.writeHead(200, { "content-type": icon.type, "x-content-type-options": "nosniff", "cache-control": "private, max-age=3600" });
+      return res.end(icon.body);
     }
     if (u.pathname === "/api/token") {
       const v = tokenView(u.searchParams.get("key"), store);

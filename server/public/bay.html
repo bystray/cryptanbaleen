@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Залив — Robinhood Chain</title>
+<title>Залив</title>
 <style>
   :root { --bg-page:#f6f7f9; --bg-surface:#fff; --surface-1:#fff; --text-primary:#15181d; --text-secondary:#454c58; --text-muted:#6a7280; --border:#e3e6eb; --border-strong:#c9cfd8; --accent:#2f6bff;
     --buy:#1D9E75; --sell:#E24B4A; --warn:#9A6B00; --shadow-2:0 4px 14px rgba(20,30,60,.18); }
@@ -22,12 +22,13 @@
   .chip[aria-pressed="true"] { border-color:var(--accent); color:var(--accent); }
   .lm-bay-hd { position:sticky; top:0; z-index:14; display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:4px 8px; margin:0 0 4px; padding:4px 0; background:var(--bg-page); }
   .lm-bay-hd h2 { margin:0; }
+  .lm-bay-hd .tid { margin-right:auto; }
   .lm-bay-seg { display:inline-flex; flex:none; border:1px solid var(--border-strong); border-radius:8px; overflow:hidden; }
   .lm-bay-seg button { all:unset; cursor:pointer; box-sizing:border-box; min-width:44px; height:38px; padding:0 10px; display:inline-flex; align-items:center; justify-content:center; border-right:1px solid var(--border); font-size:14px; color:var(--text-secondary); white-space:nowrap; }
   .lm-bay-seg button:last-child { border-right:0; } .lm-bay-seg button:hover { color:var(--text-primary); }
   .lm-bay-seg button[aria-pressed="true"] { background:color-mix(in srgb, var(--accent) 12%, transparent); color:var(--accent); }
   .lm-bay-seg button:focus-visible { outline:2px solid var(--accent); outline-offset:-2px; }
-  @media (max-width:560px) { .lm-bay-hd h2 { font-size:17px; } .lm-bay-seg { flex:1 1 100%; order:1; } .lm-bay-seg button { flex:1 1 0; min-width:0; padding:0 4px; height:42px; } }
+  @media (max-width:560px) { .lm-bay-hd h2 { font-size:17px; } .lm-bay-hd .tid { flex:1 1 0; } .lm-bay-seg { flex:1 1 100%; order:1; } .lm-bay-seg button { flex:1 1 0; min-width:0; padding:0 4px; height:42px; } }
   .lm-bay-list { position:relative; margin-top:12px; border:1px solid var(--border); border-radius:8px; padding:4px 0; background:var(--bg-surface); }
   .lm-bay-row { display:grid; grid-template-columns:96px 72px minmax(0,1fr); gap:12px; padding:8px 16px; border-top:1px solid var(--border); align-items:center; }
   .lm-bay-row.lm-bay-head { border-top:0; font-size:12px; color:var(--text-muted); padding-top:4px; padding-bottom:4px; }
@@ -179,6 +180,7 @@
 </header>
 <main id="main"><p class="muted">Загрузка…</p></main>
 <script src="/gate.js"></script>
+<script src="/token-id.js"></script>
 <script type="module">
 import { bayFigure, bayW, bayMechW, setBayHintHead, setBayHintExtra, showBayHint, hideBayHint } from "/bay-fig.js";
 import { openWalletModal } from "/wallet-modal.js";
@@ -525,6 +527,7 @@ function renderChart(panel, raw, hours) {
 
 async function init() {
   const list = await api("/api/tokens");
+  ST.list = list;
   $("#tabs").innerHTML = list.map((t) => `<button class="tab" data-k="${t.key}" ${t.built ? "" : "disabled"}>${t.symbol}</button>`).join("");
   $("#tabs").onclick = (e) => { const b = e.target.closest(".tab"); if (b && !b.disabled) load(b.dataset.k); };
   load(ST.key || (list.find((t) => t.built) || {}).key);
@@ -944,7 +947,9 @@ function render() {
   for (const g of d.ghosts?.[ST.hours] || []) figureActsMap.set(g.wallet, g.acts ?? []);
   for (const r of d.rows) figureActsMap.set(r.wallet, r.acts);
   const hd = el("div", "lm-bay-hd");
-  hd.appendChild(el("h2", null, "Залив " + d.symbol));
+  const info = ST.list.find((t) => t.key === ST.key), title = el("h2", null, "Залив " + d.symbol);
+  hd.appendChild(info ? window.tokenId(info, title) : title);
+  if (info) document.title = "Залив " + d.symbol + " — " + window.tokenChainName(info.chain);
   if (d.built) {
     const seg = el("div", "lm-bay-seg");
     seg.setAttribute("role", "group"); seg.setAttribute("aria-label", "Период");
