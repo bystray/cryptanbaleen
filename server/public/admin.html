@@ -20,10 +20,10 @@
   code { font-size:12px; overflow-wrap:anywhere; }
   button { min-height:40px; padding:6px 14px; border:1px solid var(--border-strong); border-radius:8px; background:var(--bg-surface); color:var(--text-primary); font:inherit; cursor:pointer; }
   button:disabled { opacity:.6; cursor:progress; } button.main { border-color:var(--accent); color:var(--accent); } button.danger { border-color:var(--sell); color:var(--sell); }
-  form { display:grid; grid-template-columns:repeat(auto-fit,minmax(220px,1fr)); gap:8px 12px; }
-  label { display:flex; flex-direction:column; gap:3px; font-size:13px; color:var(--text-muted); }
-  label.wide, .wide { grid-column:1 / -1; }
-  input, select, textarea { min-height:40px; padding:6px 10px; border:1px solid var(--border-strong); border-radius:8px; background:var(--bg-surface); color:var(--text-primary); font:inherit; font-size:16px; }
+  form { display:flex; flex-direction:column; gap:8px; }
+  label { font-size:13px; color:var(--text-muted); } #address { flex:1 1 260px; min-width:0; }
+  summary { cursor:pointer; padding:4px 0; } ul { margin:4px 0; padding-left:18px; } .wide { flex:1 1 100%; }
+  input { min-height:40px; padding:6px 10px; border:1px solid var(--border-strong); border-radius:8px; background:var(--bg-surface); color:var(--text-primary); font:inherit; font-size:16px; }
   [hidden] { display:none !important; }
 </style>
 </head>
@@ -32,25 +32,15 @@
 <main>
   <p id="msg" role="status">Загрузка…</p>
   <div id="panel" hidden>
-    <div id="list"></div>
     <h2>Добавить токен</h2>
-    <p class="muted">Новый токен скрыт: сначала посчитайте его, проверьте на «Заливе» и только потом покажите на главной.</p>
     <form id="add" class="card" autocomplete="off">
-      <label>Сеть<select name="chain"><option value="robinhood">Robinhood Chain</option><option value="solana">Solana</option></select></label>
-      <label>Ключ в адресе страницы<input name="key" required placeholder="mytoken"></label>
-      <label>Символ<input name="symbol" required></label>
-      <label>Название<input name="name" required></label>
-      <label class="wide">Адрес токена<input name="address" required spellcheck="false"></label>
-      <label>Decimals<input name="decimals" required inputmode="numeric"></label>
-      <label>Эмиссия, целых токенов<input name="supply" required inputmode="numeric"></label>
-      <label class="wide" data-chain="robinhood">poolId пула Uniswap v4<input name="poolId" spellcheck="false"></label>
-      <label data-chain="robinhood">Начальный блок<input name="startBlock" inputmode="numeric"></label>
-      <label data-chain="robinhood">Кривая запуска, если есть<input name="curve" spellcheck="false"></label>
-      <label data-chain="robinhood">Кривая: первый блок<input name="curveFrom" inputmode="numeric"></label>
-      <label data-chain="robinhood">Кривая: последний блок<input name="curveTo" inputmode="numeric"></label>
-      <label class="wide" data-chain="solana">Котировки в JSON, если пара не к SOL или USDC<textarea name="quotes" rows="3" spellcheck="false" placeholder='{"адрес": {"name": "…", "geckoPool": "…"}}'></textarea></label>
-      <div class="wide row"><button class="main" type="submit">Добавить</button><span id="addmsg" role="status"></span></div>
+      <label for="address">Адрес токена Robinhood Chain или Solana</label>
+      <div class="row"><input id="address" name="address" required spellcheck="false" placeholder="0x… или адрес Solana"><button class="main" type="submit">Добавить</button></div>
+      <div id="addmsg" class="muted" role="status">Остальные настройки найдутся сами. Новый токен скрыт: проверьте его на «Заливе» и только потом покажите на главной.</div>
     </form>
+    <div id="pending"></div>
+    <h2>Токены</h2>
+    <div id="list"></div>
   </div>
 </main>
 <script src="/gate.js"></script>
@@ -58,7 +48,8 @@
 const $ = (s) => document.querySelector(s);
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
 const stamp = (ms) => new Date(ms).toLocaleString("ru-RU", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
-let tokens = [], removing = null, timer = 0;
+let tokens = [], pending = [], removing = null, timer = 0;
+const opened = new Set(); // раскрытые настройки переживают перерисовку списка
 
 async function api(action, body) {
   const r = await fetch("/api/admin/" + action, body === undefined ? undefined : { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
@@ -67,7 +58,7 @@ async function api(action, body) {
   return j;
 }
 async function act(action, body, note) {
-  try { tokens = (await api(action, body)).tokens; note.textContent = ""; paint(); return true; }
+  try { ({ tokens, pending } = await api(action, body)); note.textContent = ""; paint(); return true; }
   catch (e) { note.className = "err"; note.textContent = e.message; return false; }
 }
 const button = (text, cls, onclick) => { const b = el("button", cls, text); b.type = "button"; b.onclick = onclick; return b; };
@@ -80,6 +71,16 @@ function card(t) {
   if (t.verify) state.push("сверка балансов с сетью: " + t.verify.matched + " из " + t.verify.holders);
   if (t.job?.running) state.push("идёт расчёт с " + stamp(t.job.startedAt));
   box.appendChild(el("div", "muted", state.join(" · ")));
+  if (t.settings) {
+    const found = el("details", "muted"), ul = el("ul");
+    found.appendChild(el("summary", null, "Найденные настройки" + (t.notes.length ? " и замечания: " + t.notes.length : "")));
+    for (const n of t.notes) ul.appendChild(el("li", null, n));
+    for (const [k, v] of Object.entries(t.settings)) if (v !== undefined) { const li = el("li"); li.append(k + ": ", el("code", null, typeof v === "object" ? JSON.stringify(v) : String(v))); ul.appendChild(li); }
+    found.appendChild(ul);
+    found.open = opened.has(t.key);
+    found.ontoggle = () => { if (found.open) opened.add(t.key); else opened.delete(t.key); };
+    box.appendChild(found);
+  }
   if (t.job?.error) box.appendChild(el("div", "err", "Последний расчёт не удался: " + t.job.error));
   const actions = el("div", "row");
   const calc = button(t.job?.running ? "Считается…" : t.built ? "Обновить" : "Посчитать", "main", () => act("refresh", { key: t.key }, note));
@@ -100,10 +101,23 @@ function card(t) {
   return box;
 }
 
+function pendingCard(p) {
+  const box = el("div", "card");
+  box.appendChild(el("code", null, p.address));
+  if (!p.error) box.appendChild(el("div", "muted", "Ищу настройки с " + stamp(p.startedAt) + ". Обычно это до трёх минут, страницу можно закрыть. Потом расчёт начнётся сам."));
+  else {
+    const note = el("div", "err"), row = el("div", "row");
+    row.append(button("Повторить", "main", () => act("add", { address: p.address }, note)), button("Убрать", null, () => act("dismiss", { address: p.address }, note)));
+    box.append(el("div", "err", "Не добавлен: " + p.error), row, note);
+  }
+  return box;
+}
+
 function paint() {
+  $("#pending").replaceChildren(...pending.map(pendingCard));
   $("#list").replaceChildren(...tokens.map(card));
   clearTimeout(timer);
-  if (tokens.some((t) => t.job?.running)) timer = setTimeout(load, 3000);
+  if (tokens.some((t) => t.job?.running) || pending.some((p) => !p.error)) timer = setTimeout(load, 3000);
 }
 
 async function load() {
@@ -111,7 +125,7 @@ async function load() {
     const s = await api("state");
     $("#msg").className = "muted"; $("#msg").textContent = "Вход: " + s.address;
     $("#panel").hidden = false;
-    tokens = s.tokens;
+    ({ tokens, pending } = s);
     /* пока вводят подтверждение удаления, список не перерисовывается */
     if (removing) timer = setTimeout(load, 3000); else paint();
   } catch (e) {
@@ -121,18 +135,11 @@ async function load() {
   }
 }
 
-const form = $("#add");
-const chainFields = () => { for (const l of form.querySelectorAll("[data-chain]")) l.hidden = l.dataset.chain !== form.chain.value; };
-form.chain.onchange = chainFields;
-chainFields();
-form.onsubmit = async (e) => {
+$("#add").onsubmit = async (e) => {
   e.preventDefault();
-  const f = Object.fromEntries(new FormData(form)), note = $("#addmsg");
-  const body = { ...f, decimals: f.decimals.trim() === "" ? null : Number(f.decimals), supply: Number(f.supply.replace(/\s/g, "")), startBlock: Number(f.startBlock), curveRange: [Number(f.curveFrom), Number(f.curveTo)] };
-  try { body.quotes = f.chain === "solana" && f.quotes.trim() ? JSON.parse(f.quotes) : undefined; }
-  catch { note.className = "err"; note.textContent = "Котировки: это не JSON"; return; }
-  if (body.decimals === null) body.decimals = -1;
-  if (await act("add", body, note)) { form.reset(); chainFields(); note.className = "ok"; note.textContent = "Добавлен. Теперь нажмите «Посчитать» в списке выше."; }
+  const form = e.target, note = $("#addmsg");
+  note.className = "muted";
+  if (await act("add", { address: form.address.value.trim() }, note)) { form.reset(); note.textContent = "Принято: ход поиска виден ниже."; }
 };
 load();
 </script>

@@ -7,7 +7,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { readRegistry, mergeTokens, parseToken, addToken, setVisible, removeToken } from "../src/registry.mjs";
-import { adminList, handleAdmin, makeJobs } from "../src/admin.mjs";
+import { adminList, handleAdmin, makeJobs, makeAdder } from "../src/admin.mjs";
 import { loadGateConfig, makeGate } from "../src/gate.mjs";
 import { openStore } from "../src/store.mjs";
 import { signHash, personalHash, addressOf, mul, G } from "../src/evm-sig.mjs";
@@ -72,7 +72,8 @@ test("/api/admin: без входа 401, чужой кошелёк 403, адми
   writeFileSync(adminFile, JSON.stringify({ admins: [addressOf(mul(G, dAdmin))] }));
   const store = openStore(join(dir, "db.sqlite"));
   const gate = makeGate(loadGateConfig(fileURLToPath(new URL("../config/gate.json", import.meta.url))), { secret: "t", admins: adminList(adminFile), balanceOf: async () => 0n });
-  const ctx = { gate, isAdmin: gate.isAdmin, tokens: () => mergeTokens(base, readRegistry(registryFile)), base: () => base, registryFile, store, jobs: makeJobs(async () => ({})) };
+  const ctx = { gate, isAdmin: gate.isAdmin, tokens: () => mergeTokens(base, readRegistry(registryFile)), base: () => base, registryFile, store, jobs: makeJobs(async () => ({})),
+    adder: makeAdder(async (address) => { const { key, ...token } = good; return { token: { ...token, address }, notes: [] }; }) };
   const send = (res, code, body) => { res.writeHead(code, { "content-type": "application/json" }); res.end(JSON.stringify(body)); };
   const srv = createServer(async (req, res) => {
     const u = new URL(req.url, "http://x");
@@ -108,8 +109,10 @@ test("/api/admin: без входа 401, чужой кошелёк 403, адми
     assert.equal((await call("/api/admin/add", { cookie: admin, body: good, headers: { origin: "https://evil.example" } })).code, 403);
     assert.equal((await call("/api/admin/add", { cookie: admin, body: good, headers: { "content-type": "text/plain" } })).code, 403);
     assert.equal(Object.keys(readRegistry(registryFile).added).length, 0);
-    assert.equal((await call("/api/admin/add", { cookie: admin, body: good, headers: { origin: "http://127.0.0.1:" + port } })).code, 200);
-    const early = await call("/api/admin/visible", { cookie: admin, body: { key: "newone", visible: true } });
+    assert.equal((await call("/api/admin/add", { cookie: admin, body: { address: good.address }, headers: { origin: "http://127.0.0.1:" + port } })).code, 200);
+    await new Promise((r) => setImmediate(r));
+    assert.deepEqual(Object.keys(readRegistry(registryFile).added), ["new"], "ключ берётся из символа");
+    const early = await call("/api/admin/visible", { cookie: admin, body: { key: "new", visible: true } });
     assert.equal(early.code, 400, "непосчитанный токен на главную не выводится");
     assert.equal((await call("/api/refresh", { cookie: admin })).code, 200, "администратору порог по токену не нужен");
     assert.equal((await call("/api/refresh", { cookie: user })).code, 403);

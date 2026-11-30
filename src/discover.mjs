@@ -1,0 +1,194 @@
+// Настройки токена по одному адресу. Robinhood Chain — всё из самой цепи; Solana — decimals и эмиссия из цепи,
+// название и пулы из GeckoTerminal. Что найти или посчитать нельзя, объясняется ошибкой, а не подставляется наугад.
+import { keccak256 } from "./evm-sig.mjs";
+import { CURVE_BUY, CURVE_SELL, V4_SWAP } from "./price.mjs";
+import { makeClient } from "./resolver.mjs";
+import { RegistryError } from "./registry.mjs";
+import { makeSolana } from "./solana-load.mjs";
+import { USDC, WSOL } from "./solana-stream.mjs";
+
+const SPAN = 10_000_000; // больше узел Robinhood Chain за один запрос не отдаёт
+const topic = (s) => "0x" + keccak256(s).toString("hex");
+const INITIALIZE = topic("Initialize(bytes32,address,address,uint24,int24,address,uint160,int24)");
+const TRANSFER = topic("Transfer(address,address,uint256)");
+const ZERO_TOPIC = "0x" + "0".repeat(64);
+const pad = (a) => "0x" + "0".repeat(24) + a.slice(2);
+const hex = (n) => "0x" + n.toString(16);
+const block = (l) => parseInt(l.blockNumber, 16);
+/* курс ETH/USD в расчёте начинается с этой даты (service.mjs) */
+const RATE_FROM = Date.parse("2026-08-01");
+const EVM = /^0x[0-9a-fA-F]{40}$/, BASE58 = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/;
+const fail = (text) => { throw new RegistryError(text); };
+
+export function chainOf(address) {
+  if (EVM.test(address)) return "robinhood";
+  if (BASE58.test(address)) return "solana";
+  return fail("адрес не распознан: нужен адрес токена Robinhood Chain (0x…) или Solana");
+}
+
+/** Название и символ страницы вставляют в разметку: лишние знаки убираются. */
+export function cleanNames(symbol, name, address) {
+  const s = String(symbol ?? "").normalize("NFKC").replace(/[^A-Za-z0-9$._\/-]/g, "").slice(0, 16).toUpperCase() || address.replace(/^0x/, "").slice(0, 6).toUpperCase();
+  const n = String(name ?? "").normalize("NFKC").replace(/[^\p{L}\p{N} $._\/()+-]/gu, "").replace(/\s+/g, " ").trim().slice(0, 40) || s;
+  return { symbol: s, name: n };
+}
+
+/** Ключ для адреса страницы из символа; занятый получает номер. */
+export function freeKey(symbol, taken) {
+  let base = symbol.toLowerCase().replace(/[^a-z0-9]/g, "").slice(0, 16);
+  if (base.length < 2) base = "token" + base;
+  for (let i = 1; ; i++) {
+    const key = i === 1 ? base : base + i;
+    if (!taken.has(key) && key !== "constructor" && key !== "prototype" && key !== "all") return key;
+  }
+}
+
+/** Строка из ответа eth_call: обычная ABI-строка или старый bytes32. */
+export function abiString(data) {
+  const b = Buffer.from(String(data || "").slice(2), "hex");
+  if (b.length === 32) return b.toString("utf8").replace(/\0+$/, "");
+  if (b.length < 64) return "";
+  const at = Number(BigInt("0x" + b.subarray(0, 32).toString("hex")));
+  const len = Number(BigInt("0x" + b.subarray(at, at + 32).toString("hex")));
+  return b.subarray(at + 32, at + 32 + len).toString("utf8");
+}
+
+/** Все события за диапазон: окнами, при переполнении окно делится пополам. */
+async function logs(c, filter, from, to) {
+  const windows = [];
+  for (let lo = from; lo <= to; lo += SPAN) windows.push([lo, Math.min(to, lo + SPAN - 1)]);
+  const read = async (lo, hi) => {
+    let r = null;
+    try { r = await c.call("eth_getLogs", [{ ...filter, fromBlock: hex(lo), toBlock: hex(hi) }], 6); }
+    catch (e) { if (!e.rpc || hi - lo < 500) throw e; }
+    if (r && r.length < 10_000) return r;
+    if (hi - lo < 1) return r ?? [];
+    const mid = (lo + hi) >> 1;
+    return [...await read(lo, mid), ...await read(mid + 1, hi)];
+  };
+  const out = new Array(windows.length);
+  let i = 0;
+  await Promise.all(Array.from({ length: 4 }, async () => { while (i < windows.length) { const k = i++; out[k] = await read(...windows[k]); } }));
+  return out.flat();
+}
+
+/** Объём в ETH по пулам за последние сделки: окна от головы назад, пока не наберётся достаточно. */
+async function poolVolumes(c, manager, ids, from, head) {
+  const volume = new Map(ids.map((id) => [id, 0]));
+  let hi = head, span = 500_000, seen = 0;
+  while (hi >= from && seen < 400) {
+    const lo = Math.max(from, hi - span + 1);
+    for (const l of await logs(c, { address: manager, topics: [V4_SWAP, ids] }, lo, hi)) {
+      const eth = BigInt.asIntN(256, BigInt("0x" + l.data.slice(2, 66)));
+      volume.set(l.topics[1], (volume.get(l.topics[1]) ?? 0) + Math.abs(Number(eth) / 1e18));
+      seen++;
+    }
+    hi = lo - 1;
+    span = Math.min(SPAN, span * 2);
+  }
+  return volume;
+}
+
+export async function discoverRobinhood(address, { manager, client = makeClient("robinhood") }) {
+  const c = client, token = address.toLowerCase(), notes = [];
+  const call = (data) => c.call("eth_call", [{ to: token, data }, "latest"]);
+  const code = await c.call("eth_getCode", [token, "latest"]);
+  if (!code || code === "0x") fail("по этому адресу в Robinhood Chain нет контракта");
+  let name, symbol, decimals, supply;
+  try {
+    [name, symbol] = [abiString(await call("0x06fdde03")), abiString(await call("0x95d89b41"))];
+    decimals = Number(BigInt(await call("0x313ce567")));
+    supply = Number(BigInt(await call("0x18160ddd"))) / 10 ** decimals;
+  } catch { fail("это не токен ERC-20: контракт не отдаёт decimals и эмиссию"); }
+  const head = parseInt(await c.call("eth_blockNumber", []), 16) - 20;
+
+  const pools = await logs(c, { address: manager, topics: [INITIALIZE, null, ZERO_TOPIC, pad(token)] }, 0, head);
+  if (!pools.length) fail("у токена нет пула Uniswap v4 к ETH: пулы к другим монетам и токены, ещё не вышедшие с кривой на пул, не поддерживаются");
+  const ids = pools.map((l) => l.topics[1]);
+  let poolId = ids[0];
+  if (ids.length > 1) {
+    const volume = await poolVolumes(c, manager, ids, Math.min(...pools.map(block)), head);
+    const total = [...volume.values()].reduce((a, v) => a + v, 0);
+    if (!(total > 0)) fail("в пулах токена не было сделок");
+    poolId = ids.reduce((best, id) => (volume.get(id) > volume.get(best) ? id : best));
+    const rest = 1 - volume.get(poolId) / total;
+    notes.push("пулов к ETH: " + ids.length + ", выбран самый торгуемый" + (rest > 0.005 ? "; на остальные приходится " + Math.max(1, Math.round(rest * 100)) + " % недавнего объёма, эти сделки идут без цены" : ""));
+  }
+
+  /* токен выпускается раньше своего первого пула, поэтому дальше читать незачем */
+  const mints = await logs(c, { address: token, topics: [TRANSFER, ZERO_TOPIC] }, 0, Math.min(...pools.map(block)));
+  if (!mints.length) fail("не найден выпуск токена: начало истории определить нельзя");
+  const startBlock = block(mints[0]);
+  const born = await c.call("eth_getBlockByNumber", [hex(startBlock), false]);
+  if (parseInt(born.timestamp, 16) * 1000 < RATE_FROM) fail("токен выпущен раньше 01.08.2026: для того времени нет курса ETH");
+
+  const result = { chain: "robinhood", ...cleanNames(symbol, name, token), address: token, decimals, supply: Math.round(supply), poolId, startBlock };
+  /* кривая запуска получает весь первый выпуск и сообщает о сделках своими событиями */
+  const holder = "0x" + mints[0].topics[2].slice(26);
+  /* торги на кривой заканчиваются переносом ликвидности в выбранный пул */
+  const migrated = block(pools.find((l) => l.topics[1] === poolId));
+  const curve = await logs(c, { address: holder, topics: [[CURVE_BUY, CURVE_SELL]] }, startBlock, migrated);
+  if (curve.length) {
+    Object.assign(result, { curve: holder, curveRange: [startBlock, Math.max(...curve.map(block))] });
+    notes.push("найдена кривая запуска, сделок на ней: " + curve.length);
+  } else notes.push("кривая запуска знакомого вида не найдена: если она была, покупки на ней останутся без цены входа");
+  return { token: result, notes };
+}
+
+async function geckoTerminal(path) {
+  let r;
+  for (let i = 0; ; i++) {
+    r = await fetch("https://api.geckoterminal.com/api/v2/networks/solana/" + path, { headers: { accept: "application/json" } });
+    if (r.status !== 429 || i === 3) break; // бесплатный доступ ограничен числом запросов в минуту
+    await new Promise((done) => setTimeout(done, 8000 * (i + 1)));
+  }
+  if (r.status === 404) return null;
+  if (!r.ok) fail("GeckoTerminal не отвечает (HTTP " + r.status + "), попробуйте через минуту");
+  return r.json();
+}
+
+const mintOf = (ref) => String(ref?.data?.id ?? "").replace(/^solana_/, "");
+const poolsOf = (j) => (j?.data ?? []).map((p) => ({ address: p.attributes.address, base: mintOf(p.relationships.base_token), quote: mintOf(p.relationships.quote_token),
+  liquidity: Number(p.attributes.reserve_in_usd) || 0, created: Date.parse(p.attributes.pool_created_at) || Date.now() }));
+
+/** Пул, по которому считать курс котировки: самый ликвидный из появившихся раньше пулов токена, иначе самый старый. */
+export function ratePool(pools, mint, since) {
+  const fit = pools.filter((p) => p.base === mint && (p.quote === WSOL || p.quote === USDC));
+  if (!fit.length) return null;
+  const early = fit.filter((p) => p.created <= since);
+  return early.length ? early.reduce((a, b) => (b.liquidity > a.liquidity ? b : a)) : fit.reduce((a, b) => (b.created < a.created ? b : a));
+}
+
+export async function discoverSolana(address, { gecko = geckoTerminal, rpc = null } = {}) {
+  const ask = rpc ?? ((method, params) => makeSolana().official(method, params, 4));
+  const info = (await ask("getAccountInfo", [address, { encoding: "jsonParsed" }]))?.value;
+  const parsed = info?.data?.parsed;
+  if (parsed?.type !== "mint") fail("по этому адресу в Solana нет токена");
+  const decimals = parsed.info.decimals;
+  const supply = Math.round(Number(BigInt(parsed.info.supply)) / 10 ** decimals);
+
+  const meta = (await gecko("tokens/" + address))?.data?.attributes;
+  const onChain = (parsed.info.extensions ?? []).find((e) => e.extension === "tokenMetadata")?.state;
+  const pools = poolsOf(await gecko("tokens/" + address + "/pools?page=1"));
+  if (!pools.length) fail("GeckoTerminal не знает пулов этого токена: посчитать цену не из чего");
+  const since = Math.min(...pools.map((p) => p.created)), notes = ["пулов на GeckoTerminal: " + pools.length];
+
+  const quotes = {};
+  const others = [...new Set(pools.map((p) => (p.base === address ? p.quote : p.base)))].filter((m) => m !== WSOL && m !== USDC);
+  for (const mint of others) {
+    const list = poolsOf(await gecko("tokens/" + mint + "/pools?page=1"));
+    const best = ratePool(list, mint, since);
+    if (!best) { notes.push("котировка " + mint.slice(0, 4) + "… не торгуется к SOL или USDC: сделки в паре с ней останутся без цены"); continue; }
+    const q = (await gecko("tokens/" + mint))?.data?.attributes;
+    quotes[mint] = { name: cleanNames(q?.symbol, q?.name, mint).name, geckoPool: best.address };
+    notes.push("курс " + quotes[mint].name + " берётся из пула " + best.address.slice(0, 4) + "…");
+    /* свечи GeckoTerminal отдаются за последние 1000 часов */
+    if (Date.now() - since > 990 * 3_600_000) notes.push("токен старше 41 дня: курса " + quotes[mint].name + " на начало истории может не хватить");
+  }
+  if (others.length && !Object.keys(quotes).length && !pools.some((p) => [p.base, p.quote].some((m) => m === WSOL || m === USDC))) fail("у токена нет пары, цену которой можно перевести в доллары");
+
+  return { token: { chain: "solana", ...cleanNames(meta?.symbol ?? onChain?.symbol, meta?.name ?? onChain?.name, address), address, decimals, supply, ...(Object.keys(quotes).length ? { quotes } : {}) }, notes };
+}
+
+/** { token (без ключа), notes } по адресу в любой из двух сетей. */
+export const discover = (address, { manager }) => (chainOf(address) === "solana" ? discoverSolana(address) : discoverRobinhood(address, { manager }));

@@ -1,5 +1,6 @@
 // Список токенов, которым управляет администратор. Основа — config/tokens.json из git; изменения с сайта лежат в
-// data/tokens-admin.json: { added: { ключ: описание }, visible: { ключ: true|false }, removed: { ключ: описание } }.
+// data/tokens-admin.json: { added: { ключ: описание }, visible: { ключ: true|false }, removed: { ключ: описание },
+// notes: { ключ: [что стоит проверить после автоматического поиска настроек] } }.
 // Виден на главной и открыт всем только токен с visible; скрытый доступен одному администратору.
 import { readFileSync, writeFileSync, renameSync, existsSync, mkdirSync } from "node:fs";
 import { dirname } from "node:path";
@@ -14,7 +15,7 @@ const need = (ok, text) => { if (!ok) throw new RegistryError(text); };
 
 export function readRegistry(file) {
   const r = existsSync(file) ? JSON.parse(readFileSync(file, "utf8")) : {};
-  return { added: r.added ?? {}, visible: r.visible ?? {}, removed: r.removed ?? {} };
+  return { added: r.added ?? {}, visible: r.visible ?? {}, removed: r.removed ?? {}, notes: r.notes ?? {} };
 }
 function writeRegistry(file, r) {
   mkdirSync(dirname(file), { recursive: true });
@@ -71,7 +72,7 @@ export function parseToken(input) {
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
 /** Новый токен скрыт, пока администратор его не проверит. hasData(address) — есть ли в базе расчёт по адресу. */
-export function addToken(file, base, input, hasData = () => false) {
+export function addToken(file, base, input, hasData = () => false, notes = []) {
   const { key, token } = parseToken(input), r = readRegistry(file), all = mergeTokens(base, r);
   need(!Object.hasOwn(all, key), "ключ уже занят");
   need(!Object.values(all).some((t) => t.address.toLowerCase() === token.address.toLowerCase()), "этот адрес уже есть в списке");
@@ -80,6 +81,7 @@ export function addToken(file, base, input, hasData = () => false) {
   need(!hasData(token.address) || same(old, token), "по этому адресу в базе остался расчёт с другими настройками: сначала удалите его (scripts/prune-tokens.mjs)");
   r.added[key] = token;
   r.visible[key] = false;
+  if (notes.length) r.notes[key] = notes.map(String);
   for (const [k, t] of Object.entries(r.removed)) if (t.address === token.address) delete r.removed[k];
   writeRegistry(file, r);
   return key;
@@ -100,5 +102,6 @@ export function removeToken(file, key, confirm) {
   r.removed[key] = r.added[key];
   delete r.added[key];
   delete r.visible[key];
+  delete r.notes[key];
   writeRegistry(file, r);
 }

@@ -3,7 +3,8 @@ import { createServer } from "node:http";
 import { readFileSync, existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { loadConfig, openDb, refreshToken, tokenView, walletView, bayView, tradesView, candlesView, candleDealsView, baseTokens, REGISTRY_FILE } from "../src/service.mjs";
-import { adminList, handleAdmin, makeJobs } from "../src/admin.mjs";
+import { adminList, handleAdmin, makeJobs, makeAdder } from "../src/admin.mjs";
+import { discover } from "../src/discover.mjs";
 import { makeClient } from "../src/resolver.mjs";
 import { position, makeCtx } from "../src/position.mjs";
 import { ethUsdCoinbase, makeRate } from "../src/price.mjs";
@@ -17,6 +18,7 @@ const store = openDb();
 const tokens = () => loadConfig().tokens;
 const findToken = (key) => { const all = tokens(); return Object.hasOwn(all, key ?? "") ? all[key] : null; };
 const jobs = makeJobs((key) => refreshToken(key, { store }));
+const adder = makeAdder((address) => discover(address, { manager: loadConfig().manager }));
 const gate = makeGate(loadGateConfig(root("config/gate.json")), { secret: gateSecret(root("data/gate-secret")), refreshKey: serviceKey(root("data/refresh-header")),
   isPublic: (key) => findToken(key)?.public === true, admins: adminList(root("data/admin.json")) });
 /* адреса, отдающие или меняющие данные одного токена из ?key= */
@@ -48,7 +50,7 @@ createServer(async (req, res) => {
   const u = new URL(req.url, "http://x");
   try {
     if (await gate.handle(req, res, u)) return;
-    if (await handleAdmin(req, res, u, { gate, isAdmin: gate.isAdmin, tokens, base: baseTokens, registryFile: REGISTRY_FILE, store, jobs }, json)) return;
+    if (await handleAdmin(req, res, u, { gate, isAdmin: gate.isAdmin, tokens, base: baseTokens, registryFile: REGISTRY_FILE, store, jobs, adder }, json)) return;
     const deny = await gate.check(req, u.pathname, u.searchParams.get("key"));
     if (deny) return json(res, deny.code, deny.body);
     /* скрытый токен для всех, кроме администратора и таймера, не существует */

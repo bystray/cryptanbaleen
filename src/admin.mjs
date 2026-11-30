@@ -1,7 +1,8 @@
 // Администратор: адреса кошельков из файла на сервере (data/admin.json: { "admins": ["0x…"] }). Через сайт этот файл
 // не меняется. Вход тот же, что у посетителей: подпись сообщения; порог по остатку токена на администратора не действует.
 import { readFileSync, existsSync } from "node:fs";
-import { addToken, setVisible, removeToken, RegistryError } from "./registry.mjs";
+import { addToken, setVisible, removeToken, readRegistry, RegistryError } from "./registry.mjs";
+import { chainOf, freeKey } from "./discover.mjs";
 
 /** Адреса читаются при каждом обращении: смена администратора не требует перезапуска. */
 export function adminList(file) {
@@ -43,7 +44,40 @@ export function makeJobs(run) {
   return { start, state };
 }
 
-/** Отвечает на /api/admin/*. ctx: gate, isAdmin(req), tokens() — актуальный список, base(), registryFile, store, jobs. */
+const sameAddress = (a, b) => (a.startsWith("0x") ? a.toLowerCase() === b.toLowerCase() : a === b);
+
+/**
+ * Добавление по одному адресу: поиск настроек идёт в фоне (бывает несколько минут), найденный токен добавляется
+ * скрытым и сразу ставится на расчёт. discover(address) → { token без ключа, notes }.
+ */
+export function makeAdder(discover) {
+  const pending = new Map(); // адрес → { address, startedAt, error }
+  function start(address, ctx) {
+    chainOf(address);
+    if (Object.values(ctx.tokens()).some((t) => sameAddress(t.address, address))) throw new RegistryError("этот адрес уже есть в списке");
+    const id = address.startsWith("0x") ? address.toLowerCase() : address;
+    const cur = pending.get(id);
+    if (cur && !cur.error) return cur.done;
+    const item = { address: id, startedAt: Date.now(), error: null, done: null };
+    pending.set(id, item);
+    item.done = Promise.resolve().then(() => discover(id)).then(({ token, notes }) => {
+      const taken = new Set([...Object.keys(ctx.tokens()), ...Object.keys(readRegistry(ctx.registryFile).removed)]);
+      /* вернувшийся после удаления токен получает прежний ключ */
+      const old = Object.entries(readRegistry(ctx.registryFile).removed).find(([, t]) => t.address === token.address);
+      const key = old && !Object.hasOwn(ctx.tokens(), old[0]) ? old[0] : freeKey(token.symbol, taken);
+      addToken(ctx.registryFile, ctx.base(), { ...token, key }, (a) => ctx.store.cursor(a) != null, notes);
+      pending.delete(id);
+      ctx.jobs.start(key).catch(() => {}); // ошибка расчёта останется в состоянии токена
+      return key;
+    }).catch((e) => { item.error = String(e.message || e); });
+    return item.done;
+  }
+  const list = () => [...pending.values()].map(({ address, startedAt, error }) => ({ address, startedAt, error }));
+  const dismiss = (address) => { if (pending.get(address)?.error) pending.delete(address); };
+  return { start, list, dismiss };
+}
+
+/** Отвечает на /api/admin/*. ctx: gate, isAdmin(req), tokens() — актуальный список, base(), registryFile, store, jobs, adder. */
 export async function handleAdmin(req, res, u, ctx, send) {
   if (!u.pathname.startsWith("/api/admin/")) return false;
   const address = ctx.gate.session(req);
@@ -51,11 +85,12 @@ export async function handleAdmin(req, res, u, ctx, send) {
   if (!ctx.isAdmin(req)) return send(res, 403, { error: "кошелёк " + address + " не администратор" }), true;
   const action = u.pathname.slice("/api/admin/".length);
   try {
-    if (action === "state" && req.method === "GET") return send(res, 200, { address, tokens: describe(ctx) }), true;
+    if (action === "state" && req.method === "GET") return send(res, 200, { address, tokens: describe(ctx), pending: ctx.adder.list() }), true;
     if (req.method !== "POST") return send(res, 405, { error: "нужен POST" }), true;
     if (!sameSite(req)) return send(res, 403, { error: "запрос не с этого сайта" }), true;
     const body = await readBody(req);
-    if (action === "add") addToken(ctx.registryFile, ctx.base(), body, (a) => ctx.store.cursor(a) != null);
+    if (action === "add") ctx.adder.start(String(body.address ?? "").trim(), ctx);
+    else if (action === "dismiss") ctx.adder.dismiss(body.address);
     else if (action === "visible") {
       const t = Object.hasOwn(ctx.tokens(), body.key ?? "") ? ctx.tokens()[body.key] : null;
       if (body.visible === true && t && ctx.store.cursor(t.address) == null) throw new RegistryError("сначала посчитайте токен: данных ещё нет");
@@ -67,19 +102,21 @@ export async function handleAdmin(req, res, u, ctx, send) {
       if (!Object.hasOwn(ctx.tokens(), body.key ?? "")) throw new RegistryError("нет такого токена");
       ctx.jobs.start(body.key).catch(() => {}); // первый расчёт долгий: ошибка останется в состоянии
     } else return send(res, 404, { error: "нет такого действия" }), true;
-    return send(res, 200, { ok: true, tokens: describe(ctx) }), true;
+    return send(res, 200, { ok: true, tokens: describe(ctx), pending: ctx.adder.list() }), true;
   } catch (e) {
     return send(res, e instanceof RegistryError ? 400 : 500, { error: String(e.message || e) }), true;
   }
 }
 
-function describe({ tokens, store, jobs }) {
+function describe({ tokens, store, jobs, registryFile }) {
+  const { notes } = readRegistry(registryFile);
   const holders = store.db.prepare("select count(*) n from position where token = ? and remaining > 0.001");
   return Object.entries(tokens()).map(([key, t]) => {
     const built = store.cursor(t.address) != null;
     const v = built ? store.getMeta(t.address, "verify") : null; // сверка балансов с цепью есть только у Solana
     return { key, symbol: t.symbol, name: t.name, chain: t.chain ?? "robinhood", address: t.address, public: t.public, added: t.added, built,
       updatedAt: built ? store.cursorAt(t.address) : null, holders: built ? holders.get(t.address).n : null,
-      verify: v ? { matched: v.matched, holders: v.holders } : null, job: jobs.state(key) };
+      verify: v ? { matched: v.matched, holders: v.holders } : null, job: jobs.state(key), notes: notes[key] ?? [],
+      settings: t.added ? { decimals: t.decimals, supply: t.supply, poolId: t.poolId, startBlock: t.startBlock, curve: t.curve, curveRange: t.curveRange, quotes: t.quotes } : null };
   });
 }
