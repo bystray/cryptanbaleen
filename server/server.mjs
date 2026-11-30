@@ -4,6 +4,7 @@ import { readFileSync, existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { loadConfig, openDb, refreshToken, tokenView, walletView, bayView, tradesView, candlesView, candleDealsView, baseTokens, REGISTRY_FILE } from "../src/service.mjs";
 import { adminList, handleAdmin, makeJobs, makeAdder } from "../src/admin.mjs";
+import { makeMemoryJournal } from "../src/jobs.mjs";
 import { discover } from "../src/discover.mjs";
 import { makeIcons } from "../src/icons.mjs";
 import { makeClient } from "../src/resolver.mjs";
@@ -19,12 +20,35 @@ const store = openDb();
 const tokens = () => loadConfig().tokens;
 const findToken = (key) => { const all = tokens(); return Object.hasOwn(all, key ?? "") ? all[key] : null; };
 const icons = makeIcons(root("data/icons"));
-const jobs = makeJobs((key) => refreshToken(key, { store }));
-const adder = makeAdder((address) => { const { manager, launchHook } = loadConfig(); return discover(address, { manager, launchHook }); });
+/* журнал задач в Postgres (без него — в памяти): ход расчёта виден на /admin/jobs и переживает перезапуск */
+const journal = store.jobs ?? makeMemoryJournal();
+const logJob = (s) => console.log(s);
+const jobs = makeJobs((key, { progress }) => refreshToken(key, { store, progress }), {
+  journal, log: logJob,
+  kindOf: async (key) => { const t = findToken(key); return t && (await store.cursor(t.address)) != null ? "refresh" : "build"; },
+  addressOf: (key) => findToken(key)?.address ?? null,
+});
+const adder = makeAdder((address) => { const { manager, launchHook } = loadConfig(); return discover(address, { manager, launchHook }); }, { journal, log: logJob });
 /* при чтении из Postgres настройки доступа берутся из базы (settings.gate и порог тарифа holder), иначе из config/gate.json */
 const gateRaw = (await store.gateConfig?.()) ?? root("config/gate.json");
 const gate = makeGate(loadGateConfig(gateRaw), { secret: gateSecret(root("data/gate-secret")), refreshKey: serviceKey(root("data/refresh-header")),
   isPublic: (key) => findToken(key)?.public === true, admins: adminList(root("data/admin.json")) });
+/* расчёты прежнего процесса — прерванные; первые расчёты и поиск настроек продолжаются с места остановки */
+const admins = adminList(root("data/admin.json"));
+/* раздел «Доступ»: настройки входа по токену, тарифы и администраторы — только для чтения */
+async function access() {
+  const g = typeof gateRaw === "string" ? JSON.parse(readFileSync(gateRaw, "utf8")) : gateRaw;
+  const sql = store.sql ?? store.pg?.sql;
+  const tiers = sql ? await sql`select id, title, min_balance, token_slots from baleen.tiers order by position` : null;
+  const users = sql ? (await sql`select count(*)::int as n from baleen.users`)[0].n : null;
+  return { gate: g, tiers, users, admins: [...admins()], source: typeof gateRaw === "string" ? "config/gate.json" : "база (settings.gate)" };
+}
+const adminCtx = { gate, isAdmin: gate.isAdmin, tokens, base: baseTokens, registryFile: REGISTRY_FILE, store, jobs, adder, access };
+jobs.recover({ exists: (key) => !!findToken(key), resumeDiscover: (j) => { try { adder.start(j.address, adminCtx, { source: "resume", resumedFrom: j.id, attempt: j.attempt + 1 }); } catch { /* уже в списке */ } } })
+  .then((r) => r.interrupted && console.log(JSON.stringify({ recovered: r })))
+  .catch((e) => console.error(JSON.stringify({ recover_error: String(e.message || e) })));
+/* страницы администратора: короткие адреса вместо имён файлов */
+const ADMIN_PAGES = { "/admin": "admin.html", "/admin/": "admin.html", "/admin/jobs": "admin-jobs.html", "/admin/access": "admin-access.html" };
 /* адреса, отдающие или меняющие данные одного токена из ?key= */
 const TOKEN_API = new Set(["/api/icon", "/api/token", "/api/bay", "/api/candles", "/api/candle", "/api/candle-wallets", "/api/trades", "/api/wallet", "/api/refresh", "/api/walkback"]);
 
@@ -55,7 +79,7 @@ createServer(async (req, res) => {
   const u = new URL(req.url, "http://x");
   try {
     if (await gate.handle(req, res, u)) return;
-    if (await handleAdmin(req, res, u, { gate, isAdmin: gate.isAdmin, tokens, base: baseTokens, registryFile: REGISTRY_FILE, store, jobs, adder }, json)) return;
+    if (await handleAdmin(req, res, u, adminCtx, json)) return;
     const deny = await gate.check(req, u.pathname, u.searchParams.get("key"));
     if (deny) return json(res, deny.code, deny.body);
     /* скрытый токен для всех, кроме администратора и таймера, не существует */
@@ -103,7 +127,7 @@ createServer(async (req, res) => {
       return v ? json(res, 200, v) : json(res, 404, { error: "нет кошелька" });
     }
     if (u.pathname === "/api/refresh" && req.method === "POST") {
-      return json(res, 200, await jobs.start(u.searchParams.get("key")));
+      return json(res, 200, await jobs.start(u.searchParams.get("key"), { source: gate.isTimer(req, u.pathname) ? "timer" : "admin" }));
     }
     /* для таймера: все уже посчитанные токены по очереди; первый расчёт запускает администратор */
     if (u.pathname === "/api/refresh-all" && req.method === "POST") {
@@ -111,7 +135,7 @@ createServer(async (req, res) => {
       let failed = false;
       for (const t of Object.values(tokens())) {
         if ((await store.cursor(t.address)) == null) continue;
-        try { const r = await jobs.start(t.key); results[t.key] = { mode: r.mode, sec: r.sec }; }
+        try { const r = await jobs.start(t.key, { source: "timer" }); results[t.key] = { mode: r.mode, sec: r.sec }; }
         catch (e) { failed = true; results[t.key] = { error: String(e.message || e) }; }
       }
       return json(res, failed ? 500 : 200, results);
@@ -119,7 +143,7 @@ createServer(async (req, res) => {
     if (u.pathname === "/api/walkback") {
       return json(res, 200, await walkBack(u.searchParams.get("key"), u.searchParams.get("addr") || ""));
     }
-    const file = u.pathname === "/" ? "index.html" : u.pathname.slice(1);
+    const file = u.pathname === "/" ? "index.html" : ADMIN_PAGES[u.pathname] ?? u.pathname.slice(1);
     if (!/^[\w.\-\/]+$/.test(file) || file.includes("..") || !existsSync(pub(file))) { res.writeHead(404); return res.end("не найдено"); }
     const MIME = { html: "text/html; charset=utf-8", js: "text/javascript; charset=utf-8", mjs: "text/javascript; charset=utf-8", css: "text/css; charset=utf-8", webp: "image/webp", md: "text/plain; charset=utf-8", txt: "text/plain; charset=utf-8", png: "image/png", svg: "image/svg+xml" };
     res.writeHead(200, { "content-type": MIME[file.split(".").pop()] || "application/octet-stream", "cache-control": "no-cache" });

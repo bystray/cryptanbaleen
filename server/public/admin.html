@@ -13,7 +13,11 @@
   header { padding:18px 16px 0; display:flex; flex-wrap:wrap; align-items:center; gap:10px 20px; max-width:860px; margin:0 auto; }
   h1 { font-size:18px; margin:0; } h2 { font-size:16px; margin:24px 0 8px; }
   main { padding:12px 16px 40px; max-width:860px; margin:0 auto; }
-  nav a { color:var(--accent); text-decoration:none; }
+  nav.admin { display:flex; flex-wrap:wrap; gap:4px; }
+  nav.admin a { color:var(--text-muted); text-decoration:none; padding:6px 10px; border-radius:8px; }
+  nav.admin a[aria-current="page"] { color:var(--text-primary); background:var(--bg-surface); border:1px solid var(--border); }
+  .stage { margin:6px 0 2px; } .bar { height:6px; background:var(--border); border-radius:3px; overflow:hidden; margin:4px 0; } .bar > i { display:block; height:100%; background:var(--accent); }
+  .warn { color:#b7791f; } input.days { width:80px; }
   .card { border:1px solid var(--border); border-radius:10px; background:var(--bg-surface); padding:10px 12px; margin:0 0 8px; }
   .row { display:flex; flex-wrap:wrap; align-items:center; gap:6px 12px; }
   .muted { color:var(--text-muted); font-size:13px; } .ok { color:var(--buy); } .err { color:var(--sell); overflow-wrap:anywhere; }
@@ -28,7 +32,9 @@
 </style>
 </head>
 <body>
-<header><h1>Администратор</h1><nav><a href="/bay.html">← Залив</a></nav></header>
+<header><h1>Администратор</h1>
+  <nav class="admin"><a href="/admin" aria-current="page">Токены</a><a href="/admin/jobs">Задачи</a><a href="/admin/access">Доступ</a><a href="/bay.html">← Залив</a></nav>
+</header>
 <main>
   <p id="msg" role="status">Загрузка…</p>
   <div id="panel" hidden>
@@ -70,8 +76,13 @@ function card(t) {
   const state = [t.built ? "посчитан " + stamp(t.updatedAt) + " · держателей " + t.holders : "ещё не посчитан"];
   if (t.onCurve) state.push("торгуется на кривой запуска, пула ещё нет");
   if (t.verify) state.push("сверка балансов с сетью: " + t.verify.matched + " из " + t.verify.holders);
-  if (t.job?.running) state.push("идёт расчёт с " + stamp(t.job.startedAt));
+  if (t.window) state.push("окно истории " + t.window.days + " дн., с " + stamp(t.window.since * 1000));
   box.appendChild(el("div", "muted", state.join(" · ")));
+  const lj = t.lastJob;
+  if (lj && (lj.status === "running" || lj.status === "queued")) box.appendChild(stageView(lj));
+  else if (lj?.status === "interrupted" && !t.job?.running) box.appendChild(el("div", "warn", "Расчёт прерван перезапуском сервиса " + stamp(lj.finished_at) + ". Нажмите «Посчитать», он продолжит с места остановки."));
+  else if (lj?.status === "cancelled" && !t.built) box.appendChild(el("div", "muted", "Расчёт снят " + stamp(lj.finished_at) + "."));
+  if (t.window || t.historyDays) box.appendChild(el("div", "muted", "Цены входа у тех, кто держал токен до начала окна истории, неизвестны: эти остатки учтены без цены."));
   if (t.settings) {
     const found = el("details", "muted"), ul = el("ul");
     found.appendChild(el("summary", null, "Найденные настройки" + (t.notes.length ? " и замечания: " + t.notes.length : "")));
@@ -82,7 +93,8 @@ function card(t) {
     found.ontoggle = () => { if (found.open) opened.add(t.key); else opened.delete(t.key); };
     box.appendChild(found);
   }
-  if (t.job?.error) box.appendChild(el("div", "err", "Последний расчёт не удался: " + t.job.error));
+  const lastError = t.job?.error ?? (lj?.status === "failed" ? lj.error : null);
+  if (lastError) box.appendChild(el("div", "err", "Последний расчёт не удался: " + lastError));
   const actions = el("div", "row");
   const calc = button(t.job?.running ? "Считается…" : t.built ? "Обновить" : "Посчитать", "main", () => act("refresh", { key: t.key }, note));
   calc.disabled = !!t.job?.running;
@@ -90,6 +102,15 @@ function card(t) {
   if (t.built) { const a = el("a", null, "Открыть «Залив»"); a.href = "/bay.html?t=" + t.key; actions.appendChild(a); }
   if (t.added) actions.appendChild(button("Удалить", "danger", () => { removing = t.key; paint(); }));
   box.appendChild(actions);
+  if (t.added && t.chain === "solana") {
+    /* окно истории: у токена с бурным запуском полная история с бесплатных узлов грузится сутками */
+    const row = el("div", "row"), input = el("input");
+    input.className = "days"; input.type = "number"; input.min = "0"; input.max = "365"; input.inputMode = "numeric";
+    input.value = t.historyDays ?? 0; input.setAttribute("aria-label", "Окно истории, дней");
+    row.append(el("span", "muted", "Окно истории, дней (0 — вся история):"), input,
+      button("Сохранить", null, () => act("window", { key: t.key, days: Math.max(0, Math.round(+input.value || 0)) }, note)));
+    box.appendChild(row);
+  }
   if (removing === t.key) {
     const ask = el("div", "row"), input = el("input");
     input.placeholder = t.key; input.setAttribute("aria-label", "Ключ токена для подтверждения");
@@ -99,6 +120,24 @@ function card(t) {
     box.appendChild(ask);
   }
   box.appendChild(note);
+  return box;
+}
+
+/** Текущий этап расчёта из журнала задач: что делается и сколько из скольких. */
+function stageView(j) {
+  const box = el("div", "stage");
+  const s = (j.steps ?? []).find((x) => x.status === "running") ?? null;
+  const n = (v) => Math.round(v).toLocaleString("ru-RU");
+  const steps = j.steps ?? [], done = steps.filter((x) => x.status === "done" || x.status === "skipped").length;
+  const head = el("div", null, "Идёт расчёт с " + stamp(j.started_at) + (steps.length ? " · этап " + Math.min(steps.length, done + 1) + " из " + steps.length : "") + (s ? ": " + s.label : ""));
+  box.appendChild(head);
+  if (s?.total > 0) { const bar = el("div", "bar"), f = el("i"); f.style.width = Math.min(100, 100 * (s.done ?? 0) / s.total).toFixed(1) + "%"; bar.appendChild(f); box.appendChild(bar); }
+  const bits = [];
+  if (s?.done != null) bits.push(n(s.done) + (s.total != null ? " из " + n(s.total) : "") + (s.unit ? " " + s.unit : ""));
+  if (s?.note) bits.push(s.note);
+  const a = el("a", null, "подробнее в «Задачах»"); a.href = "/admin/jobs#job-" + j.id;
+  const line = el("div", "muted", bits.join(" · ") + (bits.length ? " · " : "")); line.appendChild(a);
+  box.appendChild(line);
   return box;
 }
 
@@ -118,7 +157,7 @@ function paint() {
   $("#pending").replaceChildren(...pending.map(pendingCard));
   $("#list").replaceChildren(...tokens.map(card));
   clearTimeout(timer);
-  if (tokens.some((t) => t.job?.running) || pending.some((p) => !p.error)) timer = setTimeout(load, 3000);
+  if (tokens.some((t) => t.job?.running || t.lastJob?.status === "running") || pending.some((p) => !p.error)) timer = setTimeout(load, 3000);
 }
 
 async function load() {

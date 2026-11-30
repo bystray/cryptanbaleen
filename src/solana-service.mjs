@@ -3,6 +3,7 @@ import { fileURLToPath } from "node:url";
 import { loadHistory, makeSolana, repairHistory } from "./solana-load.mjs";
 import { runSolana, findVenues, onCurve, USDC, WSOL } from "./solana-stream.mjs";
 import { linearRate, exportRows, newState, stateFromRows, MINUTE_KEEP_MS } from "./stream.mjs";
+import { nullProgress } from "./jobs.mjs";
 import { ethUsdCoinbase } from "./price.mjs";
 
 const root = (p) => fileURLToPath(new URL("../" + p, import.meta.url));
@@ -62,25 +63,80 @@ export async function chainBalances(sol, mint) {
   return out;
 }
 
-export async function refreshSolana(t, store, { log = () => {} } = {}) {
+/** Этапы расчёта Solana для журнала задач (src/jobs.mjs). */
+export const SOLANA_STEPS = [
+  ["signatures", "Список подписей токена", "подписей"],
+  ["transactions", "Загрузка транзакций", "транзакций"],
+  ["balances", "Балансы на цепи"],
+  ["repair", "Дозагрузка пропущенных переводов", "владельцев"],
+  ["compute", "Расчёт позиций", "транзакций"],
+  ["save", "Запись в базу"],
+];
+
+/**
+ * Окно истории токена: historyDays в настройках — считать только последние N дней (у токена с бурным запуском полная
+ * история с бесплатных узлов грузится сутками). Начало окна запоминается при первом расчёте и не ползёт каждые 10 минут;
+ * меняется, только если администратор поменял число дней. null — вся история.
+ */
+async function historyWindow(t, store) {
+  const days = +t.historyDays || 0;
+  if (!days) return null;
+  const prev = await store.getMeta(t.address, "window");
+  if (prev?.days === days && prev.since) return prev;
+  return { days, since: Math.floor(Date.now() / 1000 - days * 86400) };
+}
+
+/**
+ * Остатки на начало окна: баланс на цепи сейчас минус всё, что пришло и ушло внутри окна. Положительный остаток
+ * входит в расчёт одной записью-«открытием» на начало окна без цены: себестоимость купленного раньше окна неизвестна.
+ */
+export function openingRecord(records, chain, { mint, venues, since }) {
+  const delta = new Map();
+  for (const r of records) for (const [o, m, v] of r.tok) if (m === mint) delta.set(o, (delta.get(o) || 0) + v);
+  const tok = [];
+  for (const [owner, bal] of chain) {
+    if (venues.has(owner)) continue;
+    const open = bal - (delta.get(owner) || 0);
+    if (open > 0.01) tok.push([owner, mint, open]);
+  }
+  return tok.length ? { sig: "opening:" + since, slot: (records[0]?.slot ?? 1) - 1, t: since, signers: [], tok, sol: [], opening: true } : null;
+}
+
+export async function refreshSolana(t, store, { log = () => {}, progress = nullProgress() } = {}) {
   const t0 = Date.now();
-  const h = await loadHistory(t.address, { log: (o) => log(JSON.stringify(o)) });
+  progress.plan(SOLANA_STEPS);
+  const win = await historyWindow(t, store);
+  const h = await loadHistory(t.address, { log: (o) => log(JSON.stringify(o)), sinceSec: win?.since ?? null, progress });
   // с дырой в истории LIFO молча даст неверные числа: считать только полную
   if (h.missing) throw new Error(`не загружено транзакций: ${h.missing}. Запустите обновление ещё раз, загрузка продолжится`);
-  // переводы, не упоминающие адрес токена, дозагружаются по токен-счетам тех, у кого баланс не сходится с цепью
   const sol = makeSolana();
+  progress.start("balances");
   const chain = await chainBalances(sol, t.address);
-  const repair = await repairHistory(sol, t.address, h.byId, chain, { log: (o) => log(JSON.stringify(o)) });
+  progress.done("balances", "владельцев на цепи " + chain.size);
+  // переводы, не упоминающие адрес токена, дозагружаются по токен-счетам тех, у кого баланс не сходится с цепью;
+  // в окне истории расхождение ожидаемо (остатки с прошлого), его закрывает запись-открытие, а не дозагрузка
+  let repair = { added: 0, bad: [] };
+  if (win) progress.skip("repair", `окно ${win.days} дн.: остатки на начало окна без цены`);
+  else {
+    progress.start("repair");
+    repair = await repairHistory(sol, t.address, h.byId, chain, { log: (o) => log(JSON.stringify(o)), progress });
+    progress.done("repair", `дозагружено ${repair.added}, расходится ${repair.bad.length}`);
+  }
   // порядок: по слоту; внутри слота транзакции из списка по адресу токена сохраняют свой порядок
   const rank = new Map(h.order.map((sig, i) => [sig, i]));
-  const records = [...h.byId.values()].sort((a, b) => a.slot - b.slot || (rank.get(a.sig) ?? Infinity) - (rank.get(b.sig) ?? Infinity));
+  const records = [...h.byId.values()].filter((r) => !win || r.t >= win.since)
+    .sort((a, b) => a.slot - b.slot || (rank.get(a.sig) ?? Infinity) - (rank.get(b.sig) ?? Infinity));
+  if (!records.length) throw new Error(win ? `за последние ${win.days} дн. у токена нет транзакций` : "у токена нет транзакций");
   const order = records.map((r) => r.sig);
   const known = (await store.getMeta(t.address, "venues")) ?? [];
   const { venues } = findVenues(records, t.address, known);
   const newVenue = [...venues].some((v) => !known.includes(v));
   // новая площадка меняет смысл прошлых транзакций, поэтому тогда пересчёт с начала
   // дозагруженная старая транзакция тоже меняет прошлое
-  const lastSig = newVenue || repair.added ? null : await store.getMeta(t.address, "lastSig");
+  // смена окна истории тоже: меняются остатки на его начало
+  const winMeta = win ? { days: win.days, since: win.since } : null;
+  const winChanged = JSON.stringify((await store.getMeta(t.address, "window")) ?? null) !== JSON.stringify(winMeta);
+  const lastSig = newVenue || repair.added || winChanged ? null : await store.getMeta(t.address, "lastSig");
   const start = lastSig ? order.indexOf(lastSig) + 1 : 0;
   const full = start <= 0;
   const st = full ? newState() : stateFromRows(await store.loadPositions(t.address), await store.cursor(t.address));
@@ -102,7 +158,12 @@ export async function refreshSolana(t, store, { log = () => {} } = {}) {
     }
   }
   const todo = records.slice(full ? 0 : start);
-  const stats = await runSolana(st, todo, { mint: t.address, venues, usdOf });
+  const opening = full && win ? openingRecord(records, chain, { mint: t.address, venues, since: win.since }) : null;
+  if (opening) { todo.unshift(opening); records.unshift(opening); }
+  progress.start("compute", { total: todo.length, note: opening ? `остатки на начало окна: ${opening.tok.length} владельцев` : full ? "с начала" : "новые транзакции" });
+  const stats = await runSolana(st, todo, { mint: t.address, venues, usdOf, progress });
+  progress.done("compute", `позиций ${st.stacks?.size ?? ""}`.trim());
+  progress.start("save");
   const rows = exportRows(st, t);
   const slot = records[records.length - 1].slot;
   // сверка восстановленных балансов с цепью по всем владельцам: и держателям, и вышедшим, и площадкам
@@ -121,8 +182,10 @@ export async function refreshSolana(t, store, { log = () => {} } = {}) {
     venues: [...venues],
     lastSig: order[order.length - 1],
     verify,
+    window: winMeta,
   } });
-  const res = { mode: full ? "full" : "incremental", transactions: todo.length, sec: +((Date.now() - t0) / 1000).toFixed(1), venues: [...venues], ...stats, rows: rows.length,
+  progress.done("save", "строк " + rows.length);
+  const res = { mode: full ? "full" : "incremental", ...(win ? { window: winMeta } : {}), transactions: todo.length, sec: +((Date.now() - t0) / 1000).toFixed(1), venues: [...venues], ...stats, rows: rows.length,
     holders_positive: rows.filter((r) => r.remaining > 0.001).length, programHolders: rows.filter((r) => r.remaining > 0.001 && !onCurve(r.wallet)).length, verify };
   log(JSON.stringify(res));
   return res;

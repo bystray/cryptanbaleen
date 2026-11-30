@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Доступ — Baleen</title>
+<link rel="stylesheet" href="/admin.css">
+</head>
+<body>
+<header><h1>Администратор</h1>
+  <nav class="admin"><a href="/admin">Токены</a><a href="/admin/jobs">Задачи</a><a href="/admin/access" aria-current="page">Доступ</a><a href="/bay.html">← Залив</a></nav>
+</header>
+<main>
+  <p class="muted">Вход по остатку токена, тарифы и администраторы. Пока только для просмотра: меняются на сервере.</p>
+  <p id="msg" role="status">Загрузка…</p>
+  <div id="out"></div>
+</main>
+<script type="module">
+const $ = (s) => document.querySelector(s);
+const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+const num = (v) => Number(v).toLocaleString("ru-RU");
+function rows(card, list) {
+  for (const [k, v] of list) { const r = el("div", "row"); r.append(el("span", "muted", k), el("span", null, v)); card.append(r); }
+}
+try {
+  const r = await fetch("/api/admin/access");
+  const d = await r.json();
+  if (!r.ok) throw Object.assign(new Error(d.error || r.status), { status: r.status });
+  $("#msg").textContent = "";
+  const g = d.gate ?? {};
+  const out = $("#out");
+  out.append(el("h2", null, "Вход по токену"));
+  const c1 = el("div", "card");
+  rows(c1, [
+    ["Включён", g.enabled ? "да" : "нет"],
+    ["Токен", (g.symbol ?? "") + " · " + (g.chain ?? "") + " · " + (g.token ?? "")],
+    ["Порог «Держатель»", g.threshold != null ? num(g.threshold) + " " + (g.symbol ?? "") : "—"],
+    ["Закрытые адреса", (g.gated ?? []).join(", ") || "нет"],
+    ["Сессия", (g.sessionHours ?? "—") + " ч, перепроверка остатка раз в " + (g.recheckMinutes ?? "—") + " мин"],
+    ["Где хранится", d.source ?? ""],
+  ]);
+  out.append(c1);
+  if (d.tiers) {
+    out.append(el("h2", null, "Тарифы"));
+    for (const t of d.tiers) {
+      const c = el("div", "card");
+      rows(c, [["Тариф", t.title + " (" + t.id + ")"], ["Порог", num(t.min_balance)], ["Своих токенов", String(t.token_slots)]]);
+      out.append(c);
+    }
+  }
+  out.append(el("h2", null, "Администраторы"));
+  const c3 = el("div", "card");
+  for (const a of d.admins ?? []) c3.append(el("code", null, a), el("br"));
+  if (!(d.admins ?? []).length) c3.append(el("div", "muted", "нет"));
+  c3.append(el("div", "muted", "Список в data/admin.json на сервере. Вы вошли как " + d.address));
+  out.append(c3);
+  if (d.users != null) out.append(el("p", "muted", "Пользователей в базе: " + d.users + ". Раздел «Пользователи» появится вместе со своими токенами."));
+} catch (e) {
+  $("#msg").textContent = e.status === 401 || e.status === 403 ? "Войдите кошельком администратора на странице «Токены»." : "Не удалось загрузить: " + e.message;
+}
+</script>
+</body>
+</html>

@@ -6,6 +6,7 @@ import { ethUsdCoinbase } from "./price.mjs";
 import { blockClock, linearRate, runStream, exportRows, newState, stateFromRows, MINUTE_KEEP_MS } from "./stream.mjs";
 import { openStore } from "./store.mjs";
 import { openPgStore, dualStore } from "./pg-store.mjs";
+import { nullProgress } from "./jobs.mjs";
 import { refreshSolana } from "./solana-service.mjs";
 import { PERIOD_HOURS, walletPeriod, addToTotals, markOf, emptyChanges } from "./changes.mjs";
 import { ghostOf } from "./ghosts.mjs";
@@ -66,7 +67,14 @@ export async function adoptLaunchPool(t, c, { head, from, log = () => {}, file =
 }
 
 /** Полная сборка (нет курсора) или инкрементальное обновление до головы цепи (или до блока upTo). */
-export async function refreshToken(key, { store, log = () => {}, upTo = null } = {}) {
+/** Этапы расчёта Robinhood для журнала задач (src/jobs.mjs). */
+export const ROBINHOOD_STEPS = [
+  ["prepare", "Курсы и часы блоков"],
+  ["blocks", "Чтение блоков", "блоков"],
+  ["save", "Запись в базу"],
+];
+
+export async function refreshToken(key, { store, log = () => {}, upTo = null, progress = nullProgress() } = {}) {
   const cfg = loadConfig();
   const t = cfg.tokens[key];
   if (!t) throw new Error("неизвестный токен " + key);
@@ -76,12 +84,14 @@ export async function refreshToken(key, { store, log = () => {}, upTo = null } =
     const own = !store;
     store = store ?? openDb();
     if (t.chain === "solana") {
-      const res = await refreshSolana(t, store, { log });
+      const res = await refreshSolana(t, store, { log, progress });
       if (own) await store.close();
       return res;
     }
     const c = makeClient("robinhood");
     const t0 = Date.now();
+    progress.plan(ROBINHOOD_STEPS);
+    progress.start("prepare");
     const head = upTo ?? parseInt(await c.call("eth_blockNumber", []), 16) - 20; // upTo — остановиться на блоке, для сверок
     const series = await ethUsdCoinbase(Date.parse("2026-08-01"), Date.now(), root("data/eth-usd.json"));
     const rate = linearRate(series);
@@ -93,7 +103,8 @@ export async function refreshToken(key, { store, log = () => {}, upTo = null } =
     st.links = cursor ? await store.loadLinks(t.address) : new Map();
     for (const [a, v] of (await store.getMeta(t.address, "codes")) ?? []) st.codes.set(a, !!v);
     const from = cursor ? cursor + 1 : t.startBlock;
-    if (from > head) return { mode: "none", head, sec: 0, calls: 0 };
+    progress.done("prepare");
+    if (from > head) { progress.skip("blocks", "новых блоков нет"); progress.skip("save"); return { mode: "none", head, sec: 0, calls: 0 }; }
     if (!t.poolId) await adoptLaunchPool(t, c, { head, from: cursor ? Math.max(t.startBlock, cursor - 1000) : t.startBlock, log });
     const minutes = await store.getMeta(t.address, "ohlc1m");
     for (const [m, o, hi, lo, c] of minutes ?? []) st.ohlc1m.set(m, [o, hi, lo, c]);
@@ -107,7 +118,13 @@ export async function refreshToken(key, { store, log = () => {}, upTo = null } =
       await runStream(c, t, draft, { from: hi, to: cursor, rate, clock });
       st.ohlc1m = draft.ohlc1m;
     }
-    const stats = await runStream(c, t, st, { from, to: head, rate, clock });
+    progress.start("blocks", { total: head - from + 1, note: `${from} → ${head}` });
+    const stats = await runStream(c, t, st, { from, to: head, rate, clock, onWindow: ({ hi }) => {
+      progress.checkpoint();
+      progress.set("blocks", { done: hi - from + 1, note: `до блока ${hi} из ${head}` });
+    } });
+    progress.done("blocks");
+    progress.start("save");
     const rows = exportRows(st, t);
     const ethUsd = rate(Date.now() - 60_000);
     // позиции, отметка о прочитанном блоке и служебные данные пишутся вместе: иначе после обрыва пропущенный участок не дочитался бы
@@ -120,6 +137,7 @@ export async function refreshToken(key, { store, log = () => {}, upTo = null } =
     } });
     const res = { mode: cursor ? "incremental" : "full", from, head, blocks: head - from + 1, sec: +((Date.now() - t0) / 1000).toFixed(1), calls: stats.calls, transfers: stats.transfers,
       swaps: stats.swaps, rows: rows.length, holders: rows.filter((r) => r.remaining > 0.001).length };
+    progress.done("save", "строк " + rows.length);
     log(JSON.stringify(res));
     if (own) await store.close();
     return res;

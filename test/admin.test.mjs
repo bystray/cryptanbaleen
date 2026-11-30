@@ -59,7 +59,7 @@ test("расчёт токена не запускается дважды и по
   const jobs = makeJobs(() => { runs++; return new Promise((_, rej) => { fail = rej; }); });
   const a = jobs.start("x"), b = jobs.start("x");
   assert.equal(a, b);
-  await Promise.resolve(); await Promise.resolve();
+  await new Promise((r) => setImmediate(r)); // задача сначала заводит строку в журнале
   assert.deepEqual([runs, jobs.state("x").running], [1, true]);
   fail(new Error("узел недоступен"));
   await assert.rejects(a);

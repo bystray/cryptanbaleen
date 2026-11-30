@@ -8,6 +8,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import postgres from "../vendor/postgres/index.js";
 import { positionRecord, metaEntries } from "./store.mjs";
+import { makePgJournal } from "./jobs.mjs";
 
 const MIGRATIONS = fileURLToPath(new URL("../db/migrations/", import.meta.url));
 /* bigint (номера блоков, секунды, count) — обычным числом: все значения меньше 2^53 */
@@ -26,7 +27,7 @@ const upsertSet = (cols, keys) => cols.filter((c) => !keys.includes(c)).map((c) 
 /** Строка каталога токенов из описания в config/tokens.json и data/tokens-admin.json. */
 export function tokenRow(t) {
   const config = {};
-  for (const k of ["poolId", "startBlock", "curve", "curveRange", "quotes"]) if (t[k] !== undefined) config[k] = t[k];
+  for (const k of ["poolId", "startBlock", "curve", "curveRange", "quotes", "historyDays"]) if (t[k] !== undefined) config[k] = t[k];
   return { address: t.address, key: t.key, chain: t.chain ?? "robinhood", symbol: t.symbol, name: t.name, decimals: t.decimals, supply: t.supply,
     public: t.public === true, source: t.added ? "admin" : "config", config };
 }
@@ -81,6 +82,7 @@ export function openPgStore(url = process.env.BALEEN_PG_URL, { max = 4 } = {}) {
   return {
     sql,
     kind: "pg",
+    jobs: makePgJournal(sql), // журнал задач (src/jobs.mjs)
     writeState,
     /** То же, что saveState у SQLite: итог расчёта токена одной транзакцией. */
     async saveState(t, { rows, block, links, meta, replace = false, at = new Date().toISOString() }) {
@@ -206,6 +208,7 @@ export function dualStore(lite, pg, { read = "sqlite", log = console.error } = {
     async setMeta(token, k, v) { await first.setMeta(token, k, v); try { await second.setMeta(token, k, v); } catch (e) { log(String(e.message || e)); } },
     async syncTokens(tokens) { try { await pg.syncTokens(tokens); } catch (e) { log(String(e.message || e)); } },
     gateConfig: read === "pg" ? () => pg.gateConfig() : undefined,
+    jobs: pg.jobs,
     async close() { lite.close(); await pg.close(); },
   };
 }

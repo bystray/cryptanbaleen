@@ -4,11 +4,15 @@
 // не качать историю повторно; его можно удалить, тогда загрузка начнётся заново.
 import { readFileSync, appendFileSync, existsSync, mkdirSync } from "node:fs";
 import { fileURLToPath } from "node:url";
+import { nullProgress } from "./jobs.mjs";
 
 export const OFFICIAL = "https://api.mainnet-beta.solana.com";
 export const PUBLICNODE = "https://solana-rpc.publicnode.com";
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 export const cachePath = (mint) => fileURLToPath(new URL(`../data/solana/${mint}.jsonl`, import.meta.url));
+/* список подписей по адресу токена: у токена с бурным запуском их сотни тысяч, и читать его заново после обрыва — час */
+export const sigsPath = (mint) => fileURLToPath(new URL(`../data/solana/${mint}.sigs.jsonl`, import.meta.url));
+const day = (sec) => new Date(sec * 1000).toISOString().slice(0, 16).replace("T", " ");
 
 export function makeSolana() {
   const stats = { official: 0, publicnode: 0, limited: 0, publicnodeEmpty: 0 };
@@ -88,7 +92,7 @@ export function readCache(mint) {
  * Признак: восстановленный по истории баланс владельца не равен балансу на цепи (chain: владелец → баланс). Для таких
  * владельцев читаются подписи их токен-счетов и дозагружаются неизвестные транзакции, пока расхождения не кончатся.
  */
-export async function repairHistory(sol, mint, cache, chain, { log = () => {}, rounds = 5 } = {}) {
+export async function repairHistory(sol, mint, cache, chain, { log = () => {}, rounds = 5, progress = nullProgress() } = {}) {
   const triedAccounts = new Set(), probed = new Map();
   let added = 0;
   const mismatched = () => {
@@ -100,9 +104,12 @@ export async function repairHistory(sol, mint, cache, chain, { log = () => {}, r
   };
   let bad = mismatched();
   for (let round = 0; round < rounds && bad.length; round++) {
-    let progress = 0;
+    let gained = 0;
     log({ repair_round: round + 1, mismatched_owners: bad.length });
+    let k = 0;
     for (const [owner] of bad.slice(0, 40)) {
+      progress.checkpoint();
+      progress.set("repair", { done: k++, total: Math.min(40, bad.length), note: `круг ${round + 1}, расходится владельцев ${bad.length}, дозагружено ${added}` });
       const records = [...cache.values()].filter((r) => r.tok.some(([o, m]) => o === owner && m === mint)).sort((a, b) => b.slot - a.slot).slice(0, 60);
       const accounts = new Set();
       for (const r of records) {
@@ -119,57 +126,125 @@ export async function repairHistory(sol, mint, cache, chain, { log = () => {}, r
           const r = digest(s.signature, tx);
           cache.set(r.sig, r);
           appendFileSync(cachePath(mint), JSON.stringify(r) + "\n");
-          added++; progress++;
+          added++; gained++;
         }
       }
     }
     bad = mismatched();
-    if (!progress) break;
+    if (!gained) break;
   }
   log({ repair_added: added, accounts_checked: triedAccounts.size, still_mismatched: bad.length });
   return { added, bad };
 }
 
-/** Докачивает историю токена. Возвращает {order, byId, missing, failed}. */
-export async function loadHistory(mint, { log = () => {} } = {}) {
+/**
+ * Список подписей по адресу токена от старых к новым с сохранением на диск (sigsPath): обрыв продолжает с места остановки,
+ * а следующий запуск дочитывает только новые. sinceSec — окно истории: старше этого времени не читать.
+ * Строки файла: {"o":[[подпись, слот, время, ошибка 0|1], …]} — страница вглубь (от новых к старым),
+ * {"end": sinceSec | 0} — дошли до окна (0 — до начала истории), {"n":[…]} — новые подписи поверх уже известных.
+ */
+export async function listSignatures(sol, mint, { sinceSec = null, progress = nullProgress(), file = sigsPath(mint) } = {}) {
+  const olds = [], news = [];
+  let end = null;
+  if (existsSync(file)) for (const line of readFileSync(file, "utf8").split("\n")) {
+    if (!line) continue;
+    let r; try { r = JSON.parse(line); } catch { continue; } // оборванная строка при остановке
+    if (r.o) olds.push(...r.o); else if (r.n) news.push(r.n); else if ("end" in r) end = r.end;
+  }
+  const reached = () => end === 0 || (end != null && sinceSec != null && end <= sinceSec);
+  const count = () => olds.length + news.reduce((n, c) => n + c.length, 0);
+  progress.start("signatures", { note: olds.length ? "продолжаю с сохранённых " + count() : null });
+  const page = (r) => r.map((s) => [s.signature, s.slot, s.blockTime ?? 0, s.err ? 1 : 0]);
+  if (!reached()) {
+    let before = olds.length ? olds[olds.length - 1][0] : undefined;
+    for (;;) {
+      progress.checkpoint();
+      const r = await sol.official("getSignaturesForAddress", [mint, { limit: 1000, ...(before ? { before } : {}) }]);
+      const p = page(r);
+      if (p.length) { appendFileSync(file, JSON.stringify({ o: p }) + "\n"); olds.push(...p); }
+      const last = p[p.length - 1];
+      progress.set("signatures", { done: count(), note: last ? "дошли до " + day(last[2]) : null });
+      if (r.length < 1000) { end = 0; break; }
+      if (sinceSec != null && last[2] < sinceSec) { end = sinceSec; break; }
+      before = last[0];
+    }
+    appendFileSync(file, JSON.stringify({ end }) + "\n");
+  }
+  const top = news.length ? news[news.length - 1][0][0] : olds[0]?.[0];
+  if (top) {
+    const chunk = [];
+    let before;
+    for (;;) {
+      progress.checkpoint();
+      const r = await sol.official("getSignaturesForAddress", [mint, { limit: 1000, until: top, ...(before ? { before } : {}) }]);
+      chunk.push(...page(r));
+      if (r.length < 1000) break;
+      before = r[r.length - 1].signature;
+    }
+    if (chunk.length) { appendFileSync(file, JSON.stringify({ n: chunk }) + "\n"); news.push(chunk); }
+  }
+  const newestFirst = [...[...news].reverse().flat(), ...olds];
+  const out = [];
+  for (let k = newestFirst.length - 1; k >= 0; k--) {
+    const [signature, slot, blockTime, err] = newestFirst[k];
+    if (sinceSec != null && blockTime < sinceSec) continue;
+    out.push({ signature, slot, blockTime, err: err ? true : null });
+  }
+  progress.done("signatures", (sinceSec != null ? "с " + day(sinceSec) + ": " : "") + out.length);
+  return out;
+}
+
+/**
+ * Докачивает историю токена. Возвращает {order, byId, missing, failed}. sinceSec — окно истории (секунды эпохи):
+ * транзакции старше не нужны. progress — ход задачи (src/jobs.mjs): этапы signatures и transactions.
+ */
+export async function loadHistory(mint, { log = () => {}, sinceSec = null, progress = nullProgress(), officialWorkers = 3 } = {}) {
   mkdirSync(fileURLToPath(new URL("../data/solana/", import.meta.url)), { recursive: true });
   const sol = makeSolana();
-  const all = await signatures(sol, mint);
+  const all = await listSignatures(sol, mint, { sinceSec, progress });
   const good = all.filter((s) => !s.err);
   const cache = readCache(mint);
   const todo = good.filter((s) => !cache.has(s.signature));
   log({ signatures: all.length, successful: good.length, cached: cache.size, to_load: todo.length });
+  progress.start("transactions", { total: todo.length, note: cache.size ? "уже в кэше " + cache.size : null });
   const t0 = Date.now();
-  let done = 0, failed = 0;
-  const save = (sig, tx) => { const r = digest(sig, tx); cache.set(sig, r); appendFileSync(cachePath(mint), JSON.stringify(r) + "\n"); };
-  const note = () => { done++; if (done % 100 === 0) log({ loaded: done, of: todo.length, min: +((Date.now() - t0) / 60000).toFixed(1), ...sol.stats }); };
+  let done = 0, failed = 0, viaFast = 0, j = 0;
   const slow = [];
+  const save = (sig, tx) => { const r = digest(sig, tx); cache.set(sig, r); appendFileSync(cachePath(mint), JSON.stringify(r) + "\n"); };
+  const note = () => {
+    done++;
+    if (done % 100 === 0) log({ loaded: done, of: todo.length, min: +((Date.now() - t0) / 60000).toFixed(1), ...sol.stats });
+    progress.set("transactions", { done, note: `быстрый узел ${viaFast}, официальный ${done - viaFast}, в очереди официального ${slow.length - j}` + (failed ? `, не удалось ${failed}` : "") });
+  };
   // 1) быстрый узел: что отдаст (свежие и часть старых); пустой ответ уходит в очередь официального
   let i = 0;
   const fast = Array.from({ length: 4 }, async () => {
-    while (i < todo.length) {
+    while (i < todo.length && !progress.cancelled) {
       const s = todo[i++];
       const tx = await sol.publicnode("getTransaction", [s.signature, TX_OPTS]);
-      if (tx) { save(s.signature, tx); note(); } else { sol.stats.publicnodeEmpty++; slow.push(s); }
+      if (tx) { save(s.signature, tx); viaFast++; note(); } else { sol.stats.publicnodeEmpty++; slow.push(s); }
       await sleep(120);
     }
   });
-  // 2) официальный узел параллельно разбирает очередь в своём темпе
-  let j = 0, fastDone = false;
-  const official = (async () => {
+  // 2) официальный узел параллельно разбирает очередь в своём темпе: несколько запросов в полёте, интервал между ними держит official()
+  let fastDone = false;
+  const official = Array.from({ length: officialWorkers }, async () => {
     for (;;) {
+      if (progress.cancelled) break;
       if (j >= slow.length) { if (fastDone) break; await sleep(500); continue; }
       const s = slow[j++];
       try { const tx = await sol.official("getTransaction", [s.signature, TX_OPTS]); if (tx) { save(s.signature, tx); note(); } else failed++; }
       catch (e) { failed++; log({ error: String(e.message).slice(0, 100), sig: s.signature.slice(0, 16) }); }
     }
-  })();
+  });
   await Promise.all(fast);
   fastDone = true;
-  await official;
+  await Promise.all(official);
+  progress.checkpoint();
   const missing = good.filter((s) => !cache.has(s.signature)).length;
   log({ finished: true, loaded: done, failed, missing, min: +((Date.now() - t0) / 60000).toFixed(1), ...sol.stats });
-  return { order: good.map((s) => s.signature), byId: cache, missing, failed };
+  progress.done("transactions", `загружено ${done}` + (missing ? `, не хватает ${missing}` : ""));
+  return { order: good.map((s) => s.signature), byId: cache, missing, failed, since: sinceSec };
 }
 
 if (process.argv[1] && fileURLToPath(import.meta.url).toLowerCase() === process.argv[1].toLowerCase()) {
