@@ -3,8 +3,11 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
 import { fileURLToPath } from "node:url";
+import { mkdtempSync, readFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { keccak256, recoverPersonal, signHash, personalHash, addressOf, mul, G } from "../src/evm-sig.mjs";
-import { loadGateConfig, makeGate, checksum } from "../src/gate.mjs";
+import { loadGateConfig, makeGate, serviceKey, checksum } from "../src/gate.mjs";
 
 test("keccak-256 и адрес из ключа совпадают с известными значениями", () => {
   assert.equal(keccak256("").toString("hex"), "c5d2460186f7233c927e7db2dcc703c0e500b653ca82273b7bfad8045d85a470");
@@ -86,6 +89,21 @@ test("закрытые адреса: без входа 401, мало токен�
     await h.call("/api/gate/logout", {});
     assert.equal((await h.call("/api/trades")).code, 401);
   } finally { h.close(); }
+});
+
+test("ключ таймера открывает только обновление", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "baleen-key-"));
+  const file = join(dir, "refresh-header");
+  const refreshKey = serviceKey(file);
+  assert.equal(serviceKey(file), refreshKey, "повторное чтение даёт тот же ключ");
+  assert.equal(readFileSync(file, "utf8"), `x-baleen-service: ${refreshKey}\n`);
+  const gate = makeGate(loadGateConfig(cfgPath), { secret: "test", refreshKey });
+  const check = (path, value) => gate.check({ headers: value == null ? {} : { "x-baleen-service": value } }, path);
+  assert.equal(await check("/api/refresh", refreshKey), null);
+  for (const wrong of [null, "", refreshKey.slice(1), "0".repeat(refreshKey.length)]) assert.equal((await check("/api/refresh", wrong)).code, 401);
+  for (const path of ["/api/wallet", "/api/trades", "/api/walkback"]) assert.equal((await check(path, refreshKey)).code, 401);
+  const noKey = makeGate(loadGateConfig(cfgPath), { secret: "test" });
+  assert.equal((await noKey.check({ headers: { "x-baleen-service": "" } }, "/api/refresh")).code, 401);
 });
 
 test("подпись не того текста, повтор nonce и подделка cookie не проходят", async () => {

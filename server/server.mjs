@@ -6,14 +6,14 @@ import { loadConfig, openDb, refreshToken, tokenView, walletView, bayView, trade
 import { makeClient } from "../src/resolver.mjs";
 import { position, makeCtx } from "../src/position.mjs";
 import { ethUsdCoinbase, makeRate } from "../src/price.mjs";
-import { loadGateConfig, gateSecret, makeGate } from "../src/gate.mjs";
+import { loadGateConfig, gateSecret, serviceKey, makeGate } from "../src/gate.mjs";
 
 const PORT = +(process.argv[2] || process.env.PORT || 8788);
 const pub = (p) => fileURLToPath(new URL("./public/" + p, import.meta.url));
 const root = (p) => fileURLToPath(new URL("../" + p, import.meta.url));
 const store = openDb();
 const cfg = loadConfig();
-const gate = makeGate(loadGateConfig(root("config/gate.json")), { secret: gateSecret(root("data/gate-secret")) });
+const gate = makeGate(loadGateConfig(root("config/gate.json")), { secret: gateSecret(root("data/gate-secret")), refreshKey: serviceKey(root("data/refresh-header")) });
 
 const json = (res, code, body) => {
   res.writeHead(code, { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" });

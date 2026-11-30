@@ -34,6 +34,18 @@ export function gateSecret(file) {
   return readFileSync(file, "utf8").trim();
 }
 
+const SERVICE_HEADER = "x-baleen-service";
+/** Ключ таймера обновления. Лежит строкой заголовка, чтобы curl читал его из файла (-H @файл) и ключ не был виден в списке процессов. */
+export function serviceKey(file) {
+  if (!existsSync(file)) {
+    mkdirSync(dirname(file), { recursive: true });
+    writeFileSync(file, `${SERVICE_HEADER}: ${randomBytes(32).toString("hex")}\n`, { mode: 0o600 });
+  }
+  const key = readFileSync(file, "utf8").split(":")[1]?.trim();
+  if (!key) throw new Error("не читается ключ обновления: " + file);
+  return key;
+}
+
 /** EIP-55: адрес со смешанным регистром, его ждёт разбор SIWE в кошельках. */
 export function checksum(addr) {
   const a = addr.toLowerCase().replace(/^0x/, "");
@@ -75,7 +87,12 @@ async function readJson(req, limit = 4096) {
  * Привратник. balanceOf(addr) → BigInt подменяется в тестах; now — часы.
  * handle(req, res, url) отвечает на /api/gate/*; check(req, path) решает, пускать ли на закрытый адрес.
  */
-export function makeGate(g, { secret, balanceOf = rpcBalance(g.rpc, g.token), now = () => Date.now() } = {}) {
+export function makeGate(g, { secret, refreshKey = null, balanceOf = rpcBalance(g.rpc, g.token), now = () => Date.now() } = {}) {
+  const isTimer = (req, path) => {
+    if (!refreshKey || path !== "/api/refresh") return false;
+    const a = Buffer.from(String(req.headers[SERVICE_HEADER] || "")), b = Buffer.from(refreshKey);
+    return a.length === b.length && timingSafeEqual(a, b);
+  };
   const nonces = new Map(); // id → { address, message, exp }
   const balances = new Map(); // адрес → { raw, at }
 
@@ -168,7 +185,7 @@ export function makeGate(g, { secret, balanceOf = rpcBalance(g.rpc, g.token), no
 
   /** null — пускать; иначе {code, body} для отказа. */
   async function check(req, path) {
-    if (!g.enabled || !g.gated.has(path)) return null;
+    if (!g.enabled || !g.gated.has(path) || isTimer(req, path)) return null;
     const need = `${ruAmount(g.threshold)} ${g.symbol}`;
     const addr = session(req);
     if (!addr) return { code: 401, body: { error: `Это полный деск: войдите кошельком, где лежит ${need}`, gate: "signin", needed: g.threshold, symbol: g.symbol } };
