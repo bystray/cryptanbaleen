@@ -11,6 +11,7 @@ import { makeClient } from "../src/resolver.mjs";
 import { position, makeCtx } from "../src/position.mjs";
 import { makeRate, rateAt } from "../src/price.mjs";
 import { loadGateConfig, gateSecret, serviceKey, makeGate } from "../src/gate.mjs";
+import { makeWalletBook, makeMemoryBook, handleMyWallets, mineView } from "../src/my-wallets.mjs";
 
 const PORT = +(process.argv[2] || process.env.PORT || 8788);
 const pub = (p) => fileURLToPath(new URL("./public/" + p, import.meta.url));
@@ -43,14 +44,17 @@ async function access() {
   const users = sql ? (await sql`select count(*)::int as n from baleen.users`)[0].n : null;
   return { gate: g, tiers, users, admins: [...admins()], source: typeof gateRaw === "string" ? "config/gate.json" : "база (settings.gate)" };
 }
+/* «Мои кошельки» вошедшего: в Postgres, без него — в памяти процесса */
+const pgSql = store.sql ?? store.pg?.sql;
+const walletBook = pgSql ? makeWalletBook(pgSql) : makeMemoryBook();
 const adminCtx = { gate, isAdmin: gate.isAdmin, tokens, base: baseTokens, registryFile: REGISTRY_FILE, store, jobs, adder, access };
 jobs.recover({ exists: (key) => !!findToken(key), resumeDiscover: (j) => { try { adder.start(j.address, adminCtx, { source: "resume", resumedFrom: j.id, attempt: j.attempt + 1 }); } catch { /* уже в списке */ } } })
   .then((r) => r.interrupted && console.log(JSON.stringify({ recovered: r })))
   .catch((e) => console.error(JSON.stringify({ recover_error: String(e.message || e) })));
 /* страницы администратора: короткие адреса вместо имён файлов */
-const ADMIN_PAGES = { "/admin": "admin.html", "/admin/": "admin.html", "/admin/jobs": "admin-jobs.html", "/admin/access": "admin-access.html" };
+const ADMIN_PAGES = { "/admin": "admin.html", "/admin/": "admin.html", "/admin/jobs": "admin-jobs.html", "/admin/access": "admin-access.html", "/me": "me.html" };
 /* адреса, отдающие или меняющие данные одного токена из ?key= */
-const TOKEN_API = new Set(["/api/icon", "/api/token", "/api/bay", "/api/candles", "/api/candle", "/api/candle-wallets", "/api/trades", "/api/wallet", "/api/refresh", "/api/walkback"]);
+const TOKEN_API = new Set(["/api/icon", "/api/token", "/api/bay", "/api/candles", "/api/candle", "/api/candle-wallets", "/api/trades", "/api/wallet", "/api/mine", "/api/refresh", "/api/walkback"]);
 
 const json = (res, code, body) => {
   res.writeHead(code, { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" });
@@ -80,6 +84,7 @@ createServer(async (req, res) => {
   try {
     if (await gate.handle(req, res, u)) return;
     if (await handleAdmin(req, res, u, adminCtx, json)) return;
+    if (await handleMyWallets(req, res, u, { session: gate.session, book: walletBook }, json)) return;
     const deny = await gate.check(req, u.pathname, u.searchParams.get("key"));
     if (deny) return json(res, deny.code, deny.body);
     /* скрытый токен для всех, кроме администратора и таймера, не существует */
@@ -125,6 +130,11 @@ createServer(async (req, res) => {
     if (u.pathname === "/api/wallet") {
       const v = await walletView(u.searchParams.get("key"), u.searchParams.get("addr") || "", store);
       return v ? json(res, 200, v) : json(res, 404, { error: "нет кошелька" });
+    }
+    /* свои кошельки в токене: адреса из списка пользователя, через запятую */
+    if (u.pathname === "/api/mine") {
+      const v = await mineView(u.searchParams.get("key"), (u.searchParams.get("addrs") || "").split(",").filter(Boolean), store);
+      return v ? json(res, 200, v) : json(res, 404, { error: "нет токена" });
     }
     if (u.pathname === "/api/refresh" && req.method === "POST") {
       return json(res, 200, await jobs.start(u.searchParams.get("key"), { source: gate.isTimer(req, u.pathname) ? "timer" : "admin" }));

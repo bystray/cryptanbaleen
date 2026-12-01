@@ -31,6 +31,8 @@
   const origFetch = window.fetch.bind(window);
   let S = null, busy = false;
   const onAdmin = location.pathname === "/admin.html";
+  /* на странице «Мои кошельки» вход нужен, чтобы хранить список на сервере */
+  const onMe = location.pathname === "/me" || location.pathname === "/me.html";
 
   const btn = document.createElement("button");
   btn.className = "gt-btn";
@@ -55,13 +57,14 @@
   function paint(reason) {
     if (!S || !S.enabled) { btn.hidden = true; return; }
     /* пока на сайте нечего открывать входом, кнопки нет; вошедшему она нужна, чтобы выйти */
-    btn.hidden = !S.loginButton && !S.address && !onAdmin;
+    btn.hidden = !S.loginButton && !S.address && !onAdmin && !onMe;
     btn.classList.toggle("full", !!S.full);
     btn.textContent = !S.address ? "Войти кошельком" : `${short(S.address)} · ${nf(S.held)} ${S.symbol}` + (S.full ? " ✓" : "");
     const need = `${nf(S.threshold)} ${S.symbol}`;
-    let h = `<h3>${onAdmin ? "Вход администратора" : "Полный деск"}</h3>`;
+    let h = `<h3>${onAdmin ? "Вход администратора" : onMe && !S.address ? "Вход кошельком" : "Полный деск"}</h3>`;
     if (reason) h += `<p>${esc(reason)}</p>`;
-    h += onAdmin ? `<p class="gt-mute">Вход — подпись одного сообщения: это не транзакция, она ничего не стоит и не даёт права распоряжаться средствами.</p>` : `<p class="gt-mute">Токены на главной открыты всем без входа. Остальное открыто держателям ${esc(need)} в сети Robinhood Chain. Вход — подпись одного сообщения: это не транзакция, она ничего не стоит и не даёт права распоряжаться средствами. Остаток сервер перепроверяет каждые 15 минут.</p>`;
+    if (onMe && !S.address) h += `<p class="gt-mute">Войдите любым своим кошельком EVM, чтобы список ваших кошельков хранился на сервере и был виден на любом устройстве. Вход — подпись одного сообщения: это не транзакция, она ничего не стоит и не даёт права распоряжаться средствами.</p>`;
+    else h += onAdmin ? `<p class="gt-mute">Вход — подпись одного сообщения: это не транзакция, она ничего не стоит и не даёт права распоряжаться средствами.</p>` : `<p class="gt-mute">Токены на главной открыты всем без входа. Остальное открыто держателям ${esc(need)} в сети Robinhood Chain. Вход — подпись одного сообщения: это не транзакция, она ничего не стоит и не даёт права распоряжаться средствами. Остаток сервер перепроверяет каждые 15 минут.</p>`;
     if (S.address) h += S.full ? `<p class="gt-ok">${short(S.address)}: ${esc(nf(S.held))} ${esc(S.symbol)}, доступ открыт</p>` : `<p>${short(S.address)}: ${esc(nf(S.held))} из ${esc(need)}</p>`;
     h += `<div class="gt-row">`;
     if (!S.address || !S.full) h += `<button class="gt-go" data-a="in">${S.address ? "Войти другим кошельком" : "Войти кошельком"}</button>`;
@@ -75,9 +78,13 @@
   }
   const say = (m, info) => { const e = pop.querySelector("#gt-err"); if (e) { e.textContent = m; e.classList.toggle("info", !!info); } };
 
+  /* страницы узнают о входе и выходе событием gate:change (detail — состояние входа) */
+  const changed = () => window.dispatchEvent(new CustomEvent("gate:change", { detail: S }));
   async function refresh(reason) {
+    const was = S && S.address;
     try { S = await getJson("/api/gate"); } catch { return; }
     paint(reason);
+    if ((S && S.address) !== was) changed();
   }
 
   /* ── WalletConnect: связь с приложением кошелька, когда в самом браузере его нет ── */
@@ -149,6 +156,7 @@
       if (remote) await remote.disconnect().catch(() => {});
       S = d;
       paint();
+      changed();
       if (d.full || onAdmin) location.reload(); // перезапросить закрытые данные
     } catch (e) {
       const m = (e && e.message) || "вход не удался";
