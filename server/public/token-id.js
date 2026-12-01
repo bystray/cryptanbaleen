@@ -1,5 +1,5 @@
 // Шапка токена, общая для «Позиций» и «Залива»: иконка со значком сети, название и копируемый адрес контракта.
-// window.tokenId(token, title) → элемент; token — запись из /api/tokens.
+// window.tokenId(token, title) → элемент; window.tokenTabIcon(token) → иконка для кнопки; token — запись из /api/tokens.
 (() => {
   const NETS = {
     robinhood: { name: "Robinhood Chain", explorer: "https://robinhoodchain.blockscout.com/address/",
@@ -18,6 +18,10 @@
   .tid-ic img { object-fit:cover; }
   .tid-net { position:absolute; right:-5px; bottom:-3px; width:17px; height:17px; border-radius:50%; border:1.5px solid #fff; overflow:hidden; line-height:0; }
   .tid-net svg { width:100%; height:100%; }
+  .tid-ic-s { width:20px; height:20px; }
+  .tid-ic-s .ph { font-size:9px; }
+  .tid-ic-s .tid-net { right:-4px; bottom:-3px; width:11px; height:11px; border-width:1px; }
+  .tab { display:inline-flex; align-items:center; gap:9px; }
   .tid-text { display:flex; flex-wrap:wrap; align-items:center; gap:2px 10px; min-width:0; }
   .tid-copy { all:unset; cursor:pointer; box-sizing:border-box; display:inline-flex; align-items:center; gap:6px; min-height:26px; padding:2px 8px; border:1px solid color-mix(in srgb,currentColor 25%,transparent); border-radius:8px; font:12px/1.4 ui-monospace,Consolas,monospace; white-space:nowrap; opacity:.85; }
   .tid-copy:hover { opacity:1; }
@@ -66,6 +70,13 @@
   window.tokenChainName = (chain) => (NETS[chain] || NETS.robinhood).name;
   /* страница кошелька в обозревателе сети токена */
   window.tokenExplorer = (chain, address) => (NETS[chain] || NETS.robinhood).explorer + address;
+  /* та же иконка в уменьшенном виде перед символом на кнопке выбора токена */
+  window.tokenTabIcon = (token) => {
+    const box = iconBox(token);
+    box.classList.add("tid-ic-s");
+    box.firstChild.setAttribute("aria-hidden", "true"); // буквы-заглушка не должны попадать в название кнопки
+    return box;
+  };
   window.tokenId = (token, title) => {
     const root = node("div", "tid"), text = node("div", "tid-text");
     text.append(title, copyButton(token.address));
