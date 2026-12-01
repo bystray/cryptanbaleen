@@ -42,7 +42,7 @@ before(async () => {
   if (skip) return;
   pg = openPgStore(URL_);
   await pg.sql`drop schema if exists baleen cascade`;
-  assert.deepEqual(await pg.migrate(), ["001_baleen.sql", "002_jobs.sql"]);
+  assert.deepEqual(await pg.migrate(), ["001_baleen.sql", "002_jobs.sql", "003_elysium.sql", "004_user_wallets.sql"]);
   lite = openStore(join(tmp, "a.sqlite"));
   st = await compute(START, HEAD);
 });
@@ -198,6 +198,28 @@ test("RLS: публичный токен видят все, свой — вла�
     await tx`select set_config('request.jwt.claim.sub', ${other}, true)`;
     await tx`insert into baleen.user_tokens (user_id, token) values (${u.id}, ${pub.address})`;
   }), { code: "42501" }); // отказ политики RLS
+});
+
+test("свои кошельки в Postgres: список за кошельком входа, виден только владельцу", { skip }, async () => {
+  const { makeWalletBook } = await import("../src/my-wallets.mjs");
+  const { sql } = pg, book = makeWalletBook(sql);
+  const owner = "11111111-1111-1111-1111-111111111111", other = "22222222-2222-2222-2222-222222222222"; // из теста RLS выше
+  const A = "0x" + "a1".repeat(20), SOL = "3RkzUvj17tpcFrWYatMCALtv6LWgALZqJiszDCwpen49";
+  await book.save("0xowner", [{ wallet: A, label: "биржа" }, { wallet: SOL, label: "" }]);
+  assert.deepEqual(await book.list("0xowner"), [{ wallet: A, label: "биржа" }, { wallet: SOL, label: "" }]);
+  await book.save("0xowner", [{ wallet: SOL, label: "phantom" }]); // замена целиком
+  assert.deepEqual(await book.list("0xowner"), [{ wallet: SOL, label: "phantom" }]);
+  await book.save("0xnew", [{ wallet: A, label: "" }]); // пользователь заводится при первом сохранении
+  assert.equal((await sql`select count(*)::int n from baleen.users where wallet = '0xnew'`)[0].n, 1);
+  assert.deepEqual(await book.list("0xnobody"), []);
+  const seen = (sub) => sql.begin(async (tx) => {
+    await tx.unsafe("set local role authenticated");
+    await tx`select set_config('request.jwt.claim.sub', ${sub}, true)`;
+    return (await tx`select wallet from baleen.user_wallets`).map((r) => r.wallet);
+  });
+  assert.deepEqual(await seen(owner), [SOL]);
+  assert.deepEqual(await seen(other), []);
+  await assert.rejects(sql.begin(async (tx) => { await tx.unsafe("set local role anon"); await tx`select 1 from baleen.user_wallets`; }), { code: "42501" });
 });
 
 test("журнал задач в Postgres: этапы, ход, последняя задача токена, прерывание при старте", { skip }, async () => {

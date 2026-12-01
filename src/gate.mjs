@@ -79,7 +79,7 @@ function cookies(req) {
   return out;
 }
 
-async function readJson(req, limit = 4096) {
+export async function readJson(req, limit = 4096) {
   let body = "";
   for await (const chunk of req) { body += chunk; if (body.length > limit) throw Object.assign(new Error("слишком большой запрос"), { code: 413 }); }
   try { return JSON.parse(body || "{}"); } catch { throw Object.assign(new Error("ожидался JSON"), { code: 400 }); }
