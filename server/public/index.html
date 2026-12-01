@@ -99,6 +99,7 @@ async function init() {
   const list = await api("/api/tokens");
   state.list = list;
   $("#tabs").innerHTML = list.map((t) => `<button class="tab" role="tab" data-k="${t.key}" ${t.built ? "" : "disabled title=\"данные ещё не собраны\""}>${t.symbol}</button>`).join("");
+  $("#tabs").querySelectorAll(".tab").forEach((b, i) => b.prepend(window.tokenTabIcon(list[i])));
   $("#tabs").onclick = (e) => { const b = e.target.closest(".tab"); if (b && !b.disabled) load(b.dataset.k); };
   const first = list.find((t) => t.built);
   if (first) load(new URLSearchParams(location.search).get("t") || first.key); else $("#bar").innerHTML = '<span class="err">Нет собранных данных. Выполните: npm run build</span>';
