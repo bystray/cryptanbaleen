@@ -360,7 +360,9 @@ export async function walletTokensView(key, addr, store, { hidden = false, token
       const r = await store.position(t.address, wallet);
       if (!r) return null;
       const held = r.remaining > 0.001, px = held ? (await store.getMeta(t.address, "last"))?.px : null;
-      return { key: k, symbol: t.symbol, name: t.name, chain: t.chain ?? "robinhood", held, value: px > 0 ? r.remaining * px : null, realized: r.realized_usd, buys: r.buys };
+      // итог как в плитке «Итого по токену» окна: продажи плюс открытая часть по цене сейчас, если известны цена и вход
+      const open = r.priced_amount > 0.001 && px > 0 && r.cost_usd > 0 ? r.priced_amount * px - r.cost_usd : 0;
+      return { key: k, symbol: t.symbol, name: t.name, chain: t.chain ?? "robinhood", held, value: px > 0 ? r.remaining * px : null, total: r.realized_usd + open, buys: r.buys };
     }));
   return { tokens: found.filter(Boolean).sort((a, b) => b.held - a.held || (b.value ?? 0) - (a.value ?? 0) || a.symbol.localeCompare(b.symbol)) };
 }

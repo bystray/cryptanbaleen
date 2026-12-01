@@ -9,7 +9,7 @@ const tokens = {
   own: tok("own"), gone: tok("gone"), small: tok("small"), big: tok("big", "elysium"), never: tok("never"),
   secret: tok("secret", undefined, { public: false }), sol: tok("sol", "solana"), sol2: tok("sol2", "solana"),
 };
-const row = (remaining, buys = 1) => ({ remaining, buys, realized_usd: 5 });
+const row = (remaining, buys = 1) => ({ remaining, buys, realized_usd: 5, priced_amount: 0, cost_usd: 0 });
 const rows = { own: row(10), gone: row(0), small: row(1), big: row(100, 0), secret: row(7), sol: row(3), sol2: row(4) };
 const asked = [];
 const store = {
@@ -32,4 +32,16 @@ test("скрытый токен виден только администрато
 test("адрес Solana ищется только в токенах Solana; неизвестный токен — null", async () => {
   assert.deepEqual((await walletTokensView("sol", "Abc", store, { tokens })).tokens.map((t) => t.key), ["sol2"]);
   assert.equal(await walletTokensView("нет", W, store, { tokens }), null);
+});
+
+test("итог — продажи плюс открытая часть по цене сейчас; без цены или цены входа считаются только продажи", async () => {
+  const total = async (pos, px = 2) => (await walletTokensView("own", W, {
+    async position(address) { return address === "small" ? { remaining: 10, buys: 1, realized_usd: 68, priced_amount: 10, cost_usd: 120, ...pos } : null; },
+    async getMeta() { return px == null ? null : { px }; },
+  }, { tokens })).tokens[0].total;
+  assert.equal(await total({}), -32); // 68 + (10·2 − 120)
+  assert.equal(await total({ priced_amount: 4, cost_usd: 2 }), 74); // часть без цены входа в открытую не входит
+  assert.equal(await total({ priced_amount: 0, cost_usd: 0 }), 68);
+  assert.equal(await total({}, null), 68);
+  assert.equal(await total({ remaining: 0, priced_amount: 0, cost_usd: 0, realized_usd: -14 }), -14);
 });
