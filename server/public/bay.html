@@ -172,7 +172,6 @@
   .lm-chart-reset:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
   /* ── Вы в Заливе: свои кошельки со страницы «Мои кошельки» ── */
   :root { --gold:#a87400; --gold-line:#e0a500; } @media (prefers-color-scheme: dark) { :root { --gold:#e0b44a; --gold-line:#c99a2e; } }
-  .line.me { color:var(--gold); } .line.me::after { border-top-color:var(--gold-line); border-top-style:dashed; }
   .lm-me { margin:8px 0; padding:8px 12px; border:1px solid color-mix(in srgb,var(--gold-line) 55%,var(--border)); border-radius:10px; background:color-mix(in srgb,var(--gold-line) 7%,var(--surface-1)); font-size:13px; }
   .lm-me-h { display:flex; flex-wrap:wrap; align-items:baseline; gap:2px 14px; } .lm-me-h b { color:var(--gold); font-size:14px; }
   .lm-me-h .up { color:var(--buy); } .lm-me-h .dn { color:var(--sell); } .lm-me-h .m { color:var(--text-secondary); }
@@ -1232,8 +1231,6 @@ function render() {
   if (rate > 0) lines.push({ p: rate, strict: false, cls: "mkt", text: fmtE(rate) + " · Рынок сейчас" });
   if (medianW != null) lines.push({ p: medianW, strict: true, cls: "med", text: fmtE(medianW) + " · Медиана китов" });
   if (medianM != null) lines.push({ p: medianM, strict: true, cls: "mid", text: fmtE(medianM) + " · Медиана средних" });
-  const myEntry = ST.me?.total.remaining > 0.001 ? ST.me.total.entry : null;
-  if (myEntry > 0) lines.push({ p: myEntry, strict: true, cls: "me", text: fmtE(myEntry) + " · Ваш средний вход" });
   for (const l of lines) { const i = ws.findIndex((r) => (l.strict ? r.e < l.p : r.e <= l.p)); l.at = i === -1 ? ws.length : i; }
   /* Стая первого кита под линией рынка может содержать вошедших выше рынка: их место над линией, отдельным рядом. */
   const mkLine = lines.find((l) => l.cls === "mkt");
