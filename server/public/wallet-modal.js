@@ -3,6 +3,8 @@
  * свечи токена со сделками кошелька (B — покупка, S — продажа, число — несколько сделок рядом, ромбы — переводы, жёлтый L — вход LIFO),
  * переключатель периода и таблица сделок. Данные — /api/trades (позиция и сделки кошелька, часовые свечи токена из потока).
  *
+ * Под адресом — значки других токенов базы, где у адреса есть история (/api/wallet-tokens, window.tokenIcon из token-id.js).
+ *
  *   openWalletModal({ key, address, opener, unit })   unit: "cap" (капитализация) или "price"
  */
 
@@ -46,6 +48,15 @@ dialog.whale-modal::backdrop { background: rgba(0, 0, 0, .45); }
 .whale-modal-head h2 { margin: 0; font-size: 18px; }
 .whale-modal-head .who { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; font-size: 14px; color: var(--text-muted); }
 .whale-modal-head a { color: var(--accent); }
+.whale-modal-others { display: flex; flex-wrap: wrap; align-items: center; gap: 2px; font-size: 12px; color: var(--text-muted); }
+.whale-modal-others[hidden] { display: none; }
+.whale-modal-others > span:first-child { margin-right: 6px; }
+.whale-modal-others button { all: unset; cursor: pointer; box-sizing: border-box; display: inline-flex; align-items: center; justify-content: center; width: 36px; height: 36px; border-radius: 50%; }
+.whale-modal-others button:hover { background: color-mix(in srgb, var(--accent) 12%, transparent); }
+.whale-modal-others button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.whale-modal-others .tid-ic { width: 24px; height: 24px; color: var(--text-primary); }
+.whale-modal-others .tid-ic .ph { font-size: 10px; }
+.whale-modal-others button.gone .tid-ic { opacity: .35; filter: grayscale(1); }
 .whale-modal-body { overflow-y: auto; padding: 16px; display: grid; gap: 16px; }
 .whale-modal-body > * { min-width: 0; }
 .whale-modal-x { min-width: 44px; min-height: 44px; border: 0; background: transparent; color: inherit; font-size: 22px; cursor: pointer; border-radius: 10px; }
@@ -116,12 +127,15 @@ export async function openWalletModal({ key, address, opener, unit = "cap", trai
   const card = el("a", null, "Открыть позиции токена"); card.href = `/?t=${key}&w=${address}`;
   const unitBtn = el("button", "unit", "");
   if (trail.length) {
-    const back = el("button", "unit", "← " + shortAddr(trail[trail.length - 1])); back.type = "button"; back.title = "Вернуться к предыдущему кошельку";
-    back.onclick = () => { dlg.close(); openWalletModal({ key, address: trail[trail.length - 1], opener, unit: asCapNow() ? "cap" : "price", trail: trail.slice(0, -1) }); };
+    // шаг назад: другой кошелёк того же токена или тот же кошелёк в другом токене
+    const prev = trail[trail.length - 1], sameToken = prev.key === key;
+    const back = el("button", "unit", "← " + (sameToken ? shortAddr(prev.address) : prev.symbol)); back.type = "button"; back.title = sameToken ? "Вернуться к предыдущему кошельку" : "Вернуться к предыдущему токену";
+    back.onclick = () => { dlg.close(); openWalletModal({ key: prev.key, address: prev.address, opener, unit: asCapNow() ? "cap" : "price", trail: trail.slice(0, -1) }); };
     who.append(back);
   }
   who.append(addrBtn, card, unitBtn);
-  titleBox.append(h2, who);
+  const others = el("div", "whale-modal-others"); others.hidden = true;
+  titleBox.append(h2, who, others);
   const x = el("button", "whale-modal-x", "×"); x.type = "button"; x.setAttribute("aria-label", "Закрыть"); x.onclick = () => dlg.close();
   head.append(titleBox, x);
   const body = el("div", "whale-modal-body");
@@ -132,10 +146,26 @@ export async function openWalletModal({ key, address, opener, unit = "cap", trai
   document.body.appendChild(dlg);
   dlg.showModal();
 
+  const showOthers = (list, symbol) => {
+    if (!list.length) return;
+    others.append(el("span", null, "Ещё в токенах:"));
+    for (const t of list) {
+      const text = t.symbol + " · " + (t.held ? "держит" + (t.value != null ? " на " + usd(t.value) : "") : "вышел") +
+        (Math.abs(t.realized) >= 0.005 ? " · зафиксировано " + signedUsd(t.realized) : "") + (t.buys ? "" : " · без покупок");
+      const b = el("button", t.held ? "" : "gone"); b.type = "button"; b.title = text; b.setAttribute("aria-label", text + ". Открыть сделки");
+      b.append(window.tokenIcon(t));
+      b.onclick = () => { dlg.close(); openWalletModal({ key: t.key, address, opener, unit: asCapNow() ? "cap" : "price", trail: [...trail, { key, address, symbol }] }); };
+      others.append(b);
+    }
+    others.hidden = false;
+  };
+
   let d;
   try { d = await getJson(`/api/trades?key=${key}&addr=${address}`); } catch (e) { body.replaceChildren(el("p", "muted", "Не удалось загрузить: " + e.message)); return; }
   if (!dlg.isConnected) return;
   h2.textContent = d.symbol + " · сделки кошелька";
+  // строка необязательная: окно её не ждёт, а при ошибке она просто не появляется
+  getJson(`/api/wallet-tokens?key=${key}&addr=${address}`).then((x) => showOthers(x.tokens, d.symbol), () => {});
   const sup = d.supply, price = d.price, pos = d.position;
   let asCap = unit === "cap";
   asCapNow = () => asCap;
@@ -295,7 +325,7 @@ export async function openWalletModal({ key, address, opener, unit = "cap", trai
     tradesBox.appendChild(el("p", "muted", "Приход и уход переводом сделками не считаются. " + (asCap ? "Капитализация = цена сделки × эмиссия токена." : "Цена показана как записана в журнале.") +
       (d.ntr > allTrades.length ? ` Хранятся последние ${ru(allTrades.length)} из ${ru(d.ntr)} операций.` : allTrades.length > 300 ? ` Показаны последние 300 из ${ru(allTrades.length)}.` : "")));
   };
-  const openOther = (addr) => { dlg.close(); openWalletModal({ key, address: addr, opener, unit: asCap ? "cap" : "price", trail: [...trail, address] }); };
+  const openOther = (addr) => { dlg.close(); openWalletModal({ key, address: addr, opener, unit: asCap ? "cap" : "price", trail: [...trail, { key, address }] }); };
   const renderLinks = () => {
     linkBox.replaceChildren();
     const L = d.links || [];
