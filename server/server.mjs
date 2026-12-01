@@ -2,7 +2,7 @@
 import { createServer } from "node:http";
 import { readFileSync, existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { loadConfig, openDb, quoteUsd, refreshToken, tokenView, walletView, bayView, tradesView, candlesView, candleDealsView, baseTokens, REGISTRY_FILE } from "../src/service.mjs";
+import { loadConfig, openDb, quoteUsd, refreshToken, tokenView, walletView, bayView, tradesView, walletTokensView, candlesView, candleDealsView, baseTokens, REGISTRY_FILE } from "../src/service.mjs";
 import { adminList, handleAdmin, makeJobs, makeAdder } from "../src/admin.mjs";
 import { makeMemoryJournal } from "../src/jobs.mjs";
 import { discover } from "../src/discover.mjs";
@@ -54,7 +54,7 @@ jobs.recover({ exists: (key) => !!findToken(key), resumeDiscover: (j) => { try {
 /* страницы администратора: короткие адреса вместо имён файлов */
 const ADMIN_PAGES = { "/admin": "admin.html", "/admin/": "admin.html", "/admin/jobs": "admin-jobs.html", "/admin/access": "admin-access.html", "/me": "me.html" };
 /* адреса, отдающие или меняющие данные одного токена из ?key= */
-const TOKEN_API = new Set(["/api/icon", "/api/token", "/api/bay", "/api/candles", "/api/candle", "/api/candle-wallets", "/api/trades", "/api/wallet", "/api/mine", "/api/refresh", "/api/walkback"]);
+const TOKEN_API = new Set(["/api/icon", "/api/token", "/api/bay", "/api/candles", "/api/candle", "/api/candle-wallets", "/api/trades", "/api/wallet-tokens", "/api/wallet", "/api/mine", "/api/refresh", "/api/walkback"]);
 
 const json = (res, code, body) => {
   res.writeHead(code, { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" });
@@ -126,6 +126,10 @@ createServer(async (req, res) => {
     if (u.pathname === "/api/trades") {
       const v = await tradesView(u.searchParams.get("key"), u.searchParams.get("addr") || "", store);
       return v ? json(res, 200, v) : json(res, 404, { error: "нет кошелька" });
+    }
+    if (u.pathname === "/api/wallet-tokens") {
+      const v = await walletTokensView(u.searchParams.get("key"), u.searchParams.get("addr") || "", store, { hidden: gate.isAdmin(req) });
+      return v ? json(res, 200, v) : json(res, 404, { error: "нет токена" });
     }
     if (u.pathname === "/api/wallet") {
       const v = await walletView(u.searchParams.get("key"), u.searchParams.get("addr") || "", store);

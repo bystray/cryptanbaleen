@@ -52,15 +52,16 @@
   }
 
   /* пока картинки нет или она не загрузилась, видны первые буквы символа */
-  function iconBox(token) {
+  function iconBox(token, { withNet = true } = {}) {
     const net = NETS[token.chain] || NETS.robinhood;
-    const box = node("span", "tid-ic"); box.title = "Сеть: " + net.name;
+    const box = node("span", "tid-ic"); if (withNet) box.title = "Сеть: " + net.name;
     box.appendChild(node("span", "ph", token.symbol.replace(/[^\p{L}\p{N}]/gu, "").slice(0, 2).toUpperCase()));
     const img = node("img"); img.alt = "";
     img.onload = () => { box.firstChild.hidden = true; box.firstChild.style.display = "none"; };
     img.onerror = () => img.remove();
     img.src = "/api/icon?key=" + encodeURIComponent(token.key);
     box.appendChild(img);
+    if (!withNet) return box;
     const badge = node("span", "tid-net"); badge.setAttribute("role", "img"); badge.setAttribute("aria-label", "Сеть: " + net.name);
     badge.innerHTML = '<svg viewBox="0 0 16 16" aria-hidden="true">' + net.mark + "</svg>";
     box.appendChild(badge);
@@ -75,6 +76,12 @@
     const box = iconBox(token);
     box.classList.add("tid-ic-s");
     box.firstChild.setAttribute("aria-hidden", "true"); // буквы-заглушка не должны попадать в название кнопки
+    return box;
+  };
+  /* только картинка токена, без значка сети: для строки «Ещё в токенах» в окне кошелька */
+  window.tokenIcon = (token) => {
+    const box = iconBox(token, { withNet: false });
+    box.firstChild.setAttribute("aria-hidden", "true");
     return box;
   };
   window.tokenId = (token, title) => {

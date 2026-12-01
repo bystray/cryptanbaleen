@@ -344,3 +344,23 @@ export async function walletView(key, addr, store) {
   return { wallet: r.wallet, balance: r.balance, remaining: r.remaining, cost: r.cost_usd, entry: r.entry_usd, entryAt: r.entry_at, realized: r.realized_usd,
     unpriced: r.unpriced_amount, lots: JSON.parse(r.lots).map(([amt, px, at, inh]) => ({ amt, px, at, inherited: !!inh })) };
 }
+
+/**
+ * В каких ещё токенах базы у этого адреса есть история: сначала открытые позиции (по стоимости), потом закрытые.
+ * Адрес EVM сопоставляется между всеми сетями EVM, адрес Solana — только внутри Solana. Скрытые токены видны
+ * только администратору (hidden), иначе значок выдал бы, что такой токен есть.
+ */
+export async function walletTokensView(key, addr, store, { hidden = false, tokens = loadConfig().tokens } = {}) {
+  const own = tokens[key];
+  if (!own) return null;
+  const wallet = normAddr(addr), solana = (t) => t.chain === "solana";
+  const found = await Promise.all(Object.entries(tokens)
+    .filter(([k, t]) => k !== key && solana(t) === solana(own) && (t.public || hidden))
+    .map(async ([k, t]) => {
+      const r = await store.position(t.address, wallet);
+      if (!r) return null;
+      const held = r.remaining > 0.001, px = held ? (await store.getMeta(t.address, "last"))?.px : null;
+      return { key: k, symbol: t.symbol, name: t.name, chain: t.chain ?? "robinhood", held, value: px > 0 ? r.remaining * px : null, realized: r.realized_usd, buys: r.buys };
+    }));
+  return { tokens: found.filter(Boolean).sort((a, b) => b.held - a.held || (b.value ?? 0) - (a.value ?? 0) || a.symbol.localeCompare(b.symbol)) };
+}
