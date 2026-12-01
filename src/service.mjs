@@ -11,6 +11,7 @@ import { refreshSolana } from "./solana-service.mjs";
 import { PERIOD_HOURS, walletPeriod, addToTotals, markOf, emptyChanges } from "./changes.mjs";
 import { ghostOf } from "./ghosts.mjs";
 import { candleDeals, actsOf, serviceKind } from "./candle.mjs";
+import { totalOf, traderOf } from "./traders.mjs";
 import { findGroups, groupMarks, groupsInCandle } from "./groups.mjs";
 import { passerOf } from "./passers.mjs";
 import { readRegistry, mergeTokens, setPool } from "./registry.mjs";
@@ -360,9 +361,34 @@ export async function walletTokensView(key, addr, store, { hidden = false, token
       const r = await store.position(t.address, wallet);
       if (!r) return null;
       const held = r.remaining > 0.001, px = held ? (await store.getMeta(t.address, "last"))?.px : null;
-      // итог как в плитке «Итого по токену» окна: продажи плюс открытая часть по цене сейчас, если известны цена и вход
-      const open = r.priced_amount > 0.001 && px > 0 && r.cost_usd > 0 ? r.priced_amount * px - r.cost_usd : 0;
-      return { key: k, symbol: t.symbol, name: t.name, chain: t.chain ?? "robinhood", held, value: px > 0 ? r.remaining * px : null, total: r.realized_usd + open, buys: r.buys };
+      return { key: k, symbol: t.symbol, name: t.name, chain: t.chain ?? "robinhood", held, value: px > 0 ? r.remaining * px : null, total: totalOf(r, px), buys: r.buys };
     }));
-  return { tokens: found.filter(Boolean).sort((a, b) => b.held - a.held || (b.value ?? 0) - (a.value ?? 0) || a.symbol.localeCompare(b.symbol)) };
+  const list = found.filter(Boolean).sort((a, b) => b.held - a.held || (b.value ?? 0) - (a.value ?? 0) || a.symbol.localeCompare(b.symbol));
+  /* сводный результат по тем же правилам, что у круга на фигуре, вместе с текущим токеном */
+  const mine = serviceKind(wallet, own.launchHook) ? null : await store.position(own.address, wallet);
+  const trader = mine ? traderOf([totalOf(mine, (await store.getMeta(own.address, "last"))?.px), ...list.map((t) => t.total)]) : null;
+  return { tokens: list, trader };
+}
+
+/**
+ * Круги для фигур Залива: адрес → сводный результат в токенах базы. Считаются кошельки, которые могли попасть на схему
+ * (остаток или пик от 0,1 % эмиссии); скрытые токены входят только для администратора (hidden).
+ */
+export async function bayTradersView(key, store, { hidden = false, tokens = loadConfig().tokens } = {}) {
+  const own = tokens[key];
+  if (!own) return null;
+  const solana = (t) => t.chain === "solana", limit = own.supply * 0.00099;
+  const rows = (await store.loadPositions(own.address))
+    .filter((r) => Math.max(r.peak, r.remaining, r.balance) >= limit && !DEAD.has(r.wallet) && !serviceKind(r.wallet, own.launchHook));
+  const wallets = rows.map((r) => r.wallet), totals = new Map(wallets.map((w) => [w, []]));
+  for (const [k, t] of Object.entries(tokens)) {
+    if (solana(t) !== solana(own) || !(t.public || hidden || k === key)) continue;
+    const found = k === key ? new Map(rows.map((r) => [r.wallet, r])) : await store.positionsOf(t.address, wallets);
+    if (!found.size) continue;
+    const px = (await store.getMeta(t.address, "last"))?.px;
+    for (const [w, r] of found) totals.get(w).push(totalOf(r, px));
+  }
+  const traders = {};
+  for (const [w, list] of totals) { const x = traderOf(list); if (x) traders[w] = x; }
+  return { traders };
 }

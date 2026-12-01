@@ -125,6 +125,14 @@
   @media (prefers-color-scheme: dark) { .lm-bay-tr { --k:#9AA4B2; } }
   @media (max-width:560px) { .lm-bay-tr { left:120px; } }
   .err { color:var(--sell); }
+  /* круг «результат в токенах базы» в углу фигуры: сама фигура со своими тусклостью, свечением и наклоном не меняется */
+  .lm-tc-w { position:relative; display:inline-block; padding:7px 6px 0 0; }
+  .lm-tc { position:absolute; top:0; right:0; width:12px; height:12px; border-radius:50%; box-shadow:0 0 0 1.5px var(--bg-surface); background:conic-gradient(var(--buy) 0 var(--g), var(--sell) 0); pointer-events:none; z-index:3; }
+  .lm-tc::after { content:""; position:absolute; inset:30%; border-radius:50%; background:var(--bg-surface); }
+  .lm-tc-big { width:18px; height:18px; }
+  .lm-tc-bar { display:flex; flex-wrap:wrap; align-items:center; gap:4px 10px; margin:0 0 4px; font-size:12px; color:var(--text-muted); }
+  .lm-tc-bar span { display:inline-flex; align-items:center; gap:4px; }
+  .lm-tc-bar .lm-tc { position:relative; flex:none; --g:60%; box-shadow:none; }
   /* ушедшие за период: бледная неподвижная фигура; крест — продал и вышел почти в ноль, стрелка — ушёл переводом */
   .bay-fig.lm-bay-ghost, .bay-fig.lm-bay-ghost * { animation-play-state:paused !important; }
   .lm-bay-gh { position:relative; display:inline-block; }
@@ -218,7 +226,7 @@ const fmtMoney = (v) => (v < 0 ? "−" : "+") + "$" + (Math.abs(v) >= 1000 ? nf(
 const cap = (v) => v >= 1e6 ? "$" + nf(2).format(v / 1e6) + "M" : v >= 1e3 ? "$" + nf(1).format(v / 1e3) + "k" : "$" + nf(0).format(v);
 const price = (v) => "$" + Number(v.toPrecision(3)).toLocaleString("ru-RU", { maximumSignificantDigits: 3, minimumFractionDigits: 0, maximumFractionDigits: 10 });
 
-const ST = { key: new URLSearchParams(location.search).get("t"), data: null, unit: "cap", hours: 72, open: new Set(), pin: null, flt: { buy: true, sell: true, move: true, same: true }, chgOpen: false, chartOpen: false, chartBar: null, helpOpen: false,
+const ST = { traders: {}, circles: localStorage.getItem("bay-circles") !== "0", key: new URLSearchParams(location.search).get("t"), data: null, unit: "cap", hours: 72, open: new Set(), pin: null, flt: { buy: true, sell: true, move: true, same: true }, chgOpen: false, chartOpen: false, chartBar: null, helpOpen: false,
   /* свои кошельки: адрес → подпись; me — их позиции в токене (/api/mine); onlyMine — на схеме только они */
   mine: new Map(), me: null, onlyMine: new URLSearchParams(location.search).get("mine") === "1" };
 
@@ -555,11 +563,16 @@ async function load(key) {
   history.replaceState(null, "", "?t=" + key + (ST.onlyMine ? "&mine=1" : ""));
   $("#navpos").href = "/?t=" + key;
   document.querySelectorAll(".tab").forEach((b) => b.setAttribute("aria-selected", b.dataset.k === key));
+  const circles = tradersOf(key);
   ST.data = await api("/api/bay?key=" + key);
+  ST.traders = await circles;
   await loadMe(key);
   if (ST.chartOpen) { chartCandles = await api("/api/candles?key=" + key); chartKey = key; }
   render();
 }
+
+/* круги необязательны: без них схема строится как обычно */
+const tradersOf = (key) => api("/api/bay-traders?key=" + key).then((x) => x.traders, () => ({}));
 
 /* Свои кошельки в токене: только адреса той же сети (EVM или Solana) */
 async function loadMe(key) {
@@ -832,10 +845,11 @@ async function pollData() {
     const typing = document.activeElement?.closest(".lm-bay-find");
     if (data.updatedAt !== shown.updatedAt && !typing) {
       const fresh = ST.chartOpen ? await api("/api/candles?key=" + key) : null;
+      const traders = await tradersOf(key);
       if (ST.key === key && ST.data === shown) {
         /* период, фильтры, раскрытые стаи, выбранная свеча и место прокрутки остаются; сделки для пилюль и свечи читаются заново */
         const y = scrollY;
-        ST.data = data; tradesCache.clear(); candleCache.clear(); chartCandles = fresh; chartKey = fresh ? key : null;
+        ST.traders = traders; ST.data = data; tradesCache.clear(); candleCache.clear(); chartCandles = fresh; chartKey = fresh ? key : null;
         await loadMe(key);
         render();
         scrollTo({ top: y, behavior: "instant" });
@@ -1101,6 +1115,7 @@ function render() {
     flts.appendChild(b);
   }
   main.appendChild(flts);
+  main.appendChild(circlesBar());
   const figure = (r, o) => {
     const fig = bayFigure({
       whale: !!o.whale, pct: o.pct, mine: isMine(r.wallet), tip: mineTip(r.wallet) + o.tip, entry: o.entryForState ?? r.e, rate, index: bayN++, dolphin: !!o.dolphin, mech: o.mech, gone: !!o.gone,
@@ -1387,8 +1402,35 @@ function render() {
     }
     main.appendChild(box);
   }
+  if (ST.circles) addCircles(main);
   /* «Только мои»: стаи, где свои кошельки спрятаны за «ещё N», раскрываются */
   if (ST.onlyMine && openMineFlocks()) render();
+}
+
+function circlesBar() {
+  const bar = el("div", "lm-tc-bar"), btn = el("button", "chip", ST.circles ? "Круги: показаны" : "Круги: скрыты");
+  btn.type = "button"; btn.setAttribute("aria-pressed", String(ST.circles));
+  btn.title = "Круг у фигуры — результат кошелька во всех токенах базы: зелёная доля — сумма плюсов, красная — сумма минусов";
+  btn.onclick = () => { ST.circles = !ST.circles; localStorage.setItem("bay-circles", ST.circles ? "1" : "0"); render(); };
+  bar.appendChild(btn);
+  if (!ST.circles) return bar;
+  for (const [cls, text] of [["", "2 токена"], [" lm-tc-big", "3 и больше"]]) { const item = el("span"); item.append(el("i", "lm-tc" + cls), text); bar.appendChild(item); }
+  bar.appendChild(el("span", null, "без круга — мало данных"));
+  return bar;
+}
+
+/* Круги ставятся, когда все фигуры уже построены: сборка схемы читает размеры самих фигур, и обёртка ей не мешает */
+function addCircles(box) {
+  for (const fig of box.querySelectorAll(".bay-fig[data-wallet]")) {
+    const x = ST.traders[fig.dataset.wallet];
+    if (!x) continue;
+    const text = "В токенах базы: плюсы " + fmtMoney(x.plus) + " · минусы " + fmtMoney(-x.minus) + " · в плюсе " + x.wins + " из " + x.n + (x.one ? " · решает один токен" : "");
+    baseExtra.set(fig, [baseExtra.get(fig), text].filter(Boolean).join("\n")); setExtra(fig, null);
+    fig.setAttribute("aria-label", fig.getAttribute("aria-label") + " · " + text);
+    const wrap = el("span", "lm-tc-w"), mark = el("i", "lm-tc" + (x.n >= 3 ? " lm-tc-big" : ""));
+    mark.style.setProperty("--g", (x.plus / (x.plus + x.minus)) * 100 + "%"); mark.setAttribute("aria-hidden", "true");
+    fig.replaceWith(wrap); wrap.append(fig, mark);
+  }
 }
 
 function openMineFlocks() {

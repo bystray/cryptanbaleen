@@ -57,6 +57,7 @@ dialog.whale-modal::backdrop { background: rgba(0, 0, 0, .45); }
 .whale-modal-others .tid-ic { width: 24px; height: 24px; color: var(--text-primary); }
 .whale-modal-others .tid-ic .ph { font-size: 10px; }
 .whale-modal-others .tid-ic { border-radius: 50%; }
+.whale-modal-others > .sum { flex: 1 0 100%; }
 /* ореол — знак итога по токену; яркость — держит или вышел; вышедший без итога серый */
 .whale-modal-others button.win .tid-ic { box-shadow: 0 0 0 2px var(--bg-surface, #fff), 0 0 0 4.5px var(--buy, #1D9E75); }
 .whale-modal-others button.loss .tid-ic { box-shadow: 0 0 0 2px var(--bg-surface, #fff), 0 0 0 4.5px var(--sell, #E24B4A); }
@@ -151,7 +152,7 @@ export async function openWalletModal({ key, address, opener, unit = "cap", trai
   document.body.appendChild(dlg);
   dlg.showModal();
 
-  const showOthers = (list, symbol) => {
+  const showOthers = (list, trader, symbol) => {
     if (!list.length) return;
     others.append(el("span", null, "Ещё в токенах:"));
     for (const t of list) {
@@ -163,6 +164,7 @@ export async function openWalletModal({ key, address, opener, unit = "cap", trai
       b.onclick = () => { dlg.close(); openWalletModal({ key: t.key, address, opener, unit: asCapNow() ? "cap" : "price", trail: [...trail, { key, address, symbol }] }); };
       others.append(b);
     }
+    if (trader) others.append(el("span", "sum", "В токенах базы вместе с этим: плюсы " + signedUsd(trader.plus) + " · минусы " + signedUsd(-trader.minus) + " · в плюсе " + trader.wins + " из " + trader.n + (trader.one ? " · решает один токен" : "")));
     others.hidden = false;
   };
 
@@ -171,7 +173,7 @@ export async function openWalletModal({ key, address, opener, unit = "cap", trai
   if (!dlg.isConnected) return;
   h2.textContent = d.symbol + " · сделки кошелька";
   // строка необязательная: окно её не ждёт, а при ошибке она просто не появляется
-  getJson(`/api/wallet-tokens?key=${key}&addr=${address}`).then((x) => showOthers(x.tokens, d.symbol), () => {});
+  getJson(`/api/wallet-tokens?key=${key}&addr=${address}`).then((x) => showOthers(x.tokens, x.trader, d.symbol), () => {});
   const sup = d.supply, price = d.price, pos = d.position;
   let asCap = unit === "cap";
   asCapNow = () => asCap;
