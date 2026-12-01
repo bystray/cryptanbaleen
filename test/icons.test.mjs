@@ -32,8 +32,9 @@ test("вид картинки определяется по содержимом
   assert.equal(imageKind(Buffer.from("<svg xmlns='http://www.w3.org/2000/svg'/>")), null);
 });
 
-test("картинки берутся только с доменов GeckoTerminal и CoinGecko по https", () => {
+test("картинки берутся только с доменов GeckoTerminal, CoinGecko и DexScreener по https", () => {
   assert.equal(allowedUrl(URL_OK), true);
+  assert.equal(allowedUrl("https://cdn.dexscreener.com/cms/images/abc?width=800"), true);
   for (const bad of ["http://assets.geckoterminal.com/a", "https://127.0.0.1/a", "https://assets.geckoterminal.com.evil.test/a",
     "https://assets.geckoterminal.com:8443/a", "missing.png", null]) assert.equal(allowedUrl(bad), false, String(bad));
 });
@@ -72,4 +73,27 @@ test("файл, положенный вручную, отдаётся без о�
   writeFileSync(join(d, TOKEN.address + ".png"), PNG);
   assert.equal((await makeIcons(d, net)(TOKEN)).type, "image/png");
   assert.equal(net.calls.length, 0);
+});
+
+test("нет картинки у GeckoTerminal — берётся с DexScreener, только от пары этого токена в его сети", async (t) => {
+  const good = "https://cdn.dexscreener.com/cms/images/good";
+  const pair = (chainId, address, name) => ({ chainId, baseToken: { address }, info: { imageUrl: "https://cdn.dexscreener.com/cms/images/" + name } });
+  const calls = [];
+  const get = async (u) => {
+    calls.push(u);
+    if (u.startsWith("https://api.geckoterminal.com/")) return Response.json({ data: { attributes: { image_url: null } } });
+    if (u.startsWith("https://api.dexscreener.com/")) return Response.json({ pairs: [
+      pair("ethereum", TOKEN.address, "other-chain"), pair("robinhood", "0x" + "b".repeat(40), "other-token"),
+      pair("robinhood", "0x" + "A".repeat(40), "good")] });
+    return new Response(PNG);
+  };
+  assert.equal((await makeIcons(dir(t), { get })(TOKEN)).type, "image/png");
+  assert.equal(calls.at(-1), good);
+});
+
+test("токена нет на GeckoTerminal и пар на DexScreener — картинки нет", async (t) => {
+  const d = dir(t);
+  const get = async (u) => u.startsWith("https://api.geckoterminal.com/") ? new Response("", { status: 404 }) : Response.json({ pairs: null });
+  assert.equal(await makeIcons(d, { get })(TOKEN), null);
+  assert.deepEqual(readdirSync(d), []);
 });
