@@ -48,7 +48,7 @@ dialog.whale-modal::backdrop { background: rgba(0, 0, 0, .45); }
 .whale-modal-head h2 { margin: 0; font-size: 18px; }
 .whale-modal-head .who { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; font-size: 14px; color: var(--text-muted); }
 .whale-modal-head a { color: var(--accent); }
-.whale-modal-others { display: flex; flex-wrap: wrap; align-items: center; gap: 2px; font-size: 12px; color: var(--text-muted); }
+.whale-modal-others { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; font-size: 12px; color: var(--text-muted); }
 .whale-modal-others[hidden] { display: none; }
 .whale-modal-others > span:first-child { margin-right: 6px; }
 .whale-modal-others button { all: unset; cursor: pointer; box-sizing: border-box; display: inline-flex; align-items: center; justify-content: center; width: 36px; height: 36px; border-radius: 50%; }
@@ -56,7 +56,12 @@ dialog.whale-modal::backdrop { background: rgba(0, 0, 0, .45); }
 .whale-modal-others button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 .whale-modal-others .tid-ic { width: 24px; height: 24px; color: var(--text-primary); }
 .whale-modal-others .tid-ic .ph { font-size: 10px; }
-.whale-modal-others button.gone .tid-ic { opacity: .35; filter: grayscale(1); }
+.whale-modal-others .tid-ic { border-radius: 50%; }
+/* ореол — знак итога по токену; яркость — держит или вышел; вышедший без итога серый */
+.whale-modal-others button.win .tid-ic { box-shadow: 0 0 0 2px var(--bg-surface, #fff), 0 0 0 4.5px var(--buy, #1D9E75); }
+.whale-modal-others button.loss .tid-ic { box-shadow: 0 0 0 2px var(--bg-surface, #fff), 0 0 0 4.5px var(--sell, #E24B4A); }
+.whale-modal-others button.gone .tid-ic { opacity: .55; }
+.whale-modal-others button.gone:not(.win, .loss) .tid-ic { opacity: .35; filter: grayscale(1); }
 .whale-modal-body { overflow-y: auto; padding: 16px; display: grid; gap: 16px; }
 .whale-modal-body > * { min-width: 0; }
 .whale-modal-x { min-width: 44px; min-height: 44px; border: 0; background: transparent; color: inherit; font-size: 22px; cursor: pointer; border-radius: 10px; }
@@ -150,9 +155,10 @@ export async function openWalletModal({ key, address, opener, unit = "cap", trai
     if (!list.length) return;
     others.append(el("span", null, "Ещё в токенах:"));
     for (const t of list) {
+      const sign = Math.abs(t.total) >= 0.005 ? (t.total > 0 ? "win" : "loss") : ""; // меньше полуцента — ни плюс, ни минус
       const text = t.symbol + " · " + (t.held ? "держит" + (t.value != null ? " на " + usd(t.value) : "") : "вышел") +
-        (Math.abs(t.realized) >= 0.005 ? " · зафиксировано " + signedUsd(t.realized) : "") + (t.buys ? "" : " · без покупок");
-      const b = el("button", t.held ? "" : "gone"); b.type = "button"; b.title = text; b.setAttribute("aria-label", text + ". Открыть сделки");
+        (sign ? " · итого " + signedUsd(t.total) : "") + (t.buys ? "" : " · без покупок");
+      const b = el("button", (t.held ? "" : "gone ") + sign); b.type = "button"; b.title = text; b.setAttribute("aria-label", text + ". Открыть сделки");
       b.append(window.tokenIcon(t));
       b.onclick = () => { dlg.close(); openWalletModal({ key: t.key, address, opener, unit: asCapNow() ? "cap" : "price", trail: [...trail, { key, address, symbol }] }); };
       others.append(b);
