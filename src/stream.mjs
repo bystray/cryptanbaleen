@@ -43,15 +43,20 @@ export async function blockClock(c, { from, to, step = 50_000, cachePath }) {
   };
 }
 
+/* свечу нового часа Coinbase отдаёт не сразу (у HYPE — больше минуты): столько после конца ряда курс ещё не считается устаревшим */
+const CANDLE_LATE = 15 * 60_000;
+
 /** Курс ETH/USD из часовых свечей, линейно. series = [[ms, usd], ...]. */
 export function linearRate(series) {
   return (ms) => {
     let lo = 0, hi = series.length - 1;
     if (ms <= series[0][0]) throw new Error("время раньше ряда курса: " + new Date(ms).toISOString());
-    if (ms >= series[hi][0] + 3600_000) throw new Error("время позже ряда курса: " + new Date(ms).toISOString());
+    const end = series[hi][0] + 3600_000;
+    if (ms >= end + CANDLE_LATE) throw new Error("время позже ряда курса: " + new Date(ms).toISOString());
     while (hi - lo > 1) { const m = (lo + hi) >> 1; if (series[m][0] <= ms) lo = m; else hi = m; }
     const [t0, v0] = series[lo], [t1, v1] = series[hi];
-    return t1 === t0 ? v0 : v0 + ((v1 - v0) * (ms - t0)) / (t1 - t0);
+    // пока свечи нового часа нет, держится значение на конец часа, дальше прямую не продолжаем
+    return t1 === t0 ? v0 : v0 + ((v1 - v0) * (Math.min(ms, end) - t0)) / (t1 - t0);
   };
 }
 
