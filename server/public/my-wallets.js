@@ -72,12 +72,45 @@ export function sortTokens(list, summary) {
   return [...held, ...list.filter((t) => !pos(t))];
 }
 
+/** Последняя сводка /api/mine-all: из неё же красятся вкладки (tintTabs), второго запроса нет. */
+export let lastSummary = null;
+
 /** Список токенов в порядке позиции своих кошельков; wallets — адреса. Без своих кошельков и при любой ошибке — как есть. */
 export async function orderTokens(list, wallets) {
   const addrs = (wallets ?? []).filter(normWallet);
+  lastSummary = null;
   if (!addrs.length) return list;
   try {
     const r = await fetch("/api/mine-all?addrs=" + encodeURIComponent(addrs.slice(0, MAX_WALLETS).join(",")), { credentials: "same-origin", headers: { "x-gate-quiet": "1" } });
-    return r.ok ? sortTokens(list, await r.json()) : list;
+    if (!r.ok) return list;
+    lastSummary = await r.json();
+    return sortTokens(list, lastSummary);
   } catch { return list; }
+}
+
+/** Цвет вкладки по доходности: плавная шкала, насыщенность растёт с процентом и упирается в потолок на ±100 %. Меньше ±1 % — без цвета. */
+export const TINT_CAP = 100, TINT_FLAT = 1;
+export function tintOf(ret) {
+  if (ret == null || !Number.isFinite(ret) || Math.abs(ret) < TINT_FLAT) return null;
+  const k = Math.min(Math.abs(ret), TINT_CAP) / TINT_CAP, [r, g, b] = ret > 0 ? [34, 160, 90] : [215, 60, 60];
+  return { bg: `rgba(${r},${g},${b},${(0.08 + 0.24 * k).toFixed(3)})`, border: `rgba(${r},${g},${b},${(0.35 + 0.5 * k).toFixed(3)})` };
+}
+
+/** Текст подсказки и подписи вкладки: стрелка и процент, «≈» при неполных данных, «закрыта» у вышедших из токена. */
+export function tintText(x) {
+  const n = Math.round(Math.abs(x.ret) * 10) / 10, sign = x.ret > 0 ? "▲ +" : x.ret < 0 ? "▼ −" : "";
+  return "Ваш результат: " + (x.approx ? "≈ " : "") + sign + n.toLocaleString("ru-RU") + " %" + (x.held ? "" : " (позиция закрыта)");
+}
+
+/** Красит вкладки токенов (.tab[data-k]) по доходности своих кошельков; returns — поле ответа /api/mine-all. Закрытые позиции бледнее. */
+export function tintTabs(container, returns) {
+  for (const b of container.querySelectorAll(".tab[data-k]")) {
+    const x = returns?.[b.dataset.k], t = x && tintOf(x.ret);
+    b.style.background = b.style.borderColor = "";
+    if (!t) continue;
+    b.style.background = x.held ? t.bg : t.bg.replace(/,([\d.]+)\)$/, (_, a) => "," + (a * 0.6).toFixed(3) + ")");
+    if (!b.matches('[aria-selected="true"]')) b.style.borderColor = t.border;
+    const text = tintText(x);
+    b.title = text; b.setAttribute("aria-label", [...b.childNodes].filter((n) => n.nodeType === 3).map((n) => n.textContent).join("").trim() + ". " + text); // имя — только свой текст вкладки, без иконки и значка меток
+  }
 }

@@ -4,6 +4,7 @@
 // без входа страница держит список в браузере и спрашивает позиции по адресам из запроса (/api/mine).
 import { readJson } from "./gate.mjs";
 import { loadConfig, normAddr } from "./service.mjs";
+import { sumResult } from "./return-pct.mjs";
 
 export const MAX_WALLETS = 20;
 const LABEL_MAX = 40;
@@ -118,21 +119,25 @@ export async function mineView(key, addrs, store) {
 }
 
 /**
- * Позиция своих кошельков по токенам сайта одним ответом: { tokens: { ключ: { remaining, pct, value } } } — только токены с остатком.
+ * Позиция своих кошельков по токенам сайта одним ответом: { tokens: { ключ: { remaining, pct, value } }, returns: { ключ: { ret, approx, held } } } — tokens только с остатком,
+ * returns (доходность в процентах от вложенного, src/return-pct.mjs) и по закрытым позициям.
  * value — стоимость остатка по цене сейчас (null, если цены нет). Адрес EVM ищется в токенах EVM, адрес Solana — в токенах Solana.
  * Скрытые токены входят только для администратора (hidden). По этому порядку страницы расставляют кнопки токенов.
  */
 export async function mineSummary(addrs, tokens, store, { hidden = false } = {}) {
-  const list = [...new Set(addrs.map((a) => parseWallet(a)?.wallet).filter(Boolean))].slice(0, MAX_WALLETS), out = {};
+  const list = [...new Set(addrs.map((a) => parseWallet(a)?.wallet).filter(Boolean))].slice(0, MAX_WALLETS), out = {}, returns = {};
   for (const [key, t] of Object.entries(tokens)) {
     if (!(t.public || hidden)) continue;
     const solana = t.chain === "solana", ws = list.filter((w) => w.startsWith("0x") !== solana);
     if (!ws.length) continue;
     let remaining = 0;
-    for (const r of (await store.positionsOf(t.address, ws)).values()) remaining += r.remaining;
-    if (!(remaining > 0.001)) continue;
+    const rows = [...(await store.positionsOf(t.address, ws)).values()];
+    for (const r of rows) remaining += r.remaining;
     const px = (await store.getMeta(t.address, "last"))?.px;
+    /* доходность считается и по закрытым позициям: результат у вышедшего из токена уже определён */
+    if (rows.length) { const { ret, approx } = sumResult(rows, px); if (ret != null) returns[key] = { ret, approx, held: remaining > 0.001 }; }
+    if (!(remaining > 0.001)) continue;
     out[key] = { remaining, pct: (remaining / t.supply) * 100, value: px > 0 ? remaining * px : null };
   }
-  return { tokens: out };
+  return { tokens: out, returns };
 }
