@@ -139,9 +139,10 @@ function consume(s, amt, px) {
 /**
  * Одна транзакция: общее правило для всех сетей. nets — нетто токена по кошелькам (пулы уже исключены), ms — время,
  * side — "buy" / "sell", если в транзакции есть сделка на пуле, иначе null; px — цена сделки в долларах (null, если цены нет);
+ * side "both" — в одной транзакции и покупка, и продажа (роутер свёл двух трейдеров): получатели покупают по buyPx, уходящие продают по sellPx;
  * isContract(address) — отправитель-программа цену входа не передаёт.
  */
-export async function applyTx(st, { nets, ms, side, px, src, isContract, candle = true, stats = {} }) {
+export async function applyTx(st, { nets, ms, side, px, buyPx = px, sellPx = px, src, isContract, candle = true, stats = {} }) {
   if (px && candle) {
     st.last = { px, at: ms, src };
     addCandle(st.ohlc, Math.floor(ms / 3_600_000) * 3_600_000, px);
@@ -164,7 +165,7 @@ export async function applyTx(st, { nets, ms, side, px, src, isContract, candle 
   let avail = pre ? pre.rem : 0;
   const newLots = [];
   for (const [a, n] of pos) {
-    if (side === "buy") { newLots.push([a, { amt: n, px, at: ms, inh: false }]); const s = stackOf(st, a); s.buys++; pushAct(s, ms, 1); pushTrade(s, ms, 1, n, px); continue; }
+    if (side === "buy" || side === "both") { newLots.push([a, { amt: n, px: buyPx, at: ms, inh: false }]); const s = stackOf(st, a); s.buys++; pushAct(s, ms, 1); pushTrade(s, ms, 1, n, buyPx); continue; }
     if (pre && avail > EPS) {
       const take = Math.min(n, avail);
       avail -= take;
@@ -178,20 +179,22 @@ export async function applyTx(st, { nets, ms, side, px, src, isContract, candle 
   }
   const recv = pos.length ? pos.reduce((m, x) => (x[1] > m[1] ? x : m))[0] : null;
   for (const [a, n] of neg) {
-    const s = stackOf(st, a), sold = side === "sell";
-    consume(s, n, sold ? px : null);
+    const s = stackOf(st, a), sold = side === "sell" || side === "both";
+    consume(s, n, sold ? sellPx : null);
     if (sold) pushAct(s, ms, -1);
-    pushTrade(s, ms, sold ? 2 : 4, n, sold ? px : null, sold || recv === a ? null : recv);
+    pushTrade(s, ms, sold ? 2 : 4, n, sold ? sellPx : null, sold || recv === a ? null : recv);
   }
   for (const [a, l] of newLots) stackOf(st, a).lots.push(l);
 }
 
 /** Применяет одно окно логов к состоянию. */
-async function applyWindow(st, cfg, clock, rate, T, S, K, stats) {
-  const swaps = new Map(); // tx → {eth, tok}
+export async function applyWindow(st, cfg, clock, rate, T, S, K, stats) {
+  const swaps = new Map(); // tx → {eth, tok} суммой и отдельно покупки (buy) и продажи (sell) по модулю
   for (const l of S) {
-    const e = swaps.get(l.transactionHash) ?? { eth: 0n, tok: 0n };
-    e.eth += sword(l.data, 0); e.tok += sword(l.data, 1);
+    const e = swaps.get(l.transactionHash) ?? { eth: 0n, tok: 0n, buy: { eth: 0n, tok: 0n }, sell: { eth: 0n, tok: 0n } };
+    const eth = sword(l.data, 0), tok = sword(l.data, 1);
+    e.eth += eth; e.tok += tok;
+    if (eth !== 0n && tok !== 0n && (eth > 0n) !== (tok > 0n)) { const k = tok > 0n ? e.buy : e.sell; k.eth += eth < 0n ? -eth : eth; k.tok += tok < 0n ? -tok : tok; }
     swaps.set(l.transactionHash, e);
   }
   const curves = new Map();
@@ -218,7 +221,13 @@ async function applyWindow(st, cfg, clock, rate, T, S, K, stats) {
     // сделка: Swap v4 или событие кривой с противоположными знаками суммы
     let deal = null;
     const v4 = swaps.get(tx);
-    if (v4 && v4.eth !== 0n && v4.tok !== 0n && (v4.eth > 0n) !== (v4.tok > 0n)) {
+    let both = null;
+    if (v4 && v4.buy.tok > 0n && v4.sell.tok > 0n) {
+      /* покупка и продажа в одной транзакции: суммировать их нельзя, цена вышла бы из разности двух сделок */
+      const per = (k) => (Number(k.eth) / 1e18) / (Number(k.tok) / 10 ** cfg.decimals);
+      deal = both = { side: "both", ethPerBuy: per(v4.buy), ethPerSell: per(v4.sell), src: "v4" };
+      both.ethPerTok = (Number(v4.buy.eth + v4.sell.eth) / 1e18) / (Number(v4.buy.tok + v4.sell.tok) / 10 ** cfg.decimals);
+    } else if (v4 && v4.eth !== 0n && v4.tok !== 0n && (v4.eth > 0n) !== (v4.tok > 0n)) {
       deal = { side: v4.tok > 0n ? "buy" : "sell", ethPerTok: Math.abs(Number(v4.eth) / 1e18) / Math.abs(Number(v4.tok) / 10 ** cfg.decimals), src: "v4" };
     } else if (curves.has(tx)) {
       const k = curves.get(tx);
@@ -226,7 +235,8 @@ async function applyWindow(st, cfg, clock, rate, T, S, K, stats) {
     }
     const px = deal ? deal.ethPerTok * rate(ms) : null;
     if (deal) stats[deal.src] = (stats[deal.src] || 0) + 1;
-    await applyTx(st, { nets, ms, side: deal ? deal.side : null, px, src: deal ? deal.src : null, isContract: cfg.isContract, stats });
+    if (both) stats.both = (stats.both || 0) + 1;
+    await applyTx(st, { nets, ms, side: deal ? deal.side : null, px, ...(both ? { buyPx: both.ethPerBuy * rate(ms), sellPx: both.ethPerSell * rate(ms) } : {}), src: deal ? deal.src : null, isContract: cfg.isContract, stats });
   }
 }
 
