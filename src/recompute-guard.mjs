@@ -23,14 +23,19 @@ export function compareRows(oldRows, newRows) {
       diffs.push({ wallet: r.wallet, dRealized, dRemaining, entryOld: o.entry_usd, entryNew: r.entry_usd, material });
     } else same++;
   }
-  const gone = [...old.keys()].filter((w) => !seen.has(w)).length;
-  return { same, added, gone, diffs, material: diffs.filter((d) => d.material).length };
+  const goneList = [...old.keys()].filter((w) => !seen.has(w));
+  return { same, added, gone: goneList.length, goneList, diffs, material: diffs.filter((d) => d.material).length };
 }
 
-/** Причина отказа от записи или null. */
-export function refusal(oldSize, newSize, cmp) {
-  if (newSize < oldSize) return "строк стало меньше: " + oldSize + " → " + newSize;
-  if (cmp.gone > 0) return "пропали кошельки: " + cmp.gone;
+/**
+ * Причина отказа от записи или null. expected — адреса, которым пропасть из позиций правильно (служебные контракты запуска,
+ * которые расчёт теперь не считает держателями): их исчезновение не повод для отказа.
+ */
+export function refusal(oldSize, newSize, cmp, expected = []) {
+  const ok = new Set(expected.map((a) => a.toLowerCase()));
+  const lost = cmp.goneList.filter((w) => !ok.has(w.toLowerCase()));
+  if (lost.length) return "пропали кошельки: " + lost.length;
+  if (newSize < oldSize - cmp.gone) return "строк стало меньше: " + oldSize + " → " + newSize;
   if (oldSize > 0 && cmp.material > oldSize * MATERIAL_SHARE) return "заметно изменились " + cmp.material + " из " + oldSize + " кошельков (больше " + MATERIAL_SHARE * 100 + " %)";
   return null;
 }

@@ -32,7 +32,7 @@ test("сдвиг остатка больше процента — заметны
 });
 
 test("строк меньше или кошельки пропали — отказ", () => {
-  assert.match(refusal(100, 99, compareRows(base, base.slice(1))), /строк стало меньше/);
+  assert.match(refusal(100, 99, compareRows(base, base.slice(1))), /пропали кошельки/);
   const swapped = [...base.slice(1), row("new", 1)];
   const c = compareRows(base, swapped);
   assert.equal(c.gone, 1);
@@ -42,4 +42,12 @@ test("строк меньше или кошельки пропали — отк�
 test("без изменений — всё совпало", () => {
   const c = compareRows(base, base);
   assert.deepEqual([c.same, c.added, c.gone, c.diffs.length], [100, 0, 0, 0]);
+});
+
+test("пропавший служебный контракт запуска ожидаем и отказа не даёт; чужая пропажа — даёт", () => {
+  const next = base.slice(1);
+  const c = compareRows(base, next);
+  assert.equal(refusal(100, 99, c, ["W0"]), null, "регистр адреса не важен");
+  assert.match(refusal(100, 99, c, ["w50"]), /пропали кошельки: 1/);
+  assert.match(refusal(100, 99, c), /пропали кошельки: 1/);
 });
