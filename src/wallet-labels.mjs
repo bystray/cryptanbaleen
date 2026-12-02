@@ -3,9 +3,10 @@
 // Хранение: Postgres (baleen.user_labels), без него — память процесса. Владелец — кошелёк входа.
 import { readJson } from "./gate.mjs";
 import { parseWallet } from "./my-wallets.mjs";
-import { shownLabel } from "../server/public/labels-core.js";
+import { shownLabel, categoryName } from "../server/public/labels-core.js";
+import { sameSite } from "./admin.mjs";
 
-export const CATEGORIES = ["mine", "friend", "team", "bot", "service", "suspect", "profile", "other"];
+export const CATEGORIES = ["mine", "friend", "team", "watch", "bot", "service", "suspect", "profile", "other"];
 export const MAX_LABELS = 20;
 export const MAX_LABELS_ADMIN = 500;
 const NAME_MAX = 40, NOTE_MAX = 500, LINK_MAX = 300;
@@ -50,8 +51,11 @@ export function cleanLabel(input, { tokens, admin = false }) {
   return { wallet: w.wallet, token, name, category, note, link, public: open };
 }
 
+const iso = (v) => (v instanceof Date ? v.toISOString() : v);
 const view = (r) => ({ wallet: r.wallet, token: r.token_key ?? r.token ?? null, name: r.name, category: r.category, note: r.note, link: r.link, public: !!r.public,
-  updatedAt: r.updated_at instanceof Date ? r.updated_at.toISOString() : r.updated_at });
+  updatedAt: iso(r.updated_at) });
+/** Метка для раздела «Кошельки»: с номером, автором и датой добавления. */
+const adminView = (r) => ({ id: Number(r.id), owner: r.owner ?? null, ...view(r), createdAt: iso(r.created_at) });
 
 /** Метки в Postgres. Владелец — пользователь с кошельком входа, строка в users заводится при первом сохранении. */
 export function makeLabelBook(sql) {
@@ -89,28 +93,53 @@ export function makeLabelBook(sql) {
       const r = await sql`delete from baleen.user_labels where public and wallet = ${wallet} and coalesce(token_key, '') = ${token ?? ""} returning id`;
       return r.length > 0;
     },
+    /** Раздел «Кошельки»: все метки всех авторов, новые сверху. */
+    async all() {
+      return (await sql`select l.*, u.wallet as owner from baleen.user_labels l left join baleen.users u on u.id = l.user_id order by l.created_at desc, l.id desc`).map(adminView);
+    },
+    async get(id) {
+      const [r] = await sql`select l.*, u.wallet as owner from baleen.user_labels l left join baleen.users u on u.id = l.user_id where l.id = ${id}`;
+      return r ? adminView(r) : null;
+    },
+    /** Правка администратором: название, категория, заметка, ссылка, открытость. Адрес и токен метки не меняются. */
+    async update(id, label) {
+      try {
+        const [r] = await sql`update baleen.user_labels set name = ${label.name}, category = ${label.category}, note = ${label.note}, link = ${label.link},
+          public = ${label.public}, updated_at = now() where id = ${id} returning id`;
+        return r ? this.get(id) : null;
+      } catch (e) {
+        if (e.code === "23505") throw fail(409, "на этот адрес уже есть открытая метка: сначала её нужно снять");
+        throw e;
+      }
+    },
+    async removeId(id) {
+      return (await sql`delete from baleen.user_labels where id = ${id} returning id`).length > 0;
+    },
   };
 }
 
 /** Без Postgres (SQLite и тесты): метки в памяти процесса, до перезапуска. */
 export function makeMemoryLabelBook() {
   const byOwner = new Map(), at = () => new Date().toISOString();
+  let seq = 0;
+  const find = (id) => { for (const [o, m] of byOwner) for (const [k, l] of m) if (l.id === id) return { o, m, k, l }; return null; };
+  const strip = ({ id, createdAt, ...l }) => l;
   const key = (l) => l.wallet + "|" + (l.token ?? "");
   const mapOf = (owner) => byOwner.get(owner) ?? byOwner.set(owner, new Map()).get(owner);
   return {
     kind: "memory",
     async list(owner) {
       const shared = [];
-      for (const [o, m] of byOwner) if (o !== owner) for (const l of m.values()) if (l.public) shared.push({ ...l });
-      return { own: [...mapOf(owner).values()].map((l) => ({ ...l })).reverse(), shared };
+      for (const [o, m] of byOwner) if (o !== owner) for (const l of m.values()) if (l.public) shared.push(l);
+      return { own: [...mapOf(owner).values()].map(strip).reverse(), shared: shared.map(strip) };
     },
     async save(owner, label, { max }) {
       const m = mapOf(owner), k = key(label);
       if (!m.has(k) && m.size >= max) throw fail(400, `не больше ${max} меток`);
       if (label.public) for (const [o, mm] of byOwner) for (const l of mm.values()) if (l.public && key(l) === k && !(o === owner && m.has(k))) throw fail(409, "на этот адрес уже есть открытая метка: сначала её нужно снять");
-      const saved = { ...label, updatedAt: at() };
+      const prev = m.get(k), saved = { ...label, updatedAt: at(), id: prev?.id ?? ++seq, createdAt: prev?.createdAt ?? at() };
       m.delete(k); m.set(k, saved);
-      return { ...saved };
+      return strip(saved);
     },
     async remove(owner, wallet, token) { return mapOf(owner).delete(wallet + "|" + (token ?? "")); },
     async removeOpen(wallet, token) {
@@ -118,6 +147,20 @@ export function makeMemoryLabelBook() {
       for (const m of byOwner.values()) if (m.get(k)?.public) return m.delete(k);
       return false;
     },
+    async all() {
+      const out = [];
+      for (const [o, m] of byOwner) for (const l of m.values()) out.push({ id: l.id, owner: o, ...strip(l), createdAt: l.createdAt });
+      return out.sort((a, b) => b.id - a.id);
+    },
+    async get(id) { return (await this.all()).find((l) => l.id === id) ?? null; },
+    async update(id, label) {
+      const f = find(id);
+      if (!f) return null;
+      if (label.public) for (const mm of byOwner.values()) for (const l of mm.values()) if (l.public && l.id !== id && key(l) === f.k) throw fail(409, "на этот адрес уже есть открытая метка: сначала её нужно снять");
+      f.m.set(f.k, { ...f.l, ...label, wallet: f.l.wallet, token: f.l.token, updatedAt: at() });
+      return this.get(id);
+    },
+    async removeId(id) { const f = find(id); return f ? f.m.delete(f.k) : false; },
   };
 }
 
@@ -182,5 +225,101 @@ export async function handleLabelCounts(req, res, u, { session, isAdmin, book, t
     return json(res, 200, await labelCountsView(await book.list(owner), tokens(), store, { hidden: isAdmin(req) })), true;
   } catch (e) {
     return json(res, 500, { error: String(e.message || e) }), true;
+  }
+}
+
+export const BULK_MAX = 200;
+const short = (w) => w.slice(0, 6) + "…" + w.slice(-4);
+
+/**
+ * Список адресов для раздела «Кошельки»: по строке на кошелёк, «адрес [название]»; адреса можно разделять и запятыми.
+ * → { items: [{ wallet, name }], errors: [{ line, text, error }] }. Повтор адреса в списке берётся один раз.
+ */
+export function parseBulk(text) {
+  const items = [], errors = [], seen = new Set();
+  const lines = String(text ?? "").split(/\r?\n/);
+  lines.forEach((raw, i) => {
+    const line = raw.trim();
+    if (!line) return;
+    /* «адрес, адрес, адрес» без названий — несколько кошельков в строке */
+    const parts = /^[^\s,;]+([,;]\s*[^\s,;]+)+[,;]?$/.test(line) ? line.split(/[,;]/).map((x) => x.trim()).filter(Boolean).map((a) => [a, ""]) : [[line.split(/[\s,;]+/)[0], line.replace(/^[^\s,;]+[\s,;]*/, "")]];
+    for (const [addr, rest] of parts) {
+      const w = parseWallet(addr);
+      if (!w) { errors.push({ line: i + 1, text: addr.slice(0, 60), error: "неверный адрес" }); continue; }
+      if (seen.has(w.wallet)) continue;
+      seen.add(w.wallet);
+      items.push({ wallet: w.wallet, name: oneLine(rest) });
+    }
+  });
+  if (items.length > BULK_MAX) throw fail(400, `за раз не больше ${BULK_MAX} адресов`);
+  return { items, errors };
+}
+
+/**
+ * Добавление списком от имени администратора. Метка того же автора на тот же адрес и токен обновляется: меняются
+ * категория (и название, если оно дано), заметка и прочее сохраняются. Без названия — «Категория 0x1234…abcd».
+ * → { added, updated, errors }.
+ */
+export async function addBulk(book, owner, { text, category, token, note, isPublic }, { tokens }) {
+  const { items, errors } = parseBulk(text);
+  if (!items.length && !errors.length) throw fail(400, "вставьте хотя бы один адрес");
+  const own = (await book.list(owner)).own;
+  let added = 0, updated = 0;
+  for (const { wallet, name } of items) {
+    const t = token ? String(token) : null;
+    const prev = own.find((l) => l.wallet === wallet && (l.token ?? null) === t);
+    try {
+      const label = cleanLabel({
+        wallet, token: t, category, public: isPublic === true,
+        name: name || prev?.name || (categoryName(category).split(" ")[0] + " " + short(wallet)),
+        note: prev && !note ? prev.note : note, link: prev?.link ?? "",
+      }, { tokens, admin: true });
+      await book.save(owner, label, { max: MAX_LABELS_ADMIN });
+      prev ? updated++ : added++;
+    } catch (e) {
+      errors.push({ text: short(wallet), error: String(e.message || e) });
+    }
+  }
+  return { added, updated, errors };
+}
+
+/**
+ * /api/admin/wallets — раздел «Кошельки»: все метки всех авторов в одном месте.
+ * GET — список; POST { action: "add" | "edit" | "remove", … } — добавить списком, поправить или удалить метку по номеру.
+ * Только администратору; изменения — только со своих страниц (JSON и Origin того же узла).
+ */
+export async function handleAdminWallets(req, res, u, { session, isAdmin, book, tokens }, json) {
+  if (u.pathname !== "/api/admin/wallets") return false;
+  const me = session(req);
+  if (!me) return json(res, 401, { error: "войдите кошельком администратора" }), true;
+  if (!isAdmin(req)) return json(res, 403, { error: "кошелёк " + me + " не администратор" }), true;
+  try {
+    const all = tokens();
+    const tokenList = Object.entries(all).map(([key, t]) => ({ key, symbol: t.symbol, chain: t.chain ?? "robinhood", public: !!t.public }));
+    if (req.method === "GET") return json(res, 200, { address: me, labels: await book.all(), tokens: tokenList, max: MAX_LABELS_ADMIN, bulkMax: BULK_MAX }), true;
+    if (req.method !== "POST") return json(res, 405, { error: "нужен GET или POST" }), true;
+    if (!sameSite(req)) return json(res, 403, { error: "запрос не с этого сайта" }), true;
+    const body = await readJson(req, 65_536);
+    if (body.action === "add") {
+      const r = await addBulk(book, me, { text: body.text, category: body.category, token: body.token, note: body.note, isPublic: body.public }, { tokens: all });
+      return json(res, 200, { ...r, labels: await book.all() }), true;
+    }
+    const id = Number(body.id);
+    if (!Number.isSafeInteger(id) || id <= 0) throw fail(400, "нет номера метки");
+    if (body.action === "edit") {
+      const cur = await book.get(id);
+      if (!cur) throw fail(404, "такой метки нет");
+      const pick = (k) => (Object.hasOwn(body, k) ? body[k] : cur[k]);
+      const label = cleanLabel({ wallet: cur.wallet, token: cur.token, name: pick("name"), category: pick("category"), note: pick("note"), link: pick("link"), public: pick("public") === true },
+        { tokens: { ...all, ...(cur.token ? { [cur.token]: {} } : {}) }, admin: true }); // метка удалённого токена остаётся правимой
+      return json(res, 200, { label: await book.update(id, label), labels: await book.all() }), true;
+    }
+    if (body.action === "remove") {
+      if (!(await book.removeId(id))) throw fail(404, "такой метки нет");
+      return json(res, 200, { removed: true, labels: await book.all() }), true;
+    }
+    throw fail(400, "неизвестное действие");
+  } catch (e) {
+    return json(res, e.code >= 400 && e.code < 600 ? e.code : 500, { error: String(e.message || e) }), true;
   }
 }
