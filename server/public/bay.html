@@ -225,7 +225,7 @@
 <script type="module">
 import { bayFigure, bayW, bayMechW, setBayHintHead, setBayHintExtra, showBayHint, hideBayHint } from "/bay-fig.js";
 import { openWalletModal } from "/wallet-modal.js";
-import { loadMine, orderTokens } from "/my-wallets.js";
+import { loadMine, orderTokens, tintTabs, lastSummary } from "/my-wallets.js";
 import { loadLabels, markTabs, shownLabel, categoryName, categoryColor, labeledWallets, categoryCounts, categorySummary } from "/labels.js";
 
 const $ = (s) => document.querySelector(s);
@@ -584,6 +584,7 @@ async function init() {
   $("#tabs").innerHTML = list.map((t) => `<button class="tab" data-k="${t.key}" ${t.built ? "" : "disabled"}>${t.symbol}</button>`).join("");
   $("#tabs").querySelectorAll(".tab").forEach((b, i) => b.prepend(window.tokenTabIcon(list[i])));
   markTabs($("#tabs"));
+  tintTabs($("#tabs"), lastSummary?.returns); // цвет вкладки по доходности своих кошельков
   $("#tabs").onclick = (e) => { const b = e.target.closest(".tab"); if (b && !b.disabled) load(b.dataset.k); };
   load(ST.key || (list.find((t) => t.built) || {}).key);
 }
