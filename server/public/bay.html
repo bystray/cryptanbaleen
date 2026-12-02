@@ -875,7 +875,12 @@ function smallTags(box) {
 const POLL_MS = 60_000;
 const stamp = (ms) => new Date(ms).toLocaleString("ru-RU", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
 let polling = false, pollFailed = false;
-const dataText = () => "Данные на " + stamp(ST.data.asOf) + (pollFailed ? " · нет связи с сервером, новые не загружаются" : "");
+/* asOf — время последней сделки в данных, от него считаются периоды; updatedAt — когда сервер последний раз дочитал сеть */
+const hhmm = (ms) => new Date(ms).toLocaleTimeString("ru-RU", { hour: "2-digit", minute: "2-digit" });
+const dataText = () => {
+  const { asOf, updatedAt } = ST.data, sameDay = updatedAt && new Date(updatedAt).toDateString() === new Date(asOf).toDateString();
+  return "Последняя сделка " + stamp(asOf) + (updatedAt ? " · обновлено " + (sameDay ? hhmm(updatedAt) : stamp(updatedAt)) : "") + (pollFailed ? " · нет связи с сервером, новые не загружаются" : "");
+};
 async function pollData() {
   const key = ST.key, shown = ST.data;
   if (polling || document.hidden || !shown?.built || shown.key !== key) return;
@@ -925,7 +930,7 @@ const HELP = [
   "Под свечой адрес сжигания и контракт площадки не считаются покупателями и продавцами: их объёмы названы отдельно. Адрес копируется по клику.",
   "Ромб над свечой — группа похожих сделок: не меньше 4 разных кошельков за 60 секунд в одну сторону на суммы в пределах ±2 %. Это совпадение в сделках, а не доказательство одного владельца.",
   "График: клик по свече показывает под ним покупки и продажи всех кошельков, даже тех, кого нет на Заливе и список этих кошельков, а на схеме остаются торговавшие в это время. Наклон и фонтан фигур относятся ко всему периоду, а не к свече.",
-  "Периоды отсчитываются от времени в строке «Данные на…». Новые данные страница подгружает сама.",
+  "Периоды отсчитываются от времени последней сделки в данных (строка «Последняя сделка…»), а не от часов; «обновлено» — когда сервер последний раз дочитал сеть. Новые данные страница подгружает сама.",
 ];
 function helpPanel() {
   const box = el("div", "lm-help"), ul = el("ul");
