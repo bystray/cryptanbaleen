@@ -116,3 +116,23 @@ export async function mineView(key, addrs, store) {
   total.entry = total.priced > 0 ? total.cost / total.priced : null;
   return { key, symbol: t.symbol, chain: t.chain ?? "robinhood", supply: t.supply, price: px, built: (await store.cursor(t.address)) != null, wallets, total };
 }
+
+/**
+ * Позиция своих кошельков по токенам сайта одним ответом: { tokens: { ключ: { remaining, pct, value } } } — только токены с остатком.
+ * value — стоимость остатка по цене сейчас (null, если цены нет). Адрес EVM ищется в токенах EVM, адрес Solana — в токенах Solana.
+ * Скрытые токены входят только для администратора (hidden). По этому порядку страницы расставляют кнопки токенов.
+ */
+export async function mineSummary(addrs, tokens, store, { hidden = false } = {}) {
+  const list = [...new Set(addrs.map((a) => parseWallet(a)?.wallet).filter(Boolean))].slice(0, MAX_WALLETS), out = {};
+  for (const [key, t] of Object.entries(tokens)) {
+    if (!(t.public || hidden)) continue;
+    const solana = t.chain === "solana", ws = list.filter((w) => w.startsWith("0x") !== solana);
+    if (!ws.length) continue;
+    let remaining = 0;
+    for (const r of (await store.positionsOf(t.address, ws)).values()) remaining += r.remaining;
+    if (!(remaining > 0.001)) continue;
+    const px = (await store.getMeta(t.address, "last"))?.px;
+    out[key] = { remaining, pct: (remaining / t.supply) * 100, value: px > 0 ? remaining * px : null };
+  }
+  return { tokens: out };
+}

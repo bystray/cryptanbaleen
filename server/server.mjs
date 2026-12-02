@@ -11,8 +11,8 @@ import { makeClient } from "../src/resolver.mjs";
 import { position, makeCtx } from "../src/position.mjs";
 import { makeRate, rateAt } from "../src/price.mjs";
 import { loadGateConfig, gateSecret, serviceKey, makeGate } from "../src/gate.mjs";
-import { makeWalletBook, makeMemoryBook, handleMyWallets, mineView } from "../src/my-wallets.mjs";
-import { makeLabelBook, makeMemoryLabelBook, handleLabels } from "../src/wallet-labels.mjs";
+import { makeWalletBook, makeMemoryBook, handleMyWallets, mineView, mineSummary } from "../src/my-wallets.mjs";
+import { makeLabelBook, makeMemoryLabelBook, handleLabels, handleLabelCounts } from "../src/wallet-labels.mjs";
 
 const PORT = +(process.argv[2] || process.env.PORT || 8788);
 const pub = (p) => fileURLToPath(new URL("./public/" + p, import.meta.url));
@@ -88,6 +88,7 @@ createServer(async (req, res) => {
     if (await handleAdmin(req, res, u, adminCtx, json)) return;
     if (await handleMyWallets(req, res, u, { session: gate.session, book: walletBook }, json)) return;
     if (await handleLabels(req, res, u, { session: gate.session, isAdmin: gate.isAdmin, book: labelBook, tokens }, json)) return;
+    if (await handleLabelCounts(req, res, u, { session: gate.session, isAdmin: gate.isAdmin, book: labelBook, tokens, store }, json)) return;
     const deny = await gate.check(req, u.pathname, u.searchParams.get("key"));
     if (deny) return json(res, deny.code, deny.body);
     /* скрытый токен для всех, кроме администратора и таймера, не существует */
@@ -141,6 +142,10 @@ createServer(async (req, res) => {
     if (u.pathname === "/api/wallet") {
       const v = await walletView(u.searchParams.get("key"), u.searchParams.get("addr") || "", store);
       return v ? json(res, 200, v) : json(res, 404, { error: "нет кошелька" });
+    }
+    /* позиция своих кошельков по всем токенам: по ней страницы расставляют кнопки токенов */
+    if (u.pathname === "/api/mine-all") {
+      return json(res, 200, await mineSummary((u.searchParams.get("addrs") || "").split(",").filter(Boolean), tokens(), store, { hidden: gate.isAdmin(req) }));
     }
     /* свои кошельки в токене: адреса из списка пользователя, через запятую */
     if (u.pathname === "/api/mine") {

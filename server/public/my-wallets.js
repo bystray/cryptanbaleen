@@ -61,3 +61,23 @@ export function parseLines(text) {
   }
   return { ok, bad };
 }
+
+/**
+ * Кнопки токенов по значимости позиции своих кошельков: сначала токены с самой дорогой позицией (при равенстве больше доля эмиссии),
+ * токены без позиции в конце в прежнем порядке. summary — ответ /api/mine-all; без него порядок не меняется.
+ */
+export function sortTokens(list, summary) {
+  const pos = (t) => summary?.tokens?.[t.key];
+  const held = list.filter((t) => pos(t)).sort((a, b) => (pos(b).value ?? -1) - (pos(a).value ?? -1) || pos(b).pct - pos(a).pct);
+  return [...held, ...list.filter((t) => !pos(t))];
+}
+
+/** Список токенов в порядке позиции своих кошельков; wallets — адреса. Без своих кошельков и при любой ошибке — как есть. */
+export async function orderTokens(list, wallets) {
+  const addrs = (wallets ?? []).filter(normWallet);
+  if (!addrs.length) return list;
+  try {
+    const r = await fetch("/api/mine-all?addrs=" + encodeURIComponent(addrs.slice(0, MAX_WALLETS).join(",")), { credentials: "same-origin", headers: { "x-gate-quiet": "1" } });
+    return r.ok ? sortTokens(list, await r.json()) : list;
+  } catch { return list; }
+}

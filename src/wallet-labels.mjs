@@ -3,6 +3,7 @@
 // Хранение: Postgres (baleen.user_labels), без него — память процесса. Владелец — кошелёк входа.
 import { readJson } from "./gate.mjs";
 import { parseWallet } from "./my-wallets.mjs";
+import { shownLabel } from "../server/public/labels-core.js";
 
 export const CATEGORIES = ["mine", "friend", "team", "bot", "service", "suspect", "profile", "other"];
 export const MAX_LABELS = 20;
@@ -146,5 +147,40 @@ export async function handleLabels(req, res, u, { session, isAdmin, book, tokens
     return json(res, 405, { error: "нужен GET, PUT или DELETE" }), true;
   } catch (e) {
     return json(res, e.code >= 400 && e.code < 600 ? e.code : 500, { error: String(e.message || e) }), true;
+  }
+}
+
+/**
+ * Сколько помеченных кошельков в каждом токене: { counts: { ключ токена: { holding: [названия], exited: [названия] } } }.
+ * holding — остаток есть сейчас, exited — позиция была, но остатка нет. Метки те же, что на схеме: своя важнее открытой,
+ * метка на токен важнее метки на все токены. Адрес EVM ищется в токенах EVM, адрес Solana — в токенах Solana.
+ * Токены без помеченных кошельков в ответ не попадают. Скрытые токены считаются только для администратора (hidden).
+ */
+export async function labelCountsView(labels, tokens, store, { hidden = false } = {}) {
+  const wallets = [...new Set([...labels.own, ...labels.shared].map((l) => l.wallet))], counts = {};
+  for (const [key, t] of Object.entries(tokens)) {
+    if (!(t.public || hidden)) continue;
+    const solana = t.chain === "solana", list = wallets.filter((w) => w.startsWith("0x") !== solana);
+    if (!list.length) continue;
+    const holding = [], exited = [];
+    for (const [w, r] of await store.positionsOf(t.address, list)) {
+      const l = shownLabel(labels, w, key);
+      if (l) (r.remaining > 0.001 ? holding : exited).push(l.name);
+    }
+    if (holding.length || exited.length) counts[key] = { holding: holding.sort(), exited: exited.sort() };
+  }
+  return { counts };
+}
+
+/** /api/me/label-counts: числа для кнопок токенов, только вошедшему (как и сами метки). */
+export async function handleLabelCounts(req, res, u, { session, isAdmin, book, tokens, store }, json) {
+  if (u.pathname !== "/api/me/label-counts") return false;
+  const owner = session(req);
+  if (!owner) return json(res, 401, { error: "войдите кошельком, чтобы пользоваться метками" }), true;
+  if (req.method !== "GET") return json(res, 405, { error: "нужен GET" }), true;
+  try {
+    return json(res, 200, await labelCountsView(await book.list(owner), tokens(), store, { hidden: isAdmin(req) })), true;
+  } catch (e) {
+    return json(res, 500, { error: String(e.message || e) }), true;
   }
 }
