@@ -26,6 +26,11 @@ export function cleanLink(s) {
   return u.href;
 }
 
+/** Ссылка на профиль в соцсети (fomo.family и подобные): те же правила, что у ссылки-основания. */
+export function cleanProfile(s) {
+  try { return cleanLink(s); } catch { throw fail(400, "ссылка на профиль должна быть адресом https://…"); }
+}
+
 /**
  * Метка из запроса → запись или ошибка с кодом. tokens — токены сайта (ключ → описание), admin — вошёл ли администратор.
  * Открытой метку делает только администратор; «Мой» открытым не бывает; «Подозрительный» открывается только со ссылкой-основанием.
@@ -43,16 +48,17 @@ export function cleanLabel(input, { tokens, admin = false }) {
   const note = multiLine(input?.note);
   if (note.length > NOTE_MAX) throw fail(400, `заметка длиннее ${NOTE_MAX} знаков`);
   const link = cleanLink(input?.link);
+  const profile = cleanProfile(input?.profile);
   const open = input?.public === true;
   if (open && !admin) throw fail(403, "открывать метки для других может только администратор");
   if (open && category === "mine") throw fail(400, "свой кошелёк открытым не делается");
   if (open && category === "suspect" && !link) throw fail(400, "для открытой метки «Подозрительный» нужна ссылка-основание");
-  if (open && category === "profile" && !link) throw fail(400, "для открытой метки «Профиль в соцсети» нужна ссылка на профиль");
-  return { wallet: w.wallet, token, name, category, note, link, public: open };
+  if (open && category === "profile" && !link && !profile) throw fail(400, "для открытой метки «Профиль в соцсети» нужна ссылка на профиль");
+  return { wallet: w.wallet, token, name, category, note, link, profile, public: open };
 }
 
 const iso = (v) => (v instanceof Date ? v.toISOString() : v);
-const view = (r) => ({ wallet: r.wallet, token: r.token_key ?? r.token ?? null, name: r.name, category: r.category, note: r.note, link: r.link, public: !!r.public,
+const view = (r) => ({ wallet: r.wallet, token: r.token_key ?? r.token ?? null, name: r.name, category: r.category, note: r.note, link: r.link, profile: r.profile ?? "", public: !!r.public,
   updatedAt: iso(r.updated_at) });
 /** Метка для раздела «Кошельки»: с номером, автором и датой добавления. */
 const adminView = (r) => ({ id: Number(r.id), owner: r.owner ?? null, ...view(r), createdAt: iso(r.created_at) });
@@ -74,9 +80,10 @@ export function makeLabelBook(sql) {
           const [same] = await tx`select id from baleen.user_labels where user_id = ${u.id} and wallet = ${label.wallet} and coalesce(token_key, '') = ${label.token ?? ""}`;
           if (!same && (await tx`select count(*)::int n from baleen.user_labels where user_id = ${u.id}`)[0].n >= max) throw fail(400, `не больше ${max} меток`);
           const [r] = same
-            ? await tx`update baleen.user_labels set name = ${label.name}, category = ${label.category}, note = ${label.note}, link = ${label.link}, public = ${label.public}, updated_at = now() where id = ${same.id} returning *`
-            : await tx`insert into baleen.user_labels (user_id, wallet, token_key, name, category, note, link, public)
-                values (${u.id}, ${label.wallet}, ${label.token}, ${label.name}, ${label.category}, ${label.note}, ${label.link}, ${label.public}) returning *`;
+            ? await tx`update baleen.user_labels set name = ${label.name}, category = ${label.category}, note = ${label.note}, link = ${label.link}, profile = ${label.profile ?? ""},
+                public = ${label.public}, updated_at = now() where id = ${same.id} returning *`
+            : await tx`insert into baleen.user_labels (user_id, wallet, token_key, name, category, note, link, profile, public)
+                values (${u.id}, ${label.wallet}, ${label.token}, ${label.name}, ${label.category}, ${label.note}, ${label.link}, ${label.profile ?? ""}, ${label.public}) returning *`;
           return view(r);
         });
       } catch (e) {
@@ -105,7 +112,7 @@ export function makeLabelBook(sql) {
     async update(id, label) {
       try {
         const [r] = await sql`update baleen.user_labels set name = ${label.name}, category = ${label.category}, note = ${label.note}, link = ${label.link},
-          public = ${label.public}, updated_at = now() where id = ${id} returning id`;
+          profile = ${label.profile ?? ""}, public = ${label.public}, updated_at = now() where id = ${id} returning id`;
         return r ? this.get(id) : null;
       } catch (e) {
         if (e.code === "23505") throw fail(409, "на этот адрес уже есть открытая метка: сначала её нужно снять");
@@ -229,6 +236,38 @@ export async function handleLabelCounts(req, res, u, { session, isAdmin, book, t
 }
 
 export const BULK_MAX = 200;
+
+/**
+ * Что держат кошельки: { адрес: { chains: [сети с позициями], seen: [токены с позицией], tokens: [{ key, symbol, chain, remaining, pct, value }], last: { at, key, side } | null } }.
+ * tokens — только с остатком, от крупной доли к мелкой; last — последняя покупка или продажа по всем токенам (at в мс).
+ * Адрес EVM ищется в токенах EVM, адрес Solana — в токенах Solana, скрытые токены тоже (раздел только для администратора).
+ */
+export async function walletHoldings(wallets, tokens, store) {
+  const list = [...new Set(wallets)], out = Object.fromEntries(list.map((w) => [w, { chains: [], tokens: [], seen: [], last: null }]));
+  for (const [key, t] of Object.entries(tokens)) {
+    const chain = t.chain ?? "robinhood", solana = chain === "solana", ws = list.filter((w) => w.startsWith("0x") !== solana);
+    if (!ws.length) continue;
+    const rows = await store.positionsOf(t.address, ws);
+    if (!rows.size) continue;
+    const px = (await store.getMeta(t.address, "last"))?.px;
+    for (const [w, r] of rows) {
+      const h = out[w];
+      if (!h.chains.includes(chain)) h.chains.push(chain);
+      h.seen.push(key);
+      if (r.remaining > 0.001) h.tokens.push({ key, symbol: t.symbol, chain, remaining: r.remaining, pct: t.supply ? (r.remaining / t.supply) * 100 : null, value: px > 0 ? r.remaining * px : null });
+      let trades = [];
+      try { trades = JSON.parse(r.trades || "[]"); } catch { /* испорченная строка — без последней сделки */ }
+      for (let i = trades.length - 1; i >= 0; i--) {
+        const [sec, code] = trades[i];
+        if (code !== 1 && code !== 2) continue;
+        if (!h.last || sec * 1000 > h.last.at) h.last = { at: sec * 1000, key, side: code === 1 ? "buy" : "sell" };
+        break;
+      }
+    }
+  }
+  for (const h of Object.values(out)) h.tokens.sort((a, b) => (b.pct ?? 0) - (a.pct ?? 0));
+  return out;
+}
 const short = (w) => w.slice(0, 6) + "…" + w.slice(-4);
 
 /**
@@ -260,7 +299,7 @@ export function parseBulk(text) {
  * категория (и название, если оно дано), заметка и прочее сохраняются. Без названия — «Категория 0x1234…abcd».
  * → { added, updated, errors }.
  */
-export async function addBulk(book, owner, { text, category, token, note, isPublic }, { tokens }) {
+export async function addBulk(book, owner, { text, category, token, note, profile, isPublic }, { tokens }) {
   const { items, errors } = parseBulk(text);
   if (!items.length && !errors.length) throw fail(400, "вставьте хотя бы один адрес");
   const own = (await book.list(owner)).own;
@@ -272,7 +311,7 @@ export async function addBulk(book, owner, { text, category, token, note, isPubl
       const label = cleanLabel({
         wallet, token: t, category, public: isPublic === true,
         name: name || prev?.name || (categoryName(category).split(" ")[0] + " " + short(wallet)),
-        note: prev && !note ? prev.note : note, link: prev?.link ?? "",
+        note: prev && !note ? prev.note : note, link: prev?.link ?? "", profile: profile || prev?.profile || "",
       }, { tokens, admin: true });
       await book.save(owner, label, { max: MAX_LABELS_ADMIN });
       prev ? updated++ : added++;
@@ -288,7 +327,7 @@ export async function addBulk(book, owner, { text, category, token, note, isPubl
  * GET — список; POST { action: "add" | "edit" | "remove", … } — добавить списком, поправить или удалить метку по номеру.
  * Только администратору; изменения — только со своих страниц (JSON и Origin того же узла).
  */
-export async function handleAdminWallets(req, res, u, { session, isAdmin, book, tokens }, json) {
+export async function handleAdminWallets(req, res, u, { session, isAdmin, book, tokens, store = null }, json) {
   if (u.pathname !== "/api/admin/wallets") return false;
   const me = session(req);
   if (!me) return json(res, 401, { error: "войдите кошельком администратора" }), true;
@@ -296,12 +335,16 @@ export async function handleAdminWallets(req, res, u, { session, isAdmin, book, 
   try {
     const all = tokens();
     const tokenList = Object.entries(all).map(([key, t]) => ({ key, symbol: t.symbol, chain: t.chain ?? "robinhood", public: !!t.public }));
-    if (req.method === "GET") return json(res, 200, { address: me, labels: await book.all(), tokens: tokenList, max: MAX_LABELS_ADMIN, bulkMax: BULK_MAX }), true;
+    if (req.method === "GET") {
+      const labels = await book.all();
+      const holdings = store ? await walletHoldings(labels.map((l) => l.wallet), all, store) : {};
+      return json(res, 200, { address: me, labels, holdings, tokens: tokenList, max: MAX_LABELS_ADMIN, bulkMax: BULK_MAX }), true;
+    }
     if (req.method !== "POST") return json(res, 405, { error: "нужен GET или POST" }), true;
     if (!sameSite(req)) return json(res, 403, { error: "запрос не с этого сайта" }), true;
     const body = await readJson(req, 65_536);
     if (body.action === "add") {
-      const r = await addBulk(book, me, { text: body.text, category: body.category, token: body.token, note: body.note, isPublic: body.public }, { tokens: all });
+      const r = await addBulk(book, me, { text: body.text, category: body.category, token: body.token, note: body.note, profile: body.profile, isPublic: body.public }, { tokens: all });
       return json(res, 200, { ...r, labels: await book.all() }), true;
     }
     const id = Number(body.id);
@@ -310,7 +353,7 @@ export async function handleAdminWallets(req, res, u, { session, isAdmin, book, 
       const cur = await book.get(id);
       if (!cur) throw fail(404, "такой метки нет");
       const pick = (k) => (Object.hasOwn(body, k) ? body[k] : cur[k]);
-      const label = cleanLabel({ wallet: cur.wallet, token: cur.token, name: pick("name"), category: pick("category"), note: pick("note"), link: pick("link"), public: pick("public") === true },
+      const label = cleanLabel({ wallet: cur.wallet, token: cur.token, name: pick("name"), category: pick("category"), note: pick("note"), link: pick("link"), profile: pick("profile"), public: pick("public") === true },
         { tokens: { ...all, ...(cur.token ? { [cur.token]: {} } : {}) }, admin: true }); // метка удалённого токена остаётся правимой
       return json(res, 200, { label: await book.update(id, label), labels: await book.all() }), true;
     }

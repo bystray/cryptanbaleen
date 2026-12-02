@@ -42,7 +42,7 @@ before(async () => {
   if (skip) return;
   pg = openPgStore(URL_);
   await pg.sql`drop schema if exists baleen cascade`;
-  assert.deepEqual(await pg.migrate(), ["001_baleen.sql", "002_jobs.sql", "003_elysium.sql", "004_user_wallets.sql", "005_user_labels.sql", "006_label_profile.sql", "007_label_watch.sql"]);
+  assert.deepEqual(await pg.migrate(), ["001_baleen.sql", "002_jobs.sql", "003_elysium.sql", "004_user_wallets.sql", "005_user_labels.sql", "006_label_profile.sql", "007_label_watch.sql", "008_label_profile_url.sql"]);
   lite = openStore(join(tmp, "a.sqlite"));
   st = await compute(START, HEAD);
 });
@@ -308,4 +308,27 @@ test("раздел «Кошельки» в Postgres: все метки с авт
   assert.equal(await book.removeId(id), true);
   assert.equal(await book.removeId(id), false);
   assert.equal((await book.all()).length, 2);
+});
+
+test("миграция 008: профиль fomo.family уходит в поле profile, роль «команда» из названия и заметки", { skip }, async () => {
+  const { sql } = pg;
+  await sql`delete from baleen.user_labels`;
+  const [u] = await sql`insert into baleen.users (wallet) values ('0xmig') on conflict (wallet) do update set wallet = excluded.wallet returning id`;
+  const put = (w, name, note, link) => sql`insert into baleen.user_labels (user_id, wallet, name, category, note, link) values (${u.id}, ${w}, ${name}, 'profile', ${note}, ${link})`;
+  await put("0x01", "31337___", "fomo_family", "");
+  await put("0x02", "huygenaxyz Team", "fomo_family", "");
+  await put("0x03", "llmgh0st", "кошелёк команды", "https://fomo.family/profile/llmgh0st");
+  await put("0x04", "bigwarzeth", "", "https://fomo.family/profile/bigwarzeth");
+  await put("0x05", "Другое", "просто заметка", "https://x.com/proof");
+  const sqlText = readFileSync(fileURLToPath(new URL("../db/migrations/008_label_profile_url.sql", import.meta.url)), "utf8").replace(/^alter table[^;]+;/m, "");
+  await sql.unsafe(sqlText);
+  const rows = await sql`select wallet, name, category, note, link, profile from baleen.user_labels order by wallet`;
+  assert.deepEqual(rows.map((r) => [r.wallet, r.name, r.category, r.note, r.link, r.profile]), [
+    ["0x01", "31337___", "profile", "", "", "https://fomo.family/profile/31337___"],
+    ["0x02", "huygenaxyz", "team", "", "", "https://fomo.family/profile/huygenaxyz"],
+    ["0x03", "llmgh0st", "team", "кошелёк команды", "", "https://fomo.family/profile/llmgh0st"],
+    ["0x04", "bigwarzeth", "profile", "", "", "https://fomo.family/profile/bigwarzeth"],
+    ["0x05", "Другое", "profile", "просто заметка", "https://x.com/proof", ""],
+  ]);
+  await sql`delete from baleen.user_labels`;
 });
