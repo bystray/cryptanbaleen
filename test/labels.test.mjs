@@ -35,6 +35,9 @@ test("открытая метка: только администратор; «М
   assert.throws(() => cleanLabel({ ...base, category: "suspect" }, { tokens, admin: true }), /ссылка-основание/);
   assert.equal(cleanLabel({ ...base, category: "suspect", link: "https://x.com/proof" }, { tokens, admin: true }).public, true);
   assert.equal(cleanLabel({ wallet: A, name: "x", category: "suspect", public: false }, { tokens }).public, false, "личная метка без ссылки допустима");
+  assert.throws(() => cleanLabel({ ...base, category: "profile" }, { tokens, admin: true }), /ссылка на профиль/);
+  assert.equal(cleanLabel({ ...base, category: "profile", link: "https://fomo.family/u/x" }, { tokens, admin: true }).category, "profile");
+  assert.equal(cleanLabel({ wallet: A, name: "x", category: "profile" }, { tokens }).category, "profile", "личная метка профиля без ссылки допустима");
 });
 
 test("/api/me/labels: личные метки у каждого свои, открывает только администратор, видят открытые только вошедшие", async () => {
