@@ -32,8 +32,17 @@
   .wallet-top code { font-size:12.5px; overflow-wrap:anywhere; }
   .wallet a, .person a { color:var(--accent); text-decoration:none; font-size:13px; }
   .wallet a:hover, .person a:hover { text-decoration:underline; }
-  .holds { display:flex; flex-wrap:wrap; gap:4px 14px; font-size:13px; }
+  .holds { display:flex; flex-wrap:wrap; align-items:center; gap:6px 10px; font-size:13px; }
   .holds b { font-weight:600; }
+  /* ореол — знак итога по токену; тусклая — вышел, серая — вышел без итога */
+  .holds a.tk { display:inline-flex; border-radius:50%; margin:3px; text-decoration:none; }
+  .holds a.tk .tid-ic { width:28px; height:28px; border-radius:50%; }
+  .holds a.tk .tid-ic .ph { font-size:10px; }
+  .holds a.tk.win .tid-ic { box-shadow:0 0 0 2px var(--card, #fff), 0 0 0 4.5px var(--buy, #1D9E75); }
+  .holds a.tk.loss .tid-ic { box-shadow:0 0 0 2px var(--card, #fff), 0 0 0 4.5px var(--sell, #E24B4A); }
+  .holds a.tk.gone .tid-ic { opacity:.55; }
+  .holds a.tk.gone:not(.win, .loss) .tid-ic { opacity:.35; filter:grayscale(1); }
+  .holds a.tk:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
   .buy { color:var(--buy); } .sell { color:var(--sell); }
   .copy { border:0; background:none; padding:0 4px; min-height:0; color:var(--text-muted); }
   .acts { display:flex; gap:6px; margin-left:auto; }
@@ -80,6 +89,7 @@
     <div id="people"></div>
   </section>
 </main>
+<script src="/token-id.js"></script>
 <script type="module">
 import { CATEGORIES, categoryName, categoryColor } from "/labels-core.js";
 const $ = (s) => document.querySelector(s);
@@ -93,6 +103,8 @@ const short = (w) => w.slice(0, 6) + "…" + w.slice(-4);
 const day = (iso) => iso ? new Date(iso).toLocaleDateString("ru-RU", { day: "2-digit", month: "2-digit", year: "numeric" }) : "";
 const pctFmt = (p) => p == null ? "" : (p >= 1 ? p.toFixed(1) : p >= 0.01 ? p.toFixed(2) : "<0,01").toString().replace(".", ",") + " %";
 const usd = (v) => v == null ? "" : "$" + (v >= 1000 ? Math.round(v).toLocaleString("ru-RU") : v.toFixed(v >= 10 ? 0 : 2));
+const signedUsd = (v) => (v < 0 ? "−" : "+") + usd(Math.abs(v));
+const MIN_CLOSED = 3; // как MIN_CLOSED в src/winrate.mjs
 function ago(ms) {
   const m = Math.round((Date.now() - ms) / 60000);
   if (m < 60) return Math.max(1, m) + " мин назад";
@@ -199,18 +211,28 @@ function walletBlock(l) {
   for (const c of chains.length ? chains : ["robinhood", "elysium"]) if (NET[c]) links.append(link("Обозреватель " + NET[c].name, NET[c].explorer + l.wallet));
   box.append(links);
 
+  /* иконки токенов, где у кошелька есть позиция: ореол — итог по токену, подробности в подсказке */
   const holds = el("div", "holds");
-  if (h.tokens.length) for (const t of h.tokens) {
-    const s = el("span"); s.append(el("b", null, t.symbol), " " + pctFmt(t.pct) + (t.value != null ? " · " + usd(t.value) : ""));
-    holds.append(s);
-  } else holds.append(el("span", "muted", chains.length ? "Остатка в токенах сайта нет" : "В токенах сайта не торговал"));
-  if (h.last) {
-    const s = el("span", "muted");
-    s.append("последняя сделка: ", el("span", h.last.side, h.last.side === "buy" ? "покупка" : "продажа"), " " + (tokenOf(h.last.key)?.symbol ?? h.last.key) + ", " + ago(h.last.at));
-    s.title = new Date(h.last.at).toLocaleString("ru-RU");
-    holds.append(s);
+  for (const p of h.positions ?? []) {
+    const a = el("a", "tk" + (p.total != null && Math.abs(p.total) >= 0.005 ? (p.total > 0 ? " win" : " loss") : "") + (p.held ? "" : " gone"));
+    a.href = "/?t=" + encodeURIComponent(p.key) + "&w=" + encodeURIComponent(l.wallet);
+    a.title = p.symbol + " · " + (p.held ? pctFmt(p.pct) + (p.value != null ? " · " + usd(p.value) : "") : "вышел") + (p.total != null && Math.abs(p.total) >= 0.005 ? " · итог " + signedUsd(p.total) : p.held ? "" : " · итога нет");
+    a.setAttribute("aria-label", a.title);
+    a.append(window.tokenIcon({ key: p.key, symbol: p.symbol, chain: p.chain }));
+    holds.append(a);
   }
+  if (!h.positions?.length) holds.append(el("span", "muted", chains.length ? "Остатка в токенах сайта нет" : "В токенах сайта не торговал"));
   box.append(holds);
+  /* винрейт по закрытым сделкам: каждая продажа против купленных лотов по LIFO; ≈ — история неполная */
+  const w = h.win, closed = w ? w.wins + w.losses : 0;
+  if (h.positions?.length) {
+    const wr = el("div", "muted");
+    if (closed >= MIN_CLOSED) {
+      wr.textContent = "Винрейт " + (w.approx ? "≈" : "") + Math.round(w.wins / closed * 100) + " % · в плюсе " + w.wins + " из " + closed + " закрытых продаж";
+      if (w.approx) wr.title = "Приблизительно: в базе последние 400 операций токена, часть проданного пришла переводом без цены входа; такие продажи не считаются";
+    } else wr.textContent = "Винрейт: мало закрытых продаж (" + closed + ", нужно от " + MIN_CLOSED + ")";
+    box.append(wr);
+  }
   if (l.note && editing !== l.id) box.append(el("div", "muted", l.note));
   box.title = "Автор: " + (l.owner === data.address ? "вы" : l.owner ?? "—") + " · добавлена " + day(l.createdAt) + (l.name ? " · метка «" + l.name + "»" : "");
 
