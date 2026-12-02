@@ -102,10 +102,26 @@
     b.type = "button"; b.textContent = text; b.onclick = onclick;
     return b;
   }
+  /* QR-код ссылки подключения: для компьютера, где кошелёк на телефоне; рисуется как SVG из квадратов, без картинок и внешних адресов */
+  async function qrOf(uri) {
+    const { default: qrcode } = await import("/vendor/qrcode.mjs");
+    const q = qrcode(0, "L"); q.addData(uri); q.make();
+    const n = q.getModuleCount(), m = 4, NS = "http://www.w3.org/2000/svg";
+    const svg = document.createElementNS(NS, "svg"), bg = document.createElementNS(NS, "rect"), path = document.createElementNS(NS, "path");
+    svg.setAttribute("viewBox", `0 0 ${n + 2 * m} ${n + 2 * m}`); svg.setAttribute("role", "img"); svg.setAttribute("aria-label", "QR-код для подключения кошелька");
+    svg.setAttribute("shape-rendering", "crispEdges"); svg.style.cssText = "width:100%;max-width:240px;align-self:center;background:#fff;border-radius:8px";
+    bg.setAttribute("width", n + 2 * m); bg.setAttribute("height", n + 2 * m); bg.setAttribute("fill", "#fff");
+    let d = "";
+    for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) if (q.isDark(r, c)) d += `M${c + m} ${r + m}h1v1h-1z`;
+    path.setAttribute("d", d); path.setAttribute("fill", "#000");
+    svg.append(bg, path);
+    return svg;
+  }
   function showWallets(uri) {
     const box = wcBox();
     if (!box) return;
-    say("Выберите кошелёк, подтвердите подключение и вернитесь на эту страницу.", true);
+    say("Отсканируйте QR-код приложением кошелька на телефоне или выберите кошелёк ниже, подтвердите подключение и вернитесь на эту страницу.", true);
+    qrOf(uri).then((svg) => { if (wcBox() === box) box.prepend(svg); }, () => {});
     const copy = action("Скопировать ссылку подключения", () => navigator.clipboard.writeText(uri).then(() => { copy.textContent = "Ссылка скопирована"; }, () => say("Не удалось скопировать ссылку.")));
     box.replaceChildren(...WALLETS.map(([name, base]) => link(name, base + encodeURIComponent(uri), true)), link("Другой кошелёк", uri), copy, action("Отмена", () => location.reload()));
   }

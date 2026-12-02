@@ -11,3 +11,7 @@ Portions © 2025 Reown, Inc. All Rights Reserved
     npx esbuild entry.js --bundle --format=esm --platform=browser --target=safari15 --minify --legal-comments=eof --define:process.env.NODE_ENV='"production"' --define:global=globalThis --external:@reown/appkit --external:'@reown/appkit/*' --outfile=walletconnect.js
 
 Окно подключения Reown AppKit в сборку не входит: сайт показывает свои ссылки на кошельки.
+
+# qrcode.mjs
+
+QR Code Generator for JavaScript 2.0.4 (qrcode-generator), Copyright (c) 2009 Kazuhiko Arase, лицензия MIT (текст ссылки в шапке файла). Файл dist/qrcode.mjs из реестра npm без изменений; рисует QR-код ссылки подключения WalletConnect в окне входа.
