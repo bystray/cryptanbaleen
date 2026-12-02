@@ -260,5 +260,16 @@ export function makeJobs(run, { journal = makeMemoryJournal(), kindOf = () => "r
     }
     return { interrupted: stale.length, resumed };
   }
-  return { start, state, cancel, recover, journal };
+  /** Снять идущий расчёт токена и дождаться, пока он остановится (до waitMs). true — токен больше не считается. */
+  async function stop(key, waitMs = 60_000) {
+    const cur = jobs.get(key);
+    if (!cur?.promise) return true;
+    if (cur.id) await cancel(cur.id).catch(() => {});
+    else cur.progress?.cancel();
+    const done = cur.promise.then(() => true, () => true);
+    let timer;
+    const late = new Promise((r) => { timer = setTimeout(() => r(false), waitMs); timer.unref?.(); });
+    try { return await Promise.race([done, late]); } finally { clearTimeout(timer); }
+  }
+  return { start, state, cancel, stop, recover, journal };
 }

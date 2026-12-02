@@ -191,6 +191,9 @@ export async function listSignatures(sol, mint, { sinceSec = null, progress = nu
     out.push({ signature, slot, blockTime, err: err ? true : null });
   }
   progress.done("signatures", (sinceSec != null ? "с " + day(sinceSec) + ": " : "") + out.length);
+  // токен моложе окна: дошли до первой подписи, и она не старше начала окна — окно ничего не отрезает
+  const oldest = olds.length ? olds[olds.length - 1][2] : 0;
+  out.uncut = end === 0 && (sinceSec == null || (oldest > 0 && oldest >= sinceSec));
   return out;
 }
 
@@ -244,7 +247,7 @@ export async function loadHistory(mint, { log = () => {}, sinceSec = null, progr
   const missing = good.filter((s) => !cache.has(s.signature)).length;
   log({ finished: true, loaded: done, failed, missing, min: +((Date.now() - t0) / 60000).toFixed(1), ...sol.stats });
   progress.done("transactions", `загружено ${done}` + (missing ? `, не хватает ${missing}` : ""));
-  return { order: good.map((s) => s.signature), byId: cache, missing, failed, since: sinceSec };
+  return { order: good.map((s) => s.signature), byId: cache, missing, failed, since: sinceSec, uncut: all.uncut };
 }
 
 if (process.argv[1] && fileURLToPath(import.meta.url).toLowerCase() === process.argv[1].toLowerCase()) {

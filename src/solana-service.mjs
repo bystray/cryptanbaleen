@@ -105,8 +105,10 @@ export function openingRecord(records, chain, { mint, venues, since }) {
 export async function refreshSolana(t, store, { log = () => {}, progress = nullProgress() } = {}) {
   const t0 = Date.now();
   progress.plan(SOLANA_STEPS);
-  const win = await historyWindow(t, store);
+  let win = await historyWindow(t, store);
   const h = await loadHistory(t.address, { log: (o) => log(JSON.stringify(o)), sinceSec: win?.since ?? null, progress });
+  // токен моложе окна: история прочитана с самого начала, окно ничего не отрезает — считаем как полную (с дозагрузкой и ценами входа)
+  if (win && h.uncut) { log(JSON.stringify({ window: "не нужно", days: win.days, note: "токен моложе окна" })); win = null; }
   // с дырой в истории LIFO молча даст неверные числа: считать только полную
   if (h.missing) throw new Error(`не загружено транзакций: ${h.missing}. Запустите обновление ещё раз, загрузка продолжится`);
   const sol = makeSolana();
