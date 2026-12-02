@@ -115,6 +115,29 @@ const poolLogs = (c, manager, token, from, to) => logs(c, { address: manager, to
 const balanceOf = async (c, token, holder) => BigInt(await c.call("eth_call", [{ to: token, data: "0x70a08231" + pad(holder).slice(2) }, "latest"]));
 
 /**
+ * Служебные контракты запуска: при создании пула площадка раздаёт токены (резерв, хранилище позиции ликвидности) контрактам,
+ * которые сами не торгуют. Это получатели токена в транзакции создания пула с хуком площадки, у которых есть код (больше 200 байт).
+ * Они не участники торгов: в Заливе показывать их как кошельки нельзя.
+ */
+export async function findLaunchHolders(c, { manager, launchHook, token, curve, from, to }) {
+  if (!manager || !launchHook) return [];
+  const none = new Set(["0x" + "0".repeat(40), manager, token, curve, launchHook].filter(Boolean).map((a) => a.toLowerCase()));
+  const txs = new Set((await poolLogs(c, manager, token, from, to)).filter((l) => isLaunchPool(l, launchHook)).map((l) => l.transactionHash));
+  const tos = new Set();
+  for (const tx of txs) {
+    const rc = await c.call("eth_getTransactionReceipt", [tx], 6);
+    for (const l of rc?.logs ?? []) {
+      if (l.address.toLowerCase() !== token.toLowerCase() || l.topics[0] !== TRANSFER || l.topics.length !== 3) continue;
+      const a = "0x" + l.topics[2].slice(26).toLowerCase();
+      if (!none.has(a)) tos.add(a);
+    }
+  }
+  const out = [];
+  for (const a of tos) { const code = await c.call("eth_getCode", [a, "latest"], 6); if ((code.length - 2) / 2 > 200) out.push(a); }
+  return out;
+}
+
+/**
  * Пул, в который кривая перенесла ликвидность, или null. Нужны оба признака: у кривой не осталось токенов
  * (меньше миллионной эмиссии) и есть пул к ETH с хуком площадки. Посторонние пулы появляются и до перехода.
  */
