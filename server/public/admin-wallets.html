@@ -1,0 +1,228 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Кошельки — Baleen</title>
+<link rel="stylesheet" href="/admin.css">
+<style>
+  main, header { max-width:1100px; }
+  select, textarea { min-height:36px; padding:4px 10px; border:1px solid var(--border-strong); border-radius:8px; background:var(--bg-surface); color:var(--text-primary); font:inherit; }
+  textarea { width:100%; resize:vertical; }
+  #addText { min-height:110px; font-family:ui-monospace,SFMono-Regular,Menlo,monospace; font-size:13px; }
+  .grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(180px,1fr)); gap:8px 12px; margin-top:8px; }
+  .grid label { display:flex; flex-direction:column; gap:4px; font-size:13px; color:var(--text-muted); }
+  .grid label.check { flex-direction:row; align-items:center; gap:8px; color:var(--text-primary); }
+  .filters { display:flex; flex-wrap:wrap; gap:8px; margin:8px 0; }
+  .filters input[type=search] { flex:1 1 220px; }
+  .chips { display:flex; flex-wrap:wrap; gap:6px; margin:8px 0; }
+  .chip { min-height:30px; padding:2px 10px; border-radius:15px; font-size:13px; }
+  .chip[aria-pressed="true"] { border-color:var(--accent); color:var(--accent); }
+  .dot { display:inline-block; width:9px; height:9px; border-radius:50%; margin-right:6px; vertical-align:1px; }
+  .wrap { overflow-x:auto; border:1px solid var(--border); border-radius:10px; background:var(--bg-surface); }
+  table { border-collapse:collapse; width:100%; font-size:13px; }
+  th, td { text-align:left; padding:7px 10px; border-top:1px solid var(--border); vertical-align:top; }
+  thead th { border-top:0; color:var(--text-muted); font-weight:500; white-space:nowrap; }
+  td.addr { white-space:nowrap; }
+  td.note { max-width:260px; overflow-wrap:anywhere; color:var(--text-muted); }
+  td select { min-height:30px; padding:2px 6px; font-size:13px; }
+  td .row { flex-wrap:nowrap; gap:6px; }
+  td button { min-height:30px; padding:2px 8px; font-size:13px; }
+  tr.editing td { background:color-mix(in srgb, var(--accent) 6%, transparent); }
+  tr.editing input, tr.editing textarea { width:100%; min-width:140px; font-size:13px; }
+  .copy { border:0; background:none; padding:0 4px; min-height:0; color:var(--text-muted); }
+  .pill { font-size:12px; padding:0 6px; border-radius:8px; border:1px solid var(--border-strong); color:var(--text-muted); white-space:nowrap; }
+</style>
+</head>
+<body>
+<header><h1>Администратор</h1>
+  <nav class="admin"><a href="/admin">Токены</a><a href="/admin/jobs">Задачи</a><a href="/admin/wallets" aria-current="page">Кошельки</a><a href="/admin/access">Доступ</a><a href="/bay.html">← Залив</a></nav>
+</header>
+<main>
+  <p class="muted">Все размеченные кошельки в одном месте: метки всех авторов, личные и открытые. Тип метки — это её категория,
+    те же, что в карточке кошелька. «Наблюдение (winrate)» — кошельки, по которым будет считаться winrate.</p>
+  <p id="msg" role="status">Загрузка…</p>
+
+  <details class="card" id="addBox" hidden>
+    <summary><strong>Добавить кошельки</strong></summary>
+    <form id="addForm">
+      <label class="muted" for="addText">По строке на кошелёк: адрес и, через пробел, название. Без названия оно составится из типа и адреса.</label>
+      <textarea id="addText" spellcheck="false" placeholder="0x1234…abcd Dev кошелёк&#10;0x5678…ef01&#10;3RkzUvj17tpcFrWYatMCALtv6LWgALZqJiszDCwpen49 Маркетмейкер"></textarea>
+      <div class="grid">
+        <label>Тип<select id="addCat"></select></label>
+        <label>Токен<select id="addToken"></select></label>
+        <label>Заметка<input id="addNote" maxlength="500" placeholder="необязательно"></label>
+        <label class="check"><input type="checkbox" id="addPublic"> Открытая: видят все вошедшие</label>
+      </div>
+      <div class="row" style="margin-top:10px"><button class="main" type="submit">Добавить</button><span id="addMsg" class="muted"></span></div>
+    </form>
+  </details>
+
+  <section id="listBox" hidden>
+    <div class="chips" id="chips"></div>
+    <div class="filters">
+      <input type="search" id="q" placeholder="Поиск по адресу, названию, заметке" aria-label="Поиск">
+      <select id="fChain" aria-label="Сеть"><option value="">Все сети</option><option value="evm">EVM</option><option value="solana">Solana</option></select>
+      <select id="fToken" aria-label="Токен"></select>
+      <select id="fAuthor" aria-label="Автор"><option value="">Все авторы</option><option value="me">Мои</option><option value="public">Только открытые</option></select>
+    </div>
+    <p class="muted" id="count"></p>
+    <div class="wrap"><table>
+      <thead><tr><th>Адрес</th><th>Сеть</th><th>Название</th><th>Тип</th><th>Токен</th><th>Заметка</th><th>Автор</th><th>Добавлена</th><th></th></tr></thead>
+      <tbody id="rows"></tbody>
+    </table></div>
+  </section>
+</main>
+<script type="module">
+import { CATEGORIES, categoryName, categoryColor } from "/labels-core.js";
+const $ = (s) => document.querySelector(s);
+const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+const CHAIN = { robinhood: "Robinhood", elysium: "Elysium", solana: "Solana" };
+const short = (w) => w.slice(0, 6) + "…" + w.slice(-4);
+const day = (iso) => iso ? new Date(iso).toLocaleDateString("ru-RU", { day: "2-digit", month: "2-digit", year: "2-digit" }) : "";
+let data = null, cat = "", editing = null, armed = null;
+
+async function api(body) {
+  const r = await fetch("/api/admin/wallets", body === undefined ? undefined : { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw Object.assign(new Error(j.error || r.status), { status: r.status });
+  return j;
+}
+const tokenOf = (key) => data.tokens.find((t) => t.key === key);
+const tokenName = (key) => (key == null ? "все токены" : (tokenOf(key)?.symbol ?? key + " (удалён)"));
+/** Сеть метки: у метки на токен — сеть токена, у метки на все токены — EVM или Solana по виду адреса. */
+const chainOf = (l) => (l.token && tokenOf(l.token) ? CHAIN[tokenOf(l.token).chain] ?? tokenOf(l.token).chain : l.wallet.startsWith("0x") ? "EVM" : "Solana");
+
+function options(sel, list, value) {
+  sel.replaceChildren(...list.map(([v, t]) => { const o = el("option", null, t); o.value = v; return o; }));
+  if (value != null) sel.value = value;
+}
+
+function filtered() {
+  const q = $("#q").value.trim().toLowerCase(), ch = $("#fChain").value, tk = $("#fToken").value, au = $("#fAuthor").value;
+  return data.labels.filter((l) => (!cat || l.category === cat)
+    && (!ch || (ch === "solana") === !l.wallet.startsWith("0x"))
+    && (!tk || (tk === "*" ? l.token == null : l.token === tk))
+    && (!au || (au === "me" ? l.owner === data.address : l.public))
+    && (!q || [l.wallet, l.name, l.note].some((s) => (s ?? "").toLowerCase().includes(q))));
+}
+
+function chips() {
+  const n = new Map();
+  for (const l of data.labels) n.set(l.category, (n.get(l.category) ?? 0) + 1);
+  const chip = (key, text, count) => {
+    const b = el("button", "chip");
+    b.type = "button"; b.setAttribute("aria-pressed", String(cat === key));
+    if (key) { const d = el("span", "dot"); d.style.background = categoryColor(key); b.append(d); }
+    b.append(text + " " + count);
+    b.addEventListener("click", () => { cat = key; render(); });
+    return b;
+  };
+  $("#chips").replaceChildren(chip("", "Все", data.labels.length), ...CATEGORIES.filter(([k]) => n.get(k)).map(([k, t]) => chip(k, t, n.get(k))));
+}
+
+function catSelect(value, onChange) {
+  const s = el("select");
+  options(s, CATEGORIES.map(([k, t]) => [k, t]), value);
+  s.setAttribute("aria-label", "Тип");
+  s.addEventListener("change", () => onChange(s.value));
+  return s;
+}
+
+function button(text, cls, fn) {
+  const b = el("button", cls, text);
+  b.type = "button";
+  b.addEventListener("click", async () => { b.disabled = true; try { await fn(); } finally { b.disabled = false; } });
+  return b;
+}
+
+async function act(body, done) {
+  try { const r = await api(body); data.labels = r.labels; $("#msg").textContent = done; }
+  catch (e) { $("#msg").textContent = "Не получилось: " + e.message; }
+  render();
+}
+
+function row(l) {
+  const tr = el("tr");
+  const isEdit = editing === l.id;
+  if (isEdit) tr.className = "editing";
+  const addr = el("td", "addr"), code = el("code", null, short(l.wallet));
+  code.title = l.wallet;
+  const copy = el("button", "copy", "⧉"); copy.type = "button"; copy.title = "Скопировать адрес"; copy.setAttribute("aria-label", "Скопировать адрес");
+  copy.addEventListener("click", () => navigator.clipboard?.writeText(l.wallet).then(() => ($("#msg").textContent = "Адрес скопирован.")).catch(() => {}));
+  addr.append(code, copy);
+  const name = el("td"), note = el("td", "note"), tdCat = el("td");
+  if (isEdit) {
+    const ni = el("input"); ni.value = l.name; ni.maxLength = 40; ni.setAttribute("aria-label", "Название");
+    const nt = el("textarea"); nt.value = l.note; nt.maxLength = 500; nt.rows = 2; nt.setAttribute("aria-label", "Заметка");
+    const pub = el("label", "muted"), pc = el("input"); pc.type = "checkbox"; pc.checked = l.public; pub.append(pc, " открытая");
+    const cs = catSelect(l.category, () => {});
+    name.append(ni); note.append(nt); tdCat.append(cs, el("div"), pub);
+    tr._save = () => act({ action: "edit", id: l.id, name: ni.value, note: nt.value, category: cs.value, public: pc.checked }, "Сохранено.").then(() => { editing = null; render(); });
+  } else {
+    name.append(el("span", null, l.name));
+    if (l.public) name.append(" ", el("span", "pill", "открытая"));
+    note.textContent = l.note;
+    tdCat.append(catSelect(l.category, (v) => act({ action: "edit", id: l.id, category: v }, "Тип изменён: " + categoryName(v) + ".")));
+  }
+  const author = l.owner === data.address ? "вы" : l.owner ? short(l.owner) : "—";
+  const acts = el("td"), box = el("div", "row");
+  if (isEdit) box.append(button("Сохранить", "main", () => tr._save()), button("Отмена", null, () => { editing = null; render(); }));
+  else {
+    box.append(button("Изменить", null, () => { editing = l.id; armed = null; render(); }));
+    box.append(armed === l.id
+      ? button("Точно удалить?", "danger", () => { armed = null; return act({ action: "remove", id: l.id }, "Метка удалена."); })
+      : button("Удалить", "danger", () => { armed = l.id; render(); setTimeout(() => { if (armed === l.id) { armed = null; render(); } }, 4000); }));
+  }
+  acts.append(box);
+  tr.append(addr, el("td", null, chainOf(l)), name, tdCat, el("td", null, tokenName(l.token)), note, el("td", "muted", author), el("td", "muted", day(l.createdAt)), acts);
+  return tr;
+}
+
+function render() {
+  chips();
+  const list = filtered();
+  $("#count").textContent = list.length === data.labels.length ? "Всего " + list.length : "Показано " + list.length + " из " + data.labels.length;
+  $("#rows").replaceChildren(...list.map(row));
+  if (!list.length) { const tr = el("tr"), td = el("td", "muted", data.labels.length ? "Ничего не нашлось." : "Пока нет ни одной метки."); td.colSpan = 9; tr.append(td); $("#rows").append(tr); }
+}
+
+$("#addForm").addEventListener("submit", async (ev) => {
+  ev.preventDefault();
+  const b = ev.submitter; if (b) b.disabled = true;
+  $("#addMsg").textContent = "Добавляю…";
+  try {
+    const r = await api({ action: "add", text: $("#addText").value, category: $("#addCat").value, token: $("#addToken").value || null, note: $("#addNote").value, public: $("#addPublic").checked });
+    data.labels = r.labels;
+    const bits = [];
+    if (r.added) bits.push("добавлено " + r.added);
+    if (r.updated) bits.push("обновлено " + r.updated);
+    if (r.errors.length) bits.push("не принято " + r.errors.length + ": " + r.errors.map((e) => (e.line ? "строка " + e.line + " " : "") + e.text + " — " + e.error).join("; "));
+    $("#addMsg").textContent = bits.join(", ") || "Ничего не добавлено.";
+    if (!r.errors.length) $("#addText").value = "";
+    render();
+  } catch (e) { $("#addMsg").textContent = e.message; }
+  finally { if (b) b.disabled = false; }
+});
+for (const id of ["#q", "#fChain", "#fToken", "#fAuthor"]) $(id).addEventListener("input", render);
+
+async function load() {
+  try {
+    data = await api();
+    options($("#addCat"), CATEGORIES.filter(([k]) => k !== "mine").map(([k, t]) => [k, t]), "watch");
+    const toks = data.tokens.map((t) => [t.key, t.symbol + (t.public ? "" : " (скрыт)")]);
+    options($("#addToken"), [["", "Все токены"], ...toks]);
+    options($("#fToken"), [["", "Любой токен"], ["*", "Метки на все токены"], ...toks]);
+    $("#addBox").hidden = false; $("#listBox").hidden = false;
+    $("#addBox").open = !data.labels.length;
+    $("#msg").textContent = "";
+    render();
+  } catch (e) {
+    $("#msg").textContent = e.status === 401 || e.status === 403 ? "Войдите кошельком администратора на странице «Токены»." : "Не удалось загрузить: " + e.message;
+  }
+}
+load();
+</script>
+</body>
+</html>

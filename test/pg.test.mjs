@@ -42,7 +42,7 @@ before(async () => {
   if (skip) return;
   pg = openPgStore(URL_);
   await pg.sql`drop schema if exists baleen cascade`;
-  assert.deepEqual(await pg.migrate(), ["001_baleen.sql", "002_jobs.sql", "003_elysium.sql", "004_user_wallets.sql", "005_user_labels.sql", "006_label_profile.sql"]);
+  assert.deepEqual(await pg.migrate(), ["001_baleen.sql", "002_jobs.sql", "003_elysium.sql", "004_user_wallets.sql", "005_user_labels.sql", "006_label_profile.sql", "007_label_watch.sql"]);
   lite = openStore(join(tmp, "a.sqlite"));
   st = await compute(START, HEAD);
 });
@@ -286,4 +286,26 @@ test("метки кошельков в Postgres: личные у автора, �
   assert.deepEqual(await seen("5a5a5a5a-5a5a-5a5a-5a5a-5a5a5a5a5a5a"), ["Для PACC", "Друг 3", "Открытая"].sort(), "свои и открытые");
   assert.deepEqual(await seen("6b6b6b6b-6b6b-6b6b-6b6b-6b6b6b6b6b6b"), ["Открытая"], "чужой видит только открытые");
   await assert.rejects(sql.begin(async (tx) => { await tx.unsafe("set local role anon"); await tx`select 1 from baleen.user_labels`; }), { code: "42501" });
+});
+
+test("раздел «Кошельки» в Postgres: все метки с автором, правка и удаление по номеру, тип «Наблюдение»", { skip }, async () => {
+  const { makeLabelBook } = await import("../src/wallet-labels.mjs");
+  const { sql } = pg, book = makeLabelBook(sql);
+  await sql`delete from baleen.user_labels`;
+  const W = "0x" + "d1".repeat(20), W2 = "0x" + "d2".repeat(20);
+  const lab = (extra = {}) => ({ wallet: W, token: null, name: "Наблюдаем", category: "watch", note: "", link: "", public: false, ...extra });
+  await book.save("0xa", lab(), { max: 5 });
+  await book.save("0xadmin", lab({ wallet: W2, name: "Dev", category: "team", public: true }), { max: 5 });
+  const all = await book.all();
+  assert.deepEqual(all.map((l) => [l.owner, l.wallet, l.category]), [["0xadmin", W2, "team"], ["0xa", W, "watch"]], "новые сверху, с автором");
+  assert.ok(all.every((l) => Number.isInteger(l.id) && l.createdAt));
+  const id = all[1].id;
+  const up = await book.update(id, lab({ name: "Кит", category: "team", note: "смотрим" }));
+  assert.deepEqual([up.name, up.category, up.note, up.owner], ["Кит", "team", "смотрим", "0xa"]);
+  await book.save("0xb", lab({ name: "Чужая открытая", public: true }), { max: 5 });
+  await assert.rejects(book.update(id, lab({ public: true })), (e) => e.code === 409, "вторая открытая на адрес не проходит");
+  assert.equal(await book.update(999999, lab()), null);
+  assert.equal(await book.removeId(id), true);
+  assert.equal(await book.removeId(id), false);
+  assert.equal((await book.all()).length, 2);
 });
