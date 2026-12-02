@@ -14,14 +14,13 @@ export const cachePath = (mint) => fileURLToPath(new URL(`../data/solana/${mint}
 export const sigsPath = (mint) => fileURLToPath(new URL(`../data/solana/${mint}.sigs.jsonl`, import.meta.url));
 const day = (sec) => new Date(sec * 1000).toISOString().slice(0, 16).replace("T", " ");
 
-/* BALEEN_SOL_RPC — свой (платный или кредитный) узел вместо официального; BALEEN_SOL_GAP_MS — пауза между запросами к нему */
+/* BALEEN_SOL_RPC — свой (платный или кредитный) узел только для крупных загрузок (heavy): первое чтение подписей и
+   пакеты getTransactionsForAddress. Обычная дочитка и сверка балансов идут на бесплатный официальный узел и кредитов не тратят.
+   BALEEN_SOL_GAP_MS — пауза между запросами к своему узлу. */
 export const customRpc = () => process.env.BALEEN_SOL_RPC || null;
 
 export function makeSolana() {
-  const stats = { official: 0, publicnode: 0, limited: 0, publicnodeEmpty: 0 };
-  const url = customRpc() || OFFICIAL;
-  const minGap = customRpc() ? Math.max(0, +process.env.BALEEN_SOL_GAP_MS || 40) : 900;
-  let officialNext = 0, gap = minGap;
+  const stats = { official: 0, publicnode: 0, limited: 0, publicnodeEmpty: 0, heavy: 0 };
   async function post(url, method, params) {
     const r = await fetch(url, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }), signal: AbortSignal.timeout(30000) });
     if (r.status === 429) { const e = new Error("429"); e.limited = true; throw e; }
@@ -29,24 +28,29 @@ export function makeSolana() {
     if (j.error) { const e = new Error(j.error.message); e.limited = /too many/i.test(j.error.message); throw e; }
     return j.result;
   }
-  /** Официальный узел: не чаще одного запроса за gap мс; при отказе пауза растёт. */
-  async function official(method, params, tries = 12) {
-    let last;
-    for (let i = 0; i < tries; i++) {
-      const wait = officialNext - Date.now();
-      officialNext = Math.max(Date.now(), officialNext) + gap;
-      if (wait > 0) await sleep(wait);
-      stats.official++;
-      try { const res = await post(url, method, params); if (gap > minGap) gap = Math.max(minGap, gap - 20); return res; }
-      catch (e) { last = e; if (e.limited) { stats.limited++; gap = Math.min(2500, Math.max(gap, 100) + 150); await sleep(1500 * (i + 1)); } else await sleep(1000 * (i + 1)); }
-    }
-    throw last;
+  /** Узел с ограничением частоты: не чаще одного запроса за gap мс; при отказе пауза растёт. */
+  function limited(url, minGap, counter) {
+    let next = 0, gap = minGap;
+    return async function call(method, params, tries = 12) {
+      let last;
+      for (let i = 0; i < tries; i++) {
+        const wait = next - Date.now();
+        next = Math.max(Date.now(), next) + gap;
+        if (wait > 0) await sleep(wait);
+        stats[counter]++;
+        try { const res = await post(url, method, params); if (gap > minGap) gap = Math.max(minGap, gap - 20); return res; }
+        catch (e) { last = e; if (e.limited) { stats.limited++; gap = Math.min(2500, Math.max(gap, 100) + 150); await sleep(1500 * (i + 1)); } else await sleep(1000 * (i + 1)); }
+      }
+      throw last;
+    };
   }
+  const official = limited(OFFICIAL, 900, "official");
+  const heavy = customRpc() ? limited(customRpc(), Math.max(0, +process.env.BALEEN_SOL_GAP_MS || 120), "heavy") : null;
   async function publicnode(method, params) {
     stats.publicnode++;
     try { return await post(PUBLICNODE, method, params); } catch { return null; }
   }
-  return { official, publicnode, stats };
+  return { official, heavy, publicnode, stats };
 }
 
 /** Все подписи по адресу, от старых к новым. until — уже известная подпись: читать только новее неё. */
@@ -164,7 +168,7 @@ export async function listSignatures(sol, mint, { sinceSec = null, progress = nu
     let before = olds.length ? olds[olds.length - 1][0] : undefined;
     for (;;) {
       progress.checkpoint();
-      const r = await sol.official("getSignaturesForAddress", [mint, { limit: 1000, ...(before ? { before } : {}) }]);
+      const r = await (sol.heavy ?? sol.official)("getSignaturesForAddress", [mint, { limit: 1000, ...(before ? { before } : {}) }]);
       const p = page(r);
       if (p.length) { appendFileSync(file, JSON.stringify({ o: p }) + "\n"); olds.push(...p); }
       const last = p[p.length - 1];
@@ -206,7 +210,7 @@ export async function listSignatures(sol, mint, { sinceSec = null, progress = nu
  * Докачивает историю токена. Возвращает {order, byId, missing, failed}. sinceSec — окно истории (секунды эпохи):
  * транзакции старше не нужны. progress — ход задачи (src/jobs.mjs): этапы signatures и transactions.
  */
-export async function loadHistory(mint, { log = () => {}, sinceSec = null, progress = nullProgress(), officialWorkers = customRpc() ? 8 : 3 } = {}) {
+export async function loadHistory(mint, { log = () => {}, sinceSec = null, progress = nullProgress(), officialWorkers = 3 } = {}) {
   mkdirSync(fileURLToPath(new URL("../data/solana/", import.meta.url)), { recursive: true });
   const sol = makeSolana();
   const all = await listSignatures(sol, mint, { sinceSec, progress });
@@ -225,13 +229,13 @@ export async function loadHistory(mint, { log = () => {}, sinceSec = null, progr
     progress.set("transactions", { done, note: `быстрый узел ${viaFast}, официальный ${done - viaFast}, в очереди официального ${slow.length - j}` + (failed ? `, не удалось ${failed}` : "") });
   };
   // 0) свой узел с getTransactionsForAddress (Helius): сто полных транзакций за запрос вместо одной; недогруженное доберут узлы ниже
-  if (customRpc() && todo.length > 200) {
+  if (sol.heavy && todo.length > 200) {
     const want = new Set(todo.map((s) => s.signature));
     let token = null, bulk = 0;
     try {
       for (;;) {
         progress.checkpoint();
-        const r = await sol.official("getTransactionsForAddress", [mint, { limit: 100, transactionDetails: "full", ...TX_OPTS, sortOrder: "asc",
+        const r = await sol.heavy("getTransactionsForAddress", [mint, { limit: 100, transactionDetails: "full", ...TX_OPTS, sortOrder: "asc",
           filters: { status: "succeeded", ...(sinceSec != null ? { blockTime: { gte: sinceSec } } : {}) }, ...(token ? { paginationToken: token } : {}) }]);
         for (const tx of r?.data ?? []) {
           const sig = tx.transaction?.signatures?.[0];
