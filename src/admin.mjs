@@ -116,7 +116,11 @@ export async function handleAdmin(req, res, u, ctx, send) {
       if (body.visible === true && t && (await ctx.store.cursor(t.address)) == null) throw new RegistryError("сначала посчитайте токен: данных ещё нет");
       setVisible(ctx.registryFile, ctx.base(), body.key, body.visible);
     } else if (action === "remove") {
-      if (ctx.jobs.state(body.key)?.running) throw new RegistryError("идёт расчёт этого токена, удалите после него");
+      /* идущий расчёт снимается сам: сначала проверяем, что удаление вообще допустимо, чтобы не снять расчёт зря */
+      if (ctx.jobs.state(body.key)?.running) {
+        if (!Object.hasOwn(readRegistry(ctx.registryFile).added, body.key ?? "") || body.confirm !== body.key) removeToken(ctx.registryFile, body.key, body.confirm); // бросит нужную ошибку
+        if (!(await ctx.jobs.stop(body.key))) throw new RegistryError("расчёт ещё останавливается, повторите через минуту");
+      }
       removeToken(ctx.registryFile, body.key, body.confirm);
     } else if (action === "refresh") {
       if (!Object.hasOwn(ctx.tokens(), body.key ?? "")) throw new RegistryError("нет такого токена");

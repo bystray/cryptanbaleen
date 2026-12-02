@@ -84,7 +84,7 @@ function card(t) {
   if (lj && (lj.status === "running" || lj.status === "queued")) box.appendChild(stageView(lj));
   else if (lj?.status === "interrupted" && !t.job?.running) box.appendChild(el("div", "warn", "Расчёт прерван перезапуском сервиса " + stamp(lj.finished_at) + ". Нажмите «Посчитать», он продолжит с места остановки."));
   else if (lj?.status === "cancelled" && !t.built) box.appendChild(el("div", "muted", "Расчёт снят " + stamp(lj.finished_at) + "."));
-  if (t.window || t.historyDays) box.appendChild(el("div", "muted", "Цены входа у тех, кто держал токен до начала окна истории, неизвестны: эти остатки учтены без цены."));
+  if (t.window) box.appendChild(el("div", "muted", "Цены входа у тех, кто держал токен до начала окна истории, неизвестны: эти остатки учтены без цены."));
   if (t.settings) {
     const found = el("details", "muted"), ul = el("ul");
     found.appendChild(el("summary", null, "Найденные настройки" + (t.notes.length ? " и замечания: " + t.notes.length : "")));
@@ -116,7 +116,7 @@ function card(t) {
   if (removing === t.key) {
     const ask = el("div", "row"), input = el("input");
     input.placeholder = t.key; input.setAttribute("aria-label", "Ключ токена для подтверждения");
-    ask.append(el("span", "muted wide", "Токен пропадёт из списка, расчёт в базе останется. Для подтверждения введите " + t.key + ":"), input,
+    ask.append(el("span", "muted wide", (t.job?.running ? "Идущий расчёт будет снят. " : "") + "Токен пропадёт из списка, расчёт в базе останется. Для подтверждения введите " + t.key + ":"), input,
       button("Удалить", "danger", async () => { if (await act("remove", { key: t.key, confirm: input.value.trim() }, note)) { removing = null; paint(); } }),
       button("Отмена", null, () => { removing = null; paint(); }));
     box.appendChild(ask);
