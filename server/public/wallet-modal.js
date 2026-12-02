@@ -3,10 +3,12 @@
  * свечи токена со сделками кошелька (B — покупка, S — продажа, число — несколько сделок рядом, ромбы — переводы, жёлтый L — вход LIFO),
  * переключатель периода и таблица сделок. Данные — /api/trades (позиция и сделки кошелька, часовые свечи токена из потока).
  *
- * Под адресом — значки других токенов базы, где у адреса есть история (/api/wallet-tokens, window.tokenIcon из token-id.js).
+ * Под адресом — метка кошелька (/label-box.js) и значки других токенов базы, где у адреса есть история (/api/wallet-tokens, window.tokenIcon из token-id.js).
  *
  *   openWalletModal({ key, address, opener, unit })   unit: "cap" (капитализация) или "price"
  */
+
+import { labelBox } from "/label-box.js";
 
 const NS = "http://www.w3.org/2000/svg";
 let asCapNow = () => true;
@@ -141,7 +143,8 @@ export async function openWalletModal({ key, address, opener, unit = "cap", trai
   }
   who.append(addrBtn, card, unitBtn);
   const others = el("div", "whale-modal-others"); others.hidden = true;
-  titleBox.append(h2, who, others);
+  const labelHost = el("div"); labelHost.style.marginTop = "6px";
+  titleBox.append(h2, who, others, labelHost);
   const x = el("button", "whale-modal-x", "×"); x.type = "button"; x.setAttribute("aria-label", "Закрыть"); x.onclick = () => dlg.close();
   head.append(titleBox, x);
   const body = el("div", "whale-modal-body");
@@ -172,6 +175,7 @@ export async function openWalletModal({ key, address, opener, unit = "cap", trai
   try { d = await getJson(`/api/trades?key=${key}&addr=${address}`); } catch (e) { body.replaceChildren(el("p", "muted", "Не удалось загрузить: " + e.message)); return; }
   if (!dlg.isConnected) return;
   h2.textContent = d.symbol + " · сделки кошелька";
+  labelHost.append(labelBox(address, key, d.symbol));
   // строка необязательная: окно её не ждёт, а при ошибке она просто не появляется
   getJson(`/api/wallet-tokens?key=${key}&addr=${address}`).then((x) => showOthers(x.tokens, x.trader, d.symbol), () => {});
   const sup = d.supply, price = d.price, pos = d.position;

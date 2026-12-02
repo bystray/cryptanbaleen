@@ -42,7 +42,7 @@ before(async () => {
   if (skip) return;
   pg = openPgStore(URL_);
   await pg.sql`drop schema if exists baleen cascade`;
-  assert.deepEqual(await pg.migrate(), ["001_baleen.sql", "002_jobs.sql", "003_elysium.sql", "004_user_wallets.sql"]);
+  assert.deepEqual(await pg.migrate(), ["001_baleen.sql", "002_jobs.sql", "003_elysium.sql", "004_user_wallets.sql", "005_user_labels.sql"]);
   lite = openStore(join(tmp, "a.sqlite"));
   st = await compute(START, HEAD);
 });
@@ -246,4 +246,41 @@ test("журнал задач в Postgres: этапы, ход, последня�
   assert.deepEqual(gone.map((x) => [x.id, x.status]), [[stuck, "interrupted"]]);
   assert.deepEqual((await j.get(stuck)).steps.map((s) => [s.status, s.done, s.total]), [["failed", 136, 870]]);
   assert.equal(await j.requestCancel(stuck), false);
+});
+
+test("метки кошельков в Postgres: личные у автора, открытая одна на адрес, чужие личные не видны", { skip }, async () => {
+  const { makeLabelBook } = await import("../src/wallet-labels.mjs");
+  const { sql } = pg, book = makeLabelBook(sql);
+  const W = "0x" + "c1".repeat(20), W2 = "0x" + "c2".repeat(20);
+  const lab = (extra = {}) => ({ wallet: W, token: null, name: "Друг", category: "friend", note: "заметка", link: "", public: false, ...extra });
+  await book.save("0xa", lab(), { max: 3 });
+  await book.save("0xa", lab({ name: "Друг 2" }), { max: 3 }); // та же метка обновляется
+  await book.save("0xa", lab({ token: "pacc", name: "Для PACC" }), { max: 3 });
+  await book.save("0xb", lab({ name: "Чужая" }), { max: 3 });
+  assert.deepEqual((await book.list("0xa")).own.map((l) => [l.token, l.name]).sort(), [[null, "Друг 2"], ["pacc", "Для PACC"]]);
+  assert.deepEqual((await book.list("0xa")).shared, []);
+  assert.deepEqual((await book.list("0xb")).own.map((l) => l.name), ["Чужая"]);
+  await assert.rejects(book.save("0xa", lab({ wallet: W2 }), { max: 2 }), (e) => e.code === 400, "лимит");
+  await book.save("0xa", lab({ name: "Друг 3" }), { max: 2 }); // существующую править при полном списке можно
+
+  await book.save("0xadmin", lab({ name: "Команда", category: "team", public: true }), { max: 5 });
+  assert.deepEqual((await book.list("0xa")).shared.map((l) => [l.name, l.public]), [["Команда", true]]);
+  assert.equal((await book.list("0xadmin")).shared.length, 0);
+  await assert.rejects(book.save("0xb", lab({ name: "Вторая открытая", category: "team", public: true }), { max: 5 }), (e) => e.code === 409);
+  await assert.rejects(sql`insert into baleen.user_labels (user_id, wallet, name, category, public) select id, ${W2}, 'x', 'mine', true from baleen.users where wallet = '0xa'`, { code: "23514" }); // «Мой» открытым не бывает
+  assert.equal(await book.remove("0xb", W, null), true);
+  assert.equal(await book.remove("0xb", W, null), false);
+  assert.equal(await book.removeOpen(W, null), true);
+  assert.deepEqual((await book.list("0xa")).shared, []);
+
+  const seen = (sub) => sql.begin(async (tx) => {
+    await tx.unsafe("set local role authenticated");
+    await tx`select set_config('request.jwt.claim.sub', ${sub}, true)`;
+    return (await tx`select name from baleen.user_labels`).map((r) => r.name).sort();
+  });
+  await sql`update baleen.users set auth_user_id = '5a5a5a5a-5a5a-5a5a-5a5a-5a5a5a5a5a5a' where wallet = '0xa'`;
+  await book.save("0xadmin", lab({ name: "Открытая", category: "team", public: true }), { max: 5 });
+  assert.deepEqual(await seen("5a5a5a5a-5a5a-5a5a-5a5a-5a5a5a5a5a5a"), ["Для PACC", "Друг 3", "Открытая"].sort(), "свои и открытые");
+  assert.deepEqual(await seen("6b6b6b6b-6b6b-6b6b-6b6b-6b6b6b6b6b6b"), ["Открытая"], "чужой видит только открытые");
+  await assert.rejects(sql.begin(async (tx) => { await tx.unsafe("set local role anon"); await tx`select 1 from baleen.user_labels`; }), { code: "42501" });
 });
