@@ -86,6 +86,12 @@
   .lm-chip { display:inline-block; position:relative; min-width:200px; padding:8px 34px 8px 12px; border:1px solid var(--border); border-radius:14px; background:var(--surface-1); color:var(--text-primary); font:inherit; text-align:left; cursor:pointer; }
   .lm-chip .v { display:block; font-size:21px; font-weight:700; font-variant-numeric:tabular-nums; } .lm-chip .lbl { display:block; font-size:12px; color:var(--text-secondary); line-height:1.6; }
   .lm-chip .arr { position:absolute; top:8px; right:12px; font-size:12px; color:var(--text-muted); } .lm-chip:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
+  .lm-wall { display:inline-flex; align-items:center; align-self:stretch; min-width:0; padding:8px 28px 8px 14px; }
+  .lm-wl { position:relative; flex:none; width:90px; } .lm-wl i { position:absolute; left:0; width:90px; border-radius:1px; background:var(--text-muted); opacity:.6; }
+  .lm-wl i.med { background:#F2B705; opacity:1; } .lm-wl i.mid { background:#8B5CF6; opacity:1; } .lm-wl i.me { background:#378ADD; opacity:1; }
+  .lm-wl b { position:absolute; left:42px; width:7px; height:7px; border-radius:50%; background:#378ADD; box-shadow:0 0 0 1.5px var(--surface-1); z-index:1; }
+  .lm-wall-lv { display:grid; grid-template-columns:14px 1fr auto auto; gap:2px 10px; align-items:center; max-width:520px; }
+  .lm-wall-lv > i { width:12px; height:3px; border-radius:1px; } .lm-wall-lv > span:nth-child(3) { font-weight:600; color:var(--text-primary); font-variant-numeric:tabular-nums; }
   .lm-chg-panel { flex:1 0 100%; margin-top:0; padding:8px 12px; border:1px solid var(--border); border-radius:10px; background:var(--surface-1); font-size:12px; color:var(--text-secondary); overflow-x:auto; }
   .lm-chg-panel table { border-collapse:collapse; width:100%; max-width:520px; font-variant-numeric:tabular-nums; }
   .lm-chg-panel th, .lm-chg-panel td { text-align:right; padding:3px 6px; border-bottom:1px solid var(--border); white-space:nowrap; } .lm-chg-panel th:first-child, .lm-chg-panel td:first-child { text-align:left; padding-left:0; }
@@ -226,6 +232,7 @@
 import { bayFigure, bayW, bayMechW, setBayHintHead, setBayHintExtra, showBayHint, hideBayHint } from "/bay-fig.js";
 import { openWalletModal } from "/wallet-modal.js";
 import { loadMine, orderTokens, tintTabs, lastSummary } from "/my-wallets.js";
+import { wallOf, ladderRows, slotOf, levelsOf, wallTitle } from "/wall.js";
 import { loadLabels, markTabs, shownLabel, categoryName, categoryColor, labeledWallets, categoryCounts, categorySummary } from "/labels.js";
 
 const $ = (s) => document.querySelector(s);
@@ -247,7 +254,7 @@ const fmtMoney = (v) => (v < 0 ? "−" : "+") + "$" + (Math.abs(v) >= 1000 ? nf(
 const cap = (v) => v >= 1e6 ? "$" + nf(2).format(v / 1e6) + "M" : v >= 1e3 ? "$" + nf(1).format(v / 1e3) + "k" : "$" + nf(0).format(v);
 const price = (v) => "$" + Number(v.toPrecision(3)).toLocaleString("ru-RU", { maximumSignificantDigits: 3, minimumFractionDigits: 0, maximumFractionDigits: 10 });
 
-const ST = { traders: {}, labels: null, lblOpen: false, lblCat: null, lblAll: false, circles: localStorage.getItem("bay-circles") !== "0", key: new URLSearchParams(location.search).get("t"), data: null, unit: "cap", hours: 72, open: new Set(), pin: null, flt: { buy: true, sell: true, move: true, same: true }, chgOpen: false, chartOpen: false, chartBar: null, helpOpen: false,
+const ST = { traders: {}, labels: null, lblOpen: false, lblCat: null, lblAll: false, circles: localStorage.getItem("bay-circles") !== "0", key: new URLSearchParams(location.search).get("t"), data: null, unit: "cap", hours: 72, open: new Set(), pin: null, flt: { buy: true, sell: true, move: true, same: true }, chgOpen: false, wallOpen: false, chartOpen: false, chartBar: null, helpOpen: false,
   /* свои кошельки: адрес → подпись; me — их позиции в токене (/api/mine); onlyMine — на схеме только они */
   mine: new Map(), me: null, onlyMine: new URLSearchParams(location.search).get("mine") === "1" };
 
@@ -1454,6 +1461,9 @@ function render() {
   if (ST.circles) addCircles(main);
   addLabels(main);
   labelsChip(main);
+  /* ваш средний вход: по всем своим кошелькам токена, у которых есть цена входа */
+  const mineRows = enriched.filter((r) => isMine(r.wallet) && r.priced > 0), mineCost = mineRows.reduce((a, r) => a + r.cost, 0), minePriced = mineRows.reduce((a, r) => a + r.priced, 0);
+  wallChip(main, { whales: ws, rate, mine: minePriced > 0 ? mineCost / minePriced : null, medianW, medianM, fmtE });
   /* «Только мои»: стаи, где свои кошельки спрятаны за «ещё N», раскрываются */
   if (ST.onlyMine && openMineFlocks()) render();
 }
@@ -1521,6 +1531,35 @@ function labelsChip(main) {
   }
   panel.appendChild(msg);
   chip.onclick = () => { ST.lblOpen = !ST.lblOpen; panel.hidden = !ST.lblOpen; chip.setAttribute("aria-expanded", String(ST.lblOpen)); arr.textContent = ST.lblOpen ? "▴" : "▾"; };
+  box.querySelector(".lm-chip").after(chip);
+  box.appendChild(panel);
+}
+
+/* Плашка «стена китов»: мини-лесенка из cryptan.club. Серая линия на каждого кита от 1 % эмиссии (сверху вошли дороже), жёлтая медиана китов,
+   фиолетовая медиана средних, точка рынок, синяя линия ваш вход. Текста на плашке нет: он в подсказке и в раскрытой панели. */
+function wallChip(main, { whales, rate, mine, medianW, medianM, fmtE }) {
+  const box = main.querySelector(".lm-chg"), w = wallOf(whales, { rate, mine, medianW, medianM });
+  if (!box || !w) return;
+  const rows = ladderRows(whales, mine), step = Math.max(2.2, Math.min(6, 64 / (rows.length + 1))), lw = step >= 4 ? 2 : 1;
+  const ladder = el("div", "lm-wl"); ladder.style.height = Math.round((rows.length + 1) * step) + "px"; ladder.setAttribute("aria-hidden", "true");
+  const line = (top, h, cls) => { const i = el("i", cls); i.style.top = top + "px"; i.style.height = h + "px"; ladder.appendChild(i); };
+  rows.forEach((x, i) => line(i * step + step / 2 - lw / 2, x.me ? Math.max(lw, 2) : lw, x.me ? "me" : ""));
+  if (w.medianW > 0) line(slotOf(rows, w.medianW) * step - 1, 2, "med");
+  if (w.medianM > 0) line(slotOf(rows, w.medianM) * step - 1, 2, "mid");
+  if (w.rate > 0) { const d = el("b"); d.style.top = slotOf(rows, w.rate) * step - 3 + "px"; ladder.appendChild(d); }
+  const levels = levelsOf(w, fmtE), title = wallTitle(w, (x) => pct2(x));
+  const text = title + "\n" + levels.map((l) => l.label + " " + l.value + " · " + l.note).join("\n");
+  const chip = el("button", "lm-chip lm-wall"), arr = el("span", "arr", ST.wallOpen ? "▴" : "▾");
+  chip.type = "button"; chip.setAttribute("aria-expanded", String(ST.wallOpen)); arr.setAttribute("aria-hidden", "true");
+  chip.title = text; chip.setAttribute("aria-label", text.replace(/\n/g, ". "));
+  chip.append(ladder, arr);
+  const panel = el("div", "lm-chg-panel"), lv = el("div", "lm-wall-lv"), colors = { med: "#F2B705", mid: "#8B5CF6", mkt: "#378ADD", me: "#378ADD" };
+  panel.hidden = !ST.wallOpen;
+  panel.appendChild(el("p", null, title + "."));
+  for (const l of levels) { const sw = el("i"); sw.style.background = colors[l.key]; lv.append(sw, el("span", null, l.label), el("span", null, l.value), el("span", null, l.note)); }
+  panel.appendChild(lv);
+  panel.appendChild(el("p", null, "Киты — кошельки от 1 % эмиссии с известной ценой входа. Чем больше эмиссии у китов, вошедших дороже рынка, тем плотнее стена на пути вверх: до своей цены входа они в минусе."));
+  chip.onclick = () => { ST.wallOpen = !ST.wallOpen; panel.hidden = !ST.wallOpen; chip.setAttribute("aria-expanded", String(ST.wallOpen)); arr.textContent = ST.wallOpen ? "▴" : "▾"; };
   box.querySelector(".lm-chip").after(chip);
   box.appendChild(panel);
 }
