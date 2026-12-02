@@ -5,6 +5,8 @@ import { readJson } from "./gate.mjs";
 import { parseWallet } from "./my-wallets.mjs";
 import { shownLabel, categoryName } from "../server/public/labels-core.js";
 import { sameSite } from "./admin.mjs";
+import { totalOf } from "./traders.mjs";
+import { closedSells, sumClosed } from "./winrate.mjs";
 
 export const CATEGORIES = ["mine", "friend", "team", "watch", "bot", "service", "suspect", "profile", "other"];
 export const MAX_LABELS = 20;
@@ -238,12 +240,15 @@ export async function handleLabelCounts(req, res, u, { session, isAdmin, book, t
 export const BULK_MAX = 200;
 
 /**
- * Что держат кошельки: { адрес: { chains: [сети с позициями], seen: [токены с позицией], tokens: [{ key, symbol, chain, remaining, pct, value }], last: { at, key, side } | null } }.
- * tokens — только с остатком, от крупной доли к мелкой; last — последняя покупка или продажа по всем токенам (at в мс).
+ * Что держат кошельки: { адрес: { chains: [сети с позициями], seen: [токены с позицией], tokens: [{ key, symbol, chain, remaining, pct, value }],
+ * positions: [{ key, symbol, chain, held, pct, value, total }], win: { wins, losses, approx }, last: { at, key, side } | null } }.
+ * tokens — только с остатком, от крупной доли к мелкой; positions — все токены с позицией: сначала держащие, у каждого итог
+ * (продажи плюс открытая часть по цене сейчас; null, если не посчитать); win — закрытые продажи по всем токенам (winrate.mjs);
+ * last — последняя покупка или продажа по всем токенам (at в мс).
  * Адрес EVM ищется в токенах EVM, адрес Solana — в токенах Solana, скрытые токены тоже (раздел только для администратора).
  */
 export async function walletHoldings(wallets, tokens, store) {
-  const list = [...new Set(wallets)], out = Object.fromEntries(list.map((w) => [w, { chains: [], tokens: [], seen: [], last: null }]));
+  const list = [...new Set(wallets)], out = Object.fromEntries(list.map((w) => [w, { chains: [], tokens: [], seen: [], positions: [], win: { wins: 0, losses: 0, approx: false }, last: null }])), closed = new Map(list.map((w) => [w, []]));
   for (const [key, t] of Object.entries(tokens)) {
     const chain = t.chain ?? "robinhood", solana = chain === "solana", ws = list.filter((w) => w.startsWith("0x") !== solana);
     if (!ws.length) continue;
@@ -254,9 +259,13 @@ export async function walletHoldings(wallets, tokens, store) {
       const h = out[w];
       if (!h.chains.includes(chain)) h.chains.push(chain);
       h.seen.push(key);
-      if (r.remaining > 0.001) h.tokens.push({ key, symbol: t.symbol, chain, remaining: r.remaining, pct: t.supply ? (r.remaining / t.supply) * 100 : null, value: px > 0 ? r.remaining * px : null });
+      const held = r.remaining > 0.001, pct = t.supply ? (r.remaining / t.supply) * 100 : null, value = px > 0 ? r.remaining * px : null;
+      if (held) h.tokens.push({ key, symbol: t.symbol, chain, remaining: r.remaining, pct, value });
+      const total = totalOf(r, held ? px : null);
+      h.positions.push({ key, symbol: t.symbol, chain, held, pct: held ? pct : null, value: held ? value : null, total: Number.isFinite(total) ? total : null });
       let trades = [];
       try { trades = JSON.parse(r.trades || "[]"); } catch { /* испорченная строка — без последней сделки */ }
+      closed.get(w).push(closedSells(trades, r.ntr ?? trades.length));
       for (let i = trades.length - 1; i >= 0; i--) {
         const [sec, code] = trades[i];
         if (code !== 1 && code !== 2) continue;
@@ -265,7 +274,11 @@ export async function walletHoldings(wallets, tokens, store) {
       }
     }
   }
-  for (const h of Object.values(out)) h.tokens.sort((a, b) => (b.pct ?? 0) - (a.pct ?? 0));
+  for (const [w, h] of Object.entries(out)) {
+    h.tokens.sort((a, b) => (b.pct ?? 0) - (a.pct ?? 0));
+    h.positions.sort((a, b) => b.held - a.held || (b.pct ?? 0) - (a.pct ?? 0) || Math.abs(b.total ?? 0) - Math.abs(a.total ?? 0));
+    h.win = sumClosed(closed.get(w));
+  }
   return out;
 }
 const short = (w) => w.slice(0, 6) + "…" + w.slice(-4);

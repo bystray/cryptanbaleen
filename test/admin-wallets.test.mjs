@@ -27,7 +27,9 @@ test("что держат кошельки: сети по позициям, то
   assert.deepEqual(h[A].tokens, [{ key: "offrouter", symbol: "OFF", chain: "robinhood", remaining: 10, pct: 1, value: 20 }], "без остатка токен не показывается, скрытый токен учитывается");
   assert.deepEqual(h[A].last, { at: 300_000, key: "offrouter", side: "sell" }, "перевод сделкой не считается");
   assert.deepEqual([h[B].tokens[0].key, h[B].tokens[0].value, h[B].last], ["fuel", null, null]);
-  assert.deepEqual(h[C], { chains: [], tokens: [], seen: [], last: null });
+  assert.deepEqual(h[C], { chains: [], tokens: [], seen: [], positions: [], win: { wins: 0, losses: 0, approx: false }, last: null });
+  assert.deepEqual(h[A].positions.map((p) => [p.key, p.held]), [["offrouter", true], ["fuel", false]], "все токены с позицией: сначала держащие");
+  assert.equal(h[A].positions[1].pct, null, "у вышедшего доли нет");
   assert.deepEqual([h[SOL].chains, h[SOL].last.side], [["solana"], "buy"]);
 });
 
