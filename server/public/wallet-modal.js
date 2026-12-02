@@ -93,6 +93,9 @@ dialog.whale-modal::backdrop { background: rgba(0, 0, 0, .45); }
 .whale-modal .filters { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0 2px; }
 .whale-modal .chip { all: unset; cursor: pointer; padding: 2px 10px; border: 1px solid var(--border-strong, #c9cfd8); border-radius: 999px; font-size: 12px; color: var(--text-muted); }
 .whale-modal .chip[aria-pressed="true"] { color: var(--text-primary); border-color: var(--accent); }
+.whale-modal .cpy { all: unset; cursor: pointer; margin-left: 6px; padding: 0 3px; font-size: 12px; color: var(--text-muted); border-radius: 4px; }
+.whale-modal .cpy:hover, .whale-modal .cpy:focus-visible { color: var(--accent); }
+.whale-modal .cpy:focus-visible { outline: 2px solid var(--accent); }
 .whale-modal .lnk { all: unset; cursor: pointer; color: var(--accent); font-family: ui-monospace, Consolas, monospace; font-size: 12px; text-decoration: underline dotted; }
 .whale-modal .unit { all: unset; cursor: pointer; padding: 2px 10px; border: 1px solid var(--border-strong, #c9cfd8); border-radius: 999px; font-size: 12px; color: var(--text-primary); }
 `;
@@ -118,6 +121,16 @@ function niceTicks(hi, n = 4) {
   const out = [];
   for (let v = 0; v <= hi * 1.001; v += step) out.push(v);
   return out;
+}
+
+/* Адрес в таблицах — кнопка, открывающая другой кошелёк, её текст не выделить: рядом отдельная кнопка «копировать» */
+function copyBtn(address) {
+  const b = el("button", "cpy", "⧉"); b.type = "button"; b.title = "Скопировать адрес " + address; b.setAttribute("aria-label", "Скопировать адрес");
+  b.onclick = async () => {
+    try { await navigator.clipboard.writeText(address); b.textContent = "✓"; } catch { b.textContent = "✗"; }
+    setTimeout(() => { b.textContent = "⧉"; }, 1200);
+  };
+  return b;
 }
 
 export async function openWalletModal({ key, address, opener, unit = "cap", trail = [] }) {
@@ -328,7 +341,7 @@ export async function openWalletModal({ key, address, opener, unit = "cap", trai
       const tr = el("tr"), op = el("td", CLS[r.kind], KIND[r.kind]);
       if (r.kind === "in") op.title = "Токены пришли переводом с другого адреса: это не покупка, цены нет"; else if (r.kind === "out") op.title = "Токены ушли переводом на другой адрес: это не продажа, цены нет";
       const cp = el("td");
-      if (r.peer) { const a = el("button", "lnk", (r.kind === "in" ? "от " : "на ") + shortAddr(r.peer)); a.type = "button"; a.title = r.peer; a.onclick = () => openOther(r.peer); cp.appendChild(a); }
+      if (r.peer) { const a = el("button", "lnk", (r.kind === "in" ? "от " : "на ") + shortAddr(r.peer)); a.type = "button"; a.title = r.peer; a.onclick = () => openOther(r.peer); cp.append(a, copyBtn(r.peer)); }
       else cp.appendChild(el("span", "muted", r.kind === "buy" || r.kind === "sell" ? "пул" : "—"));
       tr.append(el("td", null, fmtDT(r.t)), op, cp, el("td", "num", compact(r.tokens)), el("td", "num", r.px ? quote(r.px) : "—"), el("td", "num", r.px ? usdCents(r.tokens * r.px) : "—"));
       tb.appendChild(tr);
@@ -349,7 +362,7 @@ export async function openWalletModal({ key, address, opener, unit = "cap", trai
     table.appendChild(el("thead")).appendChild(hr);
     const tb = el("tbody");
     for (const x of L) {
-      const tr = el("tr"), who = el("td"), a = el("button", "lnk", shortAddr(x.wallet)); a.type = "button"; a.title = x.wallet; a.onclick = () => openOther(x.wallet); who.appendChild(a);
+      const tr = el("tr"), who = el("td"), a = el("button", "lnk", shortAddr(x.wallet)); a.type = "button"; a.title = x.wallet; a.onclick = () => openOther(x.wallet); who.append(a, copyBtn(x.wallet));
       const dir = x.recv > 0 && x.sent > 0 ? "↔" : x.recv > 0 ? "↓" : "↑";
       tr.append(who, el("td", "num", x.recv > 0 ? compact(x.recv) + " (" + x.recvN + ")" : "—"), el("td", "num", x.sent > 0 ? compact(x.sent) + " (" + x.sentN + ")" : "—"),
         el("td", "num", x.remaining != null && x.remaining > 0.001 ? compact(x.remaining) + " · " + ru(x.remaining / sup * 100, 2) + " %" : "—"),
