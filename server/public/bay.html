@@ -1560,7 +1560,7 @@ function wallChip(main, { whales, rate, mine, medianW, medianM, fmtE }) {
   panel.appendChild(lv);
   panel.appendChild(el("p", null, "Киты — кошельки от 1 % эмиссии с известной ценой входа. Чем больше эмиссии у китов, вошедших дороже рынка, тем плотнее стена на пути вверх: до своей цены входа они в минусе."));
   chip.onclick = () => { ST.wallOpen = !ST.wallOpen; panel.hidden = !ST.wallOpen; chip.setAttribute("aria-expanded", String(ST.wallOpen)); arr.textContent = ST.wallOpen ? "▴" : "▾"; };
-  box.querySelector(".lm-chip").after(chip);
+  [...box.querySelectorAll(":scope > .lm-chip")].pop().after(chip); // последней в ряду: после «N → M» и плашки меток, если она есть
   box.appendChild(panel);
 }
 
