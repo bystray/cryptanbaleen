@@ -85,7 +85,7 @@ createServer(async (req, res) => {
   const u = new URL(req.url, "http://x");
   try {
     if (await gate.handle(req, res, u)) return;
-    if (await handleAdminWallets(req, res, u, { session: gate.session, isAdmin: gate.isAdmin, book: labelBook, tokens }, json)) return;
+    if (await handleAdminWallets(req, res, u, { session: gate.session, isAdmin: gate.isAdmin, book: labelBook, tokens, store }, json)) return;
     if (await handleAdmin(req, res, u, adminCtx, json)) return;
     if (await handleMyWallets(req, res, u, { session: gate.session, book: walletBook }, json)) return;
     if (await handleLabels(req, res, u, { session: gate.session, isAdmin: gate.isAdmin, book: labelBook, tokens }, json)) return;

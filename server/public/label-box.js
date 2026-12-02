@@ -64,6 +64,7 @@ export function labelBox(wallet, key, symbol, { readOnly = false } = {}) {
     top.append(acts);
     r.append(top);
     if (l.note) r.append(el("p", "lb-note", l.note));
+    if (l.profile && /^https:\/\//.test(l.profile)) { const a = el("a", null, "Профиль: " + hostOf(l.profile) + l.profile.replace(/^https:\/\/[^/]+/, "").replace(/^\/(profile|u)\//, "/")); a.href = l.profile; a.target = "_blank"; a.rel = "noopener noreferrer nofollow"; a.title = l.profile; r.append(a, " "); }
     if (l.link && /^https:\/\//.test(l.link)) { const a = el("a", null, hostOf(l.link)); a.href = l.link; a.target = "_blank"; a.rel = "noopener noreferrer nofollow"; a.title = l.link; r.append(a); }
     return r;
   }
@@ -77,7 +78,8 @@ export function labelBox(wallet, key, symbol, { readOnly = false } = {}) {
     scope.value = existing?.token ?? "";
     const note = el("textarea"); note.maxLength = 500; note.value = existing?.note ?? "";
     const link = el("input"); link.type = "text"; link.maxLength = 300; link.placeholder = "https://…"; link.value = existing?.link ?? ""; link.autocomplete = "off";
-    f.append(mk("Название (обязательно)", name), el("div", "two"), mk("Заметка", note), mk("Ссылка-основание", link));
+    const profile = el("input"); profile.type = "text"; profile.maxLength = 300; profile.placeholder = "https://fomo.family/profile/…"; profile.value = existing?.profile ?? ""; profile.autocomplete = "off";
+    f.append(mk("Название (обязательно)", name), el("div", "two"), mk("Заметка", note), mk("Профиль в соцсети", profile), mk("Ссылка-основание", link));
     f.children[1].append(mk("Категория", cat), mk("Где действует", scope));
     let open = null;
     if (data.admin) {
@@ -98,7 +100,7 @@ export function labelBox(wallet, key, symbol, { readOnly = false } = {}) {
       e.preventDefault(); err.textContent = ""; save.disabled = true;
       const token = scope.value || null;
       try {
-        await saveLabel({ wallet, token, name: name.value, category: cat.value, note: note.value, link: link.value, public: !!open?.checked });
+        await saveLabel({ wallet, token, name: name.value, category: cat.value, note: note.value, link: link.value, profile: profile.value, public: !!open?.checked });
         if (existing && existing.token !== token) await deleteLabel({ wallet, token: existing.token }); // область изменилась: старая запись уходит
         editing = false;
       } catch (x) { err.textContent = x.message; save.disabled = false; }

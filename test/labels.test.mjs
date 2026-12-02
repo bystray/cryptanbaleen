@@ -12,7 +12,7 @@ const tokens = { offrouter: {}, pacc: {} };
 
 test("поля метки: название обязательно, текст чистится, категория и токен из списка", () => {
   const ok = cleanLabel({ wallet: A.toUpperCase().replace("0X", "0x"), name: "  Ли\nтос   кит ", category: "friend", note: "  одна\r\n\r\n\r\n\r\nдве \u0007 ", link: "", token: "pacc" }, { tokens });
-  assert.deepEqual(ok, { wallet: A, token: "pacc", name: "Ли тос кит", category: "friend", note: "одна\n\nдве", link: "", public: false });
+  assert.deepEqual(ok, { wallet: A, token: "pacc", name: "Ли тос кит", category: "friend", note: "одна\n\nдве", link: "", profile: "", public: false });
   assert.equal(cleanLabel({ wallet: SOL, name: "x" }, { tokens }).category, "other");
   assert.equal(cleanLabel({ wallet: SOL, name: "x", token: "" }, { tokens }).token, null);
   for (const [bad, re] of [[{ wallet: "мусор", name: "x" }, /адрес/], [{ wallet: A, name: "  " }, /название/], [{ wallet: A, name: "x".repeat(41) }, /название/],
