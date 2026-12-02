@@ -35,11 +35,12 @@
   .holds { display:flex; flex-wrap:wrap; align-items:center; gap:6px 10px; font-size:13px; }
   .holds b { font-weight:600; }
   /* ореол — знак итога по токену; тусклая — вышел, серая — вышел без итога */
-  .holds a.tk { display:inline-flex; border-radius:50%; margin:3px; text-decoration:none; }
-  .holds a.tk .tid-ic { width:28px; height:28px; border-radius:50%; }
-  .holds a.tk .tid-ic .ph { font-size:10px; }
-  .holds a.tk.win .tid-ic { box-shadow:0 0 0 2px var(--card, #fff), 0 0 0 4.5px var(--buy, #1D9E75); }
-  .holds a.tk.loss .tid-ic { box-shadow:0 0 0 2px var(--card, #fff), 0 0 0 4.5px var(--sell, #E24B4A); }
+  .holds { gap:4px 6px; }
+  .holds a.tk { display:inline-flex; border-radius:50%; margin:2px; text-decoration:none; }
+  .holds a.tk .tid-ic { width:20px; height:20px; border-radius:50%; }
+  .holds a.tk .tid-ic .ph { font-size:8px; }
+  .holds a.tk.win .tid-ic { box-shadow:0 0 0 1.5px var(--card, #fff), 0 0 0 3px var(--buy, #1D9E75); }
+  .holds a.tk.loss .tid-ic { box-shadow:0 0 0 1.5px var(--card, #fff), 0 0 0 3px var(--sell, #E24B4A); }
   .holds a.tk.gone .tid-ic { opacity:.55; }
   .holds a.tk.gone:not(.win, .loss) .tid-ic { opacity:.35; filter:grayscale(1); }
   .holds a.tk:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
@@ -47,6 +48,29 @@
   .copy { border:0; background:none; padding:0 4px; min-height:0; color:var(--text-muted); }
   .acts { display:flex; gap:6px; margin-left:auto; }
   .acts button { min-height:30px; padding:2px 8px; font-size:13px; }
+  .tbl { width:100%; border-collapse:collapse; table-layout:fixed; font-size:13px; background:var(--bg-surface); border:1px solid var(--border); border-radius:10px; }
+  .tbl th { text-align:left; font-weight:500; font-size:12px; color:var(--text-muted); padding:6px 8px; border-bottom:1px solid var(--border-strong); }
+  .tbl td { padding:9px 8px; border-bottom:1px solid var(--border); vertical-align:middle; }
+  .tbl .num { text-align:right; white-space:nowrap; }
+  .tbl .cp { text-align:center; padding-left:4px; padding-right:4px; }
+  .tbl tbody.person:last-child tr:last-child td { border-bottom:0; }
+  .tbl a { color:var(--accent); text-decoration:none; font-size:13px; }
+  .tbl a:hover { text-decoration:underline; }
+  .sortb { all:unset; cursor:pointer; font:inherit; color:inherit; }
+  .sortb:hover, .sortb:focus-visible { color:var(--accent); }
+  .nm-line { display:flex; align-items:center; }
+  .nm-line strong { font-size:14px; font-weight:600; overflow-wrap:anywhere; }
+  .nm-sub { display:flex; flex-wrap:wrap; align-items:center; gap:2px 8px; margin-top:3px; }
+  .nm-sub select { min-height:26px; padding:0 4px; font-size:12px; color:var(--text-muted); border-color:transparent; background:transparent; }
+  .nm-sub select:hover, .nm-sub select:focus { border-color:var(--border-strong); }
+  .tbl td.actcell { text-align:right; }
+  .acts-in { display:inline-flex; flex-wrap:wrap; justify-content:flex-end; gap:4px; }
+  .acts-in button { min-height:30px; padding:2px 8px; font-size:13px; }
+  .more { min-height:30px; padding:2px 8px; font-size:13px; }
+  .tbl tr.dt td { background:var(--track); padding:8px 12px; }
+  .det { display:grid; gap:6px; }
+  .det-top { display:flex; flex-wrap:wrap; align-items:center; gap:4px 8px; }
+  .det-top code { font-size:12.5px; overflow-wrap:anywhere; }
   .edit { display:grid; grid-template-columns:repeat(auto-fit,minmax(200px,1fr)); gap:8px 12px; margin-top:6px; }
   .edit label { display:flex; flex-direction:column; gap:4px; font-size:13px; color:var(--text-muted); }
   .edit input, .edit textarea { font-size:14px; }
@@ -114,7 +138,8 @@ function ago(ms) {
 }
 /** Ссылка на профиль коротко: «fomo.family/bigwarzeth». */
 const profileText = (href) => { try { const u = new URL(href); return u.host.replace(/^www\./, "") + u.pathname.replace(/^\/(profile|u)\//, "/").replace(/\/$/, ""); } catch { return href; } };
-let data = null, cat = "", editing = null, armed = null;
+let data = null, cat = "", editing = null, armed = null, sort = { key: "", dir: 1 };
+const open = new Set(); // метки с раскрытыми подробностями
 
 async function api(body) {
   const r = await fetch("/api/admin/wallets", body === undefined ? undefined : { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
@@ -185,57 +210,26 @@ async function setRole(p, v) {
   for (const l of p.labels) if (l.category !== v) if (!(await act({ action: "edit", id: l.id, category: v }, "Тип изменён: " + categoryName(v) + "."))) return;
 }
 
-function walletBlock(l) {
-  const box = el("div", "wallet"), top = el("div", "wallet-top"), h = hold(l.wallet), chains = chainsOf(l);
+/** Подробности строки: полный адрес, сеть, ссылки, пометки, заметка и автор; здесь же форма правки. */
+function detailsOf(l, chains) {
+  const box = el("div", "det"), h = hold(l.wallet);
+  const top = el("div", "det-top");
   for (const c of chains) top.append(el("span", "net", NET[c]?.name ?? c));
   if (!chains.length) top.append(el("span", "net", "EVM"));
-  const code = el("code", null, l.wallet);
-  const copy = el("button", "copy", "⧉"); copy.type = "button"; copy.title = "Скопировать адрес"; copy.setAttribute("aria-label", "Скопировать адрес");
-  copy.addEventListener("click", () => navigator.clipboard?.writeText(l.wallet).then(() => ($("#msg").textContent = "Адрес скопирован.")).catch(() => {}));
-  top.append(code, copy);
+  top.append(el("code", null, l.wallet));
   if (l.token) top.append(el("span", "pill", "метка только для " + (tokenOf(l.token)?.symbol ?? l.token)));
   if (l.public) top.append(el("span", "pill", "открытая"));
-  const acts = el("div", "acts");
-  if (editing !== l.id) {
-    acts.append(button("Изменить", null, () => { editing = l.id; armed = null; render(); }));
-    acts.append(armed === l.id
-      ? button("Точно удалить?", "danger", () => { armed = null; return act({ action: "remove", id: l.id }, "Метка удалена."); })
-      : button("Удалить", "danger", () => { armed = l.id; render(); setTimeout(() => { if (armed === l.id) { armed = null; render(); } }, 4000); }));
-  }
-  top.append(acts);
   box.append(top);
-
   const links = el("div", "row");
   const cardKey = h.tokens[0]?.key ?? h.last?.key ?? h.seen?.[0] ?? (l.token && tokenOf(l.token) ? l.token : null);
   if (cardKey) { const a = el("a", null, "Карточка кошелька"); a.href = "/?t=" + encodeURIComponent(cardKey) + "&w=" + encodeURIComponent(l.wallet); links.append(a); }
   for (const c of chains.length ? chains : ["robinhood", "elysium"]) if (NET[c]) links.append(link("Обозреватель " + NET[c].name, NET[c].explorer + l.wallet));
+  if (editing !== l.id) links.append(armed === l.id
+    ? button("Точно удалить?", "danger", () => { armed = null; return act({ action: "remove", id: l.id }, "Метка удалена."); })
+    : button("Удалить метку", "danger", () => { armed = l.id; render(); setTimeout(() => { if (armed === l.id) { armed = null; render(); } }, 4000); }));
   box.append(links);
-
-  /* иконки токенов, где у кошелька есть позиция: ореол — итог по токену, подробности в подсказке */
-  const holds = el("div", "holds");
-  for (const p of h.positions ?? []) {
-    const a = el("a", "tk" + (p.total != null && Math.abs(p.total) >= 0.005 ? (p.total > 0 ? " win" : " loss") : "") + (p.held ? "" : " gone"));
-    a.href = "/?t=" + encodeURIComponent(p.key) + "&w=" + encodeURIComponent(l.wallet);
-    a.title = p.symbol + " · " + (p.held ? pctFmt(p.pct) + (p.value != null ? " · " + usd(p.value) : "") : "вышел") + (p.total != null && Math.abs(p.total) >= 0.005 ? " · итог " + signedUsd(p.total) : p.held ? "" : " · итога нет");
-    a.setAttribute("aria-label", a.title);
-    a.append(window.tokenIcon({ key: p.key, symbol: p.symbol, chain: p.chain }));
-    holds.append(a);
-  }
-  if (!h.positions?.length) holds.append(el("span", "muted", chains.length ? "Остатка в токенах сайта нет" : "В токенах сайта не торговал"));
-  box.append(holds);
-  /* винрейт по закрытым сделкам: каждая продажа против купленных лотов по LIFO; ≈ — история неполная */
-  const w = h.win, closed = w ? w.wins + w.losses : 0;
-  if (h.positions?.length) {
-    const wr = el("div", "muted");
-    if (closed >= MIN_CLOSED) {
-      wr.textContent = "Винрейт " + (w.approx ? "≈" : "") + Math.round(w.wins / closed * 100) + " % · в плюсе " + w.wins + " из " + closed + " закрытых продаж";
-      if (w.approx) wr.title = "Приблизительно: в базе последние 400 операций токена, часть проданного пришла переводом без цены входа; такие продажи не считаются";
-    } else wr.textContent = "Винрейт: мало закрытых продаж (" + closed + ", нужно от " + MIN_CLOSED + ")";
-    box.append(wr);
-  }
   if (l.note && editing !== l.id) box.append(el("div", "muted", l.note));
-  box.title = "Автор: " + (l.owner === data.address ? "вы" : l.owner ?? "—") + " · добавлена " + day(l.createdAt) + (l.name ? " · метка «" + l.name + "»" : "");
-
+  box.append(el("div", "muted", "Автор: " + (l.owner === data.address ? "вы" : l.owner ?? "—") + " · добавлена " + day(l.createdAt)));
   if (editing === l.id) {
     const f = el("form", "edit"), mk = (t, input) => { const lab = el("label", null, t); lab.append(input); return lab; };
     const ni = el("input"); ni.value = l.name; ni.maxLength = 40; ni.required = true;
@@ -257,35 +251,118 @@ function walletBlock(l) {
   return box;
 }
 
-function personCard(p) {
-  const card = el("div", "card person"), head = el("div", "person-head"), first = p.labels[0];
-  const names = [...new Set(p.labels.map((l) => l.name))];
-  head.append(el("strong", null, names.join(" / ")));
-  const roles = [...new Set(p.labels.map((l) => l.category))];
-  const sel = el("select"); sel.setAttribute("aria-label", "Тип");
-  if (roles.length > 1) { const o = el("option", null, "разные типы"); o.value = ""; sel.append(o); }
-  for (const [k, t] of CATEGORIES) { const o = el("option", null, t); o.value = k; sel.append(o); }
-  sel.value = roles.length > 1 ? "" : roles[0];
-  sel.addEventListener("change", () => sel.value && setRole(p, sel.value));
-  const dot = el("span", "dot"); dot.style.background = categoryColor(roles[0]);
-  head.append(dot, sel);
-  const prof = p.labels.find((l) => l.profile)?.profile;
-  if (prof) head.append(link(profileText(prof), prof, prof));
-  head.append(el("span", "spacer"), el("span", "muted", p.labels.length === 1 ? "1 кошелёк" : p.labels.length + (p.labels.length < 5 ? " кошелька" : " кошельков")));
-  head.title = "Добавлена " + day(p.labels.at(-1).createdAt) + (first.owner ? " · автор " + (first.owner === data.address ? "вы" : first.owner) : "");
-  card.append(head);
-  for (const l of p.labels) card.append(walletBlock(l));
-  return card;
+/** Иконки токенов, где у кошелька есть позиция: ореол — итог по токену, подробности в подсказке. */
+function holdsOf(l, chains) {
+  const h = hold(l.wallet), holds = el("div", "holds");
+  for (const p of h.positions ?? []) {
+    const a = el("a", "tk" + (p.total != null && Math.abs(p.total) >= 0.005 ? (p.total > 0 ? " win" : " loss") : "") + (p.held ? "" : " gone"));
+    a.href = "/?t=" + encodeURIComponent(p.key) + "&w=" + encodeURIComponent(l.wallet);
+    a.title = p.symbol + " · " + (p.held ? pctFmt(p.pct) + (p.value != null ? " · " + usd(p.value) : "") : "вышел") + (p.total != null && Math.abs(p.total) >= 0.005 ? " · итог " + signedUsd(p.total) : p.held ? "" : " · итога нет");
+    a.setAttribute("aria-label", a.title);
+    a.append(window.tokenIcon({ key: p.key, symbol: p.symbol, chain: p.chain }));
+    holds.append(a);
+  }
+  if (!h.positions?.length) holds.append(el("span", "muted", chains.length ? "остатка нет" : "не торговал"));
+  return holds;
+}
+
+/** Винрейт по закрытым сделкам: доля или null, если закрытых продаж меньше порога. */
+function winOf(l) {
+  const w = hold(l.wallet).win, n = w ? w.wins + w.losses : 0;
+  return n >= MIN_CLOSED ? w.wins / n : null;
+}
+function winCell(l) {
+  const td = el("td", "num"), w = hold(l.wallet).win, closed = w ? w.wins + w.losses : 0;
+  if (!hold(l.wallet).positions?.length) { td.append(el("span", "muted", "—")); return td; }
+  if (closed >= MIN_CLOSED) {
+    td.append((w.approx ? "≈" : "") + Math.round(w.wins / closed * 100) + " % ", el("span", "muted", "(" + w.wins + "/" + closed + ")"));
+    td.title = "Закрытые продажи: " + w.wins + " в плюсе из " + closed + (w.approx ? ". Приблизительно: в базе последние 400 операций токена, часть проданного пришла переводом без цены входа; такие продажи не считаются" : "");
+  } else { td.append(el("span", "muted", closed ? "мало (" + closed + ")" : "—")); td.title = "Закрытых продаж " + closed + ", для винрейта нужно от " + MIN_CLOSED; }
+  return td;
+}
+
+/** Строки одного кошелька: основная и, если раскрыта или правится, подробности. first — первая метка человека: у неё тип и профиль. */
+function walletRows(p, l, first) {
+  const chains = chainsOf(l), shown = open.has(l.id) || editing === l.id;
+  const tr = el("tr", "wr");
+  const c0 = el("td", "cp"), copy = el("button", "copy", "⧉");
+  copy.type = "button"; copy.title = "Скопировать адрес " + short(l.wallet); copy.setAttribute("aria-label", "Скопировать адрес");
+  copy.addEventListener("click", () => navigator.clipboard?.writeText(l.wallet).then(() => ($("#msg").textContent = "Адрес скопирован.")).catch(() => {}));
+  c0.append(copy);
+  const nm = el("td", "nm"), line = el("div", "nm-line");
+  const dot = el("span", "dot"); dot.style.background = categoryColor(l.category);
+  line.append(dot, el("strong", null, l.name));
+  nm.append(line);
+  if (first) {
+    const roles = [...new Set(p.labels.map((x) => x.category))];
+    const sel = el("select"); sel.setAttribute("aria-label", "Тип");
+    if (roles.length > 1) { const o = el("option", null, "разные типы"); o.value = ""; sel.append(o); }
+    for (const [k, t] of CATEGORIES) { const o = el("option", null, t); o.value = k; sel.append(o); }
+    sel.value = roles.length > 1 ? "" : roles[0];
+    sel.addEventListener("change", () => sel.value && setRole(p, sel.value));
+    const sub = el("div", "nm-sub"); sub.append(sel);
+    const prof = p.labels.find((x) => x.profile)?.profile;
+    if (prof) sub.append(link(profileText(prof), prof, prof));
+    nm.append(sub);
+  }
+  nm.title = "Автор: " + (l.owner === data.address ? "вы" : l.owner ?? "—") + " · добавлена " + day(l.createdAt);
+  const tk = el("td"); tk.append(holdsOf(l, chains));
+  const acts = el("div", "acts-in"), actTd = el("td", "actcell");
+  if (editing !== l.id) {
+    acts.append(button("Изменить", null, () => { editing = l.id; armed = null; render(); }));
+  }
+  const more = el("button", "more", shown ? "▴" : "▾"); more.type = "button"; more.title = shown ? "Скрыть подробности" : "Адрес, ссылки, заметка"; more.setAttribute("aria-expanded", String(shown));
+  more.addEventListener("click", () => { if (open.has(l.id)) open.delete(l.id); else open.add(l.id); if (editing === l.id) editing = null; render(); });
+  acts.append(more);
+  actTd.append(acts);
+  tr.append(c0, nm, tk, winCell(l), actTd);
+  if (!shown) return [tr];
+  const dt = el("tr", "dt"), td = el("td"); td.colSpan = 5; td.append(detailsOf(l, chains)); dt.append(td);
+  return [tr, dt];
+}
+
+const SORTS = [["name", "Метка", (p) => p.labels[0].name.toLowerCase()], ["tokens", "Токены", (p) => p.labels.reduce((a, l) => a + (hold(l.wallet).positions?.length ?? 0), 0)],
+  ["win", "Винрейт", (p) => { const v = p.labels.map(winOf).filter((x) => x != null); return v.length ? Math.max(...v) : null; }]];
+function sorted(list) {
+  const s = SORTS.find(([k]) => k === sort.key);
+  if (!s) return list;
+  const f = s[2];
+  return list.slice().sort((a, b) => {
+    const x = f(a), y = f(b);
+    if (x == null || y == null) return x == null && y == null ? 0 : x == null ? 1 : -1; // без данных — в конец при любом порядке
+    return (x < y ? -1 : x > y ? 1 : 0) * sort.dir;
+  });
+}
+/** Шапка: кошелёк, метка, токены, винрейт, действия; три столбца сортируются по клику. */
+function head() {
+  const tr = el("tr");
+  tr.append(el("th", "cp"));
+  for (const [k, text] of SORTS) {
+    const th = el("th", k === "win" ? "num" : null), b = el("button", "sortb", text + (sort.key === k ? (sort.dir > 0 ? " ▲" : " ▼") : ""));
+    b.type = "button"; b.title = "Сортировать";
+    b.addEventListener("click", () => { sort = sort.key === k ? { key: k, dir: -sort.dir } : { key: k, dir: k === "name" ? 1 : -1 }; render(); });
+    th.append(b); tr.append(th);
+  }
+  tr.append(el("th"));
+  return tr;
 }
 
 function render() {
   const all = people(data.labels);
   chips(all);
-  const list = all.filter(matches);
+  const list = sorted(all.filter(matches));
   const nW = list.reduce((a, p) => a + p.labels.length, 0);
   $("#count").textContent = (list.length === all.length ? "Всего " : "Показано ") + list.length + " из " + all.length + " · кошельков " + nW;
-  $("#people").replaceChildren(...list.map(personCard));
-  if (!list.length) $("#people").append(el("p", "muted", data.labels.length ? "Ничего не нашлось." : "Пока нет ни одной метки."));
+  const table = el("table", "tbl"), cols = el("colgroup");
+  for (const w of ["44px", "34%", "", "15%", "17%"]) { const c = el("col"); if (w) c.style.width = w; cols.append(c); }
+  const thead = el("thead"); thead.append(head());
+  table.append(cols, thead);
+  for (const p of list) {
+    const tb = el("tbody", "person");
+    p.labels.forEach((l, i) => tb.append(...walletRows(p, l, i === 0)));
+    table.append(tb);
+  }
+  $("#people").replaceChildren(list.length ? table : el("p", "muted", data.labels.length ? "Ничего не нашлось." : "Пока нет ни одной метки."));
 }
 
 $("#addForm").addEventListener("submit", async (ev) => {
