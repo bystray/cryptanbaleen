@@ -82,11 +82,11 @@
   .bay-fig.lk-rel { outline:2px dashed #e6b400; outline-offset:3px; border-radius:6px; }
   .upd { margin:6px 0; font-size:12px; color:var(--text-secondary); }
   /* плашка «Кошельков с остатком»: было → стало за период, по нажатию разбивка по группам */
-  .lm-chg { margin:8px 0; }
+  .lm-chg { margin:8px 0; display:flex; flex-wrap:wrap; gap:8px 10px; align-items:flex-start; }
   .lm-chip { display:inline-block; position:relative; min-width:200px; padding:8px 34px 8px 12px; border:1px solid var(--border); border-radius:14px; background:var(--surface-1); color:var(--text-primary); font:inherit; text-align:left; cursor:pointer; }
   .lm-chip .v { display:block; font-size:21px; font-weight:700; font-variant-numeric:tabular-nums; } .lm-chip .lbl { display:block; font-size:12px; color:var(--text-secondary); line-height:1.6; }
   .lm-chip .arr { position:absolute; top:8px; right:12px; font-size:12px; color:var(--text-muted); } .lm-chip:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
-  .lm-chg-panel { margin-top:6px; padding:8px 12px; border:1px solid var(--border); border-radius:10px; background:var(--surface-1); font-size:12px; color:var(--text-secondary); overflow-x:auto; }
+  .lm-chg-panel { flex:1 0 100%; margin-top:0; padding:8px 12px; border:1px solid var(--border); border-radius:10px; background:var(--surface-1); font-size:12px; color:var(--text-secondary); overflow-x:auto; }
   .lm-chg-panel table { border-collapse:collapse; width:100%; max-width:520px; font-variant-numeric:tabular-nums; }
   .lm-chg-panel th, .lm-chg-panel td { text-align:right; padding:3px 6px; border-bottom:1px solid var(--border); white-space:nowrap; } .lm-chg-panel th:first-child, .lm-chg-panel td:first-child { text-align:left; padding-left:0; }
   .lm-chg-panel th { font-weight:500; color:var(--text-muted); } .lm-chg-panel p { margin:6px 0 0; }
@@ -132,6 +132,19 @@
   .lm-tc-big { width:18px; height:18px; }
   .lm-tc-bar { display:flex; flex-wrap:wrap; align-items:center; gap:4px 10px; margin:0 0 4px; font-size:12px; color:var(--text-muted); }
   .lm-tc-bar span { display:inline-flex; align-items:center; gap:4px; }
+  /* плашка «Метки на схеме» рядом с плашкой «Кошельков с остатком»: список подписанных кошельков, нажатие — к фигуре */
+  .lm-lbp-cats { display:flex; flex-wrap:wrap; gap:6px; margin:0 0 6px; }
+  .lm-lbp-cat { all:unset; cursor:pointer; padding:2px 10px; border:1px solid var(--border-strong); border-radius:999px; font-size:12px; color:var(--text-secondary); }
+  .lm-lbp-cat[aria-pressed="true"] { border-color:var(--text-primary); color:var(--text-primary); }
+  .lm-lbp-row { all:unset; cursor:pointer; box-sizing:border-box; width:100%; display:grid; grid-template-columns:12px minmax(0,1fr) auto; gap:2px 10px; align-items:center; padding:7px 4px; border-top:1px solid var(--border); }
+  .lm-lbp-row:hover { background:color-mix(in srgb, var(--accent) 7%, transparent); }
+  .lm-lbp-cat:focus-visible, .lm-lbp-row:focus-visible, .lm-lbp-more:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
+  .lm-lbp-row .n { font-size:14px; font-weight:600; color:var(--text-primary); overflow-wrap:anywhere; }
+  .lm-lbp-row .p { font-size:13px; font-variant-numeric:tabular-nums; text-align:right; color:var(--text-primary); }
+  .lm-lbp-row .s { grid-column:2 / 4; font-size:12px; color:var(--text-secondary); }
+  .lm-lbp-row .t { font-size:11px; padding:0 6px; border:1px solid var(--border-strong); border-radius:999px; color:var(--text-muted); margin-left:6px; font-weight:400; }
+  .lm-lbp-more { all:unset; cursor:pointer; color:var(--accent); font-size:12px; padding:6px 4px; }
+  .lm-lbp-msg { margin:6px 0 0; font-size:12px; color:var(--text-secondary); } .lm-lbp-msg:empty { display:none; }
   .lm-tc-bar .lm-lb { position:relative; flex:none; box-shadow:none; background:#378ADD; }
   /* метка кошелька: цветной значок категории в левом верхнем углу, у крупных фигур ещё и название */
   .lm-lb-w { padding-left:5px; }
@@ -211,7 +224,7 @@
 import { bayFigure, bayW, bayMechW, setBayHintHead, setBayHintExtra, showBayHint, hideBayHint } from "/bay-fig.js";
 import { openWalletModal } from "/wallet-modal.js";
 import { loadMine } from "/my-wallets.js";
-import { loadLabels, shownLabel, categoryName, categoryColor } from "/labels.js";
+import { loadLabels, shownLabel, categoryName, categoryColor, labeledWallets, categoryCounts, categorySummary } from "/labels.js";
 
 const $ = (s) => document.querySelector(s);
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
@@ -232,7 +245,7 @@ const fmtMoney = (v) => (v < 0 ? "−" : "+") + "$" + (Math.abs(v) >= 1000 ? nf(
 const cap = (v) => v >= 1e6 ? "$" + nf(2).format(v / 1e6) + "M" : v >= 1e3 ? "$" + nf(1).format(v / 1e3) + "k" : "$" + nf(0).format(v);
 const price = (v) => "$" + Number(v.toPrecision(3)).toLocaleString("ru-RU", { maximumSignificantDigits: 3, minimumFractionDigits: 0, maximumFractionDigits: 10 });
 
-const ST = { traders: {}, labels: null, circles: localStorage.getItem("bay-circles") !== "0", key: new URLSearchParams(location.search).get("t"), data: null, unit: "cap", hours: 72, open: new Set(), pin: null, flt: { buy: true, sell: true, move: true, same: true }, chgOpen: false, chartOpen: false, chartBar: null, helpOpen: false,
+const ST = { traders: {}, labels: null, lblOpen: false, lblCat: null, lblAll: false, circles: localStorage.getItem("bay-circles") !== "0", key: new URLSearchParams(location.search).get("t"), data: null, unit: "cap", hours: 72, open: new Set(), pin: null, flt: { buy: true, sell: true, move: true, same: true }, chgOpen: false, chartOpen: false, chartBar: null, helpOpen: false,
   /* свои кошельки: адрес → подпись; me — их позиции в токене (/api/mine); onlyMine — на схеме только они */
   mine: new Map(), me: null, onlyMine: new URLSearchParams(location.search).get("mine") === "1" };
 
@@ -572,7 +585,7 @@ async function init() {
   load(ST.key || (list.find((t) => t.built) || {}).key);
 }
 async function load(key) {
-  ST.key = key; ST.open.clear(); ST.hours = loadHours(key); ST.chartBar = null; chartCandles = null; chartKey = null; hideHover(); tradesCache.clear(); candleCache.clear(); findNode = null;
+  ST.key = key; ST.lblCat = null; ST.lblAll = false; ST.open.clear(); ST.hours = loadHours(key); ST.chartBar = null; chartCandles = null; chartKey = null; hideHover(); tradesCache.clear(); candleCache.clear(); findNode = null;
   history.replaceState(null, "", "?t=" + key + (ST.onlyMine ? "&mine=1" : ""));
   $("#navpos").href = "/?t=" + key;
   document.querySelectorAll(".tab").forEach((b) => b.setAttribute("aria-selected", b.dataset.k === key));
@@ -1425,6 +1438,7 @@ function render() {
   }
   if (ST.circles) addCircles(main);
   addLabels(main);
+  labelsChip(main);
   /* «Только мои»: стаи, где свои кошельки спрятаны за «ещё N», раскрываются */
   if (ST.onlyMine && openMineFlocks()) render();
 }
@@ -1454,6 +1468,46 @@ function addCircles(box) {
     mark.style.setProperty("--g", (x.plus / (x.plus + x.minus)) * 100 + "%"); mark.setAttribute("aria-hidden", "true");
     wrapOf(fig).append(mark);
   }
+}
+
+/* Плашка «Метки на схеме»: подписанные кошельки, которые есть на схеме за период. Строится после фигур: реестр findReg готов только тогда. */
+function labelsChip(main) {
+  const box = main.querySelector(".lm-chg"), list = labeledWallets(findReg, ST.labels, ST.key);
+  if (!box || !list.length) return;
+  const counts = categoryCounts(list);
+  if (ST.lblCat && !counts.some((c) => c[0] === ST.lblCat)) ST.lblCat = null;
+  const chip = el("button", "lm-chip"), arr = el("span", "arr", ST.lblOpen ? "▴" : "▾");
+  chip.type = "button"; chip.setAttribute("aria-expanded", String(ST.lblOpen)); arr.setAttribute("aria-hidden", "true");
+  chip.append(el("span", "v", String(list.length)), el("span", "lbl", categorySummary(counts)), el("span", "lbl", "Метки на схеме за " + hoursTxt(ST.hours)), arr);
+  const panel = el("div", "lm-chg-panel"), msg = el("p", "lm-lbp-msg");
+  panel.hidden = !ST.lblOpen;
+  const cats = el("div", "lm-lbp-cats");
+  for (const [k, n] of counts) {
+    const b = el("button", "lm-lbp-cat", categoryName(k) + " " + n);
+    b.type = "button"; b.setAttribute("aria-pressed", String(ST.lblCat === k));
+    b.onclick = () => { ST.lblCat = ST.lblCat === k ? null : k; ST.lblAll = false; render(); };
+    cats.appendChild(b);
+  }
+  panel.appendChild(cats);
+  const rows = list.filter((x) => !ST.lblCat || x.label.category === ST.lblCat), LIMIT = 10, shown = ST.lblAll ? rows : rows.slice(0, LIMIT);
+  for (const { hit, label } of shown) {
+    const row = el("button", "lm-lbp-row"), sq = el("i", "lm-lb"), name = el("span", "n", label.name);
+    row.type = "button"; sq.style.background = categoryColor(label.category); sq.style.position = "static";
+    if (label.public) name.appendChild(el("span", "t", "общая"));
+    row.append(sq, name, el("span", "p", pct2(hit.pct) + " эмиссии"), el("span", "s", categoryName(label.category) + " · " + short(hit.a) + " · " + hit.type.split(" (")[0]));
+    row.title = label.note ? label.note.split("\n")[0].slice(0, 160) : "Показать фигуру на схеме";
+    row.onclick = () => { if (!revealFigure(hit)) { const m = document.querySelector(".lm-lbp-msg"); if (m) m.textContent = "Фигуры на схеме нет: кошелёк за этот период не показан."; } };
+    panel.appendChild(row);
+  }
+  if (rows.length > LIMIT) {
+    const more = el("button", "lm-lbp-more", ST.lblAll ? "свернуть" : "ещё " + (rows.length - LIMIT));
+    more.type = "button"; more.onclick = () => { ST.lblAll = !ST.lblAll; render(); };
+    panel.appendChild(more);
+  }
+  panel.appendChild(msg);
+  chip.onclick = () => { ST.lblOpen = !ST.lblOpen; panel.hidden = !ST.lblOpen; chip.setAttribute("aria-expanded", String(ST.lblOpen)); arr.textContent = ST.lblOpen ? "▴" : "▾"; };
+  box.querySelector(".lm-chip").after(chip);
+  box.appendChild(panel);
 }
 
 /* общая обёртка фигуры для круга и метки: сама фигура со своими тусклостью, свечением и наклоном не меняется */
