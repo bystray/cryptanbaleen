@@ -56,6 +56,11 @@
   .note { color:var(--mute); font-size:12px; margin-top:8px; }
   .err { color:var(--down); }
   .empty { padding:40px; text-align:center; color:var(--mute); }
+  /* метка кошелька: цветной квадрат категории и название; блок метки в панели берёт цвета страницы */
+  .lbl { max-width:180px; display:inline-flex; align-items:center; gap:4px; vertical-align:bottom; color:var(--ink); }
+  .lbl i { width:8px; height:8px; border-radius:2px; flex:none; }
+  .lbl span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  aside { --text-primary:var(--ink); --text-secondary:var(--mute); --text-muted:var(--mute); --border:var(--line); --border-strong:var(--line); --surface-1:var(--card); --sell:var(--down); --buy:var(--up); }
 </style>
 </head>
 <body>
@@ -69,7 +74,7 @@
   <div class="cards" id="cards"></div>
   <div class="panel"><h2>Какая доля токенов в каком положении (цена сейчас к цене входа)</h2><div class="hist" id="hist"></div></div>
   <div class="tools">
-    <input type="search" id="q" placeholder="Поиск по адресу кошелька">
+    <input type="search" id="q" placeholder="Поиск по адресу кошелька или названию метки">
     <label class="chk"><input type="checkbox" id="onlyHold" checked> только держатели</label>
     <span class="mute" id="count"></span>
   </div>
@@ -91,11 +96,26 @@ const short = (a) => a.slice(0, 6) + "…" + a.slice(-4);
 const when = (iso) => iso ? new Date(iso).toLocaleString("ru-RU", { day: "2-digit", month: "2-digit", year: "2-digit", hour: "2-digit", minute: "2-digit" }) : "—";
 const ago = (iso) => { if (!iso) return "—"; const m = Math.round((Date.now() - new Date(iso)) / 60000); return m < 1 ? "только что" : m < 90 ? m + " мин назад" : m < 2880 ? Math.round(m / 60) + " ч назад" : Math.round(m / 1440) + " дн назад"; };
 
-let state = { key: null, data: null, sort: { k: "remaining", dir: -1 }, shown: 200 };
+let state = { labels: null, L: null, key: null, data: null, sort: { k: "remaining", dir: -1 }, shown: 200 };
 
 async function api(path, opt) { const r = await fetch(path, opt); const j = await r.json(); if (!r.ok) throw new Error(j.error || r.status); return j; }
 
+/* Метки кошельков (только просмотр): свои и открытые администратором, видны вошедшим. Страница работает и без них. */
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+const labelOf = (wallet) => (state.labels?.signedIn ? state.L.shownLabel(state.labels, wallet, state.key) : null);
+const labelTag = (wallet) => {
+  const l = labelOf(wallet);
+  if (!l) return "";
+  const hint = state.L.categoryName(l.category) + (l.public ? " · общая" : "") + (l.note ? " · " + l.note.split("\n")[0].slice(0, 120) : "");
+  return `<span class="tag lbl" title="${esc(hint)}"><i style="background:${state.L.categoryColor(l.category)}"></i><span>${esc(l.name)}</span></span>`;
+};
+async function loadLabelsState() {
+  try { state.L = state.L ?? await import("/labels.js"); state.labels = await state.L.loadLabels(); } catch { state.labels = null; }
+}
+window.addEventListener("labels:change", async () => { await loadLabelsState(); if (state.data) render(); });
+
 async function init() {
+  await loadLabelsState();
   const list = await api("/api/tokens");
   state.list = list;
   $("#tabs").innerHTML = list.map((t) => `<button class="tab" role="tab" data-k="${t.key}" ${t.built ? "" : "disabled title=\"данные ещё не собраны\""}>${t.symbol}</button>`).join("");
@@ -167,13 +187,13 @@ const COLS = [
 
 function renderTable(rowsAll) {
   const q = $("#q").value.trim().toLowerCase();
-  let rows = rowsAll.filter((r) => (!$("#onlyHold").checked || r.remaining > 0.001) && (!q || r.wallet.toLowerCase().includes(q)));
+  let rows = rowsAll.filter((r) => (!$("#onlyHold").checked || r.remaining > 0.001) && (!q || r.wallet.toLowerCase().includes(q) || (labelOf(r.wallet)?.name.toLowerCase().includes(q) ?? false)));
   const { k, dir } = state.sort;
   rows.sort((a, b) => { const x = a[k], y = b[k]; if (x == null && y == null) return 0; if (x == null) return 1; if (y == null) return -1; return (x < y ? -1 : x > y ? 1 : 0) * dir; });
   $("#count").textContent = `${nf(0).format(rows.length)} кошельков`;
   $("#tbl thead").innerHTML = "<tr>" + COLS.map(([n, key]) => `<th data-k="${key || ""}">${n}${key === k ? (dir > 0 ? " ↑" : " ↓") : ""}</th>`).join("") + "</tr>";
   const vis = rows.slice(0, state.shown);
-  $("#tbl tbody").innerHTML = vis.map((r, i) => `<tr data-a="${r.wallet}"><td class="mute">${i + 1}</td><td>${short(r.wallet)}${r.inherited ? '<span class="tag" title="часть позиции получена переводом, вход унаследован">переданные</span>' : ""}${r.unpriced > 0.001 ? '<span class="tag w" title="часть токенов без известной цены входа">без цены</span>' : ""}</td>`
+  $("#tbl tbody").innerHTML = vis.map((r, i) => `<tr data-a="${r.wallet}"><td class="mute">${i + 1}</td><td>${short(r.wallet)}${labelTag(r.wallet)}${r.inherited ? '<span class="tag" title="часть позиции получена переводом, вход унаследован">переданные</span>' : ""}${r.unpriced > 0.001 ? '<span class="tag w" title="часть токенов без известной цены входа">без цены</span>' : ""}</td>`
     + `<td>${tokens(r.remaining)}</td><td>${nf(2).format(r.share * 100)}%</td><td>${price(r.entry)}</td><td>${when(r.entryAt)}</td><td>${r.remaining > 0.001 ? usd(r.cost) : "—"}</td><td>${r.value != null && r.remaining > 0.001 ? usd(r.value) : "—"}</td>`
     + `<td class="${cls(r.pnl)}">${r.remaining > 0.001 ? pct(r.pnl) : "—"}</td><td class="${cls(r.realized)}">${Math.abs(r.realized) < 0.005 ? "—" : usd(r.realized)}</td><td>${r.lots}</td></tr>`).join("")
     + (rows.length > vis.length ? `<tr><td colspan="${COLS.length}" class="empty"><button class="ghost" id="more">Показать ещё (${nf(0).format(rows.length - vis.length)})</button></td></tr>` : "");
@@ -218,12 +238,14 @@ async function openWallet(addr) {
   s.innerHTML = `<button class="ghost" id="close">Закрыть</button>
     <h3>${w.wallet}</h3>
     <div class="note"><a href="${window.tokenExplorer(state.list.find((t) => t.key === state.key)?.chain ?? (w.wallet.startsWith("0x") ? "robinhood" : "solana"), w.wallet)}" target="_blank" rel="noreferrer">открыть в обозревателе</a></div>
+    <div id="wlab" style="margin-top:8px"></div>
     <div class="kv"><div>Держит</div><div>${nf(0).format(w.remaining)} (${nf(2).format(d.share * 100)}%)</div><div>Средний вход</div><div>${price(w.entry)}</div><div>Дата входа</div><div>${when(w.entryAt)}</div>
     <div>Вложено в остаток</div><div>${usd(w.cost)}</div><div>Стоимость сейчас</div><div>${d.value != null ? usd(d.value) : "—"}</div><div>Результат позиции</div><div class="${cls(d.pnl)}">${pct(d.pnl)}</div>
     <div>Зафиксировано продажами</div><div class="${cls(w.realized)}">${usd(w.realized)}</div></div>
     <table><thead><tr><th>Куплено</th><th>Токенов</th><th>Цена</th><th>Сейчас</th></tr></thead><tbody>${lots || '<tr><td colspan="4" class="mute">Открытых партий нет</td></tr>'}</tbody></table>
     <p ${canWalkBack(w.wallet) ? "" : "hidden"}><button class="act" id="wb">Пересчитать проходом назад</button></p><div id="wbres" ${canWalkBack(w.wallet) ? "" : "hidden"} class="note">Проверка: тот же кошелёк считается заново от текущего баланса назад, без потока. Занимает несколько секунд.</div>`;
   $("#close").onclick = () => s.classList.remove("open");
+  import("/label-box.js").then((m) => { const host = $("#wlab"); if (host && s.classList.contains("open")) host.append(m.labelBox(w.wallet, state.key, state.data.symbol, { readOnly: true })); }, () => {});
   $("#wb").onclick = async () => {
     $("#wb").disabled = true; $("#wbres").textContent = "считаю…";
     try {

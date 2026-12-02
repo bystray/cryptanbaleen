@@ -9,6 +9,7 @@ function ensureCss() {
   const st = document.createElement("style");
   st.id = "label-box-css";
   st.textContent = `
+.lb:empty { display: none; }
 .lb { display: grid; gap: 8px; font-size: 13px; color: var(--text-secondary, #454c58); }
 .lb-row { display: grid; gap: 4px; padding: 8px 12px; border: 1px solid var(--border, #e3e6eb); border-radius: 10px; }
 .lb-top { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
@@ -38,8 +39,11 @@ function ensureCss() {
 const scopeText = (l, symbol) => (l.token ? "только " + symbol : "для всех токенов");
 const hostOf = (href) => { try { return new URL(href).host; } catch { return href; } };
 
-/** Блок меток кошелька wallet в токене key (symbol — для подписей). Сам загружает данные и перерисовывается при изменениях. */
-export function labelBox(wallet, key, symbol) {
+/**
+ * Блок меток кошелька wallet в токене key (symbol — для подписей). Сам загружает данные и перерисовывается при изменениях.
+ * readOnly — только просмотр (страница «Позиции»): без кнопок, без приглашения войти, а без меток блок пуст.
+ */
+export function labelBox(wallet, key, symbol, { readOnly = false } = {}) {
   ensureCss();
   const box = el("div", "lb");
   let editing = false;
@@ -51,8 +55,8 @@ export function labelBox(wallet, key, symbol) {
     if (l.public) top.append(el("span", "lb-tag", "общая"));
     top.append(el("span", "lb-tag", scopeText(l, symbol)));
     const acts = el("div", "lb-acts");
-    if (kind === "own") { const b = el("button", null, "Изменить"); b.type = "button"; b.onclick = () => { editing = true; draw(); }; acts.append(b); }
-    if (kind === "open" && data.admin) {
+    if (kind === "own" && !readOnly) { const b = el("button", null, "Изменить"); b.type = "button"; b.onclick = () => { editing = true; draw(); }; acts.append(b); }
+    if (kind === "open" && data.admin && !readOnly) {
       const b = el("button", "danger", "Снять у всех"); b.type = "button";
       b.onclick = async () => { b.disabled = true; try { await deleteLabel({ wallet, token: l.token, open: true }); } catch (e) { alert(e.message); b.disabled = false; } };
       acts.append(b);
@@ -109,16 +113,17 @@ export function labelBox(wallet, key, symbol) {
     box.replaceChildren();
     if (!data) return;
     if (!data.signedIn) {
+      if (readOnly) return;
       const p = el("p", "lb-hint"), a = el("a", null, "Войти кошельком"); a.href = "/me";
       p.append("Метки: ", a, " — тогда здесь можно подписать этот кошелёк. Метки видите только вы" + (data.failed ? "" : ", а открытые администратором — все вошедшие") + ".");
       box.append(p);
       return;
     }
     const { own, open } = pickLabels(data, wallet, key);
-    if (editing) { box.append(form(own, data)); return; }
+    if (editing && !readOnly) { box.append(form(own, data)); return; }
     if (own) box.append(row(own, "own", data));
     if (open) box.append(row(open, "open", data));
-    if (!own) { const b = el("button", "lb-add", "+ Метка"); b.type = "button"; b.onclick = () => { editing = true; draw(); }; box.append(b); }
+    if (!own && !readOnly) { const b = el("button", "lb-add", "+ Метка"); b.type = "button"; b.onclick = () => { editing = true; draw(); }; box.append(b); }
   }
   const refresh = async () => { data = await loadLabels(); if (box.isConnected || !box.parentNode) draw(); };
   const onChange = () => { if (!document.body.contains(box)) { window.removeEventListener("labels:change", onChange); return; } refresh(); };
