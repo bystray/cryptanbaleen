@@ -132,6 +132,11 @@
   .lm-tc-big { width:18px; height:18px; }
   .lm-tc-bar { display:flex; flex-wrap:wrap; align-items:center; gap:4px 10px; margin:0 0 4px; font-size:12px; color:var(--text-muted); }
   .lm-tc-bar span { display:inline-flex; align-items:center; gap:4px; }
+  .lm-tc-bar .lm-lb { position:relative; flex:none; box-shadow:none; background:#378ADD; }
+  /* метка кошелька: цветной значок категории в левом верхнем углу, у крупных фигур ещё и название */
+  .lm-lb-w { padding-left:5px; }
+  .lm-lb { position:absolute; left:0; top:0; width:9px; height:9px; border-radius:2px; box-shadow:0 0 0 1.5px var(--bg-surface); pointer-events:none; z-index:3; }
+  .lm-lb-cap { display:block; margin-top:2px; font-size:11px; line-height:1.2; color:var(--text-secondary); text-align:center; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; pointer-events:none; }
   .lm-tc-bar .lm-tc { position:relative; flex:none; --g:60%; box-shadow:none; }
   /* ушедшие за период: бледная неподвижная фигура; крест — продал и вышел почти в ноль, стрелка — ушёл переводом */
   .bay-fig.lm-bay-ghost, .bay-fig.lm-bay-ghost * { animation-play-state:paused !important; }
@@ -206,6 +211,7 @@
 import { bayFigure, bayW, bayMechW, setBayHintHead, setBayHintExtra, showBayHint, hideBayHint } from "/bay-fig.js";
 import { openWalletModal } from "/wallet-modal.js";
 import { loadMine } from "/my-wallets.js";
+import { loadLabels, shownLabel, categoryName, categoryColor } from "/labels.js";
 
 const $ = (s) => document.querySelector(s);
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
@@ -226,7 +232,7 @@ const fmtMoney = (v) => (v < 0 ? "−" : "+") + "$" + (Math.abs(v) >= 1000 ? nf(
 const cap = (v) => v >= 1e6 ? "$" + nf(2).format(v / 1e6) + "M" : v >= 1e3 ? "$" + nf(1).format(v / 1e3) + "k" : "$" + nf(0).format(v);
 const price = (v) => "$" + Number(v.toPrecision(3)).toLocaleString("ru-RU", { maximumSignificantDigits: 3, minimumFractionDigits: 0, maximumFractionDigits: 10 });
 
-const ST = { traders: {}, circles: localStorage.getItem("bay-circles") !== "0", key: new URLSearchParams(location.search).get("t"), data: null, unit: "cap", hours: 72, open: new Set(), pin: null, flt: { buy: true, sell: true, move: true, same: true }, chgOpen: false, chartOpen: false, chartBar: null, helpOpen: false,
+const ST = { traders: {}, labels: null, circles: localStorage.getItem("bay-circles") !== "0", key: new URLSearchParams(location.search).get("t"), data: null, unit: "cap", hours: 72, open: new Set(), pin: null, flt: { buy: true, sell: true, move: true, same: true }, chgOpen: false, chartOpen: false, chartBar: null, helpOpen: false,
   /* свои кошельки: адрес → подпись; me — их позиции в токене (/api/mine); onlyMine — на схеме только они */
   mine: new Map(), me: null, onlyMine: new URLSearchParams(location.search).get("mine") === "1" };
 
@@ -549,6 +555,13 @@ function renderChart(panel, raw, hours) {
   queueMicrotask(() => { redraw(); updateInfo(); });
 }
 
+/* метку поставили, изменили или сняли, либо вошли и вышли: схема перестраивается */
+window.addEventListener("labels:change", async () => {
+  if (!ST.data?.built) return;
+  ST.labels = await loadLabels();
+  render();
+});
+
 async function init() {
   try { ST.mine = new Map((await loadMine()).wallets.map((w) => [w.wallet, w.label])); } catch { /* без своих кошельков */ }
   const list = await api("/api/tokens");
@@ -563,9 +576,10 @@ async function load(key) {
   history.replaceState(null, "", "?t=" + key + (ST.onlyMine ? "&mine=1" : ""));
   $("#navpos").href = "/?t=" + key;
   document.querySelectorAll(".tab").forEach((b) => b.setAttribute("aria-selected", b.dataset.k === key));
-  const circles = tradersOf(key);
+  const circles = tradersOf(key), labels = loadLabels();
   ST.data = await api("/api/bay?key=" + key);
   ST.traders = await circles;
+  ST.labels = await labels;
   await loadMe(key);
   if (ST.chartOpen) { chartCandles = await api("/api/candles?key=" + key); chartKey = key; }
   render();
@@ -629,7 +643,7 @@ function revealFigure(hit) {
 function findBox() {
   if (findNode) return findNode;
   const box = el("div", "lm-bay-find"), form = el("form"), inp = el("input"), btn = el("button", "chip", "Найти"), msg = el("div", "lm-bay-find-m");
-  inp.type = "text"; inp.placeholder = "Вставьте адрес кошелька"; inp.autocomplete = "off"; inp.spellcheck = false; inp.setAttribute("aria-label", "Найти кошелёк");
+  inp.type = "text"; inp.placeholder = "Адрес кошелька или название метки"; inp.autocomplete = "off"; inp.spellcheck = false; inp.setAttribute("aria-label", "Найти кошелёк");
   btn.type = "submit"; msg.setAttribute("aria-live", "polite");
   const say = (cls, t) => { msg.className = "lm-bay-find-m " + cls; msg.textContent = t; };
   form.onsubmit = (e) => {
@@ -637,6 +651,13 @@ function findBox() {
     const q = inp.value.trim().toLowerCase();
     document.querySelectorAll(".bay-find-ring").forEach((r) => r.remove());
     if (!q) return say("hint", "Адрес полный или сокращённый, как первые и последние знаки: 0xec9c…32ab");
+    /* короткий запрос без 0x — название метки: находится самая крупная фигура с такой меткой */
+    const byLabel = q.length >= 10 || q.startsWith("0x") || !ST.labels?.signedIn ? null
+      : findReg.filter((r) => shownLabel(ST.labels, r.a, ST.key)?.name.toLowerCase().includes(q)).sort((a, b) => b.pct - a.pct)[0];
+    if (byLabel) {
+      const txt = shownLabel(ST.labels, byLabel.a, ST.key).name + " · " + byLabel.a + " · " + pct2(byLabel.pct) + " эмиссии · " + byLabel.type;
+      return say("ok", revealFigure(byLabel) ? "Найден: " + txt : "Найден: " + txt + ". Фигуры на схеме нет");
+    }
     const parts = q.split(/…|\.\.\./);
     if (parts.join("").length < 6) return say("err", "Слишком короткий запрос: нужно не меньше 6 знаков адреса");
     const hit = findReg.find((r) => r.a.toLowerCase() === q) ??
@@ -1403,6 +1424,7 @@ function render() {
     main.appendChild(box);
   }
   if (ST.circles) addCircles(main);
+  addLabels(main);
   /* «Только мои»: стаи, где свои кошельки спрятаны за «ещё N», раскрываются */
   if (ST.onlyMine && openMineFlocks()) render();
 }
@@ -1416,6 +1438,7 @@ function circlesBar() {
   if (!ST.circles) return bar;
   for (const [cls, text] of [["", "2 токена"], [" lm-tc-big", "3 и больше"]]) { const item = el("span"); item.append(el("i", "lm-tc" + cls), text); bar.appendChild(item); }
   bar.appendChild(el("span", null, "без круга — мало данных"));
+  if (ST.labels?.signedIn && (ST.labels.own.length || ST.labels.shared.length)) { const item = el("span"); item.append(el("i", "lm-lb"), "цветной квадрат — метка кошелька"); bar.appendChild(item); }
   return bar;
 }
 
@@ -1427,9 +1450,35 @@ function addCircles(box) {
     const text = "В токенах базы: плюсы " + fmtMoney(x.plus) + " · минусы " + fmtMoney(-x.minus) + " · в плюсе " + x.wins + " из " + x.n + (x.one ? " · решает один токен" : "");
     baseExtra.set(fig, [baseExtra.get(fig), text].filter(Boolean).join("\n")); setExtra(fig, null);
     fig.setAttribute("aria-label", fig.getAttribute("aria-label") + " · " + text);
-    const wrap = el("span", "lm-tc-w"), mark = el("i", "lm-tc" + (x.n >= 3 ? " lm-tc-big" : ""));
+    const mark = el("i", "lm-tc" + (x.n >= 3 ? " lm-tc-big" : ""));
     mark.style.setProperty("--g", (x.plus / (x.plus + x.minus)) * 100 + "%"); mark.setAttribute("aria-hidden", "true");
-    fig.replaceWith(wrap); wrap.append(fig, mark);
+    wrapOf(fig).append(mark);
+  }
+}
+
+/* общая обёртка фигуры для круга и метки: сама фигура со своими тусклостью, свечением и наклоном не меняется */
+function wrapOf(fig) {
+  const p = fig.parentElement;
+  if (p?.classList.contains("lm-tc-w")) return p;
+  const wrap = el("span", "lm-tc-w");
+  fig.replaceWith(wrap); wrap.append(fig);
+  return wrap;
+}
+
+/* Метки кошельков: своя важнее открытой; без входа меток нет */
+function addLabels(box) {
+  if (!ST.labels?.signedIn) return;
+  for (const fig of box.querySelectorAll(".bay-fig[data-wallet]")) {
+    const l = shownLabel(ST.labels, fig.dataset.wallet, ST.key);
+    if (!l) continue;
+    const text = "Метка: " + l.name + " · " + categoryName(l.category) + (l.public ? " · общая" : "") + (l.note ? " · " + l.note.split("\n")[0].slice(0, 120) : "");
+    baseExtra.set(fig, [text, baseExtra.get(fig)].filter(Boolean).join("\n")); setExtra(fig, null);
+    fig.setAttribute("aria-label", text + " · " + fig.getAttribute("aria-label"));
+    const wrap = wrapOf(fig), dot = el("i", "lm-lb");
+    wrap.classList.add("lm-lb-w");
+    dot.style.background = categoryColor(l.category); dot.setAttribute("aria-hidden", "true");
+    wrap.append(dot);
+    if (parseFloat(fig.style.width) >= 56) { const cap = el("span", "lm-lb-cap", l.name); cap.style.maxWidth = fig.style.width; wrap.append(cap); }
   }
 }
 
