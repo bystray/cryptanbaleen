@@ -15,7 +15,7 @@ import { totalOf, traderOf } from "./traders.mjs";
 import { findGroups, groupMarks, groupsInCandle } from "./groups.mjs";
 import { passerOf } from "./passers.mjs";
 import { readRegistry, mergeTokens, setPool } from "./registry.mjs";
-import { findLaunchPool } from "./discover.mjs";
+import { findLaunchPool, findLaunchHolders } from "./discover.mjs";
 
 /** Адреса EVM нечувствительны к регистру, адреса Solana чувствительны. */
 export const normAddr = (a) => (String(a).startsWith("0x") ? String(a).toLowerCase() : String(a));
@@ -118,6 +118,9 @@ export async function refreshToken(key, { store, log = () => {}, upTo = null, pr
     progress.done("prepare");
     if (from > head) { progress.skip("blocks", "новых блоков нет"); progress.skip("save"); return { mode: "none", head, sec: 0, calls: 0 }; }
     if (!t.poolId) await adoptLaunchPool(t, c, { head, from: cursor ? Math.max(t.startBlock, cursor - 1000) : t.startBlock, log });
+    /* служебные контракты запуска (резерв, хранилище позиции ликвидности) не участники торгов: ищутся один раз и запоминаются */
+    const lockers = (await store.getMeta(t.address, "lockers")) ?? await findLaunchHolders(c, { manager: t.manager, launchHook: t.launchHook, token: t.address, curve: t.curve, from: t.startBlock, to: head });
+    for (const a of lockers) t.skip.add(a);
     const minutes = await store.getMeta(t.address, "ohlc1m");
     for (const [m, o, hi, lo, c] of minutes ?? []) st.ohlc1m.set(m, [o, hi, lo, c]);
     if (cursor && !minutes) {
@@ -142,6 +145,7 @@ export async function refreshToken(key, { store, log = () => {}, upTo = null, pr
     // позиции, отметка о прочитанном блоке и служебные данные пишутся вместе: иначе после обрыва пропущенный участок не дочитался бы
     await store.saveState(t, { rows, block: head, links: st.links, meta: {
       codes: [...st.codes.entries()].map(([a, v]) => [a, v ? 1 : 0]),
+      lockers,
       last: st.last,
       ohlc: [...st.ohlc.entries()].sort((a, b) => a[0] - b[0]).map(([h, c]) => [h, ...c]),
       ohlc1m: [...st.ohlc1m.entries()].map(([m, c]) => [m, ...c]),
