@@ -184,7 +184,7 @@ function lastTransfer(json) {
 }
 
 /** Данные Залива: кошельки от 0,1 % эмиссии (по остатку или по пику), с недавними сделками. */
-export async function bayView(key, store) {
+export async function bayView(key, store, mineAddrs = []) {
   const cfg = loadConfig();
   const t = cfg.tokens[key];
   if (!t) return null;
@@ -199,6 +199,7 @@ export async function bayView(key, store) {
   for (const r of all) { const a = JSON.parse(r.acts); if (a.length && a[a.length - 1][0] > asOf) asOf = a[a.length - 1][0]; }
   if (!asOf) asOf = Date.now();
   const changes = emptyChanges(), marks = new Map();
+  const mine = new Set(mineAddrs.slice(0, 20).map(normAddr));
   for (const r of all) {
     if (DEAD.has(r.wallet)) { burned += r.remaining; continue; }
     /* новые и вышедшие считаются по всем кошелькам, а не только по фигурам Залива; пулы и кривая в позиции не попадают */
@@ -210,8 +211,10 @@ export async function bayView(key, store) {
       if (m) (marks.get(r.wallet) ?? marks.set(r.wallet, {}).get(r.wallet))[h] = m;
     }
     const pct = (r.remaining / t.supply) * 100, peakPct = (Math.max(r.peak, r.remaining) / t.supply) * 100;
-    if (pct < 0.1 && !(r.entry_usd == null && r.buys === 0 && peakPct >= 1)) { if (r.remaining > 0.001) { hiddenPct += pct; hiddenN++; } continue; }
-    rows.push({ wallet: r.wallet, remaining: r.remaining, peak: Math.max(r.peak, r.remaining), buys: r.buys, entry: r.entry_usd, cost: r.cost_usd, priced: r.priced_amount,
+    /* свои кошельки с остатком рисуются всегда, как бы мал он ни был; extra — строка только ради этого (в счёт «скрытых» и медианы не входит) */
+    const extra = pct < 0.1 && !(r.entry_usd == null && r.buys === 0 && peakPct >= 1) && r.remaining > 0.001 && mine.has(r.wallet);
+    if (pct < 0.1 && !(r.entry_usd == null && r.buys === 0 && peakPct >= 1) && !extra) { if (r.remaining > 0.001) { hiddenPct += pct; hiddenN++; } continue; }
+    rows.push({ extra, wallet: r.wallet, remaining: r.remaining, peak: Math.max(r.peak, r.remaining), buys: r.buys, entry: r.entry_usd, cost: r.cost_usd, priced: r.priced_amount,
       realized: r.realized_usd, entryAt: r.entry_at, acts: JSON.parse(r.acts), xferAt: lastTransfer(r.trades), marks: marks.get(r.wallet) ?? null });
   }
   /* ушедшие за каждый период: только те, кого сейчас нет на Заливе ни фигурой, ни среди механических хищников */
