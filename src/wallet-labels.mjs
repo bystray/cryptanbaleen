@@ -4,7 +4,7 @@
 import { readJson } from "./gate.mjs";
 import { parseWallet } from "./my-wallets.mjs";
 
-export const CATEGORIES = ["mine", "friend", "team", "bot", "service", "suspect", "other"];
+export const CATEGORIES = ["mine", "friend", "team", "bot", "service", "suspect", "profile", "other"];
 export const MAX_LABELS = 20;
 export const MAX_LABELS_ADMIN = 500;
 const NAME_MAX = 40, NOTE_MAX = 500, LINK_MAX = 300;
@@ -45,6 +45,7 @@ export function cleanLabel(input, { tokens, admin = false }) {
   if (open && !admin) throw fail(403, "открывать метки для других может только администратор");
   if (open && category === "mine") throw fail(400, "свой кошелёк открытым не делается");
   if (open && category === "suspect" && !link) throw fail(400, "для открытой метки «Подозрительный» нужна ссылка-основание");
+  if (open && category === "profile" && !link) throw fail(400, "для открытой метки «Профиль в соцсети» нужна ссылка на профиль");
   return { wallet: w.wallet, token, name, category, note, link, public: open };
 }
 

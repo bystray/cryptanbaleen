@@ -83,7 +83,7 @@ export function labelBox(wallet, key, symbol, { readOnly = false } = {}) {
     if (data.admin) {
       const c = el("label", "chk"); open = el("input"); open.type = "checkbox"; open.checked = !!existing?.public;
       c.append(open, el("span", null, "Открыть всем вошедшим"));
-      f.append(c, el("p", "lb-hint", "Открытую метку видят все вошедшие. «Мой» открыть нельзя, для «Подозрительный» нужна ссылка."));
+      f.append(c, el("p", "lb-hint", "Открытую метку видят все вошедшие. «Мой» открыть нельзя, для «Подозрительный» и «Профиль в соцсети» нужна ссылка."));
       const sync = () => { open.disabled = cat.value === "mine"; if (open.disabled) open.checked = false; }; cat.onchange = sync; sync();
     } else f.append(el("p", "lb-hint", "Личную метку видите только вы."));
     const acts = el("div", "lb-acts"), save = el("button", "primary", "Сохранить"), cancel = el("button", null, "Отмена");

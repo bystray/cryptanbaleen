@@ -42,7 +42,7 @@ before(async () => {
   if (skip) return;
   pg = openPgStore(URL_);
   await pg.sql`drop schema if exists baleen cascade`;
-  assert.deepEqual(await pg.migrate(), ["001_baleen.sql", "002_jobs.sql", "003_elysium.sql", "004_user_wallets.sql", "005_user_labels.sql"]);
+  assert.deepEqual(await pg.migrate(), ["001_baleen.sql", "002_jobs.sql", "003_elysium.sql", "004_user_wallets.sql", "005_user_labels.sql", "006_label_profile.sql"]);
   lite = openStore(join(tmp, "a.sqlite"));
   st = await compute(START, HEAD);
 });
@@ -268,6 +268,9 @@ test("метки кошельков в Postgres: личные у автора, �
   assert.equal((await book.list("0xadmin")).shared.length, 0);
   await assert.rejects(book.save("0xb", lab({ name: "Вторая открытая", category: "team", public: true }), { max: 5 }), (e) => e.code === 409);
   await assert.rejects(sql`insert into baleen.user_labels (user_id, wallet, name, category, public) select id, ${W2}, 'x', 'mine', true from baleen.users where wallet = '0xa'`, { code: "23514" }); // «Мой» открытым не бывает
+  await book.save("0xb", lab({ wallet: W2, name: "Ник", category: "profile" }), { max: 5 }); // новая категория принимается базой
+  await assert.rejects(sql`insert into baleen.user_labels (user_id, wallet, name, category) select id, ${W2 + "1"}, 'x', 'king' from baleen.users where wallet = '0xb'`, { code: "23514" });
+  assert.equal(await book.remove("0xb", W2, null), true);
   assert.equal(await book.remove("0xb", W, null), true);
   assert.equal(await book.remove("0xb", W, null), false);
   assert.equal(await book.removeOpen(W, null), true);
