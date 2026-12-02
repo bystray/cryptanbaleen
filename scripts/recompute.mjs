@@ -31,12 +31,12 @@ try {
 
   const cmp = compareRows([...old.values()], fresh.rows);
   const { diffs } = cmp;
-  console.log(JSON.stringify({ unchanged: cmp.same, changed: diffs.length, material: cmp.material, newWallets: cmp.added, goneWallets: cmp.gone }));
+  console.log(JSON.stringify({ unchanged: cmp.same, changed: diffs.length, material: cmp.material, newWallets: cmp.added, goneWallets: cmp.gone, goneExpected: cmp.goneList.filter((w) => (fresh.meta?.lockers ?? []).includes(w)).length }));
   diffs.sort((a, b) => Math.abs(b.dRealized) - Math.abs(a.dRealized));
   for (const d of diffs.slice(0, 10)) console.log(JSON.stringify(d));
   if (!apply) { console.log("в базу ничего не записано; для записи добавьте --apply"); }
   else {
-    const why = refusal(old.size, fresh.rows.length, cmp);
+    const why = refusal(old.size, fresh.rows.length, cmp, fresh.meta?.lockers ?? []);
     if (why && !force) {
       console.log(JSON.stringify({ refused: true, reason: why }));
       process.exitCode = 3;
