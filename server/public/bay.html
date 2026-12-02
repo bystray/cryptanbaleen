@@ -593,7 +593,7 @@ async function load(key) {
   $("#navpos").href = "/?t=" + key;
   document.querySelectorAll(".tab").forEach((b) => b.setAttribute("aria-selected", b.dataset.k === key));
   const circles = tradersOf(key), labels = loadLabels();
-  ST.data = await api("/api/bay?key=" + key);
+  ST.data = await api(bayUrl(key));
   ST.traders = await circles;
   ST.labels = await labels;
   await loadMe(key);
@@ -605,10 +605,15 @@ async function load(key) {
 const tradersOf = (key) => api("/api/bay-traders?key=" + key).then((x) => x.traders, () => ({}));
 
 /* Свои кошельки в токене: только адреса той же сети (EVM или Solana) */
+const mineIn = (key) => {
+  const info = ST.list?.find((t) => t.key === key), sol = (info?.chain ?? "robinhood") === "solana";
+  return [...ST.mine.keys()].filter((w) => w.startsWith("0x") !== sol);
+};
+/* данные Залива вместе со своими адресами: сервер рисует их фигуры и когда доля меньше 0,1 % */
+const bayUrl = (key) => { const a = mineIn(key); return "/api/bay?key=" + key + (a.length ? "&addrs=" + encodeURIComponent(a.join(",")) : ""); };
 async function loadMe(key) {
   ST.me = null;
-  const info = ST.list?.find((t) => t.key === key), sol = (info?.chain ?? "robinhood") === "solana";
-  const addrs = [...ST.mine.keys()].filter((w) => w.startsWith("0x") !== sol);
+  const addrs = mineIn(key);
   if (!addrs.length) return;
   try { ST.me = await api("/api/mine?key=" + key + "&addrs=" + encodeURIComponent(addrs.join(","))); } catch { /* блок «Вы» не покажется */ }
 }
@@ -876,7 +881,7 @@ async function pollData() {
   if (polling || document.hidden || !shown?.built || shown.key !== key) return;
   polling = true;
   try {
-    const data = await api("/api/bay?key=" + key);
+    const data = await api(bayUrl(key));
     pollFailed = false;
     /* пока набирают адрес в поиске, страницу не перестраиваем: данные заберёт следующий опрос */
     const typing = document.activeElement?.closest(".lm-bay-find");
@@ -1089,8 +1094,9 @@ function render() {
   main.appendChild(dataLine);
   const enriched = d.rows.map((r) => ({ ...r, pct: r.remaining / sup * 100, peakPct: r.peak / sup * 100, e: r.entry > 0 ? r.entry : null }));
   const ws = enriched.filter((r) => r.pct >= 1 && r.e).sort((a, b) => b.e - a.e);
-  const fish = enriched.filter((r) => r.pct < 1 && r.pct >= 0.1 && r.e);
-  const mechs = enriched.filter((r) => !r.e && (r.pct >= 0.1 || (r.peakPct >= 1 && r.buys === 0)));
+  /* extra — свой кошелёк меньше 0,1 %: рыбка или дрон, в медианы и счётчик «без цены входа» не входит */
+  const fish = enriched.filter((r) => r.pct < 1 && (r.pct >= 0.1 || r.extra) && r.e);
+  const mechs = enriched.filter((r) => !r.e && (r.pct >= 0.1 || r.extra || (r.peakPct >= 1 && r.buys === 0)));
   const unit = ST.unit, fmtE = (p) => (unit === "cap" ? fmtCap(p * sup) : price(p));
   /* Расстояние от рынка до цены входа: «+14», «−7», у самого рынка с десятой */
   const distTxt = (p) => {
@@ -1244,7 +1250,7 @@ function render() {
   const flock = (whale, list, key, gone = []) => {
     const box = el("div", "lm-bay-fish");
     /* отмеченные за период идут в стае первыми, чтобы не уйти в «ещё N»; дальше дельфины и по размеру */
-    const sorted = list.slice().sort((a, b) => !!b.marks?.[ST.hours] - !!a.marks?.[ST.hours] || (b.peakPct >= 1) - (a.peakPct >= 1) || b.pct - a.pct);
+    const sorted = list.slice().sort((a, b) => isMine(b.wallet) - isMine(a.wallet) || !!b.marks?.[ST.hours] - !!a.marks?.[ST.hours] || (b.peakPct >= 1) - (a.peakPct >= 1) || b.pct - a.pct);
     const open = ST.open.has(key);
     let budget = 2 * BAY_W;
     if (whale) {
@@ -1279,7 +1285,7 @@ function render() {
 
   const med = (a) => (a.length ? (a.length % 2 ? a[a.length >> 1] : (a[(a.length >> 1) - 1] + a[a.length >> 1]) / 2) : null);
   const medianW = med(ws.map((r) => r.e).sort((a, b) => a - b));
-  const medianM = med(fish.map((r) => r.e).sort((a, b) => a - b));
+  const medianM = med(fish.filter((r) => !r.extra).map((r) => r.e).sort((a, b) => a - b));
   const lines = [];
   if (rate > 0) lines.push({ p: rate, strict: false, cls: "mkt", text: fmtE(rate) + " · Рынок сейчас" });
   if (medianW != null) lines.push({ p: medianW, strict: true, cls: "med", text: fmtE(medianW) + " · Медиана китов" });
@@ -1407,9 +1413,9 @@ function render() {
 
   // механические хищники: цены входа нет, поэтому в лесенку не встают
   if (mechs.length) {
-    const held = mechs.filter((m) => m.remaining >= 0.2 * m.peak).reduce((a, m) => a + m.pct, 0);
-    const form = new Intl.PluralRules("ru-RU").select(mechs.length);
-    const jump = el("button", "lm-bay-nomech", "Без цены входа: " + mechs.length + " " + ({ one: "кошелёк", few: "кошелька" }[form] || "кошельков") + ", держат " + nf(1).format(held) + " % эмиссии ↓");
+    const counted = mechs.filter((m) => !m.extra), held = counted.filter((m) => m.remaining >= 0.2 * m.peak).reduce((a, m) => a + m.pct, 0);
+    const form = new Intl.PluralRules("ru-RU").select(counted.length);
+    const jump = el("button", "lm-bay-nomech", "Без цены входа: " + counted.length + " " + ({ one: "кошелёк", few: "кошелька" }[form] || "кошельков") + ", держат " + nf(1).format(held) + " % эмиссии ↓");
     jump.type = "button"; jump.onclick = () => $("#mech")?.scrollIntoView({ behavior: "smooth", block: "center" });
     main.appendChild(jump);
     const kindOf = (p) => (p >= 1 ? "shark" : p >= 0.3 ? "barracuda" : "drone");
@@ -1420,7 +1426,7 @@ function render() {
       if (!grp.length) continue;
       const row = el("div", "lm-bay-row");
       const f = el("div", "lm-bay-fish");
-      grp.sort((a, b) => (title === "вышли" ? b.peakPct - a.peakPct : b.pct - a.pct));
+      grp.sort((a, b) => isMine(b.wallet) - isMine(a.wallet) || (title === "вышли" ? b.peakPct - a.peakPct : b.pct - a.pct));
       const mkey = "mech-" + title, mopen = ST.open.has(mkey);
       for (const m of grp) findReg.push({ a: m.wallet, pct: m.pct, key: mkey, type: "механический хищник" });
       for (const m of mopen ? grp : grp.slice(0, 40)) {

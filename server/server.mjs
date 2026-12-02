@@ -115,7 +115,7 @@ createServer(async (req, res) => {
       return v ? json(res, 200, v) : json(res, 404, { error: "нет токена" });
     }
     if (u.pathname === "/api/bay") {
-      const v = await bayView(u.searchParams.get("key"), store);
+      const v = await bayView(u.searchParams.get("key"), store, (u.searchParams.get("addrs") || "").split(",").filter(Boolean));
       return v ? json(res, 200, v) : json(res, 404, { error: "нет токена" });
     }
     if (u.pathname === "/api/candles") {
