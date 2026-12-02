@@ -127,6 +127,8 @@
   .err { color:var(--sell); }
   /* круг «результат в токенах базы» в углу фигуры: сама фигура со своими тусклостью, свечением и наклоном не меняется */
   .lm-tc-w { position:relative; display:inline-block; padding:7px 6px 0 0; }
+  /* фигуру прячет фильтр или выбранная свеча (lm-bay-still на самой фигуре): круг, метка и подпись прячутся вместе с ней */
+  .lm-tc-w:has(> .lm-bay-still) { visibility:hidden; }
   .lm-tc { position:absolute; top:0; right:0; width:12px; height:12px; border-radius:50%; box-shadow:0 0 0 1.5px var(--bg-surface); background:conic-gradient(var(--buy) 0 var(--g), var(--sell) 0); pointer-events:none; z-index:3; }
   .lm-tc::after { content:""; position:absolute; inset:30%; border-radius:50%; background:var(--bg-surface); }
   .lm-tc-big { width:18px; height:18px; }
