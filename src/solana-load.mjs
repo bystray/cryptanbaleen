@@ -14,9 +14,14 @@ export const cachePath = (mint) => fileURLToPath(new URL(`../data/solana/${mint}
 export const sigsPath = (mint) => fileURLToPath(new URL(`../data/solana/${mint}.sigs.jsonl`, import.meta.url));
 const day = (sec) => new Date(sec * 1000).toISOString().slice(0, 16).replace("T", " ");
 
+/* BALEEN_SOL_RPC — свой (платный или кредитный) узел вместо официального; BALEEN_SOL_GAP_MS — пауза между запросами к нему */
+export const customRpc = () => process.env.BALEEN_SOL_RPC || null;
+
 export function makeSolana() {
   const stats = { official: 0, publicnode: 0, limited: 0, publicnodeEmpty: 0 };
-  let officialNext = 0, gap = 900;
+  const url = customRpc() || OFFICIAL;
+  const minGap = customRpc() ? Math.max(0, +process.env.BALEEN_SOL_GAP_MS || 40) : 900;
+  let officialNext = 0, gap = minGap;
   async function post(url, method, params) {
     const r = await fetch(url, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }), signal: AbortSignal.timeout(30000) });
     if (r.status === 429) { const e = new Error("429"); e.limited = true; throw e; }
@@ -32,8 +37,8 @@ export function makeSolana() {
       officialNext = Math.max(Date.now(), officialNext) + gap;
       if (wait > 0) await sleep(wait);
       stats.official++;
-      try { const res = await post(OFFICIAL, method, params); if (gap > 900) gap = Math.max(900, gap - 20); return res; }
-      catch (e) { last = e; if (e.limited) { stats.limited++; gap = Math.min(2500, gap + 150); await sleep(1500 * (i + 1)); } else await sleep(1000 * (i + 1)); }
+      try { const res = await post(url, method, params); if (gap > minGap) gap = Math.max(minGap, gap - 20); return res; }
+      catch (e) { last = e; if (e.limited) { stats.limited++; gap = Math.min(2500, Math.max(gap, 100) + 150); await sleep(1500 * (i + 1)); } else await sleep(1000 * (i + 1)); }
     }
     throw last;
   }
@@ -201,13 +206,13 @@ export async function listSignatures(sol, mint, { sinceSec = null, progress = nu
  * Докачивает историю токена. Возвращает {order, byId, missing, failed}. sinceSec — окно истории (секунды эпохи):
  * транзакции старше не нужны. progress — ход задачи (src/jobs.mjs): этапы signatures и transactions.
  */
-export async function loadHistory(mint, { log = () => {}, sinceSec = null, progress = nullProgress(), officialWorkers = 3 } = {}) {
+export async function loadHistory(mint, { log = () => {}, sinceSec = null, progress = nullProgress(), officialWorkers = customRpc() ? 8 : 3 } = {}) {
   mkdirSync(fileURLToPath(new URL("../data/solana/", import.meta.url)), { recursive: true });
   const sol = makeSolana();
   const all = await listSignatures(sol, mint, { sinceSec, progress });
   const good = all.filter((s) => !s.err);
   const cache = readCache(mint);
-  const todo = good.filter((s) => !cache.has(s.signature));
+  let todo = good.filter((s) => !cache.has(s.signature));
   log({ signatures: all.length, successful: good.length, cached: cache.size, to_load: todo.length });
   progress.start("transactions", { total: todo.length, note: cache.size ? "уже в кэше " + cache.size : null });
   const t0 = Date.now();
@@ -219,6 +224,29 @@ export async function loadHistory(mint, { log = () => {}, sinceSec = null, progr
     if (done % 100 === 0) log({ loaded: done, of: todo.length, min: +((Date.now() - t0) / 60000).toFixed(1), ...sol.stats });
     progress.set("transactions", { done, note: `быстрый узел ${viaFast}, официальный ${done - viaFast}, в очереди официального ${slow.length - j}` + (failed ? `, не удалось ${failed}` : "") });
   };
+  // 0) свой узел с getTransactionsForAddress (Helius): сто полных транзакций за запрос вместо одной; недогруженное доберут узлы ниже
+  if (customRpc() && todo.length > 200) {
+    const want = new Set(todo.map((s) => s.signature));
+    let token = null, bulk = 0;
+    try {
+      for (;;) {
+        progress.checkpoint();
+        const r = await sol.official("getTransactionsForAddress", [mint, { limit: 100, transactionDetails: "full", ...TX_OPTS, sortOrder: "asc",
+          filters: { status: "succeeded", ...(sinceSec != null ? { blockTime: { gte: sinceSec } } : {}) }, ...(token ? { paginationToken: token } : {}) }]);
+        for (const tx of r?.data ?? []) {
+          const sig = tx.transaction?.signatures?.[0];
+          if (sig && want.has(sig) && !cache.has(sig)) { save(sig, tx); bulk++; note(); }
+        }
+        token = r?.paginationToken;
+        if (!token || !r?.data?.length) break;
+      }
+    } catch (e) {
+      if (e.cancelled) throw e;
+      log({ bulk_error: String(e.message || e).slice(0, 120), loaded: bulk }); // дальше по одной транзакции, как обычно
+    }
+    log({ bulk: bulk });
+    todo = good.filter((s) => !cache.has(s.signature));
+  }
   // 1) быстрый узел: что отдаст (свежие и часть старых); пустой ответ уходит в очередь официального
   let i = 0;
   const fast = Array.from({ length: 4 }, async () => {
