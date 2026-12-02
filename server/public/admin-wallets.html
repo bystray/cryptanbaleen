@@ -116,6 +116,7 @@
 <script src="/token-id.js"></script>
 <script type="module">
 import { CATEGORIES, categoryName, categoryColor } from "/labels-core.js";
+import { openWalletModal } from "/wallet-modal.js";
 const $ = (s) => document.querySelector(s);
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
 const NET = {
@@ -259,6 +260,8 @@ function holdsOf(l, chains) {
     a.href = "/?t=" + encodeURIComponent(p.key) + "&w=" + encodeURIComponent(l.wallet);
     a.title = p.symbol + " · " + (p.held ? pctFmt(p.pct) + (p.value != null ? " · " + usd(p.value) : "") : "вышел") + (p.total != null && Math.abs(p.total) >= 0.005 ? " · итог " + signedUsd(p.total) : p.held ? "" : " · итога нет");
     a.setAttribute("aria-label", a.title);
+    /* клик открывает сделки кошелька в этом токене, как фигура в Заливе; с Ctrl, Cmd или средней кнопкой остаётся обычная ссылка */
+    a.addEventListener("click", (ev) => { if (ev.ctrlKey || ev.metaKey || ev.shiftKey || ev.button) return; ev.preventDefault(); openWalletModal({ key: p.key, address: l.wallet, opener: a }); });
     a.append(window.tokenIcon({ key: p.key, symbol: p.symbol, chain: p.chain }));
     holds.append(a);
   }
