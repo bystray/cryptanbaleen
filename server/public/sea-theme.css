@@ -1,7 +1,7 @@
 /* Тема новой страницы Bay (/bay/<токен>): переменные макета sea.html поверх bay.css. Только светлая тема.
    Логика и вёрстка Залива общие с боевой страницей (bay.css, bay-app.js), здесь только цвета, шрифты и шапка. */
 :root {
-  --bg: #eef2f4; --surface: #ffffff; --line: #d3dde4; --fg: #0c1b2a; --muted: #4f6476; --accent: #b86a00; --on-accent: #ffffff;
+  --bg: #eef2f4; --surface: #ffffff; --line: #d3dde4; --fg: #0c1b2a; --muted: #4f6476; --accent: #2f6bff; --on-accent: #ffffff;
   --up: #12865a; --down: #c43c3c;
   --font-display: "Space Grotesk", "Segoe UI", system-ui, sans-serif;
   --font-body: "Inter", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
