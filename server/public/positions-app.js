@@ -50,6 +50,7 @@ async function init() {
 
 async function load(key) {
   state.key = key; state.shown = 200;
+  try { localStorage.setItem("baleen-last-token", key); } catch { /* без запоминания */ }
   history.replaceState(null, "", POS.url(key));
   document.querySelectorAll(".tab").forEach((b) => b.setAttribute("aria-selected", b.dataset.k === key));
   state.data = await api("/api/token?key=" + key);

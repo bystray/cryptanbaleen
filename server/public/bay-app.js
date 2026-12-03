@@ -372,6 +372,7 @@ async function init() {
   load(ST.key || (list.find((t) => t.built) || {}).key);
 }
 async function load(key) {
+  try { localStorage.setItem("baleen-last-token", key); } catch { /* без запоминания */ }
   ST.key = key; ST.lblCat = null; ST.lblAll = false; ST.open.clear(); ST.hours = loadHours(key); ST.chartBar = null; chartCandles = null; chartKey = null; hideHover(); tradesCache.clear(); candleCache.clear(); findNode = null;
   history.replaceState(null, "", ROUTE.url(key, ST.onlyMine));
   const navpos = $("#navpos"); if (navpos) navpos.href = ROUTE.positions(key);

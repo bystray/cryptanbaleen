@@ -32,6 +32,8 @@ header.sea-top .tabs { flex: 1 0 100%; gap: 8px; }
 header.sea-top .tab { border-radius: 999px; padding: 5px 12px; background: var(--surface); border-color: var(--line); font-family: var(--font-body); }
 header.sea-top .tab:hover { border-color: var(--muted); }
 header.sea-top .tab[aria-selected="true"] { border-color: var(--accent); color: var(--accent); }
-.gt-btn { border-radius: 10px; }
+header.sea-top nav { order: 1; }
+header.sea-top .gt-btn { order: 2; margin-left: 0; border-radius: 10px; min-height: 36px; }
+header.sea-top .tabs { order: 3; }
 main { padding-top: 18px; }
 h1, h2, .lm-bay-hd h2 { font-family: var(--font-display); letter-spacing: -.01em; }

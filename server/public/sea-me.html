@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="claude:viewport-fit-sides" content="cover">
+<title>My wallets · Baleen</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500;700&family=Space+Grotesk:wght@500;600;700&display=swap">
+<link rel="stylesheet" href="/me.css">
+<link rel="stylesheet" href="/sea-theme.css">
+<script defer src="https://stats.baleen.fit/script.js" data-website-id="a442567a-f7a0-4e94-aed6-8eb7c16b5758"></script>
+</head>
+<body>
+<header class="sea-top">
+  <a class="brand" href="/sea.html" aria-label="Baleen sea chart">
+    <svg viewBox="0 0 32 32" fill="none" aria-hidden="true"><path d="M3 18c4-9 22-11 26-2-3 6-13 9-20 6" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/><path d="M9 20v4M13 21v4M17 21v4M21 20v4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+    Baleen
+  </a>
+  <nav aria-label="Sections"><a href="/sea.html">Chart</a><a href="/sea.html" id="navbay">Bay</a><a href="/sea.html" id="navpos">Positions</a><a href="#" class="on">My wallets</a></nav>
+</header>
+<main>
+  <section class="panel">
+    <h2>Your addresses</h2>
+    <p class="mute">Paste the public addresses of your wallets: from MetaMask, Rabby, Phantom, exchange wallets or any others. No signature needed: an address only highlights
+      your figures in the Bay in <span class="gold">gold</span> and adds up your positions. EVM (Robinhood Chain, Elysium) and Solana addresses work, up to 20.</p>
+    <p class="small" id="where"></p>
+    <textarea id="add" placeholder="0x… or a Solana address, one per line. A label may follow the address: 0x1234… main" spellcheck="false" autocomplete="off" aria-label="Wallet addresses"></textarea>
+    <div class="row"><button class="go" id="addBtn" type="button">Add</button><span class="msg" id="msg" role="status"></span></div>
+    <ul class="ws" id="list"></ul>
+  </section>
+  <section class="panel">
+    <h2>Where you are in the Bay</h2>
+    <p class="mute small">Balance and entry across all your addresses in each token. Average entry covers the part of the balance with a known purchase price.</p>
+    <div id="pos" class="tbl"><p class="mute">Loading…</p></div>
+  </section>
+</main>
+<script>
+/* из таблицы «Где вы в Bay» ссылка ведёт на /bay/<токен> со своими кошельками */
+/* Bay и Positions в меню ведут к последнему открытому токену */
+try { var last = localStorage.getItem("baleen-last-token"); if (last && /^[\w-]+$/.test(last)) { document.getElementById("navbay").href = "/bay/" + last; document.getElementById("navpos").href = "/bay/" + last + "/positions"; } } catch (e) {}
+window.ME_ROUTE = { bay: function (key) { return "/bay/" + encodeURIComponent(key) + "?mine=1"; } };
+</script>
+<script src="/gate.js"></script>
+<script type="module" src="/me-app.js"></script>
+</body>
+</html>

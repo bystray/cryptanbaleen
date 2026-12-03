@@ -262,8 +262,7 @@ footer .wrap { padding-block: 24px 36px; display: flex; flex-wrap: wrap; justify
     <svg viewBox="0 0 32 32" fill="none" aria-hidden="true"><path d="M3 18c4-9 22-11 26-2-3 6-13 9-20 6" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/><path d="M9 20v4M13 21v4M17 21v4M21 20v4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/><circle cx="23.5" cy="14.5" r="1.4" fill="currentColor"/></svg>
     Baleen
   </a>
-  <nav class="links" aria-label="Sections"><a href="#chart">Chart</a><a href="#fauna">Who lives here</a><a href="#seas">Pilot book</a><a href="#bayview" data-open="offrouter">A bay inside</a><a href="#access">Access</a></nav>
-  <a class="btn primary" href="#access">Connect wallet</a>
+  <nav class="links" aria-label="Sections"><a href="#chart">Chart</a><a href="#fauna">Who lives here</a><a href="#seas">Pilot book</a><a href="#bayview" data-open="offrouter">A bay inside</a><a href="#access">Access</a><a href="/me">My wallets</a></nav>
 </div></header>
 
 <main id="top">
@@ -373,7 +372,7 @@ footer .wrap { padding-block: 24px 36px; display: flex; flex-wrap: wrap; justify
           <li><svg viewBox="0 0 18 18" aria-hidden="true"><path d="M3 9.5l4 4 8-9" fill="none" stroke="currentColor" stroke-width="2"/></svg><span>Walk-back and manual refresh</span></li>
           <li><svg viewBox="0 0 18 18" aria-hidden="true"><path d="M3 9.5l4 4 8-9" fill="none" stroke="currentColor" stroke-width="2"/></svg><span>Private wallet labels</span></li>
         </ul>
-        <div class="ctas"><a class="btn primary" href="#access">Connect wallet</a><a class="btn" href="#access">Buy $SCORE</a></div>
+        <div class="ctas"><a class="btn primary" href="#access" data-connect="1">Connect wallet</a><a class="btn" href="#access">Buy $SCORE</a></div>
       </div>
     </div>
   </div></section>
@@ -381,6 +380,7 @@ footer .wrap { padding-block: 24px 36px; display: flex; flex-wrap: wrap; justify
 
 <footer><div class="wrap"><span>Baleen by Cryptan Club · baleen.fit</span><span>Public chain data · not financial advice</span></div></footer>
 
+<script src="/gate.js"></script>
 <script>
 (function () {
   "use strict";
@@ -894,6 +894,7 @@ footer .wrap { padding-block: 24px 36px; display: flex; flex-wrap: wrap; justify
   document.addEventListener("click", function (e) {
     var a = e.target.closest("[data-open]"); if (a && a.getAttribute("href") !== "#bayview") return; /* настоящие токены открываются своей страницей */
     if (a) { e.preventDefault(); openBay(a.getAttribute("data-open"), a.getAttribute("data-tab") === "pos"); return; }
+    var c = e.target.closest("[data-connect]"); if (c) { var g = document.querySelector(".gt-btn"); if (g) { e.preventDefault(); g.click(); } return; }
     var b = e.target.closest("[data-back]"); if (b) { e.preventDefault(); document.getElementById("chart").scrollIntoView({ behavior: "smooth" }); }
   });
 

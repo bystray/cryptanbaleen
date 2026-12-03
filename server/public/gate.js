@@ -45,7 +45,7 @@
   if (document.readyState !== "loading") mount();
   function mount() {
     if (btn.isConnected) return;
-    (document.querySelector("header") || document.body).appendChild(btn);
+    (document.querySelector("header .wrap") || document.querySelector("header") || document.body).appendChild(btn);
     document.body.appendChild(pop);
   }
 
