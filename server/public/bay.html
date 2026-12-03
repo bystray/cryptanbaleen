@@ -82,14 +82,16 @@
   .bay-fig.lk-rel { outline:2px dashed #e6b400; outline-offset:3px; border-radius:6px; }
   .upd { margin:6px 0; font-size:12px; color:var(--text-secondary); }
   /* плашка «Кошельков с остатком»: было → стало за период, по нажатию разбивка по группам */
-  .lm-chg { margin:8px 0; display:flex; flex-wrap:wrap; gap:8px 10px; align-items:flex-start; }
-  .lm-chip { display:inline-block; position:relative; min-width:200px; padding:8px 34px 8px 12px; border:1px solid var(--border); border-radius:14px; background:var(--surface-1); color:var(--text-primary); font:inherit; text-align:left; cursor:pointer; }
-  .lm-chip .v { display:block; font-size:21px; font-weight:700; font-variant-numeric:tabular-nums; } .lm-chip .lbl { display:block; font-size:12px; color:var(--text-secondary); line-height:1.6; }
-  .lm-chip .arr { position:absolute; top:8px; right:12px; font-size:12px; color:var(--text-muted); } .lm-chip:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
-  .lm-wall { display:inline-flex; align-items:center; align-self:stretch; min-width:0; padding:8px 28px 8px 14px; }
-  .lm-wl { position:relative; flex:none; width:90px; } .lm-wl i { position:absolute; left:0; width:90px; border-radius:1px; background:var(--text-muted); opacity:.6; }
+  .lm-chg { margin:0 0 8px; display:flex; flex-wrap:wrap; gap:8px 10px; align-items:flex-start; } .lm-chg:empty { display:none; }
+  .lm-chg-bar { position:sticky; top:calc(var(--hd-h,0px) + var(--flt-h,0px)); z-index:12; display:flex; gap:8px; align-items:stretch; margin:0 0 4px; padding:2px 0 6px; background:var(--bg-page); }
+  .lm-chg-bar .lm-chip { flex:0 1 auto; } .lm-chip svg.ic { flex:none; display:block; color:var(--text-secondary); }
+  .lm-chip { display:inline-flex; align-items:center; gap:8px; position:relative; min-width:0; padding:6px 26px 6px 10px; border:1px solid var(--border); border-radius:14px; background:var(--surface-1); color:var(--text-primary); font:inherit; text-align:left; cursor:pointer; }
+  .lm-chip .v { display:block; font-size:18px; font-weight:700; font-variant-numeric:tabular-nums; } .lm-chip .lbl { display:block; font-size:12px; color:var(--text-secondary); line-height:1.6; }
+  .lm-chip .arr { position:absolute; top:6px; right:8px; font-size:12px; color:var(--text-muted); } .lm-chip:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
+  .lm-wall { padding:6px 24px 6px 10px; }
+  .lm-wl { position:relative; flex:none; width:64px; } .lm-wl i { position:absolute; left:0; width:100%; border-radius:1px; background:var(--text-muted); opacity:.6; }
   .lm-wl i.med { background:#F2B705; opacity:1; } .lm-wl i.mid { background:#8B5CF6; opacity:1; } .lm-wl i.me { background:#378ADD; opacity:1; }
-  .lm-wl b { position:absolute; left:42px; width:7px; height:7px; border-radius:50%; background:#378ADD; box-shadow:0 0 0 1.5px var(--surface-1); z-index:1; }
+  .lm-wl b { position:absolute; left:calc(50% - 3px); width:7px; height:7px; border-radius:50%; background:#378ADD; box-shadow:0 0 0 1.5px var(--surface-1); z-index:1; }
   .lm-wall-lv { display:grid; grid-template-columns:14px 1fr auto auto; gap:2px 10px; align-items:center; max-width:520px; }
   .lm-wall-lv > i { width:12px; height:3px; border-radius:1px; } .lm-wall-lv > span:nth-child(3) { font-weight:600; color:var(--text-primary); font-variant-numeric:tabular-nums; }
   .lm-chg-panel { flex:1 0 100%; margin-top:0; padding:8px 12px; border:1px solid var(--border); border-radius:10px; background:var(--surface-1); font-size:12px; color:var(--text-secondary); overflow-x:auto; }
@@ -765,7 +767,7 @@ async function showHover(wallet, fig) {
   const upMore = el("div", "lm-bay-tr lm-bay-tr-more"), downMore = el("div", "lm-bay-tr lm-bay-tr-more");
   ov.append(upMore, downMore); list.appendChild(ov);
   const layout = () => {
-    const lr = list.getBoundingClientRect(), stick = Math.max($(".lm-bay-hd")?.getBoundingClientRect().bottom ?? 0, $(".lm-bay-flt")?.getBoundingClientRect().bottom ?? 0);
+    const lr = list.getBoundingClientRect(), stick = Math.max($(".lm-bay-hd")?.getBoundingClientRect().bottom ?? 0, $(".lm-bay-flt")?.getBoundingClientRect().bottom ?? 0, $(".lm-chg-bar")?.getBoundingClientRect().bottom ?? 0);
     const lo = Math.max(0, stick - lr.top + 6), hi = Math.min(lr.height, innerHeight - lr.top - 8);
     const slotsOf = (n) => Math.min(n, EDGE_MAX) + (n > EDGE_MAX ? 1 : 0);
     let above = [], below = [], su = 0, sd = 0;
@@ -823,12 +825,16 @@ function wireHover(wallet, fig) {
 /* группа: ключ, короткое название, граница доли эмиссии (на узком экране не показывается) */
 const GROUP_NAMES = [["whale", "Киты", ", от 1 %"], ["mid", "Средние", ", 0,1–1 %"], ["small", "Мелкие", ", меньше 0,1 %"]];
 const signed = (v) => (v > 0 ? "+" + v : v < 0 ? "−" + -v : "0");
+const IC_WALLET = '<svg class="ic" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 8V5a1 1 0 0 0-1-1H6a2 2 0 0 0 0 4h12a1 1 0 0 1 1 1v3m0 4v3a1 1 0 0 1-1 1H6a2 2 0 0 1-2-2V6"/><path d="M20 12v4h-4a2 2 0 0 1 0-4h4"/></svg>';
+const IC_TAG = '<svg class="ic" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7.5 7.5h.01"/><path d="M3 6v5.172a2 2 0 0 0 .586 1.414l7.71 7.71a2.41 2.41 0 0 0 3.408 0l5.592-5.592a2.41 2.41 0 0 0 0-3.408l-7.71-7.71A2 2 0 0 0 11.172 3H6a3 3 0 0 0-3 3z"/></svg>';
+function iconOf(svg) { const s = el("span"); s.style.display = "inline-flex"; s.innerHTML = svg; return s.firstChild; } // постоянная разметка значка, данных страницы в ней нет
 function changesChip(d) {
   const c = d.changes[ST.hours], per = hoursTxt(ST.hours);
-  const box = el("div", "lm-chg"), b = el("button", "lm-chip");
+  const bar = el("div", "lm-chg-bar"), box = el("div", "lm-chg"), b = el("button", "lm-chip");
   b.type = "button"; b.setAttribute("aria-expanded", String(ST.chgOpen));
+  b.title = "Кошельков с остатком за " + per + ": было " + c.was + ", стало " + c.now + ", +" + c.fresh + " новых, −" + c.exited + " вышло"; b.setAttribute("aria-label", b.title);
   const arr = el("span", "arr", ST.chgOpen ? "▴" : "▾"); arr.setAttribute("aria-hidden", "true");
-  b.append(el("span", "v", c.was + " → " + c.now), el("span", "lbl", "+" + c.fresh + " новых · −" + c.exited + " вышло"), el("span", "lbl", "Кошельков с остатком за " + per), arr);
+  b.append(iconOf(IC_WALLET), el("span", "v", c.was + " → " + c.now), arr);
   const panel = el("div", "lm-chg-panel"); panel.hidden = !ST.chgOpen;
   /* строка читается слева направо: было + новых − вышло ± переходы = стало */
   const table = el("table"), line = (tag, cells, cls) => { const tr = el("tr", cls); for (const v of cells) { const cell = el(tag); cell.append(...[v].flat().map((x) => (x instanceof Node ? x : String(x)))); tr.appendChild(cell); } return tr; };
@@ -843,8 +849,9 @@ function changesChip(d) {
     el("p", null, "Новые: купили " + c.freshBought + ", получили только переводом " + c.freshTransfer + "."),
     el("p", null, "Считаются все кошельки с остатком больше 1000 токенов, без пулов и адреса сжигания." + (c.unknown ? " Не посчитаны " + c.unknown + ": сохранённые 400 операций не достают до начала периода." : "")));
   b.onclick = () => { ST.chgOpen = !ST.chgOpen; panel.hidden = !ST.chgOpen; b.setAttribute("aria-expanded", String(ST.chgOpen)); arr.textContent = ST.chgOpen ? "▴" : "▾"; };
-  box.append(b, panel);
-  return box;
+  bar.appendChild(b); box.appendChild(panel);
+  const out = document.createDocumentFragment(); out.append(bar, box);
+  return out;
 }
 
 const NEW_TAG_MIN_W = 44;
@@ -1171,6 +1178,7 @@ function render() {
     flts.appendChild(b);
   }
   main.appendChild(flts);
+  { const setF = () => main.style.setProperty("--flt-h", flts.offsetHeight + "px"); setF(); new ResizeObserver(setF).observe(flts); }
   main.appendChild(circlesBar());
   const figure = (r, o) => {
     const fig = bayFigure({
@@ -1498,13 +1506,14 @@ function addCircles(box) {
 
 /* Плашка «Метки на схеме»: подписанные кошельки, которые есть на схеме за период. Строится после фигур: реестр findReg готов только тогда. */
 function labelsChip(main) {
-  const box = main.querySelector(".lm-chg"), list = labeledWallets(findReg, ST.labels, ST.key);
-  if (!box || !list.length) return;
+  const bar = main.querySelector(".lm-chg-bar"), box = main.querySelector(".lm-chg"), list = labeledWallets(findReg, ST.labels, ST.key);
+  if (!bar || !list.length) return;
   const counts = categoryCounts(list);
   if (ST.lblCat && !counts.some((c) => c[0] === ST.lblCat)) ST.lblCat = null;
   const chip = el("button", "lm-chip"), arr = el("span", "arr", ST.lblOpen ? "▴" : "▾");
   chip.type = "button"; chip.setAttribute("aria-expanded", String(ST.lblOpen)); arr.setAttribute("aria-hidden", "true");
-  chip.append(el("span", "v", String(list.length)), el("span", "lbl", categorySummary(counts)), el("span", "lbl", "Метки на схеме за " + hoursTxt(ST.hours)), arr);
+  chip.title = "Метки на схеме за " + hoursTxt(ST.hours) + ": " + categorySummary(counts); chip.setAttribute("aria-label", chip.title);
+  chip.append(iconOf(IC_TAG), el("span", "v", String(list.length)), arr);
   const panel = el("div", "lm-chg-panel"), msg = el("p", "lm-lbp-msg");
   panel.hidden = !ST.lblOpen;
   const cats = el("div", "lm-lbp-cats");
@@ -1532,16 +1541,16 @@ function labelsChip(main) {
   }
   panel.appendChild(msg);
   chip.onclick = () => { ST.lblOpen = !ST.lblOpen; panel.hidden = !ST.lblOpen; chip.setAttribute("aria-expanded", String(ST.lblOpen)); arr.textContent = ST.lblOpen ? "▴" : "▾"; };
-  box.querySelector(".lm-chip").after(chip);
+  bar.querySelector(".lm-chip:not(.lm-wall)").after(chip);
   box.appendChild(panel);
 }
 
 /* Плашка «стена китов»: мини-лесенка из cryptan.club. Серая линия на каждого кита от 1 % эмиссии (сверху вошли дороже), жёлтая медиана китов,
    фиолетовая медиана средних, точка рынок, синяя линия ваш вход. Текста на плашке нет: он в подсказке и в раскрытой панели. */
 function wallChip(main, { whales, rate, mine, medianW, medianM, fmtE }) {
-  const box = main.querySelector(".lm-chg"), w = wallOf(whales, { rate, mine, medianW, medianM });
-  if (!box || !w) return;
-  const rows = ladderRows(whales, mine), step = Math.max(2.2, Math.min(6, 64 / (rows.length + 1))), lw = step >= 4 ? 2 : 1;
+  const bar = main.querySelector(".lm-chg-bar"), box = main.querySelector(".lm-chg"), w = wallOf(whales, { rate, mine, medianW, medianM });
+  if (!bar || !w) return;
+  const rows = ladderRows(whales, mine), step = Math.max(1.4, Math.min(5, 38 / (rows.length + 1))), lw = step >= 4 ? 2 : 1;
   const ladder = el("div", "lm-wl"); ladder.style.height = Math.round((rows.length + 1) * step) + "px"; ladder.setAttribute("aria-hidden", "true");
   const line = (top, h, cls) => { const i = el("i", cls); i.style.top = top + "px"; i.style.height = h + "px"; ladder.appendChild(i); };
   rows.forEach((x, i) => line(i * step + step / 2 - lw / 2, x.me ? Math.max(lw, 2) : lw, x.me ? "me" : ""));
@@ -1561,7 +1570,7 @@ function wallChip(main, { whales, rate, mine, medianW, medianM, fmtE }) {
   panel.appendChild(lv);
   panel.appendChild(el("p", null, "Киты — кошельки от 1 % эмиссии с известной ценой входа. Чем больше эмиссии у китов, вошедших дороже рынка, тем плотнее стена на пути вверх: до своей цены входа они в минусе."));
   chip.onclick = () => { ST.wallOpen = !ST.wallOpen; panel.hidden = !ST.wallOpen; chip.setAttribute("aria-expanded", String(ST.wallOpen)); arr.textContent = ST.wallOpen ? "▴" : "▾"; };
-  [...box.querySelectorAll(":scope > .lm-chip")].pop().after(chip); // последней в ряду: после «N → M» и плашки меток, если она есть
+  bar.prepend(chip); // зебра идёт первой, затем кошельки и метки
   box.appendChild(panel);
 }
 
