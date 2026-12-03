@@ -148,13 +148,25 @@ h2 { font: 700 clamp(26px, 3.4vw, 36px)/1.1 var(--font-display); letter-spacing:
 .sec-lead { color: var(--muted); max-width: 62ch; margin: 0 0 24px; }
 
 /* inhabitants */
-.fauna { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); border: 1px solid var(--line); border-radius: 16px; overflow: hidden; }
-.fa { padding: 18px; border-right: 1px solid var(--line); border-bottom: 1px solid var(--line); display: flex; flex-direction: column; gap: 6px; }
-.fa .pic { height: 74px; display: flex; align-items: center; }
-.fa .pic img { max-height: 64px; width: auto; max-width: 100%; }
-.fa b { font: 600 17px var(--font-display); }
-.fa .rule { font: 500 12px var(--font-mono); color: var(--accent); }
+.fauna { border: 1px solid var(--line); border-radius: 16px; overflow: hidden; background: var(--surface); }
+.fa { display: grid; grid-template-columns: minmax(200px, 260px) minmax(0, 1fr); gap: 8px 28px; padding: 22px 22px 20px; border-bottom: 1px solid var(--line); }
+.fa:last-child { border-bottom: 0; }
+.fa b { display: block; font: 600 18px var(--font-display); }
+.fa .rule { display: block; margin: 2px 0 8px; font: 500 12px var(--font-mono); color: var(--accent); }
 .fa p { margin: 0; color: var(--muted); font-size: 14px; }
+.fa .moves { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 22px 26px; }
+.fa .mv { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; width: 150px; }
+.fa .mv .stage { min-height: 96px; width: 100%; display: flex; align-items: flex-end; padding: 18px 6px 4px; overflow: visible; }
+.fa .mv .stage.sm { min-height: 60px; }
+.fa .mv small { font: 400 12px/1.4 var(--font-body); color: var(--muted); }
+.fa .mv small b { display: block; font: 600 12px var(--font-mono); color: var(--fg); margin-bottom: 1px; }
+.bay-fig.lm-bay-ghost, .bay-fig.lm-bay-ghost * { animation-play-state: paused !important; }
+.lm-bay-gh { position: relative; display: inline-block; }
+.lm-bay-gh .bay-x { position: absolute; left: 20%; top: 14%; width: 60%; height: 72%; pointer-events: none; z-index: 3; overflow: visible; }
+.lm-bay-gh .bay-x line { stroke: var(--fg); stroke-opacity: .7; stroke-width: 2.4; stroke-linecap: round; vector-effect: non-scaling-stroke; }
+.lm-bay-gh-s .bay-x line { stroke-width: 1.6; }
+.lm-bay-gh-mv { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); font: 700 14px/1 system-ui, sans-serif; color: var(--fg); opacity: .75; pointer-events: none; z-index: 3; }
+@media (max-width: 760px) { .fa { grid-template-columns: minmax(0, 1fr); } .fa .mv { width: calc(50% - 14px); } }
 
 /* pilot book */
 .sea-block { border-top: 1px solid var(--line); padding-block: 18px; display: grid; grid-template-columns: 220px minmax(0, 1fr); gap: 12px 32px; }
@@ -166,7 +178,10 @@ h2 { font: 700 clamp(26px, 3.4vw, 36px)/1.1 var(--font-display); letter-spacing:
 .row { display: grid; grid-template-columns: minmax(160px, 1.4fr) repeat(3, minmax(70px, .6fr)) auto; align-items: center; gap: 12px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); scroll-margin-top: 90px; transition: border-color .2s; }
 .row:hover, .row:target { border-color: var(--c); }
 .tok { display: flex; align-items: center; gap: 10px; min-width: 0; }
-.ic { width: 34px; height: 34px; flex: none; border-radius: 50%; display: grid; place-items: center; font: 700 12px var(--font-mono); color: var(--c); border: 1.5px solid var(--c); background: color-mix(in srgb, var(--c) 10%, transparent); }
+.ti { width: 22px; height: 22px; border-radius: 50%; object-fit: cover; vertical-align: -6px; margin-right: 7px; background: var(--surface); }
+.lb .ti { width: 18px; height: 18px; vertical-align: -4px; margin-right: 5px; }
+.ic .ti { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; vertical-align: baseline; }
+.ic { position: relative; overflow: hidden; width: 34px; height: 34px; flex: none; border-radius: 50%; display: grid; place-items: center; font: 700 12px var(--font-mono); color: var(--c); border: 1.5px solid var(--c); background: color-mix(in srgb, var(--c) 10%, transparent); }
 .tok b { font: 700 15px var(--font-mono); display: block; }
 .tok small { color: var(--muted); font-size: 12px; }
 .num { font: 500 14px var(--font-mono); font-variant-numeric: tabular-nums; }
@@ -308,6 +323,67 @@ footer .wrap { padding-block: 24px 36px; display: flex; flex-wrap: wrap; justify
 
 <footer><div class="wrap"><span>Baleen by Cryptan Club · baleen.fit</span><span>Public chain data · not financial advice</span></div></footer>
 
+<script type="module">
+/* «Who lives in a bay»: те же живые фигуры, что в Заливе (bay-fig.js), каждая в своём состоянии и с подписью, что оно значит */
+document.documentElement.setAttribute("data-theme", "light"); /* фигуры светлого набора: на сайте только светлая тема */
+import { bayFigure } from "/bay-fig.js";
+const RATE = 1;
+const FAUNA = [
+  { name: "Whale", rule: "1% of supply or more", text: "Leads a row. Its school of fish entered at a price between this whale and the one above.", moves: [
+    { f: { whale: true, pct: 3.2, entry: 0.4, act: 0.7 }, t: "Swims strongly", d: "Entered below the market: in profit" },
+    { f: { whale: true, pct: 3.2, entry: 2.6, act: 0.7 }, t: "Dim and slow", d: "Entered above the market: in loss" },
+    { f: { whale: true, pct: 3.2, entry: 12, act: 0.3 }, t: "Almost still, belly up", d: "Entered far above the market" },
+    { f: { whale: true, pct: 3.2, entry: 0.8, act: 0.9, dir: { fountain: true, pitch: 0 } }, t: "Fountain", d: "Mostly bought in the period" },
+    { f: { whale: true, pct: 3.2, entry: 0.8, act: 0.9, dir: { pitch: 50 } }, t: "Nose down", d: "Mostly sold in the period" },
+    { f: { whale: true, pct: 3.2, entry: 0.8, act: 0 }, t: "Frozen", d: "No trades in the period" },
+    { f: { whale: true, pct: 3.2, entry: 0.8, act: 0, gone: true }, ghost: "x", t: "Faded, crossed out", d: "Left during the period: sold almost everything" },
+    { f: { whale: true, pct: 3.2, entry: 0.8, act: 0, gone: true }, ghost: "", t: "Faded", d: "Left during the period, a balance remains" },
+    { f: { whale: true, pct: 3.2, entry: 0.8, act: 0, gone: true }, ghost: "mv", t: "Faded, arrow", d: "Left by transfer to another wallet" } ] },
+  { name: "Dolphin", rule: "once a whale, now below 1%", text: "A former whale that sold down. Watch where it swims next.", moves: [
+    { f: { dolphin: true, pct: 0.6, entry: 0.6, act: 0.6 }, t: "Swims", d: "Holding after selling down" },
+    { f: { dolphin: true, pct: 0.6, entry: 0.6, act: 0.9, dir: { leap: true } }, t: "Leaps", d: "Buying again in the period" },
+    { f: { dolphin: true, pct: 0.6, entry: 0.6, act: 0.9, dir: { pitch: 25 } }, t: "Nose down", d: "Mostly sold in the period" },
+    { f: { dolphin: true, pct: 0.6, entry: 4, act: 0.4 }, t: "Dim and slow", d: "Entered above the market" } ] },
+  { name: "Fish", rule: "0.1% to 1% of supply", text: "Swims in the school under the whale whose entry price it shares.", moves: [
+    { f: { pct: 0.35, entry: 0.5, act: 0.8 }, t: "Quick tail", d: "Active: many trades in the period", sm: 1 },
+    { f: { pct: 0.35, entry: 2.5, act: 0.3 }, t: "Dim and slow", d: "Entered above the market", sm: 1 },
+    { f: { pct: 0.35, entry: 0.5, act: 0.8, dir: { pitch: 25 } }, t: "Nose down", d: "Mostly sold in the period", sm: 1 },
+    { f: { pct: 0.35, entry: 0.5, act: 0.8, dir: { pitch: -25 } }, t: "Nose up", d: "Mostly bought in the period", sm: 1 },
+    { f: { pct: 0.35, entry: 0.5, act: 0 }, t: "Frozen", d: "No trades in the period", sm: 1 },
+    { f: { pct: 0.35, entry: 0.5, act: 0, gone: true }, ghost: "x", t: "Faded, crossed out", d: "Left during the period: sold almost everything", sm: 1 } ] },
+  { name: "Machines", rule: "no buys on the pool", text: "Wallets that got tokens by transfer or from a contract: launch factories, lockers, airdrops.", moves: [
+    { f: { mech: "shark", pct: 3.2, entry: null, act: 0.6 }, t: "Shark", d: "Large: holds 1% or more" },
+    { f: { mech: "barracuda", pct: 0.6, entry: null, act: 0.6 }, t: "Barracuda", d: "Mid-size: 0.1% to 1%" },
+    { f: { mech: "drone", pct: 0.35, entry: null, act: 0.6 }, t: "Drone", d: "Small holder", sm: 1 },
+    { f: { mech: "shark", pct: 3.2, entry: null, act: 0, gone: true }, t: "Faded", d: "Already left: little remains against its peak" } ] }
+];
+const grid = document.getElementById("faunaGrid"); grid.textContent = "";
+let n = 0;
+for (const a of FAUNA) {
+  const row = document.createElement("div"); row.className = "fa";
+  const head = document.createElement("div"); head.innerHTML = "<b></b><span class=\"rule\"></span><p></p>";
+  head.querySelector("b").textContent = a.name; head.querySelector(".rule").textContent = a.rule; head.querySelector("p").textContent = a.text;
+  const moves = document.createElement("div"); moves.className = "moves";
+  for (const m of a.moves) {
+    const cell = document.createElement("div"); cell.className = "mv";
+    const stage = document.createElement("div"); stage.className = "stage" + (m.sm ? " sm" : "");
+    const fig = bayFigure({ tip: a.name, rate: RATE, index: n++, dir: null, ...m.f });
+    const pitch = m.f.dir && m.f.dir.pitch;   /* наклонённой фигуре нужно место сверху и снизу, как в Заливе */
+    if (pitch > 0) { const w = parseFloat(fig.style.width), h = parseFloat(fig.style.height), r = pitch * Math.PI / 180, room = Math.ceil((w * Math.sin(r) + h * Math.cos(r) - h) / 2) - 8; if (room > 0) fig.style.marginBlock = room + "px"; }
+    if (m.ghost == null) stage.appendChild(fig);
+    else {   /* ушедшие за период: бледная неподвижная фигура; крест — продал почти всё, стрелка — ушёл переводом */
+      fig.classList.add("lm-bay-ghost", "bay-gone");
+      const holder = document.createElement("div"); holder.className = "lm-bay-gh" + (m.f.whale ? "" : " lm-bay-gh-s"); holder.appendChild(fig);
+      if (m.ghost === "mv") { const ar = document.createElement("span"); ar.className = "lm-bay-gh-mv"; ar.textContent = "→"; ar.setAttribute("aria-hidden", "true"); holder.appendChild(ar); }
+      else if (m.ghost === "x") holder.insertAdjacentHTML("beforeend", '<svg class="bay-x" viewBox="0 0 10 10" preserveAspectRatio="none" aria-hidden="true"><line x1="0" y1="0" x2="10" y2="10"/><line x1="10" y1="0" x2="0" y2="10"/></svg>');
+      stage.appendChild(holder);
+    }
+    const cap = document.createElement("small"); const b = document.createElement("b"); b.textContent = m.t; cap.append(b, m.d);
+    cell.append(stage, cap); moves.appendChild(cell);
+  }
+  row.append(head, moves); grid.appendChild(row);
+}
+</script>
 <script src="/gate.js"></script>
 <script>
 (function () {
@@ -337,14 +413,9 @@ footer .wrap { padding-block: 24px 36px; display: flex; flex-wrap: wrap; justify
   var TOKENS = [];
   /* настоящий токен открывается своей страницей, выдуманный и демо-токены остаются в макете под картой */
   function bayHref(t, pos) { return "/bay/" + encodeURIComponent(t.key) + (pos ? "/positions" : ""); }
+  /* значок токена с сервера (/api/icon); нет значка или не загрузился — остаются инициалы или просто название */
+  function ticon(t) { return t.real ? '<img class="ti" alt="" loading="lazy" src="/api/icon?key=' + encodeURIComponent(t.key) + '" onerror="this.remove()">' : ""; }
   function fromApi(o) { return { real: true, key: o.key, sea: o.chain, sym: o.symbol, name: o.name, parent: null, holders: o.holders, whales: o.whales, dolphins: o.dolphins, fish: o.fish, mech: o.mech, d24: o.d24 }; }
-  var FAUNA = [
-    { img: "whale-body", name: "Whale", rule: "1% of supply or more", text: "Leads a row. Its school of fish entered at a price between this whale and the one above." },
-    { img: "dolphin", name: "Dolphin", rule: "once a whale, now below 1%", text: "A former whale that sold down. Watch where it swims next." },
-    { img: "fish", name: "Fish", rule: "0.1% to 1% of supply", text: "Swims in the school under the whale whose entry price it shares." },
-    { img: "mech-shark", name: "Machines", rule: "no buys on the pool", text: "Wallets that got tokens by transfer or from a contract: launch factories, lockers, airdrops." }
-  ];
-
   function el(tag, attrs, parent) { var e = document.createElementNS(NS, tag); for (var k in attrs) e.setAttribute(k, attrs[k]); if (parent) parent.appendChild(e); return e; }
   function isDark() { return false; } /* только светлая тема */
   function fig(name) { return "assets/img/bay/" + name + (isDark() ? "-dark" : "") + ".webp"; }
@@ -539,7 +610,7 @@ footer .wrap { padding-block: 24px 36px; display: flex; flex-wrap: wrap; justify
     if (n.token) {
       var t = n.token, p = n.level ? at(n, len * 0.8) : { x: n.mouth.x, y: n.mouth.y + 56 }, k = countDesc(n);
       n.mk = mk((n.level ? "lvl1" : "lvl0") + (t.isNew ? " new" : "") + (sel === n ? " sel" : ""), p.x, p.y,
-        '<span class="pin"></span><span class="lb">' + t.sym + "<small>" + t.name + "</small>" + (k ? "<em>fjord · " + k + " related</em>" : "") + "</span>",
+        '<span class="pin"></span><span class="lb">' + ticon(t) + t.sym + "<small>" + t.name + "</small>" + (k ? "<em>fjord · " + k + " related</em>" : "") + "</span>",
         t.sym + " bay in the " + s.name + " Sea", function () { open(n); });
       return;
     }
@@ -719,7 +790,7 @@ footer .wrap { padding-block: 24px 36px; display: flex; flex-wrap: wrap; justify
     var s = n.sea, t = n.token, h = '<button type="button" class="x" aria-label="Close">×</button>';
     if (t) {
       var k = countDesc(n), where = n.level ? "inside the " + n.parent.token.sym + " fjord" : "bay " + n.i + " on the " + s.name + " coast";
-      h += '<div class="t">' + t.sym + (t.isNew ? ' <span class="newtag">new</span>' : "") + '</div><div class="s">' + t.name + " · " + where + "</div>" +
+      h += '<div class="t">' + ticon(t) + t.sym + (t.isNew ? ' <span class="newtag">new</span>' : "") + '</div><div class="s">' + t.name + " · " + where + "</div>" +
         '<div class="who">' + [["whale-body", t.whales], ["dolphin", t.dolphins], ["fish", t.fish], ["mech-shark", t.mech]].map(function (p) { return '<figure><img alt="" data-f="' + p[0] + '" src="' + fig(p[0]) + '">' + p[1] + "</figure>"; }).join("") + "</div>" +
         '<div class="kv"><span>Holders</span><span>' + nf.format(t.holders) + '</span><span>24h</span><span class="' + (t.d24 == null ? "" : t.d24 >= 0 ? "up" : "down") + '">' + (t.d24 == null ? "–" : (t.d24 >= 0 ? "+" : "−") + Math.abs(t.d24).toFixed(1) + "%") + "</span></div>" +
         (k ? "<p>A fjord: " + k + " related token" + (k > 1 ? "s" : "") + " opened as smaller bays inside it.</p>" : "") +
@@ -756,7 +827,6 @@ footer .wrap { padding-block: 24px 36px; display: flex; flex-wrap: wrap; justify
   });
 
   // fauna legend and pilot book
-  document.getElementById("faunaGrid").innerHTML = FAUNA.map(function (f) { return '<div class="fa"><div class="pic"><img alt="' + f.name + '" data-f="' + f.img + '" src="' + fig(f.img) + '"></div><b>' + f.name + '</b><span class="rule">' + f.rule + "</span><p>" + f.text + "</p></div>"; }).join("");
   var book = document.getElementById("book");
   function renderBook() {
     var html = "";
@@ -764,7 +834,7 @@ footer .wrap { padding-block: 24px 36px; display: flex; flex-wrap: wrap; justify
       html += '<div class="sea-block" style="--c:var(' + s.cssVar + ')"><div class="sea-h"><div class="nm"><span class="sw"></span>' + s.name + ' Sea</div><div class="meta">' + s.meta + '</div><div class="meta">' + charted(s).length + ' bays charted · the coast runs on</div></div><div class="rows">';
       for (var i = 1; i <= s.top.length; i++) each(segNode(s, i), function (m) {
         var t = m.token;
-        html += '<div class="row slim' + (m.level ? " sub" : "") + '" id="bay-' + t.key + '"><div class="tok"><div class="ic">' + t.sym.slice(0, 2) + "</div><div><b>" + t.sym + (t.isNew ? ' <span class="newtag">new</span>' : "") + "</b><small>" + t.name + (m.level ? " · in the " + m.parent.token.sym + " fjord" : " · bay " + m.i) + "</small></div></div>" +
+        html += '<div class="row slim' + (m.level ? " sub" : "") + '" id="bay-' + t.key + '"><div class="tok"><div class="ic">' + t.sym.slice(0, 2) + ticon(t) + "</div><div><b>" + t.sym + (t.isNew ? ' <span class="newtag">new</span>' : "") + "</b><small>" + t.name + (m.level ? " · in the " + m.parent.token.sym + " fjord" : " · bay " + m.i) + "</small></div></div>" +
           '<div class="acts"><a class="btn primary" href="' + bayHref(t) + '">Bay</a><a class="btn" href="' + bayHref(t, true) + '">Positions</a></div></div>';
       });
       html += '<div class="row new"><p>The next new token charts bay ' + (s.top.length + 1) + " at the edge of the fog. A related token opens as a smaller bay inside its fjord.</p><a class=\"btn\" href=\"#access\">Chart one</a></div></div></div>";
