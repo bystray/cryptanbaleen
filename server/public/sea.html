@@ -4,38 +4,16 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500;700&family=Space+Grotesk:wght@500;600;700&display=swap">
 <style>
-/* Layout: an explorable night chart. Three big seas (chains); their shores are cut by coves (bays). Charted bays are tokens, lit and full of the Bay's own creatures; the rest sit under fog until someone charts them. Panning the chart scouts the fog. Below: pilot book, method, legend with the real figures, access. Dark-first. */
+/* Layout: an explorable sea chart. Three big seas (chains); their shores are cut by coves (bays). Charted bays are tokens, lit and full of the Bay's own creatures; the rest sit under fog until someone charts them. Panning the chart scouts the fog. Below: pilot book, method, legend with the real figures, access. Dark-first. */
 :root {
-  --bg: #07111d;
-  --land: #0b1724;
-  --land-dot: #1a2a3c;
-  --water-hi: #0f3555;
-  --water-lo: #0a2038;
-  --fog: #0d1a29;
-  --fog-hi: #1a2e46;
-  --surface: #0d1a29;
-  --line: #1d3047;
-  --fg: #e4edf6;
-  --muted: #8ea4bb;
-  --accent: #f5a524;
-  --on-accent: #1a1204;
-  --sea-rh: #3ddc97;
-  --sea-sol: #a98bff;
-  --sea-ely: #4fd1e0;
-  --up: #3ddc97; --down: #ff7a7a;
+  --bg: #eef2f4; --land: #e4eaee; --land-dot: #cdd6dd; --water-hi: #d3e6f1; --water-lo: #b5d2e3; --fog: #dfe6eb; --fog-hi: #eef2f5; --surface: #ffffff; --line: #d3dde4;
+  --fg: #0c1b2a; --muted: #4f6476; --accent: #b86a00; --on-accent: #ffffff;
+  --sea-rh: #12865a; --sea-sol: #6547d0; --sea-ely: #0a8293; --up: #12865a; --down: #c43c3c;
   --font-display: "Space Grotesk", "Segoe UI", system-ui, sans-serif;
   --font-body: "Inter", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
-  color-scheme: dark;
+  color-scheme: light;
 }
-@media (prefers-color-scheme: light) { :root:not([data-theme="dark"]) {
-  --bg: #eef2f4; --land: #e4eaee; --land-dot: #cdd6dd; --water-hi: #d3e6f1; --water-lo: #b5d2e3; --fog: #dfe6eb; --fog-hi: #eef2f5; --surface: #ffffff; --line: #d3dde4;
-  --fg: #0c1b2a; --muted: #4f6476; --accent: #b86a00; --on-accent: #ffffff;
-  --sea-rh: #12865a; --sea-sol: #6547d0; --sea-ely: #0a8293; --up: #12865a; --down: #c43c3c; color-scheme: light; } }
-:root[data-theme="light"] {
-  --bg: #eef2f4; --land: #e4eaee; --land-dot: #cdd6dd; --water-hi: #d3e6f1; --water-lo: #b5d2e3; --fog: #dfe6eb; --fog-hi: #eef2f5; --surface: #ffffff; --line: #d3dde4;
-  --fg: #0c1b2a; --muted: #4f6476; --accent: #b86a00; --on-accent: #ffffff;
-  --sea-rh: #12865a; --sea-sol: #6547d0; --sea-ely: #0a8293; --up: #12865a; --down: #c43c3c; color-scheme: light; }
 
 * { box-sizing: border-box; }
 body { background: var(--bg); color: var(--fg); font: 16px/1.55 var(--font-body); }
@@ -440,7 +418,7 @@ footer .wrap { padding-block: 24px 36px; display: flex; flex-wrap: wrap; justify
   ];
 
   function el(tag, attrs, parent) { var e = document.createElementNS(NS, tag); for (var k in attrs) e.setAttribute(k, attrs[k]); if (parent) parent.appendChild(e); return e; }
-  function isDark() { var t = document.documentElement.getAttribute("data-theme"); if (t) return t === "dark"; return !matchMedia("(prefers-color-scheme: light)").matches; }
+  function isDark() { return false; } /* только светлая тема */
   function fig(name) { return "assets/img/bay/" + name + (isDark() ? "-dark" : "") + ".webp"; }
   function tokenVar(n) { return getComputedStyle(document.documentElement).getPropertyValue(n).trim(); }
   function f1(v) { return v.toFixed(1); }
@@ -938,8 +916,6 @@ footer .wrap { padding-block: 24px 36px; display: flex; flex-wrap: wrap; justify
 
   // theme follow
   function retheme() { document.querySelectorAll("img[data-f]").forEach(function (im) { im.src = fig(im.dataset.f); }); fogTex = null; miniCache = null; R = null; apply(); }
-  matchMedia("(prefers-color-scheme: light)").addEventListener("change", retheme);
-  new MutationObserver(retheme).observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
 
   // chart the sample tokens in the order they were added
   function start(list) {

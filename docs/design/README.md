@@ -12,4 +12,4 @@ Branch `seas-design` holds the new site design, deployed to test.baleen.fit befo
 - Demo controls: "+ Chart a new token", "+10", and "Chart a related token here" in a bay's card. Tokens added this way vanish on reload.
 - Entering a bay opens the Bay view (whale ladder, as `bay.html`) and the Positions view (as `index.html`) under the chart as two tabs.
 - Planned routes: `/sea/<chain>`, `/bay/<token>`, `/bay/<token>/positions`; `bay.html?t=` and `/?t=` redirect there.
-- Style: Space Grotesk, Inter, JetBrains Mono; dark first; amber accent.
+- Style: Space Grotesk, Inter, JetBrains Mono; light theme only (no dark theme); amber accent.
