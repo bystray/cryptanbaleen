@@ -11,6 +11,7 @@ import { makeClient } from "../src/resolver.mjs";
 import { position, makeCtx } from "../src/position.mjs";
 import { makeRate, rateAt } from "../src/price.mjs";
 import { loadGateConfig, gateSecret, serviceKey, makeGate } from "../src/gate.mjs";
+import { makeLoginLog, makeMemoryLoginLog } from "../src/login-stats.mjs";
 import { makeWalletBook, makeMemoryBook, handleMyWallets, mineView, mineSummary } from "../src/my-wallets.mjs";
 import { makeLabelBook, makeMemoryLabelBook, handleLabels, handleLabelCounts, handleAdminWallets } from "../src/wallet-labels.mjs";
 
@@ -33,7 +34,9 @@ const jobs = makeJobs((key, { progress }) => refreshToken(key, { store, progress
 const adder = makeAdder((address, chain) => discover(address, { nets: loadConfig().nets, chain }), { journal, log: logJob });
 /* при чтении из Postgres настройки доступа берутся из базы (settings.gate и порог тарифа holder), иначе из config/gate.json */
 const gateRaw = (await store.gateConfig?.()) ?? root("config/gate.json");
-const gate = makeGate(loadGateConfig(gateRaw), { secret: gateSecret(root("data/gate-secret")), refreshKey: serviceKey(root("data/refresh-header")),
+/* журнал входов: в Postgres, без него — в памяти; сводка в разделе «Доступ» */
+const loginLog = (store.sql ?? store.pg?.sql) ? makeLoginLog(store.sql ?? store.pg?.sql) : makeMemoryLoginLog();
+const gate = makeGate(loadGateConfig(gateRaw), { onLogin: (e) => loginLog.record(e), secret: gateSecret(root("data/gate-secret")), refreshKey: serviceKey(root("data/refresh-header")),
   isPublic: (key) => findToken(key)?.public === true, admins: adminList(root("data/admin.json")) });
 /* расчёты прежнего процесса — прерванные; первые расчёты и поиск настроек продолжаются с места остановки */
 const admins = adminList(root("data/admin.json"));
@@ -43,7 +46,7 @@ async function access() {
   const sql = store.sql ?? store.pg?.sql;
   const tiers = sql ? await sql`select id, title, min_balance, token_slots from baleen.tiers order by position` : null;
   const users = sql ? (await sql`select count(*)::int as n from baleen.users`)[0].n : null;
-  return { gate: g, tiers, users, admins: [...admins()], source: typeof gateRaw === "string" ? "config/gate.json" : "база (settings.gate)" };
+  return { gate: g, tiers, users, logins: await loginLog.stats(), admins: [...admins()], source: typeof gateRaw === "string" ? "config/gate.json" : "база (settings.gate)" };
 }
 /* «Мои кошельки» вошедшего: в Postgres, без него — в памяти процесса */
 const pgSql = store.sql ?? store.pg?.sql;

@@ -7,6 +7,7 @@
 //      сверяет с заявленным, сжигает nonce и ставит cookie сессии (адрес и срок, подписаны HMAC).
 // Остаток читается balanceOf через RPC сети токена и перепроверяется не реже recheckMinutes, пока сессия жива.
 // Токен, сеть, порог и закрытые адреса API — в config/gate.json.
+// Каждый успешный вход сообщается в onLogin({ wallet, allowed, balance }) — это журнал для статистики подключений (src/login-stats.mjs).
 import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import { readFileSync, writeFileSync, existsSync, mkdirSync } from "node:fs";
 import { dirname } from "node:path";
@@ -89,7 +90,7 @@ export async function readJson(req, limit = 4096) {
  * Привратник. balanceOf(addr) → BigInt подменяется в тестах; now — часы.
  * handle(req, res, url) отвечает на /api/gate/*; check(req, path) решает, пускать ли на закрытый адрес.
  */
-export function makeGate(g, { secret, refreshKey = null, isPublic = () => false, admins = () => new Set(), balanceOf = rpcBalance(g.rpc, g.token), now = () => Date.now() } = {}) {
+export function makeGate(g, { secret, refreshKey = null, isPublic = () => false, admins = () => new Set(), balanceOf = rpcBalance(g.rpc, g.token), now = () => Date.now(), onLogin = null } = {}) {
   const isTimer = (req, path) => {
     if (!refreshKey || (path !== "/api/refresh" && path !== "/api/refresh-all")) return false;
     const a = Buffer.from(String(req.headers[SERVICE_HEADER] || "")), b = Buffer.from(refreshKey);
@@ -182,6 +183,8 @@ export function makeGate(g, { secret, refreshKey = null, isPublic = () => false,
         if (signer !== n.address) return send(res, 401, { ok: false, error: "подпись сделана другим кошельком" }), true;
         const st = await status(req, n.address, { fresh: true });
         const exp = now() + g.sessionHours * 3_600_000;
+        /* журнал входов не должен ломать вход: сбой записи только в лог */
+        try { await onLogin?.({ wallet: n.address, allowed: st.full, balance: st.held }); } catch (e) { console.error("журнал входов:", e.message || e); }
         return send(res, 200, { ok: true, ...st }, { "set-cookie": [cookie(req, SESSION, sign({ a: n.address, exp }), g.sessionHours * 3600), cookie(req, NONCE, "", 0)] }), true;
       }
       return send(res, 404, { error: "нет такого адреса" }), true;

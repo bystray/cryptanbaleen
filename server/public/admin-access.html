@@ -23,6 +23,42 @@ const num = (v) => Number(v).toLocaleString("ru-RU");
 function rows(card, list) {
   for (const [k, v] of list) { const r = el("div", "row"); r.append(el("span", "muted", k), el("span", null, v)); card.append(r); }
 }
+const when = (iso) => iso ? new Date(iso).toLocaleString("ru-RU", { day: "2-digit", month: "2-digit", year: "2-digit", hour: "2-digit", minute: "2-digit" }) : "—";
+const short = (w) => w.length > 12 ? w.slice(0, 6) + "…" + w.slice(-4) : w;
+/** Подключения: кто и когда входил подписью. Журнал ведётся с первого входа после обновления, прошлые входы не восстановить. */
+function connections(out, s) {
+  out.append(el("h2", null, "Подключения"));
+  const c = el("div", "card");
+  rows(c, [
+    ["Всего входов", num(s.logins) + (s.since ? " с " + when(s.since) : "")],
+    ["Уникальных кошельков", num(s.wallets)],
+    ["Новых кошельков: сутки / неделя / месяц", [s.newWallets.day, s.newWallets.week, s.newWallets.month].map(num).join(" / ")],
+    ["Заходили: сутки / неделя / месяц", [s.activeWallets.day, s.activeWallets.week, s.activeWallets.month].map(num).join(" / ")],
+    ["Входов с достаточным остатком", s.allowedShare == null ? "—" : Math.round(s.allowedShare * 100) + " %"],
+  ]);
+  out.append(c);
+  if (!s.logins) { out.append(el("p", "muted", "Входов пока нет: журнал начал вестись после обновления.")); return; }
+  out.append(el("h2", null, "Входы по дням (30 суток, UTC)"));
+  const max = Math.max(1, ...s.days.map((d) => d.logins)), chart = el("div");
+  chart.style.cssText = "display:flex;align-items:flex-end;gap:2px;height:80px";
+  for (const d of s.days) {
+    const b = el("div"); b.style.cssText = "flex:1;min-width:3px;background:var(--accent);border-radius:2px 2px 0 0;height:" + Math.max(d.logins ? 3 : 1, d.logins / max * 100) + "%;opacity:" + (d.logins ? 1 : .25);
+    b.title = d.day + ": входов " + d.logins + ", кошельков " + d.wallets;
+    chart.append(b);
+  }
+  out.append(chart);
+  out.append(el("h2", null, "Кошельки (по последнему входу)"));
+  const t = el("table", "tbl"), head = el("tr");
+  for (const h of ["Кошелёк", "Входов", "Первый вход", "Последний вход", "Остаток", "Тариф"]) head.append(el("th", null, h));
+  t.append(head);
+  for (const w of s.top) {
+    const tr = el("tr"), a = el("td"), code = el("code", null, short(w.wallet)); code.title = w.wallet; a.append(code);
+    tr.append(a, el("td", null, num(w.logins)), el("td", null, when(w.firstAt)), el("td", null, when(w.lastAt)),
+      el("td", null, (w.balance == null ? "—" : num(Math.round(w.balance))) + (w.allowed ? " ✓" : "")), el("td", null, [w.role === "admin" ? "админ" : "", w.tier ?? ""].filter(Boolean).join(" · ") || "—"));
+    t.append(tr);
+  }
+  out.append(t);
+}
 try {
   const r = await fetch("/api/admin/access");
   const d = await r.json();
@@ -56,6 +92,7 @@ try {
   c3.append(el("div", "muted", "Список в data/admin.json на сервере. Вы вошли как " + d.address));
   out.append(c3);
   if (d.users != null) out.append(el("p", "muted", "Пользователей в базе: " + d.users + ". Раздел «Пользователи» появится вместе со своими токенами."));
+  if (d.logins) connections(out, d.logins);
 } catch (e) {
   $("#msg").textContent = e.status === 401 || e.status === 403 ? "Войдите кошельком администратора на странице «Токены»." : "Не удалось загрузить: " + e.message;
 }

@@ -144,3 +144,40 @@ test("подпись не того текста, повтор nonce и подд�
     assert.equal((await h.call("/api/trades")).code, 401);
   } finally { h.close(); }
 });
+
+test("журнал входов: успешный вход пишется, провал подписи и сбой журнала вход не ломают", async () => {
+  const { makeMemoryLoginLog } = await import("../src/login-stats.mjs");
+  const log = makeMemoryLoginLog();
+  const g = loadGateConfig(cfgPath);
+  const dRich = key(11), dPoor = key(12);
+  const rich = addressOf(mul(G, dRich)), poor = addressOf(mul(G, dPoor));
+  let broken = false;
+  const gate = makeGate(g, { secret: "test", balanceOf: async (a) => (a === rich ? BigInt(g.threshold) * one(g) : 0n), onLogin: (e) => { if (broken) throw new Error("база недоступна"); return log.record(e); } });
+  const srv = createServer(async (req, res) => { if (!(await gate.handle(req, res, new URL(req.url, "http://x")))) { res.writeHead(404); res.end(); } });
+  await new Promise((r) => srv.listen(0, "127.0.0.1", r));
+  const base = `http://127.0.0.1:${srv.address().port}`;
+  const login = async (d, tamper) => {
+    const address = addressOf(mul(G, d));
+    const post = (p, body, cookie) => fetch(base + p, { method: "POST", headers: { "content-type": "application/json", ...(cookie ? { cookie } : {}) }, body: JSON.stringify(body) });
+    const n = await post("/api/gate/nonce", { address });
+    const cookie = n.headers.getSetCookie().map((c) => c.split(";")[0]).join("; "), m = (await n.json()).message;
+    return (await post("/api/gate/login", { address, signature: signHash(personalHash(tamper ? m + " " : m), d, key(99)) }, cookie)).status;
+  };
+  try {
+    assert.equal(await login(dRich), 200);
+    assert.equal(await login(dPoor), 200);
+    assert.equal(await login(dRich), 200);
+    assert.equal(await login(dPoor, true), 401, "чужая подпись не попадает в журнал");
+    broken = true;
+    assert.equal(await login(dRich), 200, "сбой журнала не мешает входу");
+    const s = await log.stats();
+    assert.equal(s.logins, 3);
+    assert.equal(s.wallets, 2);
+    assert.equal(s.allowedShare, 2 / 3);
+    assert.deepEqual(s.newWallets, { day: 2, week: 2, month: 2 });
+    assert.equal(s.days.length, 30);
+    assert.equal(s.days.at(-1).logins, 3);
+    assert.equal(s.top.find((w) => w.wallet === rich).logins, 2);
+    assert.equal(s.top.find((w) => w.wallet === poor).allowed, false);
+  } finally { srv.close(); }
+});
