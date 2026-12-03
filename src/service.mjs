@@ -8,7 +8,7 @@ import { openStore } from "./store.mjs";
 import { openPgStore, dualStore } from "./pg-store.mjs";
 import { nullProgress } from "./jobs.mjs";
 import { refreshSolana } from "./solana-service.mjs";
-import { PERIOD_HOURS, walletPeriod, addToTotals, markOf, emptyChanges } from "./changes.mjs";
+import { PERIOD_HOURS, DUST, walletPeriod, addToTotals, markOf, emptyChanges } from "./changes.mjs";
 import { ghostOf } from "./ghosts.mjs";
 import { candleDeals, actsOf, serviceKind } from "./candle.mjs";
 import { totalOf, traderOf } from "./traders.mjs";
@@ -203,14 +203,23 @@ export async function bayView(key, store, mineAddrs = []) {
   for (const r of all) { const a = JSON.parse(r.acts); if (a.length && a[a.length - 1][0] > asOf) asOf = a[a.length - 1][0]; }
   if (!asOf) asOf = Date.now();
   const changes = emptyChanges(), marks = new Map();
+  /* кто держал токен на начало каждого периода и кто держит сейчас (остаток больше пыли, как в changes): адреса один раз, периоды — номерами.
+     Нужен странице, чтобы посчитать «меток было → стало»: метки у каждого свои и сервер их не знает. */
+  const holders = { w: [], was: Object.fromEntries(PERIOD_HOURS.map((h) => [h, []])), now: Object.fromEntries(PERIOD_HOURS.map((h) => [h, []])) };
   const mine = new Set(mineAddrs.slice(0, 20).map(normAddr));
   for (const r of all) {
     if (DEAD.has(r.wallet)) { burned += r.remaining; continue; }
     /* новые и вышедшие считаются по всем кошелькам, а не только по фигурам Залива; пулы и кривая в позиции не попадают */
     const w = { balance: r.balance, trades: JSON.parse(r.trades), ntr: r.ntr };
+    let hi = -1;
+    const slot = () => (hi >= 0 ? hi : (hi = holders.w.push(r.wallet) - 1));
     for (const h of PERIOD_HOURS) {
       const p = walletPeriod(w, asOf - h * 3_600_000);
       addToTotals(changes[h], p, r.balance, t.supply);
+      if (p.before != null) {
+        if (p.before > DUST) holders.was[h].push(slot());
+        if (r.balance > DUST) holders.now[h].push(slot());
+      }
       const m = markOf(p, r.balance, t.supply);
       if (m) (marks.get(r.wallet) ?? marks.set(r.wallet, {}).get(r.wallet))[h] = m;
     }
@@ -274,7 +283,7 @@ export async function bayView(key, store, mineAddrs = []) {
     if (set.has(d)) links.push([w, d, tokens, n]);
   }
   return { key, symbol: t.symbol, name: t.name, address: t.address, supply: t.supply, built: true, cursor, price: last ? last.px : null, priceAt: last ? last.at : null,
-    asOf, changes, passers, chain: t.chain ?? "robinhood", updatedAt: await store.cursorAt(t.address), burnedPct: (burned / t.supply) * 100, hiddenN, hiddenPct, rows, ghosts, links };
+    asOf, changes, holders, passers, chain: t.chain ?? "robinhood", updatedAt: await store.cursorAt(t.address), burnedPct: (burned / t.supply) * 100, hiddenN, hiddenPct, rows, ghosts, links };
 }
 
 /** Связные кошельки: прямые контрагенты по переводам вне пула, с их текущей позицией. */

@@ -1507,13 +1507,17 @@ function addCircles(box) {
 /* Плашка «Метки на схеме»: подписанные кошельки, которые есть на схеме за период. Строится после фигур: реестр findReg готов только тогда. */
 function labelsChip(main) {
   const bar = main.querySelector(".lm-chg-bar"), box = main.querySelector(".lm-chg"), list = labeledWallets(findReg, ST.labels, ST.key);
-  if (!bar || !list.length) return;
+  /* меток было → стало: по всем, кто держал токен на начало периода и держит сейчас (вышедших считаем в «было»); метки у каждого свои, поэтому считает страница */
+  const hs = ST.data.holders, tagged = (ix) => new Set((ix ?? []).filter((i) => shownLabel(ST.labels, hs.w[i], ST.key)));
+  const wasT = hs && ST.labels?.signedIn ? tagged(hs.was[ST.hours]) : new Set(), nowT = hs && ST.labels?.signedIn ? tagged(hs.now[ST.hours]) : new Set();
+  const fresh = [...nowT].filter((i) => !wasT.has(i)).length, exited = [...wasT].filter((i) => !nowT.has(i)).length;
+  if (!bar || (!list.length && !wasT.size && !nowT.size)) return;
   const counts = categoryCounts(list);
   if (ST.lblCat && !counts.some((c) => c[0] === ST.lblCat)) ST.lblCat = null;
   const chip = el("button", "lm-chip"), arr = el("span", "arr", ST.lblOpen ? "▴" : "▾");
   chip.type = "button"; chip.setAttribute("aria-expanded", String(ST.lblOpen)); arr.setAttribute("aria-hidden", "true");
-  chip.title = "Метки на схеме за " + hoursTxt(ST.hours) + ": " + categorySummary(counts); chip.setAttribute("aria-label", chip.title);
-  chip.append(iconOf(IC_TAG), el("span", "v", String(list.length)), arr);
+  chip.title = "Меток за " + hoursTxt(ST.hours) + ": было " + wasT.size + ", стало " + nowT.size + ", +" + fresh + " новых, −" + exited + " вышло" + (counts.length ? ". На схеме: " + categorySummary(counts) : ""); chip.setAttribute("aria-label", chip.title);
+  chip.append(iconOf(IC_TAG), el("span", "v", wasT.size + " → " + nowT.size), arr);
   const panel = el("div", "lm-chg-panel"), msg = el("p", "lm-lbp-msg");
   panel.hidden = !ST.lblOpen;
   const cats = el("div", "lm-lbp-cats");
