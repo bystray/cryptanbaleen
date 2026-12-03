@@ -39,7 +39,7 @@ export async function seaView(store, tokens, { hidden = false } = {}) {
   for (const t of Object.values(tokens)) {
     if (!t.public && !hidden) continue;
     const built = (await store.cursor(t.address)) != null;
-    const item = { key: t.key, symbol: t.symbol, name: t.name, chain: t.chain ?? "robinhood", built };
+    const item = { key: t.key, symbol: t.symbol, name: t.name, address: t.address, chain: t.chain ?? "robinhood", built };
     if (built) {
       Object.assign(item, tallyPositions(await store.loadPositions(t.address), t.supply));
       item.d24 = dayChange(await store.getMeta(t.address, "ohlc"));

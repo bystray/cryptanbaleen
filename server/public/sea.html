@@ -133,9 +133,10 @@ h1 em { font-style: normal; color: var(--accent); }
 .card .s { color: var(--muted); font-size: 13px; }
 .card .kv { display: grid; grid-template-columns: 1fr auto; gap: 3px 12px; margin: 12px 0; font-size: 14px; font-variant-numeric: tabular-nums; }
 .card .kv span:nth-child(odd) { color: var(--muted); }
-.card .who { display: flex; gap: 10px; align-items: flex-end; margin: 6px 0 12px; }
-.card .who figure { margin: 0; text-align: center; font: 400 11px var(--font-mono); color: var(--muted); }
-.card .who img { display: block; height: 22px; width: auto; margin: 0 auto 2px; }
+.card .addr { all: unset; cursor: pointer; box-sizing: border-box; display: inline-flex; align-items: center; gap: 6px; min-height: 26px; margin: 8px 0 2px; padding: 2px 9px; border: 1px solid var(--line); border-radius: 8px; font: 500 12px var(--font-mono); color: var(--muted); }
+.card .addr:hover { color: var(--fg); border-color: var(--muted); }
+.card .addr:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.card .addr.done { color: var(--up); border-color: var(--up); }
 .card p { margin: 8px 0 12px; font-size: 14px; color: var(--muted); }
 .card .btn { width: 100%; }
 .card .btn + .btn { margin-top: 8px; }
@@ -415,7 +416,7 @@ for (const a of FAUNA) {
   function bayHref(t, pos) { return "/bay/" + encodeURIComponent(t.key) + (pos ? "/positions" : ""); }
   /* значок токена с сервера (/api/icon); нет значка или не загрузился — остаются инициалы или просто название */
   function ticon(t) { return t.real ? '<img class="ti" alt="" loading="lazy" src="/api/icon?key=' + encodeURIComponent(t.key) + '" onerror="this.remove()">' : ""; }
-  function fromApi(o) { return { real: true, key: o.key, sea: o.chain, sym: o.symbol, name: o.name, parent: null, holders: o.holders, whales: o.whales, dolphins: o.dolphins, fish: o.fish, mech: o.mech, d24: o.d24 }; }
+  function fromApi(o) { return { real: true, key: o.key, sea: o.chain, sym: o.symbol, name: o.name, address: o.address, parent: null, holders: o.holders, whales: o.whales, dolphins: o.dolphins, fish: o.fish, mech: o.mech, d24: o.d24 }; }
   function el(tag, attrs, parent) { var e = document.createElementNS(NS, tag); for (var k in attrs) e.setAttribute(k, attrs[k]); if (parent) parent.appendChild(e); return e; }
   function isDark() { return false; } /* только светлая тема */
   function fig(name) { return "assets/img/bay/" + name + (isDark() ? "-dark" : "") + ".webp"; }
@@ -791,7 +792,7 @@ for (const a of FAUNA) {
     if (t) {
       var k = countDesc(n), where = n.level ? "inside the " + n.parent.token.sym + " fjord" : "bay " + n.i + " on the " + s.name + " coast";
       h += '<div class="t">' + ticon(t) + t.sym + (t.isNew ? ' <span class="newtag">new</span>' : "") + '</div><div class="s">' + t.name + " · " + where + "</div>" +
-        '<div class="who">' + [["whale-body", t.whales], ["dolphin", t.dolphins], ["fish", t.fish], ["mech-shark", t.mech]].map(function (p) { return '<figure><img alt="" data-f="' + p[0] + '" src="' + fig(p[0]) + '">' + p[1] + "</figure>"; }).join("") + "</div>" +
+        (t.address ? '<button type="button" class="addr" data-copy="' + t.address + '" title="' + t.address + ' — click to copy" aria-label="Copy contract address ' + t.address + '"><span>' + t.address.slice(0, 6) + "…" + t.address.slice(-4) + '</span><svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" aria-hidden="true"><rect x="5.5" y="5.5" width="8.5" height="8.5" rx="1.5"/><path d="M10.5 3.5v-.5A1.5 1.5 0 0 0 9 1.5H3.5A1.5 1.5 0 0 0 2 3v5.5A1.5 1.5 0 0 0 3.5 10H4"/></svg></button>' : "") +
         '<div class="kv"><span>Holders</span><span>' + nf.format(t.holders) + '</span><span>24h</span><span class="' + (t.d24 == null ? "" : t.d24 >= 0 ? "up" : "down") + '">' + (t.d24 == null ? "–" : (t.d24 >= 0 ? "+" : "−") + Math.abs(t.d24).toFixed(1) + "%") + "</span></div>" +
         (k ? "<p>A fjord: " + k + " related token" + (k > 1 ? "s" : "") + " opened as smaller bays inside it.</p>" : "") +
         '<a class="btn primary" href="' + bayHref(t) + '">Enter the bay</a>';
@@ -802,6 +803,13 @@ for (const a of FAUNA) {
         '<a class="btn primary" href="#access">Chart a token</a>';
     }
     card.innerHTML = h; card.hidden = false;
+    var cp = card.querySelector("[data-copy]");
+    if (cp) cp.onclick = function () {
+      var a = cp.getAttribute("data-copy"), lab = cp.querySelector("span"), was = lab.textContent;
+      function done() { cp.classList.add("done"); lab.textContent = "Copied"; setTimeout(function () { cp.classList.remove("done"); lab.textContent = was; }, 1400); }
+      if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(a).then(done, function () { lab.textContent = a; });
+      else lab.textContent = a;
+    };
     card.querySelector(".x").onclick = function () { card.hidden = true; if (n.mk) { n.mk.classList.remove("sel"); n.mk.focus(); } sel = null; };
   }
 
