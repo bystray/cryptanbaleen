@@ -890,7 +890,10 @@ function markNew(fig, wallet, m) {
 }
 /* Одна метка на все мелкие отмеченные фигуры ряда, отдельно по видам: «✦ 18 ч» или «✦ 4 новых · 16 ч – 22 ч» */
 function smallTags(box) {
-  const found = [...box.querySelectorAll(".lm-bay-nw-s")];
+  /* метка считает только фигуры, оставшиеся на экране: скрытые фильтром или режимом «только мои» в счёт не идут, иначе метка висит без фигур */
+  const onlyMine = $("#main").classList.contains("lm-only-mine");
+  const shown = (w) => { const h = w.closest("[data-fw]"); return !(h && (h.classList.contains("lm-bay-still") || (onlyMine && !h.classList.contains("lm-mine-w")))); };
+  const found = [...box.querySelectorAll(".lm-bay-nw-s")].filter(shown);
   for (const kind of ["new", "in", "whale"]) {
     const same = found.filter((w) => w.dataset.kind === kind);
     if (!same.length) continue;
