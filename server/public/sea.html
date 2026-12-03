@@ -140,57 +140,6 @@ h1 em { font-style: normal; color: var(--accent); }
 .card .btn + .btn { margin-top: 8px; }
 .row.sub { margin-left: 28px; border-style: dashed; }
 
-/* bay view: the existing Bay and Positions pages, inside the chart's shell */
-#bayview { padding-block: 28px 0; scroll-margin-top: 70px; }
-.crumb { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font: 500 13px var(--font-mono); color: var(--muted); }
-.crumb a { color: var(--muted); text-decoration: none; } .crumb a:hover { color: var(--fg); }
-.crumb .sw { width: 9px; height: 9px; border-radius: 50%; background: var(--c); }
-.bv-head { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 18px; margin: 12px 0 16px; }
-.bv-head h2 { margin: 0; font-size: clamp(26px, 3vw, 34px); }
-.bv-head .addr { font: 400 12px var(--font-mono); color: var(--muted); border: 1px solid var(--line); border-radius: 8px; padding: 3px 8px; }
-.tabs { display: inline-flex; border: 1px solid var(--line); border-radius: 12px; padding: 3px; background: var(--surface); margin-left: auto; }
-.tabs button { min-height: 38px; padding: 0 16px; border: 0; border-radius: 9px; background: none; color: var(--muted); font: 600 14px var(--font-body); cursor: pointer; }
-.tabs button[aria-selected="true"] { background: color-mix(in srgb, var(--c) 18%, var(--surface)); color: var(--fg); }
-.panel { border: 1px solid var(--line); border-radius: 16px; background: var(--surface); }
-.tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin-bottom: 12px; }
-.tile { border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; background: var(--surface); min-width: 0; }
-.tile .k { font-size: 12px; color: var(--muted); }
-.tile .v { font: 600 20px var(--font-mono); font-variant-numeric: tabular-nums; margin-top: 2px; }
-.tile .s { font-size: 12px; color: var(--muted); }
-.tile.cnt { display: flex; align-items: center; gap: 10px; }
-.tile.cnt img { height: 22px; width: auto; }
-.seg { display: inline-flex; gap: 2px; border: 1px solid var(--line); border-radius: 10px; padding: 2px; }
-.seg button { min-height: 32px; padding: 0 10px; border: 0; border-radius: 8px; background: none; color: var(--muted); font: 500 12px var(--font-mono); cursor: pointer; }
-.seg button[aria-pressed="true"] { background: color-mix(in srgb, var(--accent) 18%, transparent); color: var(--fg); }
-.bar-tools { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 12px; }
-.ladder { overflow-x: auto; }
-.lad { min-width: 640px; }
-.lrow { display: grid; grid-template-columns: 120px 90px minmax(0, 1fr); align-items: center; gap: 12px; padding: 8px 14px; border-top: 1px solid var(--line); }
-.lrow:first-child { border-top: 0; }
-.lrow .e { font: 600 14px var(--font-mono); } .lrow .e small, .lrow .m small { display: block; font: 400 11px var(--font-body); color: var(--muted); }
-.lrow .m { font: 500 13px var(--font-mono); }
-.school { display: flex; align-items: center; gap: 4px; flex-wrap: nowrap; overflow: hidden; }
-.school .wh { position: relative; flex: none; }
-.school .wh img { display: block; height: auto; }
-.school .wh i { position: absolute; left: 6%; right: 6%; bottom: -5px; height: 3px; border-radius: 2px; background: var(--res); opacity: .85; }
-.school .fi { height: 14px; width: auto; flex: none; }
-.school .do { height: 22px; width: auto; flex: none; }
-.lline { display: flex; align-items: center; gap: 10px; padding: 4px 14px; font: 500 12px var(--font-mono); color: var(--lc); background: color-mix(in srgb, var(--lc) 8%, transparent); border-top: 1px solid var(--line); }
-.lline::after { content: ""; flex: 1; height: 2px; background: var(--lc); border-radius: 1px; }
-.hist { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 8px; align-items: end; height: 150px; padding: 14px; }
-.hist div { display: flex; flex-direction: column; justify-content: flex-end; align-items: center; height: 100%; font: 500 12px var(--font-mono); gap: 4px; }
-.hist b { display: block; width: 100%; border-radius: 6px 6px 0 0; min-height: 2px; background: var(--hc); }
-.hist span { font: 400 11px var(--font-body); color: var(--muted); text-align: center; }
-.tbl { overflow-x: auto; margin-top: 12px; }
-table { width: 100%; border-collapse: collapse; font: 13px var(--font-mono); font-variant-numeric: tabular-nums; min-width: 760px; }
-th, td { padding: 9px 12px; text-align: right; border-bottom: 1px solid var(--line); white-space: nowrap; }
-th { color: var(--muted); font: 600 12px var(--font-body); }
-th:nth-child(-n+2), td:nth-child(-n+2) { text-align: left; }
-.bv-note { font: 400 12px var(--font-mono); color: var(--muted); margin: 10px 0 0; }
-.howto { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin-top: 18px; }
-.howto div { border: 1px dashed var(--line); border-radius: 12px; padding: 12px 14px; font-size: 14px; color: var(--muted); }
-.howto b { display: block; color: var(--fg); font: 600 14px var(--font-mono); margin-bottom: 2px; }
-@media (max-width: 760px) { .howto { grid-template-columns: minmax(0, 1fr); } .tabs { margin-left: 0; } }
 @media (prefers-reduced-motion: reduce) { .cr, #geo .route.fresh { animation: none; } }
 
 section { padding-block: 64px 0; }
@@ -262,7 +211,7 @@ footer .wrap { padding-block: 24px 36px; display: flex; flex-wrap: wrap; justify
     <svg viewBox="0 0 32 32" fill="none" aria-hidden="true"><path d="M3 18c4-9 22-11 26-2-3 6-13 9-20 6" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/><path d="M9 20v4M13 21v4M17 21v4M21 20v4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/><circle cx="23.5" cy="14.5" r="1.4" fill="currentColor"/></svg>
     Baleen
   </a>
-  <nav class="links" aria-label="Sections"><a href="#chart">Chart</a><a href="#fauna">Who lives here</a><a href="#seas">Pilot book</a><a href="#bayview" data-open="offrouter">A bay inside</a><a href="#access">Access</a><a href="/me">My wallets</a></nav>
+  <nav class="links" aria-label="Sections"><a href="#chart">Chart</a><a href="#fauna">Who lives here</a><a href="#seas">Pilot book</a><a href="#access">Access</a><a href="/me">My wallets</a></nav>
 </div></header>
 
 <main id="top">
@@ -290,31 +239,9 @@ footer .wrap { padding-block: 24px 36px; display: flex; flex-wrap: wrap; justify
       <div class="hint" id="hint">Drag to sail along the coast · pinch, Ctrl+wheel or +/− to zoom: the shore grows finer detail</div>
       <div class="card" id="card" hidden></div>
     </div>
-    <div class="note"><span>Each new token charts the next bay at the edge of the fog · related tokens open inside a fjord · the coast has no end</span><span class="sample">Live figures from baleen.fit · tokens charted with the demo buttons vanish on reload</span></div>
+    <div class="note"><span>Each new token charts the next bay at the edge of the fog · related tokens open inside a fjord · the coast has no end</span><span class="sample">Live figures from baleen.fit</span></div>
   </div>
 
-
-  <section id="bayview" hidden><div class="wrap">
-    <div class="crumb" id="bvCrumb"></div>
-    <div class="bv-head"><h2 id="bvTitle"></h2><span class="addr" id="bvAddr"></span>
-      <div class="tabs" role="tablist" aria-label="Bay views"><button type="button" role="tab" id="tabBay" aria-selected="true">Bay</button><button type="button" role="tab" id="tabPos" aria-selected="false">Positions</button></div></div>
-    <div id="bvBay" role="tabpanel" aria-labelledby="tabBay">
-      <div class="bar-tools"><div class="seg" id="bvPeriod"></div><span class="bv-note" style="margin:0">Last trade 12/03, 3:09 PM · updated 3:10 PM</span></div>
-      <div class="tiles" id="bvTiles"></div>
-      <div class="panel ladder"><div class="lad" id="bvLadder"></div></div>
-    </div>
-    <div id="bvPos" role="tabpanel" aria-labelledby="tabPos" hidden>
-      <div class="tiles" id="pvTiles"></div>
-      <div class="panel"><div class="eyebrow" style="padding:14px 14px 0">Share of tokens by position, price now vs entry</div><div class="hist" id="pvHist"></div></div>
-      <div class="panel tbl"><table><thead><tr><th>#</th><th>Wallet</th><th>Holds</th><th>% of supply</th><th>Entry</th><th>Invested</th><th>Now</th><th>Result</th><th>Realized</th><th>Lots</th></tr></thead><tbody id="pvRows"></tbody></table></div>
-    </div>
-    <p class="bv-note" id="bvNote"></p>
-    <div class="howto">
-      <div><b>/sea/robinhood</b>The chart with one sea open. Sea tabs switch the URL.</div>
-      <div><b>/bay/offrouter</b>The Bay view of a token under the chart, with the same figures and rows as bay.html today.</div>
-      <div><b>/bay/offrouter/positions</b>The holder table from index.html, now the second tab of the bay.</div>
-    </div>
-  </div></section>
 
   <section id="fauna"><div class="wrap">
     <div class="eyebrow">Who lives in a bay</div>
@@ -408,7 +335,7 @@ footer .wrap { padding-block: 24px 36px; display: flex; flex-wrap: wrap; justify
   ].map(sample);
   var TOKENS = [];
   /* настоящий токен открывается своей страницей, выдуманный и демо-токены остаются в макете под картой */
-  function bayHref(t, pos) { return !t.real ? "#bayview" : "/bay/" + encodeURIComponent(t.key) + (pos ? "/positions" : ""); }
+  function bayHref(t, pos) { return "/bay/" + encodeURIComponent(t.key) + (pos ? "/positions" : ""); }
   function fromApi(o) { return { real: true, key: o.key, sea: o.chain, sym: o.symbol, name: o.name, parent: null, holders: o.holders, whales: o.whales, dolphins: o.dolphins, fish: o.fish, mech: o.mech, d24: o.d24 }; }
   var FAUNA = [
     { img: "whale-body", name: "Whale", rule: "1% of supply or more", text: "Leads a row. Its school of fish entered at a price between this whale and the one above." },
@@ -760,8 +687,6 @@ footer .wrap { padding-block: 24px 36px; display: flex; flex-wrap: wrap; justify
   var chips = document.getElementById("seaChips");
   SEAS.forEach(function (s) { var b = document.createElement("button"); b.type = "button"; b.className = "chip"; b.style.setProperty("--c", "var(" + s.cssVar + ")"); b.setAttribute("data-k", s.key); b.setAttribute("aria-pressed", "false"); b.innerHTML = "<i></i>" + s.name; b.onclick = function () { selectSea(s); }; chips.appendChild(b); });
   var st = document.createElement("div"); st.className = "chip stat"; chips.appendChild(st);
-  var addB = document.createElement("button"); addB.type = "button"; addB.className = "chip add"; addB.textContent = "+ Chart a new token"; addB.onclick = function () { addNew(1); }; chips.appendChild(addB);
-  var add10 = document.createElement("button"); add10.type = "button"; add10.className = "chip add"; add10.textContent = "+10"; add10.setAttribute("aria-label", "Chart ten new tokens"); add10.onclick = function () { addNew(10); }; chips.appendChild(add10);
   function updStat() {
     var s = act, all = charted(s), fj = all.filter(function (n) { return n.children.length; }).length, sp = 0;
     for (var k in s.spotted) if (+k > s.top.length) sp++;
@@ -797,7 +722,7 @@ footer .wrap { padding-block: 24px 36px; display: flex; flex-wrap: wrap; justify
         '<div class="who">' + [["whale-body", t.whales], ["dolphin", t.dolphins], ["fish", t.fish], ["mech-shark", t.mech]].map(function (p) { return '<figure><img alt="" data-f="' + p[0] + '" src="' + fig(p[0]) + '">' + p[1] + "</figure>"; }).join("") + "</div>" +
         '<div class="kv"><span>Holders</span><span>' + nf.format(t.holders) + '</span><span>24h</span><span class="' + (t.d24 == null ? "" : t.d24 >= 0 ? "up" : "down") + '">' + (t.d24 == null ? "–" : (t.d24 >= 0 ? "+" : "−") + Math.abs(t.d24).toFixed(1) + "%") + "</span></div>" +
         (k ? "<p>A fjord: " + k + " related token" + (k > 1 ? "s" : "") + " opened as smaller bays inside it.</p>" : "") +
-        '<a class="btn primary" href="' + bayHref(t) + '" data-open="' + t.key + '">Enter the bay</a><button type="button" class="btn" data-related="1">Chart a related token here</button>';
+        '<a class="btn primary" href="' + bayHref(t) + '">Enter the bay</a>';
     } else {
       var ahead = n.i - s.top.length;
       h += '<div class="t">Uncharted bay</div><div class="s">' + s.name + " coast · bay " + n.i + "</div>" +
@@ -806,33 +731,11 @@ footer .wrap { padding-block: 24px 36px; display: flex; flex-wrap: wrap; justify
     }
     card.innerHTML = h; card.hidden = false;
     card.querySelector(".x").onclick = function () { card.hidden = true; if (n.mk) { n.mk.classList.remove("sel"); n.mk.focus(); } sel = null; };
-    var rb = card.querySelector("[data-related]"); if (rb) rb.onclick = function () { addRelated(n); };
   }
 
   // ---------- charting ----------
-  var SYL = ["ka", "ro", "mi", "zu", "fel", "tor", "vy", "nax", "lo", "quin", "shi", "bel", "dra", "pum", "or", "tek", "sa", "lun"], demoR = rng(777), demoN = 0;
-  function pick() { return SYL[Math.floor(demoR() * SYL.length)]; }
-  function fakeToken(s, parent) {
-    var nm = pick() + pick() + (demoR() > 0.5 ? pick() : ""); nm = nm.charAt(0).toUpperCase() + nm.slice(1); demoN++;
-    var t = sample(["demo" + demoN, s.key, nm.toUpperCase().slice(0, 4 + Math.floor(demoR() * 3)), nm, parent || null], 200 + demoN);
-    t.isNew = true; TOKENS.push(t); return t;
-  }
   function chartTop(s, t) { s.top.push(t); var n = segNode(s, s.top.length); n.kind = "bay"; n.token = t; s.byKey[t.key] = n; delete s.spotted[n.i]; s.ver++; return n; }
   function chartChild(p, t) { var n = addChild(p, t); p.sea.byKey[t.key] = n; p.sea.ver++; return n; }
-  function addNew(count) {
-    var s = act, from = segNode(s, s.top.length).mouth.x, nodes = [], n;
-    for (var k = 0; k < count; k++) { n = chartTop(s, fakeToken(s)); nodes.push(n); }
-    s.fresh = { t0: performance.now() + 300, routeFrom: from, nodes: nodes }; card.hidden = true; sel = null;
-    renderBook(); updStat();
-    var a = nodes[0].mouth.x, b = n.mouth.x;
-    flyTo((a + b) / 2, n.mouth.y - 40, count > 1 ? Math.min(0.5, ex.clientWidth * 0.85 / (b - a + 900)) : Math.max(z, 0.55), 900);
-  }
-  function addRelated(p) {
-    var s = p.sea, n = chartChild(p, fakeToken(s, p.token.key));
-    s.fresh = { t0: performance.now() + 300, routeFrom: null, nodes: [n] }; card.hidden = true; sel = null;
-    renderBook(); updStat();
-    var q = at(n, inletLen(n) * 0.6); flyTo(q.x, q.y, Math.max(z, 0.9), 800);
-  }
   function selectSea(s) {
     act = s; R = null; sel = null; lastScout = null; miniCache = null; card.hidden = true;
     chips.querySelectorAll("button[data-k]").forEach(function (b) { b.setAttribute("aria-pressed", String(b.getAttribute("data-k") === s.key)); });
@@ -847,55 +750,8 @@ footer .wrap { padding-block: 24px 36px; display: flex; flex-wrap: wrap; justify
     "market", [182.63, -3.7, 3.59, 19, 0, 2], [144.45, -24, 8.39, 44.2, 1, 10], [117.02, -38, 2.58, 13.6, 0, 4], [100.62, -47, 2.35, 12.4, 0, 1], [77.07, -59, 5.02, 26.5, 0, 2],
     "median", [43.34, -77, 10.28, 54.2, 0, 12], [31.7, -83, 8.71, 45.9, 0, 9]
   ];
-  var bv = document.getElementById("bayview"), bvToken = null;
-  function money(k) { return "$" + k.toFixed(2) + " K"; }
-  function renderBay(t, c) {
-    var sea = c.sea;
-    bv.style.setProperty("--c", "var(" + sea.cssVar + ")");
-    document.getElementById("bvCrumb").innerHTML = '<a href="#chart" data-back="1">The chart</a> › <span class="sw"></span><a href="#chart" data-back="1">' + sea.name + " Sea</a> › <span>" + t.sym + "</span>";
-    document.getElementById("bvTitle").textContent = "Bay " + t.sym;
-    document.getElementById("bvAddr").textContent = t.name;
-    document.getElementById("bvPeriod").innerHTML = ["15 min", "1 h", "3 h", "24 h", "3 d", "14 d"].map(function (p) { return '<button type="button" aria-pressed="' + (p === "1 h") + '">' + p + "</button>"; }).join("");
-    document.getElementById("bvTiles").innerHTML =
-      '<div class="tile"><div class="k">Market cap now</div><div class="v">$189.56 K</div><div class="s">whale median $77.07 K</div></div>' +
-      '<div class="tile"><div class="k">Wallets with balance</div><div class="v">338 → 331</div><div class="s">over the last hour</div></div>' +
-      [["whale-body", 9, "whales"], ["dolphin", 8, "dolphins"], ["mech-shark", 0, "machines"], ["fish", 134, "fish"]].map(function (q) { return '<div class="tile cnt"><img alt="" data-f="' + q[0] + '" src="' + fig(q[0]) + '"><div><div class="v">' + q[1] + '</div><div class="s">' + q[2] + "</div></div></div>"; }).join("");
-    var h = '<div class="lrow" style="border-top:0"><span class="s eyebrow">Entry, cap</span><span class="s eyebrow">In row</span><span class="s eyebrow">Whale and its school</span></div>';
-    LADDER.forEach(function (r) {
-      if (r === "market") { h += '<div class="lline" style="--lc:var(--sea-sol)">$189.56 K · market now</div>'; return; }
-      if (r === "median") { h += '<div class="lline" style="--lc:var(--accent)">$77.07 K · whale median</div>'; return; }
-      var w = Math.round(56 + 62 * Math.sqrt(r[3] / 80)), school = "";
-      if (r[4]) school += '<img class="do" alt="" data-f="dolphin" src="' + fig("dolphin") + '">';
-      for (var i = 0; i < r[5]; i++) school += '<img class="fi" alt="" data-f="fish" src="' + fig("fish") + '">';
-      h += '<div class="lrow"><div class="e">' + money(r[0]) + "<small>" + (r[1] > 0 ? "+" : "−") + Math.abs(r[1]) + ' % vs market</small></div><div class="m">$' + r[2].toFixed(2) + " K<small>" + r[3] + 'M</small></div><div class="school"><span class="wh" style="--res:var(' + (r[1] > 0 ? "--down" : "--up") + ')"><img alt="whale" data-f="whale-body" src="' + fig("whale-body") + '" style="width:' + w + 'px"><i></i></span>' + school + "</div></div>";
-    });
-    document.getElementById("bvLadder").innerHTML = h;
-    document.getElementById("pvTiles").innerHTML = [["Price now", "$0.00019", "from the pool's last trade"], ["Holders", "382", "with history: 2,794"], ["In profit", "48%", "169 of 349 with a known entry"], ["Total position result", '<span class="up">$33,700</span>', "invested $111,403, now $145,103"], ["Median entry", "$0.000195", 'vs price now: <span class="down">−2.6%</span>'], ["Top 10 hold", "28.5%", "of total supply"], ["Realized by sales", '<span class="up">$90,531</span>', "across all wallets"]].map(function (q) { return '<div class="tile"><div class="k">' + q[0] + '</div><div class="v">' + q[1] + '</div><div class="s">' + q[2] + "</div></div>"; }).join("");
-    var HB = [[3.2, "< −50%", "--down"], [19.2, "−50…−20%", "--down"], [21, "−20…0%", "--down"], [8.9, "0…+50%", "--up"], [3.2, "+50…+100%", "--up"], [44.5, "> +100%", "--up"], [0.1, "unknown", "--muted"]];
-    document.getElementById("pvHist").innerHTML = HB.map(function (b) { return '<div style="--hc:var(' + b[2] + ')">' + b[0] + '%<b style="height:' + Math.max(2, b[0] / 44.5 * 90) + '%"></b><span>' + b[1] + "</span></div>"; }).join("");
-    var PR = [["0x9e5e…33be", "37.97M", "3.80%", "$0.000192", "$7,298", "$7,197", -1.4, "—", 12], ["0x62a5…6974", "37.05M", "3.71%", "$0.000227", "$8,395", "$7,023", -16.3, "$164.43", 22], ["0x0cf6…f336", "35.03M", "3.50%", "$0.0000317", "$1,109", "$6,640", 498.8, "−$87.66", 15], ["0x0869…c040", "34.34M", "3.43%", "$0.0000433", "$1,488", "$6,509", 337.4, "—", 8], ["0xaedf…9498", "32.43M", "3.24%", "$0.0000317", "$1,028", "$6,147", 498.1, "$439.97", 5]];
-    document.getElementById("pvRows").innerHTML = PR.map(function (r, i) { return "<tr><td>" + (i + 1) + "</td><td>" + r[0] + "</td><td>" + r[1] + "</td><td>" + r[2] + "</td><td>" + r[3] + "</td><td>" + r[4] + "</td><td>" + r[5] + '</td><td class="' + (r[6] >= 0 ? "up" : "down") + '">' + (r[6] >= 0 ? "+" : "−") + Math.abs(r[6]) + "%</td><td>" + r[7] + "</td><td>" + r[8] + "</td></tr>"; }).join("");
-    document.getElementById("bvNote").textContent = t.key === "offrouter" ? "Figures read from baleen.fit for OFFROUTER on 3 Dec." : "Mockup: every bay shows OFFROUTER's figures. On the site this panel loads the token's own data.";
-  }
-  function setTab(pos) {
-    document.getElementById("tabBay").setAttribute("aria-selected", String(!pos)); document.getElementById("tabPos").setAttribute("aria-selected", String(pos));
-    document.getElementById("bvBay").hidden = pos; document.getElementById("bvPos").hidden = !pos;
-  }
-  document.getElementById("tabBay").onclick = function () { setTab(false); };
-  document.getElementById("tabPos").onclick = function () { setTab(true); };
-  function find(key) { for (var i = 0; i < SEAS.length; i++) if (SEAS[i].byKey[key]) return SEAS[i].byKey[key]; return null; }
-  function openBay(key, pos) {
-    var n = find(key); if (!n) return;
-    if (act !== n.sea) selectSea(n.sea);
-    var p = at(n, inletLen(n) * (n.level ? 0.6 : 0.4)); flyTo(p.x, p.y, 1.1, 700); card.hidden = true;
-    renderBay(n.token, n); setTab(!!pos); bv.hidden = false;
-    setTimeout(function () { bv.scrollIntoView({ behavior: reduce ? "auto" : "smooth", block: "start" }); }, 350);
-  }
   document.addEventListener("click", function (e) {
-    var a = e.target.closest("[data-open]"); if (a && a.getAttribute("href") !== "#bayview") return; /* настоящие токены открываются своей страницей */
-    if (a) { e.preventDefault(); openBay(a.getAttribute("data-open"), a.getAttribute("data-tab") === "pos"); return; }
     var c = e.target.closest("[data-connect]"); if (c) { var g = document.querySelector(".gt-btn"); if (g) { e.preventDefault(); g.click(); } return; }
-    var b = e.target.closest("[data-back]"); if (b) { e.preventDefault(); document.getElementById("chart").scrollIntoView({ behavior: "smooth" }); }
   });
 
   // fauna legend and pilot book
@@ -908,7 +764,7 @@ footer .wrap { padding-block: 24px 36px; display: flex; flex-wrap: wrap; justify
       for (var i = 1; i <= s.top.length; i++) each(segNode(s, i), function (m) {
         var t = m.token;
         html += '<div class="row slim' + (m.level ? " sub" : "") + '" id="bay-' + t.key + '"><div class="tok"><div class="ic">' + t.sym.slice(0, 2) + "</div><div><b>" + t.sym + (t.isNew ? ' <span class="newtag">new</span>' : "") + "</b><small>" + t.name + (m.level ? " · in the " + m.parent.token.sym + " fjord" : " · bay " + m.i) + "</small></div></div>" +
-          '<div class="acts"><a class="btn primary" href="' + bayHref(t) + '" data-open="' + t.key + '">Bay</a><a class="btn" href="' + bayHref(t, true) + '" data-open="' + t.key + '" data-tab="pos">Positions</a></div></div>';
+          '<div class="acts"><a class="btn primary" href="' + bayHref(t) + '">Bay</a><a class="btn" href="' + bayHref(t, true) + '">Positions</a></div></div>';
       });
       html += '<div class="row new"><p>The next new token charts bay ' + (s.top.length + 1) + " at the edge of the fog. A related token opens as a smaller bay inside its fjord.</p><a class=\"btn\" href=\"#access\">Chart one</a></div></div></div>";
     });
