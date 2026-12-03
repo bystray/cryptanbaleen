@@ -904,11 +904,9 @@ async function pollData() {
       const traders = await tradersOf(key);
       if (ST.key === key && ST.data === shown) {
         /* период, фильтры, раскрытые стаи, выбранная свеча и место прокрутки остаются; сделки для пилюль и свечи читаются заново */
-        const y = scrollY;
         ST.traders = traders; ST.data = data; tradesCache.clear(); candleCache.clear(); chartCandles = fresh; chartKey = fresh ? key : null;
         await loadMe(key);
         render();
-        scrollTo({ top: y, behavior: "instant" });
       }
     }
   } catch (e) {
@@ -1039,7 +1037,7 @@ function wireLinks(list, links, rows) {
 }
 
 function render() {
-  const d = ST.data, main = $("#main");
+  const d = ST.data, main = $("#main"), y0 = scrollY; /* перестройка схлопывает страницу и сбивает прокрутку: место возвращается в конце */
   tapOff(); hideHover();
   main.textContent = ""; bayN = 0; findReg = [];
   main.classList.toggle("lm-bar-on", !!ST.chartBar);
@@ -1466,6 +1464,7 @@ function render() {
   /* ваш средний вход: по всем своим кошелькам токена, у которых есть цена входа */
   const mineRows = enriched.filter((r) => isMine(r.wallet) && r.priced > 0), mineCost = mineRows.reduce((a, r) => a + r.cost, 0), minePriced = mineRows.reduce((a, r) => a + r.priced, 0);
   wallChip(main, { whales: ws, rate, mine: minePriced > 0 ? mineCost / minePriced : null, medianW, medianM, fmtE });
+  scrollTo({ top: y0, behavior: "instant" });
   /* «Только мои»: стаи, где свои кошельки спрятаны за «ещё N», раскрываются */
   if (ST.onlyMine && openMineFlocks()) render();
 }
