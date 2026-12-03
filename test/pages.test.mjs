@@ -47,3 +47,10 @@ test("me-app.js: ссылка на Залив идёт через ME_ROUTE, а s
 test("gate.js встаёт в .wrap новой шапки, а в старых страницах в header", () => {
   assert.ok(readFileSync(pub("gate.js"), "utf8").includes('querySelector("header .wrap")'));
 });
+
+test("на всех страницах для посетителей стоит счётчик Umami", () => {
+  for (const f of ["sea.html", "sea-bay.html", "sea-positions.html", "sea-me.html"]) {
+    const html = readFileSync(new URL("../server/public/" + f, import.meta.url), "utf8");
+    assert.match(html, /stats\.baleen\.fit\/script\.js/, f);
+  }
+});
