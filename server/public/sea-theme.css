@@ -1,0 +1,41 @@
+/* Тема новой страницы Bay (/bay/<токен>): переменные макета sea.html поверх bay.css.
+   Логика и вёрстка Залива общие с боевой страницей (bay.css, bay-app.js), здесь только цвета, шрифты и шапка. */
+:root {
+  --bg: #07111d; --surface: #0d1a29; --line: #1d3047; --fg: #e4edf6; --muted: #8ea4bb; --accent: #f5a524; --on-accent: #1a1204;
+  --up: #3ddc97; --down: #ff7a7a;
+  --font-display: "Space Grotesk", "Segoe UI", system-ui, sans-serif;
+  --font-body: "Inter", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+  /* имена, которые читает bay.css */
+  --bg-page: var(--bg); --bg-surface: var(--surface); --surface-1: var(--surface);
+  --text-primary: var(--fg); --text-secondary: color-mix(in srgb, var(--fg) 78%, var(--muted)); --text-muted: var(--muted);
+  --border: var(--line); --border-strong: color-mix(in srgb, var(--line) 60%, var(--muted));
+  --buy: var(--up); --sell: var(--down); --warn: #e0a84a; --shadow-2: 0 4px 14px rgba(0, 0, 0, .5);
+  color-scheme: dark;
+}
+@media (prefers-color-scheme: light) { :root:not([data-theme="dark"]) {
+  --bg: #eef2f4; --surface: #ffffff; --line: #d3dde4; --fg: #0c1b2a; --muted: #4f6476; --accent: #b86a00; --on-accent: #ffffff; --up: #12865a; --down: #c43c3c;
+  --warn: #9a6b00; --shadow-2: 0 4px 14px rgba(20, 30, 60, .18); color-scheme: light; } }
+:root[data-theme="light"] {
+  --bg: #eef2f4; --surface: #ffffff; --line: #d3dde4; --fg: #0c1b2a; --muted: #4f6476; --accent: #b86a00; --on-accent: #ffffff; --up: #12865a; --down: #c43c3c;
+  --warn: #9a6b00; --shadow-2: 0 4px 14px rgba(20, 30, 60, .18); color-scheme: light; }
+
+body { font: 14px/1.45 var(--font-body); }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; border-radius: 4px; }
+
+/* шапка: бренд, меню, вход; под ней вкладки токенов */
+header.sea-top { position: sticky; top: 0; z-index: 30; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 24px; padding: 12px max(16px, calc((100vw - 1100px) / 2)) 10px;
+  background: color-mix(in srgb, var(--bg) 90%, transparent); backdrop-filter: blur(8px); border-bottom: 1px solid var(--line); }
+.brand { display: flex; align-items: center; gap: 10px; font: 700 18px var(--font-display); text-decoration: none; color: var(--fg); letter-spacing: -.01em; }
+.brand svg { width: 26px; height: 26px; color: var(--accent); }
+header.sea-top nav { display: flex; gap: 20px; flex: 1; }
+header.sea-top nav a { margin: 0; color: var(--muted); font-size: 14px; text-decoration: none; padding: 4px 0; border-bottom: 2px solid transparent; }
+header.sea-top nav a:hover { color: var(--fg); }
+header.sea-top nav a.on { color: var(--fg); font-weight: 600; border-bottom-color: var(--accent); }
+header.sea-top .tabs { flex: 1 0 100%; gap: 8px; }
+header.sea-top .tab { border-radius: 999px; padding: 5px 12px; background: var(--surface); border-color: var(--line); font-family: var(--font-body); }
+header.sea-top .tab:hover { border-color: var(--muted); }
+header.sea-top .tab[aria-selected="true"] { border-color: var(--accent); color: var(--accent); }
+.gt-btn { border-radius: 10px; }
+main { padding-top: 18px; }
+h1, h2, .lm-bay-hd h2 { font-family: var(--font-display); letter-spacing: -.01em; }

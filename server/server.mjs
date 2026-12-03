@@ -182,7 +182,9 @@ createServer(async (req, res) => {
     if (u.pathname === "/api/walkback") {
       return json(res, 200, await walkBack(u.searchParams.get("key"), u.searchParams.get("addr") || ""));
     }
-    const file = u.pathname === "/" ? "index.html" : ADMIN_PAGES[u.pathname] ?? u.pathname.slice(1);
+    /* новые страницы: /sea — карта, /bay/<токен> — Залив в новом дизайне */
+    const bayRoute = /^\/bay\/[\w-]+\/?$/.test(u.pathname);
+    const file = u.pathname === "/" ? "index.html" : bayRoute ? "sea-bay.html" : u.pathname === "/sea" ? "sea.html" : ADMIN_PAGES[u.pathname] ?? u.pathname.slice(1);
     if (!/^[\w.\-\/]+$/.test(file) || file.includes("..") || !existsSync(pub(file))) { res.writeHead(404); return res.end("not found"); }
     const MIME = { html: "text/html; charset=utf-8", js: "text/javascript; charset=utf-8", mjs: "text/javascript; charset=utf-8", css: "text/css; charset=utf-8", webp: "image/webp", md: "text/plain; charset=utf-8", txt: "text/plain; charset=utf-8", png: "image/png", svg: "image/svg+xml" };
     res.writeHead(200, { "content-type": MIME[file.split(".").pop()] || "application/octet-stream", "cache-control": "no-cache" });

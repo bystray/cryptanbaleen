@@ -429,7 +429,9 @@ footer .wrap { padding-block: 24px 36px; display: flex; flex-wrap: wrap; justify
     ["tape", "elysium", "TAPE", "TapeStocks"], ["lumi", "elysium", "LUMI", "Luminaries", "tape"], ["bell2", "elysium", "BELL", "Bellora"]
   ].map(sample);
   var TOKENS = [];
-  function fromApi(o) { return { key: o.key, sea: o.chain, sym: o.symbol, name: o.name, parent: null, holders: o.holders, whales: o.whales, dolphins: o.dolphins, fish: o.fish, mech: o.mech, d24: o.d24 }; }
+  /* настоящий токен открывается своей страницей, выдуманный и демо-токены остаются в макете под картой; «Позиции» пока на старой странице (шаг 3) */
+  function bayHref(t, pos) { return !t.real ? "#bayview" : pos ? "/?t=" + encodeURIComponent(t.key) : "/bay/" + encodeURIComponent(t.key); }
+  function fromApi(o) { return { real: true, key: o.key, sea: o.chain, sym: o.symbol, name: o.name, parent: null, holders: o.holders, whales: o.whales, dolphins: o.dolphins, fish: o.fish, mech: o.mech, d24: o.d24 }; }
   var FAUNA = [
     { img: "whale-body", name: "Whale", rule: "1% of supply or more", text: "Leads a row. Its school of fish entered at a price between this whale and the one above." },
     { img: "dolphin", name: "Dolphin", rule: "once a whale, now below 1%", text: "A former whale that sold down. Watch where it swims next." },
@@ -817,7 +819,7 @@ footer .wrap { padding-block: 24px 36px; display: flex; flex-wrap: wrap; justify
         '<div class="who">' + [["whale-body", t.whales], ["dolphin", t.dolphins], ["fish", t.fish], ["mech-shark", t.mech]].map(function (p) { return '<figure><img alt="" data-f="' + p[0] + '" src="' + fig(p[0]) + '">' + p[1] + "</figure>"; }).join("") + "</div>" +
         '<div class="kv"><span>Holders</span><span>' + nf.format(t.holders) + '</span><span>24h</span><span class="' + (t.d24 == null ? "" : t.d24 >= 0 ? "up" : "down") + '">' + (t.d24 == null ? "–" : (t.d24 >= 0 ? "+" : "−") + Math.abs(t.d24).toFixed(1) + "%") + "</span></div>" +
         (k ? "<p>A fjord: " + k + " related token" + (k > 1 ? "s" : "") + " opened as smaller bays inside it.</p>" : "") +
-        '<a class="btn primary" href="#bayview" data-open="' + t.key + '">Enter the bay</a><button type="button" class="btn" data-related="1">Chart a related token here</button>';
+        '<a class="btn primary" href="' + bayHref(t) + '" data-open="' + t.key + '">Enter the bay</a><button type="button" class="btn" data-related="1">Chart a related token here</button>';
     } else {
       var ahead = n.i - s.top.length;
       h += '<div class="t">Uncharted bay</div><div class="s">' + s.name + " coast · bay " + n.i + "</div>" +
@@ -912,7 +914,8 @@ footer .wrap { padding-block: 24px 36px; display: flex; flex-wrap: wrap; justify
     setTimeout(function () { bv.scrollIntoView({ behavior: reduce ? "auto" : "smooth", block: "start" }); }, 350);
   }
   document.addEventListener("click", function (e) {
-    var a = e.target.closest("[data-open]"); if (a) { e.preventDefault(); openBay(a.getAttribute("data-open"), a.getAttribute("data-tab") === "pos"); return; }
+    var a = e.target.closest("[data-open]"); if (a && a.getAttribute("href") !== "#bayview") return; /* настоящие токены открываются своей страницей */
+    if (a) { e.preventDefault(); openBay(a.getAttribute("data-open"), a.getAttribute("data-tab") === "pos"); return; }
     var b = e.target.closest("[data-back]"); if (b) { e.preventDefault(); document.getElementById("chart").scrollIntoView({ behavior: "smooth" }); }
   });
 
@@ -926,7 +929,7 @@ footer .wrap { padding-block: 24px 36px; display: flex; flex-wrap: wrap; justify
       for (var i = 1; i <= s.top.length; i++) each(segNode(s, i), function (m) {
         var t = m.token;
         html += '<div class="row slim' + (m.level ? " sub" : "") + '" id="bay-' + t.key + '"><div class="tok"><div class="ic">' + t.sym.slice(0, 2) + "</div><div><b>" + t.sym + (t.isNew ? ' <span class="newtag">new</span>' : "") + "</b><small>" + t.name + (m.level ? " · in the " + m.parent.token.sym + " fjord" : " · bay " + m.i) + "</small></div></div>" +
-          '<div class="acts"><a class="btn primary" href="#bayview" data-open="' + t.key + '">Bay</a><a class="btn" href="#bayview" data-open="' + t.key + '" data-tab="pos">Positions</a></div></div>';
+          '<div class="acts"><a class="btn primary" href="' + bayHref(t) + '" data-open="' + t.key + '">Bay</a><a class="btn" href="' + bayHref(t, true) + '" data-open="' + t.key + '" data-tab="pos">Positions</a></div></div>';
       });
       html += '<div class="row new"><p>The next new token charts bay ' + (s.top.length + 1) + " at the edge of the fog. A related token opens as a smaller bay inside its fjord.</p><a class=\"btn\" href=\"#access\">Chart one</a></div></div></div>";
     });
