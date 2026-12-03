@@ -714,7 +714,7 @@ function linkLegend() {
   return leg;
 }
 const HELP = [
-  "Figure size is the share of supply. Whales from 1 %, mid-size 0.1–1 %; placed by entry price.",
+  "Figure size is the share of supply. Whales from 1 %, mid-size " + FM() + "–1 %; placed by entry price.",
   "Color and liveliness show entry relative to the market, speed shows trades in the period, tilt and fountain show buying or selling.",
   "Bar under a figure: solid — realized by sales, hatched — open part.",
   "Faded figure — left during the period (held " + FM() + " % or more, now less): with a cross — sold almost everything, without a cross — a balance remains, with an arrow → — left by transfer. Size and place are as of the start of the period; not included in medians and \"In row\".",

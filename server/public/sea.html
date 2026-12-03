@@ -345,7 +345,7 @@ const FAUNA = [
     { f: { dolphin: true, pct: 0.6, entry: 0.6, act: 0.9, dir: { leap: true } }, t: "Leaps", d: "Buying again in the period" },
     { f: { dolphin: true, pct: 0.6, entry: 0.6, act: 0.9, dir: { pitch: 25 } }, t: "Nose down", d: "Mostly sold in the period" },
     { f: { dolphin: true, pct: 0.6, entry: 4, act: 0.4 }, t: "Dim and slow", d: "Entered above the market" } ] },
-  { name: "Fish", rule: "0.1% to 1% of supply", text: "Swims in the school under the whale whose entry price it shares.", moves: [
+  { name: "Fish", rule: "0.05% to 1% of supply", text: "Swims in the school under the whale whose entry price it shares.", moves: [
     { f: { pct: 0.35, entry: 0.5, act: 0.8 }, t: "Quick tail", d: "Active: many trades in the period", sm: 1 },
     { f: { pct: 0.35, entry: 2.5, act: 0.3 }, t: "Dim and slow", d: "Entered above the market", sm: 1 },
     { f: { pct: 0.35, entry: 0.5, act: 0.8, dir: { pitch: 25 } }, t: "Nose down", d: "Mostly sold in the period", sm: 1 },
@@ -354,7 +354,7 @@ const FAUNA = [
     { f: { pct: 0.35, entry: 0.5, act: 0, gone: true }, ghost: "x", t: "Faded, crossed out", d: "Left during the period: sold almost everything", sm: 1 } ] },
   { name: "Machines", rule: "no buys on the pool", text: "Wallets that got tokens by transfer or from a contract: launch factories, lockers, airdrops.", moves: [
     { f: { mech: "shark", pct: 3.2, entry: null, act: 0.6 }, t: "Shark", d: "Large: holds 1% or more" },
-    { f: { mech: "barracuda", pct: 0.6, entry: null, act: 0.6 }, t: "Barracuda", d: "Mid-size: 0.1% to 1%" },
+    { f: { mech: "barracuda", pct: 0.6, entry: null, act: 0.6 }, t: "Barracuda", d: "Mid-size: 0.05% to 1%" },
     { f: { mech: "drone", pct: 0.35, entry: null, act: 0.6 }, t: "Drone", d: "Small holder", sm: 1 },
     { f: { mech: "shark", pct: 3.2, entry: null, act: 0, gone: true }, t: "Faded", d: "Already left: little remains against its peak" } ] }
 ];
