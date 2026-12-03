@@ -82,7 +82,8 @@ h1 em { font-style: normal; color: var(--accent); }
 .mk .lb { font: 700 14px var(--font-mono); letter-spacing: .04em; white-space: nowrap; text-shadow: 0 1px 6px var(--bg), 0 0 2px var(--bg); }
 .mk .lb small { display: block; font: 400 11px var(--font-mono); color: var(--muted); text-align: center; }
 .mk.unk { color: var(--muted); }
-.mk.lvl0 .pin::after, .mk.lvl1 .pin::after { display: none; } /* у открытых бухт кольцо без точки в центре */
+.mk.lvl0 .pin, .mk.lvl1 .pin { display: none; } /* у открытых бухт без кольца: подпись со значком токена */
+.mk.lvl0.sel .lb, .mk.lvl1.sel .lb { outline: 2px solid var(--accent); outline-offset: 4px; border-radius: 8px; }
 .mk.unk .pin { border-style: dashed; border-color: var(--muted); box-shadow: none; background: transparent; }
 .mk.unk .pin::after { content: "?"; width: auto; height: auto; background: none; font: 700 12px var(--font-mono); color: var(--muted); }
 .mk .lb em { display: block; font: 500 10px var(--font-mono); font-style: normal; color: var(--c); text-align: center; letter-spacing: .04em; }
