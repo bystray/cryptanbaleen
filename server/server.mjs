@@ -3,6 +3,7 @@ import { createServer } from "node:http";
 import { readFileSync, existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { loadConfig, openDb, quoteUsd, refreshToken, tokenView, walletView, bayView, tradesView, walletTokensView, bayTradersView, candlesView, candleDealsView, baseTokens, REGISTRY_FILE } from "../src/service.mjs";
+import { oldRedirect } from "../src/redirects.mjs";
 import { seaView } from "../src/sea.mjs";
 import { adminList, handleAdmin, makeJobs, makeAdder } from "../src/admin.mjs";
 import { makeMemoryJournal } from "../src/jobs.mjs";
@@ -182,6 +183,7 @@ createServer(async (req, res) => {
     if (u.pathname === "/api/walkback") {
       return json(res, 200, await walkBack(u.searchParams.get("key"), u.searchParams.get("addr") || ""));
     }
+    if (process.env.BALEEN_REDIRECT_OLD === "1") { const to = oldRedirect(u.pathname, u.search); if (to) { res.writeHead(301, { location: to }); return res.end(); } }
     /* новые страницы: /sea — карта, /bay/<токен> — Залив, /bay/<токен>/positions — позиции, /me — мои кошельки, всё в новом дизайне (старая «Мои кошельки» осталась на /me.html) */
     const posRoute = /^\/bay\/[\w-]+\/positions\/?$/.test(u.pathname), bayRoute = /^\/bay\/[\w-]+\/?$/.test(u.pathname);
     const file = u.pathname === "/" ? "index.html" : posRoute ? "sea-positions.html" : bayRoute ? "sea-bay.html" : u.pathname === "/sea" ? "sea.html" : (u.pathname === "/me" ? "sea-me.html" : ADMIN_PAGES[u.pathname]) ?? u.pathname.slice(1);
