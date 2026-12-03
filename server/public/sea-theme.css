@@ -68,3 +68,37 @@ h1, h2, .lm-bay-hd h2 { font-family: var(--font-display); letter-spacing: -.01em
 aside#side { z-index: 40; }
 /* на узких экранах вкладки токенов занимают в шапке несколько строк: шапка уезжает при прокрутке, липнут только панели Bay (--site-h тогда 0) */
 @media (max-width: 900px) { header.sea-top { position: static; } }
+
+/* ── Остальные блоки Залива в оформлении макета: плашки, переключатели, поиск, фильтры, панели ──
+   Вёрстка и логика общие с боевой страницей; здесь радиусы, тени, шрифты и синий акцент. */
+.lm-bay-hd { padding: 8px 0; }
+.lm-bay-hd h2 { font-size: clamp(22px, 2.6vw, 28px); }
+.lm-bay-seg, .lm-chart-btn { border-color: var(--line); border-radius: 10px; background: var(--surface); }
+.lm-bay-seg button { font-family: var(--font-mono); font-size: 12.5px; }
+.lm-chart-btn, .lm-help-btn { color: var(--muted); }
+.lm-bay-seg button[aria-pressed="true"], .lm-chart-btn[aria-pressed="true"] { background: color-mix(in srgb, var(--accent) 14%, var(--surface)); color: var(--accent); }
+.lm-chart-btn[aria-pressed="true"] { border-color: var(--accent); }
+.lm-chip { border-radius: 16px; background: var(--surface); box-shadow: 0 1px 2px rgba(12, 27, 42, .04), 0 6px 18px -10px rgba(12, 27, 42, .14); transition: border-color .15s; }
+.lm-chip:hover { border-color: var(--muted); }
+.lm-chip .v { font-family: var(--font-mono); font-weight: 600; letter-spacing: -.02em; }
+.lm-chip .lbl { font-size: 11.5px; color: var(--muted); }
+.lm-bay-f { border-color: var(--line); border-radius: 12px; background: var(--surface); font-family: var(--font-mono); font-size: 13px; box-shadow: 0 1px 2px rgba(12, 27, 42, .04); }
+.lm-bay-f.on { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 6%, var(--surface)); }
+.lm-bay-f:not(.on) { opacity: .6; }
+.lm-bay-find input { border-color: var(--line); border-radius: 12px; background: var(--surface); }
+.lm-bay-find input:focus { outline: 2px solid color-mix(in srgb, var(--accent) 45%, transparent); outline-offset: 1px; border-color: var(--accent); }
+.lm-bay-find .chip, .lm-bay-find button { border-radius: 12px; border-color: var(--accent); background: var(--accent); color: var(--on-accent); font-weight: 600; padding: 0 18px; }
+.lm-chg-panel, .lm-help { border-color: var(--line); border-radius: 14px; background: var(--surface); box-shadow: 0 1px 2px rgba(12, 27, 42, .04), 0 8px 24px -14px rgba(12, 27, 42, .14); }
+.lm-chg-panel th { font: 500 11px var(--font-mono); letter-spacing: .04em; text-transform: uppercase; }
+.lm-chg-panel td { font-family: var(--font-mono); }
+.lm-lbp-cat { border-color: var(--line); background: var(--surface); }
+.lm-lbp-cat[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); }
+.lm-lbp-row .p, .lm-lbp-row .n { font-family: var(--font-mono); }
+.lm-lbp-more, .lm-me-tools a, .lm-me-add a { color: var(--accent); }
+/* «Мои кошельки»: акцент синий, как везде на новом сайте (в боевом тёмно-жёлтый) */
+.lm-me { border-color: color-mix(in srgb, var(--accent) 45%, var(--line)); border-radius: 14px; background: color-mix(in srgb, var(--accent) 6%, var(--surface)); }
+.lm-me-h b, .lm-me-w[aria-pressed="true"] { color: var(--accent); }
+.lm-me-w { border-color: var(--line); background: var(--surface); }
+.lm-me-w[aria-pressed="true"] { border-color: var(--accent); }
+.lm-tc-bar { font-size: 12px; color: var(--muted); }
+.lm-tc-bar .lm-lb, .lm-tc, .lm-lb { box-shadow: 0 0 0 1.5px var(--surface); }
