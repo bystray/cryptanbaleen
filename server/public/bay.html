@@ -45,6 +45,11 @@
   .lm-bay-nomech { all:unset; cursor:pointer; display:block; margin:4px 0; padding:6px 0; font-size:13px; color:var(--accent); }
   .lm-bay-nomech:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
   .lm-bay-sub { grid-column:1 / 3; color:var(--text-muted); font-size:12px; }
+  .lm-bay-list { --pc-w:44px; } .lm-bay-list.pc-open { --pc-w:minmax(150px,30%); }
+  .lm-bay-list.has-pc .lm-bay-row { grid-template-columns:96px 72px minmax(0,1fr) var(--pc-w); } .lm-bay-pc { min-width:0; text-align:right; } .lm-bay-pc:empty { display:none; } .pc-open .lm-bay-pc { text-align:left; }
+  .lm-bay-pcn { all:unset; cursor:pointer; box-sizing:border-box; min-width:26px; padding:1px 6px; border:1px solid var(--border-strong); border-radius:8px; font-size:12px; text-align:center; color:var(--text-secondary); } .lm-bay-pcn:focus-visible, .lm-bay-pt:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
+  .lm-bay-pt { all:unset; cursor:pointer; box-sizing:border-box; display:inline-flex; align-items:center; gap:2px; height:30px; padding:0 8px; border:1px solid var(--border-strong); border-radius:8px; color:var(--text-primary); background:var(--surface-1); } .lm-bay-pt[aria-pressed="true"] { border-color:var(--text-secondary); } .lm-bay-pt svg { display:block; } .lm-bay-pt .a { font-size:11px; color:var(--text-muted); margin-left:4px; } .lm-bay-pt .n { font-size:12px; color:var(--text-secondary); margin-left:4px; }
+  .lm-bay-pt-m { display:none; } .lm-bay-head .lm-bay-pt-d { justify-self:end; }
   .lm-bay-more { all:unset; cursor:pointer; color:var(--accent); font-size:12px; padding:0 4px; }
   .line { display:flex; align-items:center; gap:8px; min-height:26px; padding:0 16px; border-top:1px solid var(--border); font-size:12px; font-weight:600; white-space:nowrap; }
   .line::after { content:""; flex:1; border-top:2px solid var(--accent); }
@@ -56,7 +61,7 @@
   .lm-bay-row .lm-bay-c { font-size:14px; }
   .lm-bay-c small { display:block; font-size:12px; font-weight:400; line-height:1.25; color:var(--text-muted); }
   /* на телефоне суммы мельче, а длинная подпись «до …» переносится; в сумме колонки с промежутками той же ширины, что и прежде */
-  @media (max-width:560px) { .lm-bay-row { grid-template-columns:78px 66px minmax(0,1fr); gap:6px; padding:8px 10px; } .lm-bay-row .lm-bay-c { font-size:13px; white-space:normal; } .line { padding:0 10px; } .lm-bay-tm { display:none; } }
+  @media (max-width:560px) { .lm-bay-row, .lm-bay-list.has-pc .lm-bay-row { grid-template-columns:78px 66px minmax(0,1fr); gap:6px; padding:8px 10px; } .lm-bay-pc { grid-column:1 / -1; text-align:left; } .lm-bay-list:not(.pc-open) .lm-bay-pc { display:none; } .lm-bay-pt-d { display:none; } .lm-bay-pt-m { display:inline-flex; justify-self:end; } .lm-bay-row .lm-bay-c { font-size:13px; white-space:normal; } .line { padding:0 10px; } .lm-bay-tm { display:none; } }
   .mech { margin:10px 0 4px; border:1px dashed var(--border-strong); border-radius:10px; overflow:hidden; }
   .mech-h { padding:6px 10px; font-size:12px; color:var(--text-secondary); background:var(--surface-1); }
   .mech .lm-bay-row { border-top:1px solid var(--border); }
@@ -261,7 +266,7 @@ const fmtMoney = (v) => (v < 0 ? "−" : "+") + "$" + (Math.abs(v) >= 1000 ? nf(
 const cap = (v) => v >= 1e6 ? "$" + nf(2).format(v / 1e6) + "M" : v >= 1e3 ? "$" + nf(1).format(v / 1e3) + "k" : "$" + nf(0).format(v);
 const price = (v) => "$" + Number(v.toPrecision(3)).toLocaleString("ru-RU", { maximumSignificantDigits: 3, minimumFractionDigits: 0, maximumFractionDigits: 10 });
 
-const ST = { traders: {}, labels: null, lblOpen: false, lblCat: null, lblAll: false, circles: localStorage.getItem("bay-circles") !== "0", key: new URLSearchParams(location.search).get("t"), data: null, unit: "cap", hours: 72, open: new Set(), pin: null, flt: { buy: true, sell: true, move: true, same: true }, chgOpen: false, wallOpen: false, chartOpen: false, chartBar: null, helpOpen: false,
+const ST = { traders: {}, labels: null, lblOpen: false, lblCat: null, lblAll: false, circles: localStorage.getItem("bay-circles") !== "0", passOpen: localStorage.getItem("bay-pass") === "1", key: new URLSearchParams(location.search).get("t"), data: null, unit: "cap", hours: 72, open: new Set(), pin: null, flt: { buy: true, sell: true, move: true, same: true }, chgOpen: false, wallOpen: false, chartOpen: false, chartBar: null, helpOpen: false,
   /* свои кошельки: адрес → подпись; me — их позиции в токене (/api/mine); onlyMine — на схеме только они */
   mine: new Map(), me: null, onlyMine: new URLSearchParams(location.search).get("mine") === "1" };
 
@@ -659,13 +664,16 @@ function fishDir(e, dolphin) {
   return Math.abs(pitch) < 1 ? null : { fountain: false, pitch, leap: !!dolphin && e.buys / n >= DOLPHIN_LEAP_MIN };
 }
 
+/* Колонка «зашли и вышли»: по умолчанию свёрнута, выбор помнится на устройстве */
+function setPass(open) { ST.passOpen = open; try { localStorage.setItem("bay-pass", open ? "1" : "0"); } catch (e) { /* без записи */ } render(); }
+
 /* ── Поиск кошелька: фигуры ищутся по реестру, где есть и спрятанные за «ещё N»; их стая раскрывается ── */
 let findNode = null, findReg = [], ringTimer = 0;
 /* Раскрывает стаю, подсвечивает фигуру и прокручивает к ней; null, если фигуры на схеме нет */
 function revealFigure(hit) {
   document.querySelectorAll(".bay-find-ring").forEach((r) => r.remove());
   const sel = '.bay-fig[data-wallet="' + hit.a + '"]';
-  if (!$(sel) && hit.key) { ST.open.add(hit.key); render(); }
+  if (!$(sel) && hit.key) { ST.open.add(hit.key); if (hit.col) { ST.passOpen = true; try { localStorage.setItem("bay-pass", "1"); } catch (e) { /* без записи */ } } render(); }
   const fig = $(sel);
   if (!fig) return null;
   fig.closest(".lm-bay-still")?.classList.remove("lm-bay-still"); // скрытую фильтром на время показа открываем
@@ -1155,14 +1163,14 @@ function render() {
   for (const r of mechs) classify(r, "mech");
   /* ушедшие: продажи включаются кнопкой «Продают», переводы кнопкой «В движении»; в медианы, стаи «В ряду» и числа китов и средних не входят */
   const ghosts = (d.ghosts?.[ST.hours] || []).map((g) => ({ ...g, e: g.entry > 0 ? g.entry : null, pct: g.before / sup * 100 }));
-  /* зашли и вышли внутри периода стоят на лесенке так же, как ушедшие: место по средней цене покупок за период, размер по наибольшему остатку */
-  for (const x of d.passers?.[ST.hours] || []) {
-    ghosts.push({ wallet: x.wallet, pass: true, e: x.entry > 0 ? x.entry : null, entry: x.entry, before: x.peak, peak: x.peak, pct: x.peak / sup * 100, why: x.sold > 0 ? "sold" : "moved", full: x.left <= 0.5,
-      at: x.leftAt, enteredAt: x.enteredAt, left: x.left, bought: x.bought, boughtUsd: x.boughtUsd, sold: x.sold, soldUsd: x.soldUsd, soldPx: x.sold > 0 && x.soldUsd > 0 ? x.soldUsd / x.sold : null,
-      moved: x.moved, realized: x.realized, realizedPartial: x.realizedPartial, acts: x.acts, kind: x.entry > 0 ? "avg" : "none" });
-  }
+  /* зашли и вышли внутри периода: четвёртая колонка лесенки (по умолчанию свёрнута), место по средней цене покупок за период, размер по наибольшему остатку */
+  const passers = (d.passers?.[ST.hours] || []).map((x) => ({ wallet: x.wallet, pass: true, e: x.entry > 0 ? x.entry : null, entry: x.entry, before: x.peak, peak: x.peak, pct: x.peak / sup * 100, why: x.sold > 0 ? "sold" : "moved", full: x.left <= 0.5,
+    at: x.leftAt, enteredAt: x.enteredAt, left: x.left, bought: x.bought, boughtUsd: x.boughtUsd, sold: x.sold, soldUsd: x.soldUsd, soldPx: x.sold > 0 && x.soldUsd > 0 ? x.soldUsd / x.sold : null,
+    moved: x.moved, realized: x.realized, realizedPartial: x.realizedPartial, acts: x.acts, kind: x.entry > 0 ? "avg" : "none" }));
   const goneN = { buy: 0, sell: 0, move: 0, same: 0 };
   for (const g of ghosts) { const st = g.why === "sold" ? "sell" : "move"; states.set(g.wallet, st); tally[st]++; goneN[st]++; }
+  const passN = { buy: 0, sell: 0, move: 0, same: 0 };
+  for (const g of passers) { const st = g.why === "sold" ? "sell" : "move"; states.set(g.wallet, st); tally[st]++; passN[st]++; }
   /* скрытая фильтром фигура остаётся на месте: схема не сдвигается */
   const filtered = (node, r) => {
     const baseHidden = !ST.flt[states.get(r.wallet)];
@@ -1179,7 +1187,7 @@ function render() {
   const flts = el("div", "lm-bay-flt");
   for (const [k, label, icon, what] of FILTERS) {
     const b = el("button", "lm-bay-f" + (ST.flt[k] ? " on" : ""));
-    b.type = "button"; b.setAttribute("aria-pressed", String(ST.flt[k])); b.setAttribute("aria-label", label); b.title = label + " за " + hoursTxt(ST.hours) + ": " + what + (goneN[k] ? ". В том числе ушедших: " + goneN[k] : "") + ". Нажмите, чтобы " + (ST.flt[k] ? "скрыть" : "показать");
+    b.type = "button"; b.setAttribute("aria-pressed", String(ST.flt[k])); b.setAttribute("aria-label", label); b.title = label + " за " + hoursTxt(ST.hours) + ": " + what + (goneN[k] ? ". В том числе ушедших: " + goneN[k] : "") + (passN[k] ? ". Зашли и вышли: " + passN[k] : "") + ". Нажмите, чтобы " + (ST.flt[k] ? "скрыть" : "показать");
     const ic = el("span", "lm-bay-fi"); ic.innerHTML = icon; // постоянная разметка значка, данных страницы в ней нет
     b.append(ic, el("b", null, String(tally[k])));
     b.onclick = () => { ST.flt[k] = !ST.flt[k]; render(); };
@@ -1261,6 +1269,8 @@ function render() {
   for (const f of fish) { const k = ws.findIndex((w) => w.e < f.e); (k === -1 ? end : flocks[k]).push(f); }
   const flocksG = ws.map(() => []), endG = [], noPriceG = [];
   for (const g of ghosts) { if (!g.e) { noPriceG.push(g); continue; } const k = ws.findIndex((w) => w.e < g.e); (k === -1 ? endG : flocksG[k]).push(g); }
+  const flocksP = ws.map(() => []), endP = [], noPriceP = [];
+  for (const g of passers) { if (!g.e) { noPriceP.push(g); continue; } const k = ws.findIndex((w) => w.e < g.e); (k === -1 ? endP : flocksP[k]).push(g); }
   /* в ряду показаны три самых крупных из ушедших (включая бывших китов и зашедших-вышедших); прочие за кнопкой */
   const GONE_SHOWN = 3;
   const goneInto = (box, gone, key) => {
@@ -1277,6 +1287,27 @@ function render() {
       more.onclick = () => { if (open) ST.open.delete(gkey); else ST.open.add(gkey); render(); };
       box.appendChild(more);
     }
+  };
+
+  const PASS_SHOWN = 3;
+  const passCell = (list, key) => {
+    const cell = el("div", "lm-bay-pc");
+    if (!list.length) return cell;
+    const sorted = list.slice().sort((a, b) => b.pct - a.pct);
+    for (const g of sorted) findReg.push({ a: g.wallet, pct: g.pct, key, col: true, type: "зашёл и вышел за период (доля на пике)" });
+    if (!ST.passOpen) {
+      const chip = el("button", "lm-bay-pcn", String(sorted.length)); chip.type = "button";
+      chip.title = "Зашли и вышли за " + hoursTxt(ST.hours) + " в этом ряду: " + sorted.length + ". Нажмите, чтобы открыть колонку";
+      chip.onclick = () => setPass(true); cell.appendChild(chip); return cell;
+    }
+    const open = ST.open.has(key), visible = open || sorted.length - PASS_SHOWN < 2 ? sorted : sorted.slice(0, PASS_SHOWN), box = el("div", "lm-bay-fish");
+    for (const g of visible) { const fig = ghostFigure(g), rz = Math.abs(g.realized) >= 0.5 ? g.realized : null; const node = rz == null ? fig : pnlFig(fig, bayW(g.pct, g.pct >= 1), rz, 0); if (node !== fig) node.classList.add("lm-bay-ghostw"); box.appendChild(filtered(node, g)); }
+    if (visible.length < sorted.length || (open && sorted.length > PASS_SHOWN + 1)) {
+      const more = el("button", "lm-bay-more", open ? "свернуть" : "ещё " + (sorted.length - visible.length)); more.type = "button";
+      more.onclick = () => { if (open) ST.open.delete(key); else ST.open.add(key); render(); };
+      box.appendChild(more);
+    }
+    cell.appendChild(box); return cell;
   };
 
   const flock = (whale, list, key, gone = []) => {
@@ -1325,11 +1356,14 @@ function render() {
   for (const l of lines) { const i = ws.findIndex((r) => (l.strict ? r.e < l.p : r.e <= l.p)); l.at = i === -1 ? ws.length : i; }
   /* Стая первого кита под линией рынка может содержать вошедших выше рынка: их место над линией, отдельным рядом. */
   const mkLine = lines.find((l) => l.cls === "mkt");
-  let aboveMk = [], aboveG = [];
+  let aboveMk = [], aboveG = [], aboveP = [];
   if (mkLine) {
     const srcG = mkLine.at < ws.length ? flocksG[mkLine.at] : endG;
     aboveG = srcG.filter((g) => g.e > rate);
     for (const g of aboveG) srcG.splice(srcG.indexOf(g), 1);
+    const srcP = mkLine.at < ws.length ? flocksP[mkLine.at] : endP;
+    aboveP = srcP.filter((g) => g.e > rate);
+    for (const g of aboveP) srcP.splice(srcP.indexOf(g), 1);
     const src = mkLine.at < ws.length ? flocks[mkLine.at] : end;
     aboveMk = src.filter((f) => f.e > rate);
     for (const f of aboveMk) src.splice(src.indexOf(f), 1);
@@ -1337,45 +1371,55 @@ function render() {
   const lineRow = (l) => el("div", "line " + l.cls, l.text);
   const addLines = (i) => {
     for (const l of lines.filter((x) => x.at === i).sort((x, y) => y.p - x.p)) {
-      if (l === mkLine && (aboveMk.length || aboveG.length)) {
+      if (l === mkLine && (aboveMk.length || aboveG.length || aboveP.length)) {
         const row = el("div", "lm-bay-row lm-bay-above");
-        const c = entryCell(Math.max(...[...aboveMk, ...aboveG].map((f) => f.e)), "до ", "из ряда ниже");
+        const c = entryCell(Math.max(...[...aboveMk, ...aboveG, ...aboveP].map((f) => f.e)), "до ", "из ряда ниже");
         c.title = "Эти кошельки вошли выше рынка, но в стае кита под линией рынка: их место над линией";
-        row.append(c, aboveMk.length ? rowCell(null, aboveMk) : el("div"), flock(null, aboveMk, "mk-hi", aboveG));
+        row.append(c, aboveMk.length ? rowCell(null, aboveMk) : el("div"), flock(null, aboveMk, "mk-hi", aboveG), passCell(aboveP, "p-mk-hi"));
         list.appendChild(row);
       }
       list.appendChild(lineRow(l));
     }
   };
 
-  const list = el("div", "lm-bay-list");
+  const list = el("div", "lm-bay-list" + (passers.length ? " has-pc" : "") + (ST.passOpen ? " pc-open" : ""));
   const head = el("div", "lm-bay-row lm-bay-head");
   const unitBtn = el("button", "lm-bay-unit", unit === "cap" ? "Вход, кап. ⇄" : "Вход, цена ⇄");
   unitBtn.type = "button"; unitBtn.title = unit === "cap" ? "Показывать вход ценой токена" : "Показывать вход капитализацией";
   /* клик не должен дойти до списка: там он снимает закреплённые стрелки связей */
   unitBtn.onclick = (e) => { e.stopPropagation(); ST.unit = unit === "cap" ? "price" : "cap"; render(); };
   const unitCell = el("div"); unitCell.appendChild(unitBtn);
-  head.append(unitCell, el("div", "lm-bay-r", rate > 0 ? "В ряду, $" : "В ряду"), el("div"));
+  const FISH = (rot) => '<svg width="24" height="17" viewBox="0 0 46 32" aria-hidden="true"><g transform="rotate(' + rot + ' 23 16)"><ellipse cx="26" cy="16" rx="17" ry="6.5" fill="currentColor"/><polygon points="12,16 1,9 1,23" fill="currentColor"/></g></svg>';
+  const passTog = (cls) => {
+    const b = el("button", "lm-bay-pt " + cls); b.type = "button"; b.setAttribute("aria-pressed", String(ST.passOpen));
+    b.title = "Зашли и вышли за " + hoursTxt(ST.hours) + ": " + passers.length + ". Нажмите, чтобы " + (ST.passOpen ? "свернуть" : "открыть") + " колонку"; b.setAttribute("aria-label", "Зашли и вышли за период");
+    b.innerHTML = FISH(-25) + FISH(25); // постоянная разметка значков, данных страницы в ней нет
+    b.append(el("span", "a", ST.passOpen ? "◂" : "▸"), el("span", "n", String(passers.length)));
+    b.onclick = () => setPass(!ST.passOpen); return b;
+  };
+  const tog3 = el("div"); if (passers.length) tog3.appendChild(passTog("lm-bay-pt-m"));
+  head.append(unitCell, el("div", "lm-bay-r", rate > 0 ? "В ряду, $" : "В ряду"), tog3);
+  if (passers.length) head.appendChild(passTog("lm-bay-pt-d"));
   list.appendChild(head);
   ws.forEach((w, i) => {
     addLines(i);
     const row = el("div", "lm-bay-row");
     row.dataset.p = w.e; // опора для пилюль сделок: цена входа кита и высота его ряда
-    row.append(entryCell(w.e), rowCell(w, flocks[i]), flock(w, flocks[i], "w" + i, flocksG[i]));
+    row.append(entryCell(w.e), rowCell(w, flocks[i]), flock(w, flocks[i], "w" + i, flocksG[i]), passCell(flocksP[i], "p" + i));
     list.appendChild(row);
   });
   addLines(ws.length);
-  if (end.length || endG.length) {
+  if (end.length || endG.length || endP.length) {
     const row = el("div", "lm-bay-row");
-    row.append(el("div", "lm-bay-sub", ws.length ? "дешевле самого дешёвого кита" : "китов нет"), flock(null, end, "end", endG));
+    row.append(el("div", "lm-bay-sub", ws.length ? "дешевле самого дешёвого кита" : "китов нет"), flock(null, end, "end", endG), passCell(endP, "p-end"));
     list.appendChild(row);
   }
-  if (noPriceG.length) {
+  if (noPriceG.length || noPriceP.length) {
     const row = el("div", "lm-bay-row");
-    row.append(el("div", "lm-bay-sub", "ушли, цены входа нет"), flock(null, [], "gone-np", noPriceG));
+    row.append(el("div", "lm-bay-sub", "ушли, цены входа нет"), flock(null, [], "gone-np", noPriceG), passCell(noPriceP, "p-np"));
     list.appendChild(row);
   }
-  if (!ws.length && !end.length && !ghosts.length) list.appendChild(el("div", "lm-bay-row")).appendChild(el("div", "muted", "Нет кошельков от 0,1 % эмиссии с известной ценой входа."));
+  if (!ws.length && !end.length && !ghosts.length && !passers.length) list.appendChild(el("div", "lm-bay-row")).appendChild(el("div", "muted", "Нет кошельков от 0,1 % эмиссии с известной ценой входа."));
   main.appendChild(list);
   wireLinks(list, d.links || [], enriched);
 
