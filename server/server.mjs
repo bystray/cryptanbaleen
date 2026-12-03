@@ -3,6 +3,7 @@ import { createServer } from "node:http";
 import { readFileSync, existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { loadConfig, openDb, quoteUsd, refreshToken, tokenView, walletView, bayView, tradesView, walletTokensView, bayTradersView, candlesView, candleDealsView, baseTokens, REGISTRY_FILE } from "../src/service.mjs";
+import { seaView } from "../src/sea.mjs";
 import { adminList, handleAdmin, makeJobs, makeAdder } from "../src/admin.mjs";
 import { makeMemoryJournal } from "../src/jobs.mjs";
 import { discover } from "../src/discover.mjs";
@@ -84,6 +85,8 @@ async function walkBack(key, wallet) {
     lots: p.lots.map((l) => ({ amt: l.amt, px: l.px, at: l.at, inherited: l.inherited })), sec: +((Date.now() - t0) / 1000).toFixed(1), calls: c.stats.calls, parents: ctx.stats.parents, head };
 }
 
+const seaCache = {};
+
 createServer(async (req, res) => {
   const u = new URL(req.url, "http://x");
   try {
@@ -106,6 +109,12 @@ createServer(async (req, res) => {
       for (const t of Object.values(tokens())) if (t.public || admin)
         list.push({ key: t.key, symbol: t.symbol + (t.public ? "" : " (hidden)"), name: t.name, chain: t.chain ?? "robinhood", address: t.address, built: (await store.cursor(t.address)) != null });
       return json(res, 200, list);
+    }
+    if (u.pathname === "/api/sea") {
+      /* сводка для морской карты; у скрытых токенов для остальных нет даже имени, поэтому кэш свой для администратора и для всех */
+      const admin = gate.isAdmin(req), slot = admin ? "admin" : "public", hit = seaCache[slot];
+      if (!hit || Date.now() - hit.at > 30_000) seaCache[slot] = { at: Date.now(), list: await seaView(store, tokens(), { hidden: admin }) };
+      return json(res, 200, seaCache[slot].list);
     }
     if (u.pathname === "/api/icon") {
       const icon = await icons(findToken(u.searchParams.get("key")));
