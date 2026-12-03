@@ -6,6 +6,8 @@
   --font-display: "Space Grotesk", "Segoe UI", system-ui, sans-serif;
   --font-body: "Inter", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+  /* имена, которые читает positions.css */
+  --card: var(--surface); --ink: var(--fg); --mute: var(--muted); --warn: #9a6b00;
   /* имена, которые читает bay.css */
   --bg-page: var(--bg); --bg-surface: var(--surface); --surface-1: var(--surface);
   --text-primary: var(--fg); --text-secondary: color-mix(in srgb, var(--fg) 78%, var(--muted)); --text-muted: var(--muted);

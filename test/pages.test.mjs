@@ -6,10 +6,11 @@ import { fileURLToPath } from "node:url";
 const pub = (f) => fileURLToPath(new URL("../server/public/" + f, import.meta.url));
 const localRefs = (html) => [...html.matchAll(/(?:src|href)="(\/[\w.\-\/]+)"/g)].map((m) => m[1]).filter((p) => !p.endsWith("/") && !/^\/(me|admin)/.test(p) && p !== "/");
 
-for (const page of ["bay.html", "sea-bay.html"]) {
+const SHARED = { "bay.html": ["/bay-app.js", "/bay.css"], "sea-bay.html": ["/bay-app.js", "/bay.css"], "index.html": ["/positions-app.js", "/positions.css"], "sea-positions.html": ["/positions-app.js", "/positions.css"] };
+for (const [page, shared] of Object.entries(SHARED)) {
   test(`${page}: все подключаемые файлы существуют`, () => {
     const refs = localRefs(readFileSync(pub(page), "utf8"));
-    assert.ok(refs.includes("/bay-app.js") && refs.includes("/bay.css"), "страница подключает общий скрипт и стили Залива");
+    for (const f of shared) assert.ok(refs.includes(f), `страница подключает общий файл ${f}`);
     for (const r of refs) assert.ok(existsSync(pub(r.slice(1))), r);
   });
 }
@@ -23,4 +24,16 @@ test("bay-app.js: адреса страницы идут через ROUTE, а н
 test("sea-bay.html задаёт маршрут /bay/<токен>", () => {
   const html = readFileSync(pub("sea-bay.html"), "utf8");
   assert.ok(html.includes("window.BAY_ROUTE") && html.includes('"/bay/"'));
+});
+
+test("positions-app.js: адреса страницы идут через POS_ROUTE, а не вшиты", () => {
+  const js = readFileSync(pub("positions-app.js"), "utf8");
+  assert.ok(js.includes("window.POS_ROUTE"));
+  assert.ok(!/history\.replaceState\(null, "", "\?t="/.test(js), "replaceState берёт адрес у POS_ROUTE");
+});
+
+test("sea-positions.html задаёт маршрут /bay/<токен>/positions, а Bay ведёт на /bay/<токен>", () => {
+  const html = readFileSync(pub("sea-positions.html"), "utf8");
+  assert.ok(html.includes("window.POS_ROUTE") && html.includes('"/positions"'));
+  assert.ok(readFileSync(pub("sea-bay.html"), "utf8").includes('"/positions"'), "Bay ведёт на позиции токена");
 });

@@ -145,7 +145,7 @@ export async function openWalletModal({ key, address, opener, unit = "cap", trai
   const who = el("div", "who");
   const addrBtn = el("button", "whale-modal-addr", shortAddr(address)); addrBtn.type = "button"; addrBtn.title = address + " — click to copy";
   addrBtn.onclick = async () => { try { await navigator.clipboard.writeText(address); addrBtn.textContent = "Copied"; } catch { addrBtn.textContent = "Failed"; } setTimeout(() => { addrBtn.textContent = shortAddr(address); }, 1500); };
-  const card = el("a", null, "Open token positions"); card.href = `/?t=${key}&w=${address}`;
+  const card = el("a", null, "Open token positions"); { const base = window.BAY_ROUTE?.positions(key) || "/?t=" + key; card.href = base + (base.includes("?") ? "&" : "?") + "w=" + address; }
   const unitBtn = el("button", "unit", "");
   if (trail.length) {
     // шаг назад: другой кошелёк того же токена или тот же кошелёк в другом токене

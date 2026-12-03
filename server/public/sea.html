@@ -407,8 +407,8 @@ footer .wrap { padding-block: 24px 36px; display: flex; flex-wrap: wrap; justify
     ["tape", "elysium", "TAPE", "TapeStocks"], ["lumi", "elysium", "LUMI", "Luminaries", "tape"], ["bell2", "elysium", "BELL", "Bellora"]
   ].map(sample);
   var TOKENS = [];
-  /* настоящий токен открывается своей страницей, выдуманный и демо-токены остаются в макете под картой; «Позиции» пока на старой странице (шаг 3) */
-  function bayHref(t, pos) { return !t.real ? "#bayview" : pos ? "/?t=" + encodeURIComponent(t.key) : "/bay/" + encodeURIComponent(t.key); }
+  /* настоящий токен открывается своей страницей, выдуманный и демо-токены остаются в макете под картой */
+  function bayHref(t, pos) { return !t.real ? "#bayview" : "/bay/" + encodeURIComponent(t.key) + (pos ? "/positions" : ""); }
   function fromApi(o) { return { real: true, key: o.key, sea: o.chain, sym: o.symbol, name: o.name, parent: null, holders: o.holders, whales: o.whales, dolphins: o.dolphins, fish: o.fish, mech: o.mech, d24: o.d24 }; }
   var FAUNA = [
     { img: "whale-body", name: "Whale", rule: "1% of supply or more", text: "Leads a row. Its school of fish entered at a price between this whale and the one above." },

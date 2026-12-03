@@ -22,11 +22,11 @@
 </header>
 <main id="main"><p class="muted">Loading…</p></main>
 <script>
-/* адреса новой страницы: /bay/<токен>; «Позиции» пока открываются старой страницей, шаг 3 переносит их на /bay/<токен>/positions */
+/* адреса новой страницы: /bay/<токен>, позиции токена на /bay/<токен>/positions */
 window.BAY_ROUTE = {
   key: function () { var m = location.pathname.match(/^\/bay\/([\w-]+)/); return m ? m[1] : new URLSearchParams(location.search).get("t"); },
   url: function (key, mine) { return "/bay/" + key + (mine ? "?mine=1" : ""); },
-  positions: function (key) { return "/?t=" + key; }
+  positions: function (key) { return "/bay/" + key + "/positions"; }
 };
 </script>
 <script src="/gate.js"></script>
