@@ -62,6 +62,7 @@
   .lm-bay-c small { display:block; font-size:12px; font-weight:400; line-height:1.25; color:var(--text-muted); }
   /* на телефоне суммы мельче, а длинная подпись «до …» переносится; в сумме колонки с промежутками той же ширины, что и прежде */
   @media (max-width:560px) { .lm-bay-row, .lm-bay-list.has-pc .lm-bay-row { grid-template-columns:78px 66px minmax(0,1fr); gap:6px; padding:8px 10px; } .lm-bay-pc { grid-column:1 / -1; text-align:left; } .lm-bay-list:not(.pc-open) .lm-bay-pc { display:none; } .lm-bay-pt-d { display:none; } .lm-bay-pt-m { display:inline-flex; justify-self:end; } .lm-bay-row .lm-bay-c { font-size:13px; white-space:normal; } .line { padding:0 10px; } .lm-bay-tm { display:none; } }
+  .lm-bay-list .lm-bay-row.lm-bay-head { position:sticky; top:calc(var(--hd-h,0px) + var(--flt-h,0px) + var(--bar-h,0px)); z-index:11; min-height:30px; padding-top:2px; padding-bottom:2px; background:var(--bg-surface); border-bottom:1px solid var(--border); border-radius:8px 8px 0 0; } .lm-bay-head .lm-bay-unit { min-height:26px; } .lm-bay-head .lm-bay-pt { height:26px; }
   .mech { margin:10px 0 4px; border:1px dashed var(--border-strong); border-radius:10px; overflow:hidden; }
   .mech-h { padding:6px 10px; font-size:12px; color:var(--text-secondary); background:var(--surface-1); }
   .mech .lm-bay-row { border-top:1px solid var(--border); }
@@ -777,7 +778,7 @@ async function showHover(wallet, fig) {
   const upMore = el("div", "lm-bay-tr lm-bay-tr-more"), downMore = el("div", "lm-bay-tr lm-bay-tr-more");
   ov.append(upMore, downMore); list.appendChild(ov);
   const layout = () => {
-    const lr = list.getBoundingClientRect(), stick = Math.max($(".lm-bay-hd")?.getBoundingClientRect().bottom ?? 0, $(".lm-bay-flt")?.getBoundingClientRect().bottom ?? 0, $(".lm-chg-bar")?.getBoundingClientRect().bottom ?? 0);
+    const lr = list.getBoundingClientRect(), stick = Math.max($(".lm-bay-hd")?.getBoundingClientRect().bottom ?? 0, $(".lm-bay-flt")?.getBoundingClientRect().bottom ?? 0, $(".lm-chg-bar")?.getBoundingClientRect().bottom ?? 0, $(".lm-bay-head")?.getBoundingClientRect().bottom ?? 0);
     const lo = Math.max(0, stick - lr.top + 6), hi = Math.min(lr.height, innerHeight - lr.top - 8);
     const slotsOf = (n) => Math.min(n, EDGE_MAX) + (n > EDGE_MAX ? 1 : 0);
     let above = [], below = [], su = 0, sd = 0;
@@ -1182,6 +1183,7 @@ function render() {
   };
 
   main.appendChild(changesChip(d));
+  { const bar = main.querySelector(".lm-chg-bar"), setB = () => main.style.setProperty("--bar-h", bar.offsetHeight + "px"); setB(); new ResizeObserver(setB).observe(bar); }
   main.appendChild(meBox(fmtE));
   main.appendChild(findBox());
   const flts = el("div", "lm-bay-flt");
