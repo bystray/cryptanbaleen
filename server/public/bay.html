@@ -1180,8 +1180,10 @@ function render() {
   const passN = { buy: 0, sell: 0, move: 0, same: 0 };
   for (const g of passers) { const st = g.why === "sold" ? "sell" : "move"; states.set(g.wallet, st); tally[st]++; passN[st]++; }
   /* скрытая фильтром фигура остаётся на месте: схема не сдвигается */
-  const filtered = (node, r) => {
-    const baseHidden = !ST.flt[states.get(r.wallet)];
+  /* скрыта ли фигура кошелька фильтром движения или выбранной свечой: кнопки «ещё N» считают только оставшиеся на экране */
+  const offFlt = (r, pass) => (!pass && !ST.flt[states.get(r.wallet)]) || !activeInBar(r.wallet); /* pass: колонка «зашли и вышли» кнопками фильтра не скрывается */
+  const filtered = (node, r, pass) => {
+    const baseHidden = !pass && !ST.flt[states.get(r.wallet)];
     walletBaseHidden.set(r.wallet, baseHidden);
     node.dataset.fw = r.wallet;
     if (isMine(r.wallet)) node.classList.add("lm-mine-w");
@@ -1291,8 +1293,9 @@ function render() {
     const visible = open || sorted.length - first.length < 2 ? sorted : first;
     for (const g of sorted) findReg.push({ a: g.wallet, pct: g.pct, key: gkey, type: g.pass ? "entered and exited during the period (share at peak)" : "departed during the period (share at start of period)" });
     for (const g of visible) { const fig = ghostFigure(g), rz = Math.abs(g.realized) >= 0.5 ? g.realized : null; const node = rz == null ? fig : pnlFig(fig, bayW(g.pct, g.pct >= 1), rz, 0); if (node !== fig) node.classList.add("lm-bay-ghostw"); box.appendChild(filtered(node, g)); }
-    if (visible.length < sorted.length || (open && sorted.length > first.length + 1)) {
-      const more = el("button", "lm-bay-more", open ? "collapse departed" : (sorted.length - visible.length) + " more departed");
+    const restG = sorted.filter((g) => !visible.includes(g) && !offFlt(g));
+    if (restG.length || (open && sorted.length > first.length + 1 && sorted.some((g) => !offFlt(g)))) {
+      const more = el("button", "lm-bay-more", open ? "collapse departed" : restG.length + " more departed");
       more.onclick = () => { if (open) ST.open.delete(gkey); else ST.open.add(gkey); render(); };
       box.appendChild(more);
     }
@@ -1305,14 +1308,16 @@ function render() {
     const sorted = list.slice().sort((a, b) => b.pct - a.pct);
     for (const g of sorted) findReg.push({ a: g.wallet, pct: g.pct, key, col: true, type: "entered and exited during the period (share at peak)" });
     if (!ST.passOpen) {
-      const chip = el("button", "lm-bay-pcn", String(sorted.length)); chip.type = "button";
-      chip.title = "Entered and exited within " + hoursTxt(ST.hours) + " in this row: " + sorted.length + ". Click to open the column";
+      const onN = sorted.filter((g) => !offFlt(g, true)).length; if (!onN) return cell; /* все скрыты фильтром: счётчик не нужен */
+      const chip = el("button", "lm-bay-pcn", String(onN)); chip.type = "button";
+      chip.title = "Entered and exited within " + hoursTxt(ST.hours) + " in this row: " + onN + ". Click to open the column";
       chip.onclick = () => setPass(true); cell.appendChild(chip); return cell;
     }
     const open = ST.open.has(key), visible = open || sorted.length - PASS_SHOWN < 2 ? sorted : sorted.slice(0, PASS_SHOWN), box = el("div", "lm-bay-fish");
-    for (const g of visible) { const fig = ghostFigure(g), rz = Math.abs(g.realized) >= 0.5 ? g.realized : null; const node = rz == null ? fig : pnlFig(fig, bayW(g.pct, g.pct >= 1), rz, 0); if (node !== fig) node.classList.add("lm-bay-ghostw"); box.appendChild(filtered(node, g)); }
-    if (visible.length < sorted.length || (open && sorted.length > PASS_SHOWN + 1)) {
-      const more = el("button", "lm-bay-more", open ? "collapse" : (sorted.length - visible.length) + " more"); more.type = "button";
+    for (const g of visible) { const fig = ghostFigure(g), rz = Math.abs(g.realized) >= 0.5 ? g.realized : null; const node = rz == null ? fig : pnlFig(fig, bayW(g.pct, g.pct >= 1), rz, 0); if (node !== fig) node.classList.add("lm-bay-ghostw"); box.appendChild(filtered(node, g, true)); }
+    const restP = sorted.filter((g) => !visible.includes(g) && !offFlt(g, true));
+    if (restP.length || (open && sorted.length > PASS_SHOWN + 1 && sorted.some((g) => !offFlt(g, true)))) {
+      const more = el("button", "lm-bay-more", open ? "collapse" : restP.length + " more"); more.type = "button";
       more.onclick = () => { if (open) ST.open.delete(key); else ST.open.add(key); render(); };
       box.appendChild(more);
     }
@@ -1345,9 +1350,10 @@ function render() {
       box.appendChild(filtered(rz != null ? pnlFig(fig, bayW(f.pct), rz, op) : fig, f));
     }
     smallTags(box);
-    if (shown < sorted.length || (open && sorted.length > 1)) {
-      const hidden = sorted.slice(shown).reduce((a, f) => a + f.pct, 0);
-      const more = el("button", "lm-bay-more", open ? "collapse" : (sorted.length - shown) + " more · " + nf(1).format(hidden) + " %");
+    const restF = sorted.slice(shown).filter((f) => !offFlt(f));
+    if (restF.length || (open && sorted.length > 1 && sorted.some((f) => !offFlt(f)))) {
+      const hidden = restF.reduce((a, f) => a + f.pct, 0);
+      const more = el("button", "lm-bay-more", open ? "collapse" : restF.length + " more · " + nf(1).format(hidden) + " %");
       more.onclick = () => { if (open) ST.open.delete(key); else ST.open.add(key); render(); };
       box.appendChild(more);
     }
