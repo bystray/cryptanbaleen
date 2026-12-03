@@ -8,7 +8,7 @@ const lab = (wallet, name, category, extra = {}) => ({ wallet, token: null, name
 const data = {
   signedIn: true,
   own: [lab(A, "Мой друг", "friend"), lab(A, "Для HYENA", "other", { token: "hyena" }), lab(B, "Биржа?", "service")],
-  shared: [lab(A, "Общая", "team", { public: true }), lab(C, "Команда", "team", { public: true }), lab(D, "Бот", "bot", { public: true })],
+  shared: [lab(A, "Общая", "team", { public: true }), lab(C, "Команда", "team", { public: true }), lab(D, "Bot", "bot", { public: true })],
 };
 
 test("метка кошелька: на токен важнее, чем на все токены; своя важнее открытой", () => {
@@ -22,7 +22,7 @@ test("метка кошелька: на токен важнее, чем на в�
 test("подписанные кошельки схемы: один раз, от крупных к мелким, только с метками; без входа пусто", () => {
   const reg = [{ a: B, pct: 1 }, { a: "0x" + "e".repeat(40), pct: 9 }, { a: A, pct: 5 }, { a: A, pct: 5, type: "повтор" }, { a: C, pct: 3 }, { a: D, pct: 0.2 }];
   const list = labeledWallets(reg, data, "hyena");
-  assert.deepEqual(list.map((x) => [x.hit.a === A ? "A" : x.hit.a === B ? "B" : x.hit.a === C ? "C" : "D", x.label.name]), [["A", "Для HYENA"], ["C", "Команда"], ["B", "Биржа?"], ["D", "Бот"]]);
+  assert.deepEqual(list.map((x) => [x.hit.a === A ? "A" : x.hit.a === B ? "B" : x.hit.a === C ? "C" : "D", x.label.name]), [["A", "Для HYENA"], ["C", "Команда"], ["B", "Биржа?"], ["D", "Bot"]]);
   assert.deepEqual(labeledWallets(reg, { ...data, signedIn: false }, "hyena"), []);
   assert.deepEqual(labeledWallets([], data, "hyena"), []);
   assert.deepEqual(labeledWallets(reg, null, "hyena"), []);
@@ -32,11 +32,11 @@ test("плашка: число кошельков по категориям в �
   const list = labeledWallets([{ a: A, pct: 5 }, { a: B, pct: 4 }, { a: C, pct: 3 }, { a: D, pct: 2 }], data, "bell");
   const counts = categoryCounts(list);
   assert.deepEqual(counts, [["friend", 1], ["team", 1], ["bot", 1], ["service", 1]]);
-  assert.equal(categorySummary(counts), "Знакомый 1 · Команда 1 · Бот 1 …");
-  assert.equal(categorySummary(counts.slice(0, 2)), "Знакомый 1 · Команда 1");
-  assert.equal(categorySummary([["service", 2]]), "Биржа 2");
+  assert.equal(categorySummary(counts), "Acquaintance 1 · Team 1 · Bot 1 …");
+  assert.equal(categorySummary(counts.slice(0, 2)), "Acquaintance 1 · Team 1");
+  assert.equal(categorySummary([["service", 2]]), "Exchange 2");
   assert.deepEqual(categoryCounts([]), []);
   const profile = labeledWallets([{ a: A, pct: 1 }], { signedIn: true, own: [{ wallet: A, token: null, name: "ник", category: "profile" }], shared: [] }, "hyena");
-  assert.equal(categorySummary(categoryCounts(profile)), "Профиль 1");
-  assert.equal(categoryName("profile"), "Профиль в соцсети");
+  assert.equal(categorySummary(categoryCounts(profile)), "Social 1");
+  assert.equal(categoryName("profile"), "Social profile");
 });

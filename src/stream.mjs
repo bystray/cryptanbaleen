@@ -50,9 +50,9 @@ const CANDLE_LATE = 15 * 60_000;
 export function linearRate(series) {
   return (ms) => {
     let lo = 0, hi = series.length - 1;
-    if (ms <= series[0][0]) throw new Error("время раньше ряда курса: " + new Date(ms).toISOString());
+    if (ms <= series[0][0]) throw new Error("time before the rate series: " + new Date(ms).toISOString());
     const end = series[hi][0] + 3600_000;
-    if (ms >= end + CANDLE_LATE) throw new Error("время позже ряда курса: " + new Date(ms).toISOString());
+    if (ms >= end + CANDLE_LATE) throw new Error("time after the rate series: " + new Date(ms).toISOString());
     while (hi - lo > 1) { const m = (lo + hi) >> 1; if (series[m][0] <= ms) lo = m; else hi = m; }
     const [t0, v0] = series[lo], [t1, v1] = series[hi];
     // пока свечи нового часа нет, держится значение на конец часа, дальше прямую не продолжаем

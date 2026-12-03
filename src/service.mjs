@@ -52,7 +52,7 @@ export function openDb(mode = process.env.BALEEN_STORE || "sqlite") {
   if (mode === "sqlite") return lite();
   if (mode === "pg") return openPgStore();
   if (mode === "dual" || mode === "dual-pg") return dualStore(lite(), openPgStore(), { read: mode === "dual-pg" ? "pg" : "sqlite" });
-  throw new Error("BALEEN_STORE: ожидалось sqlite, dual, dual-pg или pg, а не " + mode);
+  throw new Error("BALEEN_STORE: expected sqlite, dual, dual-pg or pg, not " + mode);
 }
 
 const locks = new Map();
@@ -81,16 +81,16 @@ export const anchorsFile = (chain) => root(chain === "robinhood" ? "data/anchors
 /** Полная сборка (нет курсора) или инкрементальное обновление до головы цепи (или до блока upTo). */
 /** Этапы расчёта Robinhood для журнала задач (src/jobs.mjs). */
 export const ROBINHOOD_STEPS = [
-  ["prepare", "Курсы и часы блоков"],
-  ["blocks", "Чтение блоков", "блоков"],
-  ["save", "Запись в базу"],
+  ["prepare", "Rates and block times"],
+  ["blocks", "Reading blocks", "blocks"],
+  ["save", "Saving to the database"],
 ];
 
 export async function refreshToken(key, { store, log = () => {}, upTo = null, progress = nullProgress() } = {}) {
   const cfg = loadConfig();
   const t = cfg.tokens[key];
-  if (!t) throw new Error("неизвестный токен " + key);
-  if (locks.get(key)) throw new Error("обновление уже идёт");
+  if (!t) throw new Error("unknown token " + key);
+  if (locks.get(key)) throw new Error("an update is already running");
   locks.set(key, true);
   try {
     const own = !store;
@@ -116,7 +116,7 @@ export async function refreshToken(key, { store, log = () => {}, upTo = null, pr
     for (const [a, v] of (await store.getMeta(t.address, "codes")) ?? []) st.codes.set(a, !!v);
     const from = cursor ? cursor + 1 : t.startBlock;
     progress.done("prepare");
-    if (from > head) { progress.skip("blocks", "новых блоков нет"); progress.skip("save"); return { mode: "none", head, sec: 0, calls: 0 }; }
+    if (from > head) { progress.skip("blocks", "no new blocks"); progress.skip("save"); return { mode: "none", head, sec: 0, calls: 0 }; }
     if (!t.poolId) await adoptLaunchPool(t, c, { head, from: cursor ? Math.max(t.startBlock, cursor - 1000) : t.startBlock, log });
     /* служебные контракты запуска (резерв, хранилище позиции ликвидности) не участники торгов: ищутся один раз и запоминаются */
     const lockers = (await store.getMeta(t.address, "lockers")) ?? await findLaunchHolders(c, { manager: t.manager, launchHook: t.launchHook, token: t.address, curve: t.curve, from: t.startBlock, to: head });
@@ -136,7 +136,7 @@ export async function refreshToken(key, { store, log = () => {}, upTo = null, pr
     progress.start("blocks", { total: head - from + 1, note: `${from} → ${head}` });
     const stats = await runStream(c, t, st, { from, to: head, rate, clock, onWindow: ({ hi }) => {
       progress.checkpoint();
-      progress.set("blocks", { done: hi - from + 1, note: `до блока ${hi} из ${head}` });
+      progress.set("blocks", { done: hi - from + 1, note: `up to block ${hi} of ${head}` });
     } });
     progress.done("blocks");
     progress.start("save");
@@ -153,7 +153,7 @@ export async function refreshToken(key, { store, log = () => {}, upTo = null, pr
     } });
     const res = { mode: cursor ? "incremental" : "full", from, head, blocks: head - from + 1, sec: +((Date.now() - t0) / 1000).toFixed(1), calls: stats.calls, transfers: stats.transfers,
       swaps: stats.swaps, rows: rows.length, holders: rows.filter((r) => r.remaining > 0.001).length };
-    progress.done("save", "строк " + rows.length);
+    progress.done("save", "rows " + rows.length);
     log(JSON.stringify(res));
     if (own) await store.close();
     return res;

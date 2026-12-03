@@ -118,7 +118,7 @@ export async function repairHistory(sol, mint, cache, chain, { log = () => {}, r
     let k = 0;
     for (const [owner] of bad.slice(0, 40)) {
       progress.checkpoint();
-      progress.set("repair", { done: k++, total: Math.min(40, bad.length), note: `круг ${round + 1}, расходится владельцев ${bad.length}, дозагружено ${added}` });
+      progress.set("repair", { done: k++, total: Math.min(40, bad.length), note: `round ${round + 1}, owners differing ${bad.length}, loaded additionally ${added}` });
       const records = [...cache.values()].filter((r) => r.tok.some(([o, m]) => o === owner && m === mint)).sort((a, b) => b.slot - a.slot).slice(0, 60);
       const accounts = new Set();
       for (const r of records) {
@@ -162,7 +162,7 @@ export async function listSignatures(sol, mint, { sinceSec = null, progress = nu
   }
   const reached = () => end === 0 || (end != null && sinceSec != null && end <= sinceSec);
   const count = () => olds.length + news.reduce((n, c) => n + c.length, 0);
-  progress.start("signatures", { note: olds.length ? "продолжаю с сохранённых " + count() : null });
+  progress.start("signatures", { note: olds.length ? "resuming from saved " + count() : null });
   const page = (r) => r.map((s) => [s.signature, s.slot, s.blockTime ?? 0, s.err ? 1 : 0]);
   if (!reached()) {
     let before = olds.length ? olds[olds.length - 1][0] : undefined;
@@ -172,7 +172,7 @@ export async function listSignatures(sol, mint, { sinceSec = null, progress = nu
       const p = page(r);
       if (p.length) { appendFileSync(file, JSON.stringify({ o: p }) + "\n"); olds.push(...p); }
       const last = p[p.length - 1];
-      progress.set("signatures", { done: count(), note: last ? "дошли до " + day(last[2]) : null });
+      progress.set("signatures", { done: count(), note: last ? "reached " + day(last[2]) : null });
       if (r.length < 1000) { end = 0; break; }
       if (sinceSec != null && last[2] < sinceSec) { end = sinceSec; break; }
       before = last[0];
@@ -199,7 +199,7 @@ export async function listSignatures(sol, mint, { sinceSec = null, progress = nu
     if (sinceSec != null && blockTime < sinceSec) continue;
     out.push({ signature, slot, blockTime, err: err ? true : null });
   }
-  progress.done("signatures", (sinceSec != null ? "с " + day(sinceSec) + ": " : "") + out.length);
+  progress.done("signatures", (sinceSec != null ? "since " + day(sinceSec) + ": " : "") + out.length);
   // токен моложе окна: дошли до первой подписи, и она не старше начала окна — окно ничего не отрезает
   const oldest = olds.length ? olds[olds.length - 1][2] : 0;
   out.uncut = end === 0 && (sinceSec == null || (oldest > 0 && oldest >= sinceSec));
@@ -218,7 +218,7 @@ export async function loadHistory(mint, { log = () => {}, sinceSec = null, progr
   const cache = readCache(mint);
   let todo = good.filter((s) => !cache.has(s.signature));
   log({ signatures: all.length, successful: good.length, cached: cache.size, to_load: todo.length });
-  progress.start("transactions", { total: todo.length, note: cache.size ? "уже в кэше " + cache.size : null });
+  progress.start("transactions", { total: todo.length, note: cache.size ? "already cached " + cache.size : null });
   const t0 = Date.now();
   let done = 0, failed = 0, viaFast = 0, j = 0;
   const slow = [];
@@ -226,7 +226,7 @@ export async function loadHistory(mint, { log = () => {}, sinceSec = null, progr
   const note = () => {
     done++;
     if (done % 100 === 0) log({ loaded: done, of: todo.length, min: +((Date.now() - t0) / 60000).toFixed(1), ...sol.stats });
-    progress.set("transactions", { done, note: `быстрый узел ${viaFast}, официальный ${done - viaFast}, в очереди официального ${slow.length - j}` + (failed ? `, не удалось ${failed}` : "") });
+    progress.set("transactions", { done, note: `fast node ${viaFast}, official ${done - viaFast}, queued for the official ${slow.length - j}` + (failed ? `, failed ${failed}` : "") });
   };
   // 0) свой узел с getTransactionsForAddress (Helius): сто полных транзакций за запрос вместо одной; недогруженное доберут узлы ниже
   if (sol.heavy && todo.length > 200) {
@@ -278,7 +278,7 @@ export async function loadHistory(mint, { log = () => {}, sinceSec = null, progr
   progress.checkpoint();
   const missing = good.filter((s) => !cache.has(s.signature)).length;
   log({ finished: true, loaded: done, failed, missing, min: +((Date.now() - t0) / 60000).toFixed(1), ...sol.stats });
-  progress.done("transactions", `загружено ${done}` + (missing ? `, не хватает ${missing}` : ""));
+  progress.done("transactions", `loaded ${done}` + (missing ? `, missing ${missing}` : ""));
   return { order: good.map((s) => s.signature), byId: cache, missing, failed, since: sinceSec, uncut: all.uncut };
 }
 

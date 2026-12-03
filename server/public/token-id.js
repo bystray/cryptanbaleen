@@ -37,14 +37,14 @@
   function copyButton(address) {
     const b = node("button", "tid-copy"), label = node("span"), short = address.slice(0, 6) + "…" + address.slice(-4);
     const idle = () => { label.textContent = short; b.classList.remove("done"); };
-    b.type = "button"; b.title = address + " — нажмите, чтобы скопировать"; b.setAttribute("aria-label", "Скопировать адрес контракта " + address);
+    b.type = "button"; b.title = address + " — click to copy"; b.setAttribute("aria-label", "Copy contract address " + address);
     idle(); b.appendChild(label); b.insertAdjacentHTML("beforeend", COPY);
     let timer = 0;
     const manual = () => { b.classList.add("full"); label.textContent = address; getSelection().selectAllChildren(label); };
     b.onclick = () => {
       if (!navigator.clipboard) return manual();
       navigator.clipboard.writeText(address).then(() => {
-        b.classList.remove("full"); b.classList.add("done"); label.textContent = "Скопировано ✓";
+        b.classList.remove("full"); b.classList.add("done"); label.textContent = "Copied ✓";
         clearTimeout(timer); timer = setTimeout(idle, 1500);
       }, manual);
     };
@@ -54,7 +54,7 @@
   /* пока картинки нет или она не загрузилась, видны первые буквы символа */
   function iconBox(token, { withNet = true } = {}) {
     const net = NETS[token.chain] || NETS.robinhood;
-    const box = node("span", "tid-ic"); if (withNet) box.title = "Сеть: " + net.name;
+    const box = node("span", "tid-ic"); if (withNet) box.title = "Network: " + net.name;
     box.appendChild(node("span", "ph", token.symbol.replace(/[^\p{L}\p{N}]/gu, "").slice(0, 2).toUpperCase()));
     const img = node("img"); img.alt = "";
     img.onload = () => { box.firstChild.hidden = true; box.firstChild.style.display = "none"; };
@@ -62,7 +62,7 @@
     img.src = "/api/icon?key=" + encodeURIComponent(token.key);
     box.appendChild(img);
     if (!withNet) return box;
-    const badge = node("span", "tid-net"); badge.setAttribute("role", "img"); badge.setAttribute("aria-label", "Сеть: " + net.name);
+    const badge = node("span", "tid-net"); badge.setAttribute("role", "img"); badge.setAttribute("aria-label", "Network: " + net.name);
     badge.innerHTML = '<svg viewBox="0 0 16 16" aria-hidden="true">' + net.mark + "</svg>";
     box.appendChild(badge);
     return box;

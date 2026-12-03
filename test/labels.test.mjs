@@ -15,8 +15,8 @@ test("поля метки: название обязательно, текст �
   assert.deepEqual(ok, { wallet: A, token: "pacc", name: "Ли тос кит", category: "friend", note: "одна\n\nдве", link: "", profile: "", public: false });
   assert.equal(cleanLabel({ wallet: SOL, name: "x" }, { tokens }).category, "other");
   assert.equal(cleanLabel({ wallet: SOL, name: "x", token: "" }, { tokens }).token, null);
-  for (const [bad, re] of [[{ wallet: "мусор", name: "x" }, /адрес/], [{ wallet: A, name: "  " }, /название/], [{ wallet: A, name: "x".repeat(41) }, /название/],
-    [{ wallet: A, name: "x", category: "king" }, /категория/], [{ wallet: A, name: "x", token: "нет" }, /токен/], [{ wallet: A, name: "x", note: "x".repeat(501) }, /заметка/]]) {
+  for (const [bad, re] of [[{ wallet: "мусор", name: "x" }, /address/], [{ wallet: A, name: "  " }, /name/], [{ wallet: A, name: "x".repeat(41) }, /name/],
+    [{ wallet: A, name: "x", category: "king" }, /category/], [{ wallet: A, name: "x", token: "нет" }, /token/], [{ wallet: A, name: "x", note: "x".repeat(501) }, /note/]]) {
     assert.throws(() => cleanLabel(bad, { tokens }), re, JSON.stringify(bad).slice(0, 40));
   }
 });
@@ -24,18 +24,18 @@ test("поля метки: название обязательно, текст �
 test("ссылка-основание: только https без логина", () => {
   assert.equal(cleanLink(""), "");
   assert.equal(cleanLink(" https://x.com/a?b=1 "), "https://x.com/a?b=1");
-  for (const bad of ["http://x.com", "javascript:alert(1)", "https://user:pw@x.com", "x.com", "https://x.com/" + "a".repeat(300)]) assert.throws(() => cleanLink(bad), /ссылка/, bad.slice(0, 30));
+  for (const bad of ["http://x.com", "javascript:alert(1)", "https://user:pw@x.com", "x.com", "https://x.com/" + "a".repeat(300)]) assert.throws(() => cleanLink(bad), /link/, bad.slice(0, 30));
 });
 
 test("открытая метка: только администратор; «Мой» не открывается; «Подозрительный» — только со ссылкой", () => {
   const base = { wallet: A, name: "x", public: true };
   assert.throws(() => cleanLabel(base, { tokens }), (e) => e.code === 403);
   assert.equal(cleanLabel(base, { tokens, admin: true }).public, true);
-  assert.throws(() => cleanLabel({ ...base, category: "mine" }, { tokens, admin: true }), /свой кошелёк/);
-  assert.throws(() => cleanLabel({ ...base, category: "suspect" }, { tokens, admin: true }), /ссылка-основание/);
+  assert.throws(() => cleanLabel({ ...base, category: "mine" }, { tokens, admin: true }), /your own wallet/);
+  assert.throws(() => cleanLabel({ ...base, category: "suspect" }, { tokens, admin: true }), /source link/);
   assert.equal(cleanLabel({ ...base, category: "suspect", link: "https://x.com/proof" }, { tokens, admin: true }).public, true);
   assert.equal(cleanLabel({ wallet: A, name: "x", category: "suspect", public: false }, { tokens }).public, false, "личная метка без ссылки допустима");
-  assert.throws(() => cleanLabel({ ...base, category: "profile" }, { tokens, admin: true }), /ссылка на профиль/);
+  assert.throws(() => cleanLabel({ ...base, category: "profile" }, { tokens, admin: true }), /profile link/);
   assert.equal(cleanLabel({ ...base, category: "profile", link: "https://fomo.family/u/x" }, { tokens, admin: true }).category, "profile");
   assert.equal(cleanLabel({ wallet: A, name: "x", category: "profile" }, { tokens }).category, "profile", "личная метка профиля без ссылки допустима");
 });

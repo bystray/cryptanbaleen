@@ -23,7 +23,7 @@ const cleanLabel = (s) => String(s ?? "").replace(/[\u0000-\u001f\u007f]/g, " ")
 
 /** Список из запроса: [{wallet, label}] без повторов, не длиннее MAX_WALLETS. Неверные адреса — в errors. */
 export function cleanList(input) {
-  if (!Array.isArray(input)) throw Object.assign(new Error("ожидался список кошельков"), { code: 400 });
+  if (!Array.isArray(input)) throw Object.assign(new Error("a list of wallets expected"), { code: 400 });
   const out = [], seen = new Set(), errors = [];
   for (const x of input) {
     const raw = typeof x === "string" ? x : x?.wallet;
@@ -33,7 +33,7 @@ export function cleanList(input) {
     seen.add(p.wallet);
     out.push({ wallet: p.wallet, label: cleanLabel(typeof x === "string" ? "" : x?.label) });
   }
-  if (out.length > MAX_WALLETS) throw Object.assign(new Error(`не больше ${MAX_WALLETS} кошельков`), { code: 400 });
+  if (out.length > MAX_WALLETS) throw Object.assign(new Error(`no more than ${MAX_WALLETS} wallets`), { code: 400 });
   return { wallets: out, errors };
 }
 
@@ -76,7 +76,7 @@ export function makeMemoryBook() {
 export async function handleMyWallets(req, res, u, { session, book }, json) {
   if (u.pathname !== "/api/me/wallets") return false;
   const owner = session(req);
-  if (!owner) return json(res, 401, { error: "войдите кошельком, чтобы хранить список на сервере" }), true;
+  if (!owner) return json(res, 401, { error: "sign in with a wallet to store the list on the server" }), true;
   try {
     if (req.method === "GET") return json(res, 200, { address: owner, max: MAX_WALLETS, wallets: await book.list(owner) }), true;
     if (req.method === "PUT" || req.method === "POST") {
@@ -85,7 +85,7 @@ export async function handleMyWallets(req, res, u, { session, book }, json) {
       await book.save(owner, wallets);
       return json(res, 200, { address: owner, max: MAX_WALLETS, wallets, errors }), true;
     }
-    return json(res, 405, { error: "нужен GET или PUT" }), true;
+    return json(res, 405, { error: "GET or PUT required" }), true;
   } catch (e) {
     return json(res, e.code || 500, { error: String(e.message || e) }), true;
   }

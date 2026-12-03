@@ -28,7 +28,7 @@ async function readLimited(res) {
   let size = 0;
   for await (const chunk of res.body) {
     size += chunk.length;
-    if (size > MAX) throw new Error("картинка больше 1 МБ");
+    if (size > MAX) throw new Error("image larger than 1 MB");
     parts.push(chunk);
   }
   return Buffer.concat(parts);
@@ -57,7 +57,7 @@ async function dexUrl(token, network, get) {
 async function fetchImage(url, get) {
   if (!allowedUrl(url)) return null;
   const res = await get(url, { redirect: "error", signal: AbortSignal.timeout(10_000) });
-  if (!res.ok) throw new Error("картинка: HTTP " + res.status);
+  if (!res.ok) throw new Error("image: HTTP " + res.status);
   const body = await readLimited(res);
   return imageKind(body) ? body : null;
 }
@@ -98,7 +98,7 @@ export function makeIcons(dir, { get = fetch, now = () => Date.now() } = {}) {
         renameSync(file + ".tmp", file);
         return { type: TYPES[ext], body };
       }
-    } catch (e) { console.warn("иконка " + name + ": " + (e.message || e)); }
+    } catch (e) { console.warn("icon " + name + ": " + (e.message || e)); }
     missed.set(name, now());
     return null;
   }

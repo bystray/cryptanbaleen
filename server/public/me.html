@@ -1,9 +1,9 @@
 <!doctype html>
-<html lang="ru">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Мои кошельки</title>
+<title>My wallets</title>
 <style>
   :root { --bg:#f6f7f9; --card:#fff; --ink:#15181d; --mute:#6a7280; --line:#e3e6eb; --accent:#2f6bff; --up:#0e9f6e; --down:#d64545; --gold:#a87400; }
   @media (prefers-color-scheme: dark) { :root { --bg:#0f1216; --card:#171b21; --ink:#e8ebf0; --mute:#8b94a3; --line:#262c35; --accent:#6c93ff; --up:#34d399; --down:#f87171; --gold:#e0b44a; } }
@@ -47,23 +47,23 @@
 </head>
 <body>
 <header>
-  <h1>Мои кошельки</h1>
-  <nav class="nav"><a href="/">Позиции</a><a href="/bay.html">Залив</a><a href="/me" class="on">Мои кошельки</a></nav>
+  <h1>My wallets</h1>
+  <nav class="nav"><a href="/">Positions</a><a href="/bay.html">Bay</a><a href="/me" class="on">My wallets</a></nav>
 </header>
 <main>
   <section class="panel">
-    <h2>Ваши адреса</h2>
-    <p class="mute">Вставьте публичные адреса своих кошельков: из MetaMask, Rabby, Phantom, биржевых или любых других. Подпись не нужна: адрес только подсвечивает
-      ваши фигуры в Заливе <span class="gold">золотым</span> и складывает ваши позиции. Подходят адреса EVM (Robinhood Chain, Elysium) и Solana, до 20 штук.</p>
+    <h2>Your addresses</h2>
+    <p class="mute">Paste the public addresses of your wallets: from MetaMask, Rabby, Phantom, exchange wallets or any others. No signature needed: an address only highlights
+      your figures in the Bay in <span class="gold">gold</span> and adds up your positions. EVM (Robinhood Chain, Elysium) and Solana addresses work, up to 20.</p>
     <p class="small" id="where"></p>
-    <textarea id="add" placeholder="0x… или адрес Solana, по одному на строке. После адреса можно подпись: 0x1234… основной" spellcheck="false" autocomplete="off" aria-label="Адреса кошельков"></textarea>
-    <div class="row"><button class="go" id="addBtn" type="button">Добавить</button><span class="msg" id="msg" role="status"></span></div>
+    <textarea id="add" placeholder="0x… or a Solana address, one per line. A label may follow the address: 0x1234… main" spellcheck="false" autocomplete="off" aria-label="Wallet addresses"></textarea>
+    <div class="row"><button class="go" id="addBtn" type="button">Add</button><span class="msg" id="msg" role="status"></span></div>
     <ul class="ws" id="list"></ul>
   </section>
   <section class="panel">
-    <h2>Где вы в Заливе</h2>
-    <p class="mute small">Остаток и вход по всем вашим адресам в каждом токене. Средний вход — по той части остатка, у которой известна цена покупки.</p>
-    <div id="pos" class="tbl"><p class="mute">Загрузка…</p></div>
+    <h2>Where you are in the Bay</h2>
+    <p class="mute small">Balance and entry across all your addresses in each token. Average entry covers the part of the balance with a known purchase price.</p>
+    <div id="pos" class="tbl"><p class="mute">Loading…</p></div>
   </section>
 </main>
 <script src="/gate.js"></script>
@@ -73,9 +73,9 @@ import { loadMine, saveMine, parseLines, chainOf, MAX_WALLETS } from "/my-wallet
 const $ = (s) => document.querySelector(s);
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
 const short = (a) => a.slice(0, 6) + "…" + a.slice(-4);
-const nf = (d) => new Intl.NumberFormat("ru-RU", { maximumFractionDigits: d, minimumFractionDigits: d });
-const fmtTok = (v) => new Intl.NumberFormat("ru-RU", { notation: "compact", maximumFractionDigits: 1 }).format(v);
-const fmtCap = (v) => { const a = Math.abs(v), s = v < 0 ? "−" : ""; for (const [b, w] of [[1e9, "млрд"], [1e6, "млн"], [1e3, "тыс"]]) if (a >= b) return s + "$" + nf(2).format(a / b) + " " + w; return s + "$" + Math.round(a); };
+const nf = (d) => new Intl.NumberFormat("en-US", { maximumFractionDigits: d, minimumFractionDigits: d });
+const fmtTok = (v) => new Intl.NumberFormat("en-US", { notation: "compact", maximumFractionDigits: 1 }).format(v);
+const fmtCap = (v) => { const a = Math.abs(v), s = v < 0 ? "−" : ""; for (const [b, w] of [[1e9, "B"], [1e6, "M"], [1e3, "K"]]) if (a >= b) return s + "$" + nf(2).format(a / b) + " " + w; return s + "$" + Math.round(a); };
 const fmtMoney = (v) => (v < 0 ? "−" : "+") + "$" + (Math.abs(v) >= 1000 ? nf(0).format(Math.abs(v)) : nf(2).format(Math.abs(v)));
 const pct = (v) => (v >= 0.01 ? nf(2).format(v) : v > 0 ? "<0,01" : "0") + " %";
 const CHAIN = { robinhood: "evm", elysium: "evm", solana: "solana" };
@@ -85,8 +85,8 @@ const say = (cls, t) => { const m = $("#msg"); m.className = "msg " + cls; m.tex
 
 function paintWhere() {
   $("#where").textContent = M.where === "server"
-    ? `Список хранится на сервере за кошельком входа ${short(M.address)} и виден только вам, на любом устройстве.`
-    : "Список хранится только в этом браузере. Войдите кошельком (кнопка вверху), чтобы он был виден на любом устройстве.";
+    ? `The list is stored on the server under your sign-in wallet ${short(M.address)} and is visible only to you, on any device.`
+    : "The list is stored only in this browser. Sign in with a wallet (button at the top) to see it on any device.";
 }
 
 function paintList() {
@@ -96,22 +96,22 @@ function paintList() {
     const li = el("li"), a = el("div", "a", w.wallet);
     a.appendChild(el("span", "ch", chainOf(w.wallet) === "evm" ? "EVM" : "Solana"));
     const inp = el("input");
-    inp.value = w.label; inp.placeholder = "подпись"; inp.maxLength = 40; inp.setAttribute("aria-label", "Подпись для " + short(w.wallet));
-    inp.onchange = () => { w.label = inp.value.trim(); save("Подпись сохранена"); };
+    inp.value = w.label; inp.placeholder = "label"; inp.maxLength = 40; inp.setAttribute("aria-label", "Label for " + short(w.wallet));
+    inp.onchange = () => { w.label = inp.value.trim(); save("Label saved"); };
     const x = el("button", "x", "×");
-    x.type = "button"; x.title = "Убрать"; x.setAttribute("aria-label", "Убрать " + short(w.wallet));
-    x.onclick = () => { M.wallets = M.wallets.filter((v) => v !== w); save("Убран " + short(w.wallet)); };
+    x.type = "button"; x.title = "Remove"; x.setAttribute("aria-label", "Remove " + short(w.wallet));
+    x.onclick = () => { M.wallets = M.wallets.filter((v) => v !== w); save("Removed " + short(w.wallet)); };
     li.append(a, inp, x);
     ul.appendChild(li);
   }
-  if (!M.wallets.length) ul.appendChild(el("li", "mute", "Пока ни одного адреса"));
+  if (!M.wallets.length) ul.appendChild(el("li", "mute", "No addresses yet"));
 }
 
 async function save(okText) {
   try {
     M = await saveMine(M.where, M.wallets.map(({ wallet, label }) => ({ wallet, label })));
     say("ok", okText);
-  } catch (e) { say("err", "Не сохранилось: " + e.message); }
+  } catch (e) { say("err", "Not saved: " + e.message); }
   paintWhere(); paintList(); positions();
 }
 
@@ -119,18 +119,18 @@ $("#addBtn").onclick = () => {
   const { ok, bad } = parseLines($("#add").value);
   const have = new Set(M.wallets.map((w) => w.wallet));
   const fresh = ok.filter((w) => !have.has(w.wallet) && have.add(w.wallet));
-  if (!fresh.length) return say(bad.length ? "err" : "", bad.length ? "Не похоже на адрес: " + bad.slice(0, 3).join(", ") : ok.length ? "Эти адреса уже в списке" : "Вставьте адрес");
-  if (M.wallets.length + fresh.length > MAX_WALLETS) return say("err", `Не больше ${MAX_WALLETS} адресов`);
+  if (!fresh.length) return say(bad.length ? "err" : "", bad.length ? "Doesn't look like an address:" + bad.slice(0, 3).join(", ") : ok.length ? "These addresses are already in the list" : "Paste an address");
+  if (M.wallets.length + fresh.length > MAX_WALLETS) return say("err", `No more than ${MAX_WALLETS} addresses`);
   M.wallets.push(...fresh);
   $("#add").value = bad.join("\n");
-  save("Добавлено: " + fresh.length + (bad.length ? ". Не похоже на адрес: " + bad.slice(0, 3).join(", ") : ""));
+  save("Added: " + fresh.length + (bad.length ? ". Doesn't look like an address:" + bad.slice(0, 3).join(", ") : ""));
 };
 
 let posSeq = 0;
 async function positions() {
   const box = $("#pos"), seq = ++posSeq;
-  if (!M.wallets.length) { box.replaceChildren(el("p", "mute", "Добавьте адреса, и здесь появятся ваши позиции.")); return; }
-  try { tokens ??= await (await fetch("/api/tokens")).json(); } catch { box.replaceChildren(el("p", "down", "Не удалось получить список токенов")); return; }
+  if (!M.wallets.length) { box.replaceChildren(el("p", "mute", "Add addresses and your positions will appear here.")); return; }
+  try { tokens ??= await (await fetch("/api/tokens")).json(); } catch { box.replaceChildren(el("p", "down", "Could not load the token list")); return; }
   const jobs = tokens.filter((t) => t.built).map(async (t) => {
     const addrs = M.wallets.map((w) => w.wallet).filter((w) => chainOf(w) === (CHAIN[t.chain] ?? "evm"));
     if (!addrs.length) return null;
@@ -139,10 +139,10 @@ async function positions() {
   });
   const res = (await Promise.all(jobs)).filter((x) => x && x.d.wallets.some((w) => w.found));
   if (seq !== posSeq) return;
-  if (!res.length) { box.replaceChildren(el("p", "mute", "Ваших позиций в токенах Baleen пока нет: ни один адрес не встречается среди держателей.")); return; }
+  if (!res.length) { box.replaceChildren(el("p", "mute", "You have no positions in Baleen tokens yet: none of the addresses appear among holders.")); return; }
   const label = new Map(M.wallets.map((w) => [w.wallet, w.label]));
   const tbl = el("table"), head = el("tr");
-  for (const h of ["Токен", "Остаток", "Доля эмиссии", "Средний вход, кап.", "Открытая П/У", "Реализовано"]) head.appendChild(el("th", null, h));
+  for (const h of ["Token", "Balance", "Share of supply", "Avg entry, cap", "Open P/L", "Realized"]) head.appendChild(el("th", null, h));
   tbl.appendChild(el("thead")).appendChild(head);
   const body = tbl.appendChild(el("tbody"));
   const money = (v) => { const c = el("td", v == null ? "mute" : v >= 0 ? "up" : "down", v == null ? "—" : fmtMoney(v)); return c; };
@@ -153,7 +153,7 @@ async function positions() {
   };
   for (const { t, d } of res) {
     const name = el("td"), a = el("a", null, d.symbol);
-    a.href = "/bay.html?t=" + encodeURIComponent(t.key) + "&mine=1"; a.title = "Открыть Залив " + d.symbol + " с вашими кошельками";
+    a.href = "/bay.html?t=" + encodeURIComponent(t.key) + "&mine=1"; a.title = "Open Bay " + d.symbol + " with your wallets";
     name.appendChild(a);
     body.appendChild(line("", name, d.total, d.supply));
     const found = d.wallets.filter((w) => w.found);

@@ -1,9 +1,9 @@
 <!doctype html>
-<html lang="ru">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Залив</title>
+<title>Bay</title>
 <style>
   :root { --bg-page:#f6f7f9; --bg-surface:#fff; --surface-1:#fff; --text-primary:#15181d; --text-secondary:#454c58; --text-muted:#6a7280; --border:#e3e6eb; --border-strong:#c9cfd8; --accent:#2f6bff;
     --buy:#1D9E75; --sell:#E24B4A; --warn:#9A6B00; --shadow-2:0 4px 14px rgba(20,30,60,.18); }
@@ -234,11 +234,11 @@
 </head>
 <body>
 <header>
-  <h1>Залив</h1>
-  <nav><a href="/" id="navpos">Позиции</a><a href="/bay.html" class="on">Залив</a><a href="/me">Мои кошельки</a></nav>
+  <h1>Bay</h1>
+  <nav><a href="/" id="navpos">Positions</a><a href="/bay.html" class="on">Bay</a><a href="/me">My wallets</a></nav>
   <div class="tabs" id="tabs"></div>
 </header>
-<main id="main"><p class="muted">Загрузка…</p></main>
+<main id="main"><p class="muted">Loading…</p></main>
 <script src="/gate.js"></script>
 <script src="/token-id.js"></script>
 <script type="module">
@@ -251,36 +251,36 @@ import { loadLabels, markTabs, shownLabel, categoryName, categoryColor, labeledW
 const $ = (s) => document.querySelector(s);
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
 const num = (v) => (v == null || Number.isNaN(Number(v)) ? null : Number(v));
-const nf = (d) => new Intl.NumberFormat("ru-RU", { maximumFractionDigits: d, minimumFractionDigits: d });
+const nf = (d) => new Intl.NumberFormat("en-US", { maximumFractionDigits: d, minimumFractionDigits: d });
 const short = (a) => a.slice(0, 6) + "…" + a.slice(-4);
-const fmtTok = (v) => new Intl.NumberFormat("ru-RU", { notation: "compact", maximumFractionDigits: 1 }).format(v);
+const fmtTok = (v) => new Intl.NumberFormat("en-US", { notation: "compact", maximumFractionDigits: 1 }).format(v);
 /* Деньги крупно, как на сайте: $222,41 тыс; меньше тысячи целым числом */
 const fmtCap = (v) => {
   const a = Math.abs(v), sign = v < 0 ? "−" : "";
-  for (const [base, word] of [[1e9, "млрд"], [1e6, "млн"], [1e3, "тыс"]]) if (a >= base) return sign + "$" + nf(2).format(a / base) + " " + word; // неразрывный пробел: число не отрывается от «тыс»
+  for (const [base, word] of [[1e9, "B"], [1e6, "M"], [1e3, "K"]]) if (a >= base) return sign + "$" + nf(2).format(a / base) + " " + word; // неразрывный пробел: число не отрывается от «тыс»
   return sign + "$" + Math.round(a);
 };
 /* Цена входа покрывает меньше половины остатка: об этом говорит подсказка фигуры. */
-const entryNote = (r) => (r.remaining > 0 && r.priced / r.remaining < 0.5 ? " · цена входа известна только для " + nf(0).format((r.priced / r.remaining) * 100) + " % остатка" : "");
+const entryNote = (r) => (r.remaining > 0 && r.priced / r.remaining < 0.5 ? " · entry price known only for" + nf(0).format((r.priced / r.remaining) * 100) + " % of balance" : "");
 const pct2 = (v) => nf(2).format(v) + " %";
 const fmtMoney = (v) => (v < 0 ? "−" : "+") + "$" + (Math.abs(v) >= 1000 ? nf(0).format(Math.abs(v)) : nf(2).format(Math.abs(v)));
 const cap = (v) => v >= 1e6 ? "$" + nf(2).format(v / 1e6) + "M" : v >= 1e3 ? "$" + nf(1).format(v / 1e3) + "k" : "$" + nf(0).format(v);
-const price = (v) => "$" + Number(v.toPrecision(3)).toLocaleString("ru-RU", { maximumSignificantDigits: 3, minimumFractionDigits: 0, maximumFractionDigits: 10 });
+const price = (v) => "$" + Number(v.toPrecision(3)).toLocaleString("en-US", { maximumSignificantDigits: 3, minimumFractionDigits: 0, maximumFractionDigits: 10 });
 
 const ST = { traders: {}, labels: null, lblOpen: false, lblCat: null, lblAll: false, circles: localStorage.getItem("bay-circles") !== "0", passOpen: localStorage.getItem("bay-pass") === "1", key: new URLSearchParams(location.search).get("t"), data: null, unit: "cap", hours: 72, open: new Set(), pin: null, flt: { buy: true, sell: true, move: true, same: true }, chgOpen: false, wallOpen: false, chartOpen: false, chartBar: null, helpOpen: false,
   /* свои кошельки: адрес → подпись; me — их позиции в токене (/api/mine); onlyMine — на схеме только они */
   mine: new Map(), me: null, onlyMine: new URLSearchParams(location.search).get("mine") === "1" };
 
 /* Шесть периодов, как на сайте; выбор запоминается для каждого токена, у нового берётся последний выбранный */
-const PERIODS = [[0.25, "15 мин"], [1, "1 ч"], [3, "3 ч"], [24, "24 ч"], [72, "3 дн"], [336, "14 дн"]];
+const PERIODS = [[0.25, "15 min"], [1, "1 h"], [3, "3 h"], [24, "24 h"], [72, "3 d"], [336, "14 d"]];
 const HOURS_KEY = "pr-bay-hours";
 const savedHours = () => { try { return JSON.parse(localStorage.getItem(HOURS_KEY) || "null") || {}; } catch (e) { return {}; } };
 const loadHours = (key) => { const m = savedHours(), h = Number(m[key] ?? m.last); return PERIODS.some((p) => p[0] === h) ? h : 72; };
 const saveHours = (key, h) => { try { localStorage.setItem(HOURS_KEY, JSON.stringify({ ...savedHours(), [key]: h, last: h })); } catch (e) { /* без запоминания */ } };
 const BAY_W = 440;
-/* нижняя граница рыбки, % эмиссии: приходит с сервера (src/changes.mjs FISH_MIN) */
+/* нижняя граница рыбки, % of supply: приходит с сервера (src/changes.mjs FISH_MIN) */
 let FMIN = 0.05;
-const FM = () => FMIN.toLocaleString("ru-RU");
+const FM = () => FMIN.toLocaleString("en-US");
 let bayN = 0;
 
 /* ── Ценовой график ── */
@@ -336,30 +336,30 @@ function cached(path) {
   if (!candleCache.has(path)) candleCache.set(path, api(path, { headers: { "x-gate-quiet": "1" } }).catch((e) => { candleCache.delete(path); throw e; }));
   return candleCache.get(path);
 }
-const usdText = (v) => (v > 0 ? (v < 10 ? "$" + nf(2).format(v) : fmtCap(v)) : "цена неизвестна");
+const usdText = (v) => (v > 0 ? (v < 10 ? "$" + nf(2).format(v) : fmtCap(v)) : "price unknown");
 function totalsLine(totals) {
   const line = el("div", "lm-candle-sum");
-  for (const [k, cls, word] of [["buy", "b", "Купили"], ["sell", "s", "Продали"]]) {
+  for (const [k, cls, word] of [["buy", "b", "Bought"], ["sell", "s", "Sold"]]) {
     const t = totals[k], item = el("span");
-    item.append(el("span", cls, word + " " + (t.wallets ? fmtTok(t.tokens) + " · " + usdText(t.usd) : "ничего")), t.wallets ? " · кошельков " + t.wallets : "");
+    item.append(el("span", cls, word + " " + (t.wallets ? fmtTok(t.tokens) + " · " + usdText(t.usd) : "nothing")), t.wallets ? " · wallets " + t.wallets : "");
     line.appendChild(item);
   }
   return line;
 }
 const GROUPS_SHOWN = 3;
-const exitText = (ms) => (ms < 90_000 ? Math.max(1, Math.round(ms / 1000)) + " с" : hoverAge(ms));
-const shareText = (usd, volume) => { const p = volume > 0 ? usd / volume * 100 : 0; return (p < 1 ? "меньше 1" : Math.round(p)) + " % объёма свечи"; };
+const exitText = (ms) => (ms < 90_000 ? Math.max(1, Math.round(ms / 1000)) + " s" : hoverAge(ms));
+const shareText = (usd, volume) => { const p = volume > 0 ? usd / volume * 100 : 0; return (p < 1 ? "under 1" : Math.round(p)) + " % of candle volume"; };
 /* сводка по всем группам свечи и подробности о крупнейших */
 function groupList(groups, volume) {
   const box = el("div"), ul = el("ul", "lm-candle-groups");
-  box.appendChild(el("div", "lm-candle-note", "◆ Групп похожих сделок: " + groups.length + ", вместе " + shareText(groups.reduce((a, g) => a + g.insideUsd, 0), volume) +
-    (groups.length > GROUPS_SHOWN ? ". Крупнейшие:" : "")));
+  box.appendChild(el("div", "lm-candle-note", "◆ Groups of similar trades: " + groups.length + ", together " + shareText(groups.reduce((a, g) => a + g.insideUsd, 0), volume) +
+    (groups.length > GROUPS_SHOWN ? ". Largest:" : "")));
   groups.slice(0, GROUPS_SHOWN).forEach((g, i) => {
     const li = el("li", g.side === "sell" ? "s" : null);
     const each = usdText(g.minUsd) === usdText(g.maxUsd) ? usdText(g.minUsd) : usdText(g.minUsd) + "–" + usdText(g.maxUsd);
-    li.appendChild(el("span", null, "Группа " + (i + 1) + ": кошельков " + g.wallets + (g.side === "buy" ? " купили по " : " продали по ") + each +
-      " за " + Math.max(1, g.seconds) + " с, всего " + usdText(g.usd)));
-    if (g.side === "buy") li.appendChild(el("small", null, g.exited ? "купленное отдали " + g.exited + " из " + g.wallets + ", половина из них за " + exitText(g.exitMedianMs) : "купленное пока у всех"));
+    li.appendChild(el("span", null, "Group " + (i + 1) + ": wallets " + g.wallets + (g.side === "buy" ? " bought at " : " sold at ") + each +
+      " within " + Math.max(1, g.seconds) + " s, total " + usdText(g.usd)));
+    if (g.side === "buy") li.appendChild(el("small", null, g.exited ? "gave away what they bought: " + g.exited + " of " + g.wallets + ", half of them within " + exitText(g.exitMedianMs) : "all still hold what they bought"));
     ul.appendChild(li);
   });
   box.appendChild(ul);
@@ -368,26 +368,26 @@ function groupList(groups, volume) {
 /* короткий адрес, по клику копируется полный; если браузер не даёт буфер, адрес раскрывается для выделения вручную */
 function copyAddress(wallet) {
   const b = el("button", "a", short(wallet));
-  b.type = "button"; b.title = wallet + " — нажмите, чтобы скопировать"; b.setAttribute("aria-label", "Скопировать адрес " + wallet);
+  b.type = "button"; b.title = wallet + " — click to copy"; b.setAttribute("aria-label", "Copy address " + wallet);
   let timer = 0;
   const manual = () => { b.classList.add("full"); b.textContent = wallet; getSelection().selectAllChildren(b); };
   b.onclick = () => {
     if (!navigator.clipboard) return manual();
     navigator.clipboard.writeText(wallet).then(() => {
-      b.textContent = "Скопировано ✓";
+      b.textContent = "Copied ✓";
       clearTimeout(timer); timer = setTimeout(() => { b.textContent = short(wallet); }, 1500);
     }, manual);
   };
   return b;
 }
 /* служебные адреса — не участники торгов: показаны отдельно от покупателей и продавцов */
-const SERVICE = { burn: "сжигание", hook: "контракт площадки" };
+const SERVICE = { burn: "burn", hook: "venue contract" };
 function serviceText(totals) {
   const sum = (a) => fmtTok(a.tokens) + " · " + usdText(a.usd), parts = [];
-  if (totals.burn.tokens) parts.push("сожжено из купленного " + sum(totals.burn));
-  if (totals.hook.buy.tokens) parts.push("контракт площадки получил " + sum(totals.hook.buy));
-  if (totals.hook.sell.tokens) parts.push("контракт площадки продал " + sum(totals.hook.sell));
-  return parts.length ? "Служебное, не в счёт покупателей и продавцов: " + parts.join("; ") : "";
+  if (totals.burn.tokens) parts.push("burned out of bought: " + sum(totals.burn));
+  if (totals.hook.buy.tokens) parts.push("venue contract received " + sum(totals.hook.buy));
+  if (totals.hook.sell.tokens) parts.push("venue contract sold " + sum(totals.hook.sell));
+  return parts.length ? "Service, not counted as buyers or sellers: " + parts.join("; ") : "";
 }
 function walletList(wallets) {
   const ul = el("ul", "lm-candle-list");
@@ -399,37 +399,37 @@ function walletList(wallets) {
     li.appendChild(copyAddress(w.wallet));
     if (w.service) {
       li.appendChild(el("span", "svc", SERVICE[w.service]));
-      if (w.sell) li.appendChild(el("span", "m", "продал " + fmtTok(w.sell) + " · " + usdText(w.sellUsd)));
-      if (w.buy) li.appendChild(el("span", "m", "получил " + fmtTok(w.buy) + " · " + usdText(w.buyUsd)));
+      if (w.sell) li.appendChild(el("span", "m", "sold " + fmtTok(w.sell) + " · " + usdText(w.sellUsd)));
+      if (w.buy) li.appendChild(el("span", "m", "received " + fmtTok(w.buy) + " · " + usdText(w.buyUsd)));
       ul.appendChild(li);
       continue;
     }
-    if (w.group && w.group <= GROUPS_SHOWN) li.appendChild(el("span", "grp-tag", "◆ группа " + w.group));
-    if (w.sell) li.appendChild(el("span", "s", "продал " + fmtTok(w.sell) + " · " + usdText(w.sellUsd)));
-    if (w.buy) li.appendChild(el("span", "b", "купил " + fmtTok(w.buy) + " · " + usdText(w.buyUsd)));
+    if (w.group && w.group <= GROUPS_SHOWN) li.appendChild(el("span", "grp-tag", "◆ group " + w.group));
+    if (w.sell) li.appendChild(el("span", "s", "sold " + fmtTok(w.sell) + " · " + usdText(w.sellUsd)));
+    if (w.buy) li.appendChild(el("span", "b", "bought " + fmtTok(w.buy) + " · " + usdText(w.buyUsd)));
     const hit = onBay.get(w.wallet);
-    if (hit) { const b = el("button", null, "показать фигуру ↓"); b.type = "button"; b.onclick = () => revealFigure(hit); li.appendChild(b); }
-    else li.appendChild(el("span", "off", "не на Заливе"));
+    if (hit) { const b = el("button", null, "show figure ↓"); b.type = "button"; b.onclick = () => revealFigure(hit); li.appendChild(b); }
+    else li.appendChild(el("span", "off", "not in the Bay"));
     ul.appendChild(li);
   }
-  if (wallets.length > shown.length) ul.appendChild(el("li", null, "Показано " + shown.length + " из " + wallets.length + ": крупнейшие и участники групп"));
+  if (wallets.length > shown.length) ul.appendChild(el("li", null, "Shown " + shown.length + " of " + wallets.length + ": largest and group members"));
   return ul;
 }
 async function fillCandle(box, bar) {
   const stale = () => !box.isConnected || ST.chartBar !== bar;
   const fail = (text) => { box.textContent = ""; box.appendChild(el("div", "lm-candle-note", text)); };
   box.textContent = "";
-  box.appendChild(el("div", "lm-candle-note", "Загружаются сделки свечи…"));
+  box.appendChild(el("div", "lm-candle-note", "Loading candle trades…"));
   let sum;
-  try { sum = await cached("/api/candle" + candleQuery(bar)); } catch (e) { if (!stale()) fail("Не удалось загрузить сделки свечи"); return; }
+  try { sum = await cached("/api/candle" + candleQuery(bar)); } catch (e) { if (!stale()) fail("Could not load candle trades"); return; }
   if (stale()) return;
   box.textContent = "";
   const { totals, partial } = sum, service = serviceText(totals);
-  if (!totals.buy.wallets && !totals.sell.wallets && !service) { box.appendChild(el("div", "lm-candle-note", "В этом интервале сделок кошельков нет")); return; }
+  if (!totals.buy.wallets && !totals.sell.wallets && !service) { box.appendChild(el("div", "lm-candle-note", "No wallet trades in this interval")); return; }
   box.appendChild(totalsLine(totals));
   if (service) box.appendChild(el("div", "lm-candle-note", service));
   if (sum.groups?.length) box.appendChild(groupList(sum.groups, totals.buy.usd + totals.sell.usd));
-  box.appendChild(el("div", "lm-candle-note", activeText() + (partial ? " · у " + partial + " кошельков история обрезана, итоги могут быть неполными" : "")));
+  box.appendChild(el("div", "lm-candle-note", activeText() + (partial ? " · for " + partial + " wallets the history is truncated, totals may be incomplete" : "")));
   const slot = el("div"); box.appendChild(slot);
   try {
     const { wallets } = await cached("/api/candle-wallets" + candleQuery(bar));
@@ -437,7 +437,7 @@ async function fillCandle(box, bar) {
   } catch (e) {
     if (stale()) return;
     /* без входа: запрос повторяется уже не тихо, и окно входа открывается с причиной отказа */
-    const b = el("button", "lm-candle-login", "Кто именно торговал — после входа по токену →");
+    const b = el("button", "lm-candle-login", "Who exactly traded — after token sign-in →");
     b.type = "button"; b.onclick = () => api("/api/candle-wallets" + candleQuery(bar)).then((x) => { slot.textContent = ""; slot.appendChild(walletList(x.wallets)); }, () => {});
     slot.appendChild(b);
   }
@@ -446,10 +446,10 @@ async function fillCandle(box, bar) {
 /* Считаются все кошельки Залива, включая свёрнутые в «ещё N»: иначе «не торговали» могло бы оказаться неправдой */
 function activeText() {
   const active = [...new Set(findReg.map((r) => r.a))].filter(activeInBar);
-  if (!active.length) return "На Заливе из них никого";
+  if (!active.length) return "None of them in the Bay";
   const drawn = new Set([...document.querySelectorAll("[data-fw]")].map((n) => n.dataset.fw));
   const folded = active.filter((w) => !drawn.has(w)).length, off = active.filter((w) => walletBaseHidden.get(w)).length;
-  return "На Заливе из них: " + active.length + (folded ? ", из них свёрнуто " + folded : "") + (off ? ", скрыто фильтрами " + off : "");
+  return "In the Bay: " + active.length + (folded ? ", of which collapsed " + folded : "") + (off ? ", hidden by filters " + off : "");
 }
 function activeInBar(wallet) {
   if (!ST.chartBar) return true;
@@ -462,7 +462,7 @@ function fmtP(p) {
   if (!p) return "0";
   if (Math.abs(p) < 0.0001) return p.toExponential(2);
   if (Math.abs(p) < 1) return String(+p.toPrecision(3));
-  return new Intl.NumberFormat("ru-RU", { maximumFractionDigits: Math.abs(p) < 1000 ? 2 : 0 }).format(p);
+  return new Intl.NumberFormat("en-US", { maximumFractionDigits: Math.abs(p) < 1000 ? 2 : 0 }).format(p);
 }
 function fmtCT(ms, stepMs) {
   const d = new Date(ms), pad = (n) => String(n).padStart(2, "0");
@@ -507,7 +507,7 @@ function renderChart(panel, raw, hours) {
     if (!candles.length) {
       ctx.fillStyle = C.text; ctx.font = "13px system-ui,sans-serif";
       ctx.textAlign = "center"; ctx.textBaseline = "middle";
-      ctx.fillText("Нет данных о ценах", W / 2, H / 2); return;
+      ctx.fillText("No price data", W / 2, H / 2); return;
     }
 
     const plo = Math.min(...candles.map((c) => c.lo)), phi = Math.max(...candles.map((c) => c.hi));
@@ -564,15 +564,15 @@ function renderChart(panel, raw, hours) {
   const updateInfo = () => {
     barInfo.textContent = ""; deals.textContent = "";
     if (!candles.length) { info.textContent = ""; return; }
-    info.textContent = stepMs < 3_600_000 ? stepMs / 60_000 + " мин" : stepMs / 3_600_000 + " ч";
+    info.textContent = stepMs < 3_600_000 ? stepMs / 60_000 + " min" : stepMs / 3_600_000 + " h";
     const c = ST.chartBar && candles.find((x) => x.h === ST.chartBar.from);
     if (!c) return;
-    const reset = el("button", "lm-chart-reset", "Сбросить ×");
+    const reset = el("button", "lm-chart-reset", "Reset ×");
     reset.type = "button"; reset.onclick = () => select(null);
     barInfo.append(el("span", null, fmtCT(c.h, stepMs) + " → " + fmtCT(c.h + stepMs, stepMs) + "  O: " + fmtP(c.o) + " H: " + fmtP(c.hi) + " L: " + fmtP(c.lo) + " C: " + fmtP(c.c)), reset);
     fillCandle(deals, ST.chartBar);
   };
-  canvas.title = "Клик по свече покажет кошельки, торговавшие в это время";
+  canvas.title = "Click a candle to show the wallets that traded at that time";
 
   canvas.addEventListener("click", (e) => {
     const rect = canvas.getBoundingClientRect();
@@ -640,7 +640,7 @@ async function loadMe(key) {
   try { ST.me = await api("/api/mine?key=" + key + "&addrs=" + encodeURIComponent(addrs.join(","))); } catch { /* блок «Вы» не покажется */ }
 }
 const isMine = (w) => ST.mine.has(w);
-const mineTip = (w) => (isMine(w) ? "Вы" + (ST.mine.get(w) ? " (" + ST.mine.get(w) + ")" : "") + " · " : "");
+const mineTip = (w) => (isMine(w) ? "You" + (ST.mine.get(w) ? " (" + ST.mine.get(w) + ")" : "") + " · " : "");
 
 /* Активность и направление за период: те же правила, что в основном проекте (bayDirOf, bayFishDirOf в app/longs.html) */
 function activity(rows, hours, now) {
@@ -688,29 +688,29 @@ function revealFigure(hit) {
 }
 function findBox() {
   if (findNode) return findNode;
-  const box = el("div", "lm-bay-find"), form = el("form"), inp = el("input"), btn = el("button", "chip", "Найти"), msg = el("div", "lm-bay-find-m");
-  inp.type = "text"; inp.placeholder = "Адрес кошелька или название метки"; inp.autocomplete = "off"; inp.spellcheck = false; inp.setAttribute("aria-label", "Найти кошелёк");
+  const box = el("div", "lm-bay-find"), form = el("form"), inp = el("input"), btn = el("button", "chip", "Find"), msg = el("div", "lm-bay-find-m");
+  inp.type = "text"; inp.placeholder = "Wallet address or label name"; inp.autocomplete = "off"; inp.spellcheck = false; inp.setAttribute("aria-label", "Find wallet");
   btn.type = "submit"; msg.setAttribute("aria-live", "polite");
   const say = (cls, t) => { msg.className = "lm-bay-find-m " + cls; msg.textContent = t; };
   form.onsubmit = (e) => {
     e.preventDefault();
     const q = inp.value.trim().toLowerCase();
     document.querySelectorAll(".bay-find-ring").forEach((r) => r.remove());
-    if (!q) return say("hint", "Адрес полный или сокращённый, как первые и последние знаки: 0xec9c…32ab");
+    if (!q) return say("hint", "Full or shortened address, as first and last characters: 0xec9c…32ab");
     /* короткий запрос без 0x — название метки: находится самая крупная фигура с такой меткой */
     const byLabel = q.length >= 10 || q.startsWith("0x") || !ST.labels?.signedIn ? null
       : findReg.filter((r) => shownLabel(ST.labels, r.a, ST.key)?.name.toLowerCase().includes(q)).sort((a, b) => b.pct - a.pct)[0];
     if (byLabel) {
-      const txt = shownLabel(ST.labels, byLabel.a, ST.key).name + " · " + byLabel.a + " · " + pct2(byLabel.pct) + " эмиссии · " + byLabel.type;
-      return say("ok", revealFigure(byLabel) ? "Найден: " + txt : "Найден: " + txt + ". Фигуры на схеме нет");
+      const txt = shownLabel(ST.labels, byLabel.a, ST.key).name + " · " + byLabel.a + " · " + pct2(byLabel.pct) + " of supply · " + byLabel.type;
+      return say("ok", revealFigure(byLabel) ? "Found: " + txt : "Found: " + txt + ". No figure on the chart");
     }
     const parts = q.split(/…|\.\.\./);
-    if (parts.join("").length < 6) return say("err", "Слишком короткий запрос: нужно не меньше 6 знаков адреса");
+    if (parts.join("").length < 6) return say("err", "Query too short: at least 6 address characters needed");
     const hit = findReg.find((r) => r.a.toLowerCase() === q) ??
       (parts.length > 1 ? findReg.find((r) => r.a.toLowerCase().startsWith(parts[0]) && r.a.toLowerCase().endsWith(parts[parts.length - 1])) : findReg.find((r) => r.a.toLowerCase().startsWith(q)));
-    if (!hit) return say("err", "Этого кошелька нет на Заливе за выбранный период: он не держал от " + FM() + " % эмиссии или адрес от другого токена");
-    const txt = hit.a + " · " + pct2(hit.pct) + " эмиссии · " + hit.type;
-    say("ok", revealFigure(hit) ? "Найден: " + txt : "Найден: " + txt + ". Фигуры на схеме нет");
+    if (!hit) return say("err", "This wallet is not in the Bay for the selected period: it did not hold " + FM() + " % of supply or more, or the address belongs to another token");
+    const txt = hit.a + " · " + pct2(hit.pct) + " of supply · " + hit.type;
+    say("ok", revealFigure(hit) ? "Found: " + txt : "Found: " + txt + ". No figure on the chart");
   };
   form.append(inp, btn); box.append(form, msg);
   return (findNode = box);
@@ -728,17 +728,17 @@ function stateOf(r, kind, e, since) {
 }
 const poseIcon = (rot, op, wave) => '<svg width="26" height="18" viewBox="0 0 46 32" style="overflow:visible;opacity:' + op + '" aria-hidden="true"><g transform="rotate(' + rot + ' 23 16)"><ellipse cx="26" cy="16" rx="17" ry="6.5" fill="currentColor"/><polygon points="12,16 1,9 1,23" fill="currentColor"/></g>' + (wave ? '<path d="M2 30q4-4 8 0t8 0t8 0" stroke="currentColor" stroke-width="1.4" fill="none"/>' : "") + "</svg>";
 const FILTERS = [
-  ["buy", "Покупают", poseIcon(-25, 1), "у кита фонтан, у рыбки и дельфина нос вверх"],
-  ["sell", "Продают", poseIcon(25, 1), "нос вниз"],
-  ["move", "В движении", poseIcon(0, 1, true), "сделки без перевеса покупок или продаж, переводы"],
-  ["same", "Без изм.", poseIcon(0, 0.5), "ни сделок, ни переводов"],
+  ["buy", "Buying", poseIcon(-25, 1), "whale: fountain; fish and dolphin: nose up"],
+  ["sell", "Selling", poseIcon(25, 1), "nose down"],
+  ["move", "Moving", poseIcon(0, 1, true), "trades with no buy or sell tilt, transfers"],
+  ["same", "No change", poseIcon(0, 0.5), "no trades or transfers"],
 ];
 
 /* ── Сделки при наведении: пилюли на высоте своей цены по лесенке китов; ушедшие за край экрана собираются стопкой у края ── */
 const HOVER_MAX_N = 10, EDGE_MAX = 3, STEP = 22;
 const tradesCache = new Map();
 const hoursTxt = (h) => PERIODS.find((p) => p[0] === h)[1];
-const hoverAge = (ms) => { const m = Math.max(0, Math.round(ms / 60000)); return m < 60 ? Math.max(m, 1) + " мин" : m < 1440 ? Math.round(m / 60) + " ч" : Math.round(m / 1440) + " дн"; };
+const hoverAge = (ms) => { const m = Math.max(0, Math.round(ms / 60000)); return m < 60 ? Math.max(m, 1) + " min" : m < 1440 ? Math.round(m / 60) + " h" : Math.round(m / 1440) + " d"; };
 let hoverSeq = 0, hoverOff = null, tapFig = null, hoverCtx = null;
 const baseExtra = new WeakMap();
 const hideHover = () => { hoverSeq++; if (hoverOff) { hoverOff(); hoverOff = null; } document.querySelectorAll(".lm-bay-ov").forEach((o) => o.remove()); };
@@ -754,7 +754,7 @@ async function showHover(wallet, fig) {
   if (seq !== hoverSeq || !rows || !fig.isConnected) return;
   const { now, fmtE } = hoverCtx, span = ST.hours * 3_600_000;
   const trades = rows.filter((r) => (r.kind === "buy" || r.kind === "sell") && r.px > 0 && r.tokens > 0 && now - r.t <= span).sort((a, b) => b.t - a.t).slice(0, HOVER_MAX_N);
-  const title = "Сделок за " + hoursTxt(ST.hours) + (trades.length ? ": " + trades.length : " нет");
+  const title = "Trades in " + hoursTxt(ST.hours) + (trades.length ? ": " + trades.length : " none");
   setExtra(fig, title);
   const list = $(".lm-bay-list");
   const anchors = list ? [...list.querySelectorAll(".lm-bay-row[data-p]")].map((r) => ({ p: Number(r.dataset.p), y: r.offsetTop + r.offsetHeight / 2 })) : [];
@@ -802,13 +802,13 @@ async function showHover(wallet, fig) {
       const shown = atTop ? group.slice(-EDGE_MAX) : group.slice(0, EDGE_MAX), hidden = group.length - shown.length;
       for (const it of group) if (!shown.includes(it)) it.pill.style.display = "none";
       let y = atTop ? lo + 4 : hi - 2 - (shown.length + (hidden > 0 ? 1 : 0)) * STEP;
-      const putMore = () => { more.style.display = "flex"; more.textContent = arrow + " ещё " + hidden; more.style.top = Math.round(y) + "px"; y += STEP; };
+      const putMore = () => { more.style.display = "flex"; more.textContent = arrow + " more " + hidden; more.style.top = Math.round(y) + "px"; y += STEP; };
       if (hidden > 0 && atTop) putMore();
       for (const it of shown) { it.pill.textContent = arrow + " " + it.text; it.pill.style.top = Math.round(y) + "px"; y += STEP; }
       if (hidden > 0 && !atTop) putMore();
     };
     stack(above, upMore, "↑", true); stack(below, downMore, "↓", false);
-    setExtra(fig, title + (above.length || below.length ? " · за экраном" + (above.length ? " ↑" + above.length : "") + (below.length ? " ↓" + below.length : "") : ""));
+    setExtra(fig, title + (above.length || below.length ? " · off screen" + (above.length ? " ↑" + above.length : "") + (below.length ? " ↓" + below.length : "") : ""));
   };
   let raf = 0;
   const again = () => { if (!raf) raf = requestAnimationFrame(() => { raf = 0; layout(); }); };
@@ -831,13 +831,13 @@ function wireHover(wallet, fig) {
     e.stopImmediatePropagation(); e.preventDefault();
     tapOff(); tapFig = fig;
     showHover(wallet, fig);
-    showBayHint(fig, "Тапните ещё раз — окно сделок");
+    showBayHint(fig, "Tap again — trades window");
   }, true);
 }
 
 /* ── Новые кошельки за период: плашка с числами и метки у фигур ── */
-/* группа: ключ, короткое название, граница доли эмиссии (на узком экране не показывается) */
-const groupNames = () => [["whale", "Киты", ", от 1 %"], ["mid", "Средние", ", " + FM() + "–1 %"], ["small", "Мелкие", ", меньше " + FM() + " %"]];
+/* группа: ключ, короткое название, граница доли of supply (на узком экране не показывается) */
+const groupNames = () => [["whale", "Whales", ", from 1 %"], ["mid", "Mid-size", ", " + FM() + "–1 %"], ["small", "Small", ", under " + FM() + " %"]];
 const signed = (v) => (v > 0 ? "+" + v : v < 0 ? "−" + -v : "0");
 const IC_WALLET = '<svg class="ic" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 8V5a1 1 0 0 0-1-1H6a2 2 0 0 0 0 4h12a1 1 0 0 1 1 1v3m0 4v3a1 1 0 0 1-1 1H6a2 2 0 0 1-2-2V6"/><path d="M20 12v4h-4a2 2 0 0 1 0-4h4"/></svg>';
 const IC_TAG = '<svg class="ic" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7.5 7.5h.01"/><path d="M3 6v5.172a2 2 0 0 0 .586 1.414l7.71 7.71a2.41 2.41 0 0 0 3.408 0l5.592-5.592a2.41 2.41 0 0 0 0-3.408l-7.71-7.71A2 2 0 0 0 11.172 3H6a3 3 0 0 0-3 3z"/></svg>';
@@ -846,22 +846,22 @@ function changesChip(d) {
   const c = d.changes[ST.hours], per = hoursTxt(ST.hours);
   const bar = el("div", "lm-chg-bar"), box = el("div", "lm-chg"), b = el("button", "lm-chip");
   b.type = "button"; b.setAttribute("aria-expanded", String(ST.chgOpen));
-  b.title = "Кошельков с остатком за " + per + ": было " + c.was + ", стало " + c.now + ", +" + c.fresh + " новых, −" + c.exited + " вышло"; b.setAttribute("aria-label", b.title);
+  b.title = "Wallets with a balance in " + per + ": was " + c.was + ", now " + c.now + ", +" + c.fresh + " new, −" + c.exited + " exited"; b.setAttribute("aria-label", b.title);
   const arr = el("span", "arr", ST.chgOpen ? "▴" : "▾"); arr.setAttribute("aria-hidden", "true");
   b.append(iconOf(IC_WALLET), el("span", "v", c.was + " → " + c.now), arr);
   const panel = el("div", "lm-chg-panel"); panel.hidden = !ST.chgOpen;
   /* строка читается слева направо: было + новых − вышло ± переходы = стало */
   const table = el("table"), line = (tag, cells, cls) => { const tr = el("tr", cls); for (const v of cells) { const cell = el(tag); cell.append(...[v].flat().map((x) => (x instanceof Node ? x : String(x)))); tr.appendChild(cell); } return tr; };
-  table.appendChild(line("th", ["Группа", "Было", "Новых", "Вышло", "Переходы", "Стало"]));
+  table.appendChild(line("th", ["Group", "Was", "New", "Exited", "Moves", "Now"]));
   for (const [k, name, range] of groupNames()) { const g = c.groups[k]; table.appendChild(line("td", [[name, el("span", "lm-chg-range", range)], g.was, signed(g.fresh), signed(-g.exited), signed(g.moved), g.now])); }
-  table.appendChild(line("td", ["Всего", c.was, signed(c.fresh), signed(-c.exited), "0", c.now], "lm-chg-sum"));
+  table.appendChild(line("td", ["Total", c.was, signed(c.fresh), signed(-c.exited), "0", c.now], "lm-chg-sum"));
   panel.appendChild(table);
   /* столбец показывает только итог по группе: встречные переходы в нём гасятся, поэтому направления названы отдельно */
   const word = (k) => groupNames().find((g) => g[0] === k)[1].toLowerCase();
   const moves = Object.entries(c.moves).map(([k, n]) => { const [from, to] = k.split(">"); return word(from) + " → " + word(to) + " " + n; });
-  panel.append(el("p", null, "Переходы между группами: " + (moves.length ? moves.join(", ") : "не было") + "."),
-    el("p", null, "Новые: купили " + c.freshBought + ", получили только переводом " + c.freshTransfer + "."),
-    el("p", null, "Считаются все кошельки с остатком больше 1000 токенов, без пулов и адреса сжигания." + (c.unknown ? " Не посчитаны " + c.unknown + ": сохранённые 400 операций не достают до начала периода." : "")));
+  panel.append(el("p", null, "Moves between groups: " + (moves.length ? moves.join(", ") : "none") + "."),
+    el("p", null, "New: bought " + c.freshBought + ", received by transfer only " + c.freshTransfer + "."),
+    el("p", null, "All wallets with a balance above 1000 tokens are counted, excluding pools and the burn address." + (c.unknown ? " Not counted: " + c.unknown + ": the saved 400 operations do not reach the start of the period." : "")));
   b.onclick = () => { ST.chgOpen = !ST.chgOpen; panel.hidden = !ST.chgOpen; b.setAttribute("aria-expanded", String(ST.chgOpen)); arr.textContent = ST.chgOpen ? "▴" : "▾"; };
   bar.appendChild(b); box.appendChild(panel);
   const out = document.createDocumentFragment(); out.append(bar, box);
@@ -869,11 +869,11 @@ function changesChip(d) {
 }
 
 const NEW_TAG_MIN_W = 44;
-const MARK_LABEL = { new: "✦", in: "↑ в Залив ·", whale: "↑ кит ·" };
-const MARK_MANY = { new: (n) => "✦ " + n + " новых", in: (n) => "↑ " + n + " в Залив", whale: (n) => "↑ " + n + " в киты" };
+const MARK_LABEL = { new: "✦", in: "↑ into Bay ·", whale: "↑ whale ·" };
+const MARK_MANY = { new: (n) => "✦ " + n + " new", in: (n) => "↑ " + n + " into Bay", whale: (n) => "↑ " + n + " into whales" };
 const markAge = (m) => (m.at != null ? hoverAge(Date.now() - m.at) : "");
-const markText = (m) => (m.kind === "new" ? "Новый: вошёл" : m.kind === "whale" ? "Вырос до кита" : "Дорос до Залива") + (m.at != null ? " " + markAge(m) + " назад" : "") +
-  (m.bought ? " · за период купил на $" + nf(0).format(m.usd) : m.kind === "new" ? " · получил переводом" : "");
+const markText = (m) => (m.kind === "new" ? "New: entered" : m.kind === "whale" ? "Grew into a whale" : "Reached the Bay") + (m.at != null ? " " + markAge(m) + " ago" : "") +
+  (m.bought ? " · bought during the period: $" + nf(0).format(m.usd) : m.kind === "new" ? " · received by transfer" : "");
 /* появление проигрывается один раз, когда фигура впервые попадает на экран */
 const newSeen = new Set();
 const newIO = "IntersectionObserver" in window && !matchMedia("(prefers-reduced-motion: reduce)").matches
@@ -903,13 +903,13 @@ function smallTags(box) {
 
 /* ── Свежесть данных. Сервер дочитывает сделки сам по таймеру, открытая страница забирает новый расчёт ── */
 const POLL_MS = 60_000;
-const stamp = (ms) => new Date(ms).toLocaleString("ru-RU", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
+const stamp = (ms) => new Date(ms).toLocaleString("en-US", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
 let polling = false, pollFailed = false;
 /* asOf — время последней сделки в данных, от него считаются периоды; updatedAt — когда сервер последний раз дочитал сеть */
-const hhmm = (ms) => new Date(ms).toLocaleTimeString("ru-RU", { hour: "2-digit", minute: "2-digit" });
+const hhmm = (ms) => new Date(ms).toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit" });
 const dataText = () => {
   const { asOf, updatedAt } = ST.data, sameDay = updatedAt && new Date(updatedAt).toDateString() === new Date(asOf).toDateString();
-  return "Последняя сделка " + stamp(asOf) + (updatedAt ? " · обновлено " + (sameDay ? hhmm(updatedAt) : stamp(updatedAt)) : "") + (pollFailed ? " · нет связи с сервером, новые не загружаются" : "");
+  return "Last trade " + stamp(asOf) + (updatedAt ? " · updated " + (sameDay ? hhmm(updatedAt) : stamp(updatedAt)) : "") + (pollFailed ? " · no connection to the server, new data is not loading" : "");
 };
 async function pollData() {
   const key = ST.key, shown = ST.data;
@@ -940,25 +940,25 @@ setInterval(pollData, POLL_MS);
 document.addEventListener("visibilitychange", pollData);
 
 /* ── Справка по обозначениям, открывается кнопкой «?» в шапке ── */
-const LINKS_HELP = "Значки под фигурой — связные кошельки (переводы токена вне пула). Нажмите на значки, чтобы увидеть стрелки переводов. ";
-const LINK_ICONS = [["from", "пришло"], ["to", "ушло"], ["both", "в обе стороны"], ["hub", "получено от контракта-хаба"]];
+const LINKS_HELP = "Badges under a figure are linked wallets (token transfers outside the pool). Click the badges to see transfer arrows. ";
+const LINK_ICONS = [["from", "received"], ["to", "sent"], ["both", "both ways"], ["hub", "received from a hub contract"]];
 function linkLegend() {
   const leg = el("span", "lk-legend");
   for (const [cls, text] of LINK_ICONS) { const item = el("span"); item.append(el("i", "dot " + cls), text); leg.appendChild(item); }
   return leg;
 }
 const HELP = [
-  "Размер фигуры — доля эмиссии. Киты от 1 %, средние 0,1–1 %; расставлены по цене входа.",
-  "Цвет и живость — вход относительно рынка, скорость — сделки за период, наклон и фонтан — покупки или продажи.",
-  "Полоска под фигурой: плотная — зафиксировано продажами, штриховка — открытая часть.",
-  "Бледная фигура — ушёл за период (держал от " + FM() + " %, сейчас меньше): с крестом — продал почти всё, без креста — остаток ещё есть, со стрелкой → — ушёл переводом. Размер и место — на начало периода; в медианы и «В ряду» не входит.",
+  "Figure size is the share of supply. Whales from 1 %, mid-size 0.1–1 %; placed by entry price.",
+  "Color and liveliness show entry relative to the market, speed shows trades in the period, tilt and fountain show buying or selling.",
+  "Bar under a figure: solid — realized by sales, hatched — open part.",
+  "Faded figure — left during the period (held " + FM() + " % or more, now less): with a cross — sold almost everything, without a cross — a balance remains, with an arrow → — left by transfer. Size and place are as of the start of the period; not included in medians and \"In row\".",
   LINKS_HELP,
-  "«Зашли и вышли за период» под таблицей — в начале периода и сейчас меньше " + FM() + " % эмиссии, а внутри периода было больше. Фильтры движения на этот раздел не действуют.",
-  "Механические хищники внизу — токены получены без покупки, цены входа нет.",
-  "Под свечой адрес сжигания и контракт площадки не считаются покупателями и продавцами: их объёмы названы отдельно. Адрес копируется по клику.",
-  "Ромб над свечой — группа похожих сделок: не меньше 4 разных кошельков за 60 секунд в одну сторону на суммы в пределах ±2 %. Это совпадение в сделках, а не доказательство одного владельца.",
-  "График: клик по свече показывает под ним покупки и продажи всех кошельков, даже тех, кого нет на Заливе и список этих кошельков, а на схеме остаются торговавшие в это время. Наклон и фонтан фигур относятся ко всему периоду, а не к свече.",
-  "Периоды отсчитываются от времени последней сделки в данных (строка «Последняя сделка…»), а не от часов; «обновлено» — когда сервер последний раз дочитал сеть. Новые данные страница подгружает сама.",
+  "\"Entered and exited during the period\" under the table — below " + FM() + " % of supply at the start of the period and now, but above it within the period. Movement filters do not apply to this section.",
+  "Mechanical predators at the bottom — tokens obtained without a purchase, no entry price.",
+  "Under a candle the burn address and the venue contract are not counted as buyers or sellers: their volumes are named separately. An address is copied on click.",
+  "A diamond above a candle is a group of similar trades: at least 4 different wallets within 60 seconds, in one direction, for amounts within ±2 %. This is a coincidence in trades, not proof of a single owner.",
+  "Chart: clicking a candle shows below it the buys and sells of all wallets, even those not in the Bay, with a list of those wallets, and the chart keeps the ones that traded at that time. Tilt and fountain of figures refer to the whole period, not to the candle.",
+  "Periods are counted from the time of the last trade in the data (the \"Last trade…\" line), not from the clock; \"updated\" is when the server last caught up with the chain. The page loads new data by itself.",
 ];
 function helpPanel() {
   const box = el("div", "lm-help"), ul = el("ul");
@@ -980,8 +980,8 @@ function dotted(r, fig) {
   const wrap = el("div", "lm-bay-dw");
   wrap.appendChild(fig);
   const row = el("div", "lm-dots"); row.dataset.w = r.wallet; row.setAttribute("role", "button"); row.tabIndex = 0;
-  row.title = (total ? "Связных кошельков: " + total + ". ◀ пришло от: " + lk.from + ", ▶ ушло к: " + lk.to + ", ◆ в обе стороны: " + lk.both + "." : "Связных кошельков нет.") +
-    (lk.hubs ? " ◇ Получено от контракта-хаба: " + lk.hubs + "." : "") + " Нажмите, чтобы показать линии.";
+  row.title = (total ? "Linked wallets: " + total + ". ◀ received from: " + lk.from + ", ▶ sent to: " + lk.to + ", ◆ both ways: " + lk.both + "." : "No linked wallets.") +
+    (lk.hubs ? " ◇ Received from a hub contract: " + lk.hubs + "." : "") + " Click to show the lines.";
   const group = (cls, n, glyphFirst) => {
     const g = el("span", "grp " + cls);
     if (total <= DOTS_MAX) for (let i = 0; i < n; i++) g.appendChild(el("i", "dot " + cls));
@@ -1069,13 +1069,13 @@ function render() {
   for (const g of d.ghosts?.[ST.hours] || []) figureActsMap.set(g.wallet, g.acts ?? []);
   for (const r of d.rows) figureActsMap.set(r.wallet, r.acts);
   const hd = el("div", "lm-bay-hd");
-  const info = ST.list.find((t) => t.key === ST.key), title = el("h2", null, "Залив " + d.symbol);
+  const info = ST.list.find((t) => t.key === ST.key), title = el("h2", null, "Bay " + d.symbol);
   hd.appendChild(info ? window.tokenId(info, title) : title);
-  if (info) document.title = "Залив " + d.symbol + " — " + window.tokenChainName(info.chain);
+  if (info) document.title = "Bay " + d.symbol + " — " + window.tokenChainName(info.chain);
   if (d.built) {
     const seg = el("div", "lm-bay-seg");
-    seg.setAttribute("role", "group"); seg.setAttribute("aria-label", "Период");
-    seg.title = "Период, за который сделки определяют движение фигур. У каждого токена свой";
+    seg.setAttribute("role", "group"); seg.setAttribute("aria-label", "Period");
+    seg.title = "The period over which trades determine figure movement. Each token has its own";
     for (const [h, t] of PERIODS) {
       const b = el("button", null, t);
       b.type = "button"; b.setAttribute("aria-pressed", String(ST.hours === h));
@@ -1089,8 +1089,8 @@ function render() {
     const chartBtn = el("button", "lm-chart-btn");
     chartBtn.type = "button";
     chartBtn.setAttribute("aria-pressed", String(ST.chartOpen));
-    chartBtn.setAttribute("aria-label", "Ценовой график");
-    chartBtn.title = "Показать / скрыть ценовой график";
+    chartBtn.setAttribute("aria-label", "Price chart");
+    chartBtn.title = "Show / hide the price chart";
     chartBtn.innerHTML = '<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="3" y1="1" x2="3" y2="3"/><rect x="1.5" y="3" width="3" height="5"/><line x1="3" y1="8" x2="3" y2="11"/><line x1="8" y1="2" x2="8" y2="4"/><rect x="6.5" y="4" width="3" height="6"/><line x1="8" y1="10" x2="8" y2="13"/><line x1="13" y1="0.5" x2="13" y2="2.5"/><rect x="11.5" y="2.5" width="3" height="7"/><line x1="13" y1="9.5" x2="13" y2="12"/></svg>';
     chartBtn.onclick = async () => {
       ST.chartOpen = !ST.chartOpen;
@@ -1103,8 +1103,8 @@ function render() {
       render();
     };
     const helpBtn = el("button", "lm-chart-btn lm-help-btn", "?");
-    helpBtn.type = "button"; helpBtn.title = "Что означают фигуры";
-    helpBtn.setAttribute("aria-label", "Справка по обозначениям"); helpBtn.setAttribute("aria-controls", "help");
+    helpBtn.type = "button"; helpBtn.title = "What the figures mean";
+    helpBtn.setAttribute("aria-label", "Key to the symbols"); helpBtn.setAttribute("aria-controls", "help");
     const pressed = () => { helpBtn.setAttribute("aria-expanded", String(ST.helpOpen)); helpBtn.setAttribute("aria-pressed", String(ST.helpOpen)); };
     pressed();
     helpBtn.onclick = () => { ST.helpOpen = !ST.helpOpen; $("#help").hidden = !ST.helpOpen; pressed(); };
@@ -1120,7 +1120,7 @@ function render() {
     main.appendChild(panel);
     renderChart(panel, chartCandles, ST.hours);
   }
-  if (!d.built) { main.appendChild(el("p", "err", "Данные не собраны: npm run build")); return; }
+  if (!d.built) { main.appendChild(el("p", "err", "No data built: npm run build")); return; }
   const sup = d.supply, rate = d.price;
   const now = d.asOf;
   const act = activity(d.rows, ST.hours, now);
@@ -1137,13 +1137,13 @@ function render() {
   const distTxt = (p) => {
     if (!(rate > 0) || !(p > 0)) return null;
     const x = (p / rate - 1) * 100, a = Math.abs(x) >= 10 ? Math.round(Math.abs(x)) : Math.round(Math.abs(x) * 10) / 10;
-    return (a > 0 ? (x > 0 ? "+" : "−") : "") + a.toLocaleString("ru-RU", { maximumFractionDigits: 1 });
+    return (a > 0 ? (x > 0 ? "+" : "−") : "") + a.toLocaleString("en-US", { maximumFractionDigits: 1 });
   };
   const entryCell = (e, prefix, note) => {
     const c = el("div", "lm-bay-c", (prefix || "") + fmtE(e));
     const dist = note ? null : distTxt(e);
     if (note) c.appendChild(el("small", null, note));
-    else if (dist != null) { const sm = el("small", null, dist + " % "); sm.appendChild(el("span", "lm-bay-tm", "к рынку")); c.appendChild(sm); }
+    else if (dist != null) { const sm = el("small", null, dist + " % "); sm.appendChild(el("span", "lm-bay-tm", "vs market")); c.appendChild(sm); }
     return c;
   };
   /* «В ряду»: кит и вся его стая в долларах по цене сейчас, под суммой токены. Раскладка — в подсказке. */
@@ -1152,8 +1152,8 @@ function render() {
     const c = el("div", "lm-bay-c lm-bay-r");
     const money = rate > 0 ? fmtCap(tok * rate) : null;
     if (money != null) { c.appendChild(document.createTextNode(money)); c.appendChild(el("small", null, fmtTok(tok))); } else c.textContent = fmtTok(tok);
-    c.title = "В ряду " + (money != null ? money + " по цене сейчас, " : "") + fmtTok(tok) + " токенов (" + pct2(tok / sup * 100) + " эмиссии)" +
-      (whale ? ": кит " + fmtTok(wTok) + (flk.length ? " и стая (" + flk.length + ") " + fmtTok(fTok) : "") : "");
+    c.title = "In row " + (money != null ? money + " at current price, " : "") + fmtTok(tok) + " tokens (" + pct2(tok / sup * 100) + " of supply)" +
+      (whale ? ": whale " + fmtTok(wTok) + (flk.length ? " and flock (" + flk.length + ") " + fmtTok(fTok) : "") : "");
     return c;
   };
   const openOf = (r) => (r.priced > 0 && rate > 0 ? r.priced * rate - r.cost : null);
@@ -1193,7 +1193,7 @@ function render() {
   const flts = el("div", "lm-bay-flt");
   for (const [k, label, icon, what] of FILTERS) {
     const b = el("button", "lm-bay-f" + (ST.flt[k] ? " on" : ""));
-    b.type = "button"; b.setAttribute("aria-pressed", String(ST.flt[k])); b.setAttribute("aria-label", label); b.title = label + " за " + hoursTxt(ST.hours) + ": " + what + (goneN[k] ? ". В том числе ушедших: " + goneN[k] : "") + (passN[k] ? ". Зашли и вышли: " + passN[k] : "") + ". Нажмите, чтобы " + (ST.flt[k] ? "скрыть" : "показать");
+    b.type = "button"; b.setAttribute("aria-pressed", String(ST.flt[k])); b.setAttribute("aria-label", label); b.title = label + " in " + hoursTxt(ST.hours) + ": " + what + (goneN[k] ? ". Of which departed: " + goneN[k] : "") + (passN[k] ? ". Entered and exited: " + passN[k] : "") + ". Click to " + (ST.flt[k] ? "hide" : "show");
     const ic = el("span", "lm-bay-fi"); ic.innerHTML = icon; // постоянная разметка значка, данных страницы в ней нет
     b.append(ic, el("b", null, String(tally[k])));
     b.onclick = () => { ST.flt[k] = !ST.flt[k]; render(); };
@@ -1205,42 +1205,42 @@ function render() {
   const figure = (r, o) => {
     const fig = bayFigure({
       whale: !!o.whale, pct: o.pct, mine: isMine(r.wallet), tip: mineTip(r.wallet) + o.tip, entry: o.entryForState ?? r.e, rate, index: bayN++, dolphin: !!o.dolphin, mech: o.mech, gone: !!o.gone,
-      act: act.get(r.wallet)?.act ?? 0, dir: o.whale ? whaleDir(act.get(r.wallet)) : o.mech ? null : fishDir(act.get(r.wallet), o.dolphin), openHint: "Показать сделки?",
+      act: act.get(r.wallet)?.act ?? 0, dir: o.whale ? whaleDir(act.get(r.wallet)) : o.mech ? null : fishDir(act.get(r.wallet), o.dolphin), openHint: "Show trades?",
       onOpen: (opener) => { hideHover(); openWalletModal({ key: ST.key, address: r.wallet, opener, unit: ST.unit }); },
     });
     /* пузырь при наведении, как на сайте: «Вход, кап.» и «Остаток»; ≈ и пояснение, когда цена входа покрывает меньше половины остатка */
     const partial = r.e && entryNote(r);
     setBayHintHead(fig, { entry: r.e ? (partial ? "≈" : "") + fmtCap(r.e * sup) : null, left: r.remaining > 0 ? fmtTok(r.remaining) : "0" });
     const mark = o.gone ? null : r.marks?.[ST.hours];
-    const notes = [mark && markText(mark), partial && "Цена входа известна только для " + nf(0).format((r.priced / r.remaining) * 100) + " % остатка"].filter(Boolean);
+    const notes = [mark && markText(mark), partial && "Entry price known only for " + nf(0).format((r.priced / r.remaining) * 100) + " % of balance"].filter(Boolean);
     if (notes.length) { baseExtra.set(fig, notes.join("\n")); setExtra(fig, null); }
     wireHover(r.wallet, fig);
     const tagged = tagWallet(r.wallet, fig);
     return dotted(r, mark ? markNew(tagged, r.wallet, mark) : tagged);
   };
-  const ghostName = (g) => (g.pass ? "Зашёл и вышел" : g.why === "moved" ? "Ушёл переводом" : g.full ? "Вышел" : "Ушёл с Залива, остаток есть");
-  const ghostEntryNote = (g) => g.pass ? (g.e ? "≈ Вход — средняя цена покупок за период" : "Цены входа нет: покупок с ценой за период нет")
-    : g.kind === "exact" ? "Место: вход на начало периода по LIFO"
-    : g.kind === "partial" ? "≈ Вход на начало периода только по купленной части позиции (" + nf(0).format(g.known * 100) + " %)"
-    : g.kind === "avg" ? "≈ Вход — средняя цена покупок из сохранённых операций, не LIFO" : "Цены входа нет: в сохранённых операциях нет покупок";
+  const ghostName = (g) => (g.pass ? "Entered and exited" : g.why === "moved" ? "Left by transfer" : g.full ? "Exited" : "Left the Bay, balance remains");
+  const ghostEntryNote = (g) => g.pass ? (g.e ? "≈ Entry is the average purchase price in the period" : "No entry price: no priced purchases in the period")
+    : g.kind === "exact" ? "Place: entry at the start of the period by LIFO"
+    : g.kind === "partial" ? "≈ Entry at the start of the period only for the bought part of the position (" + nf(0).format(g.known * 100) + " %)"
+    : g.kind === "avg" ? "≈ Entry is the average purchase price from saved operations, not LIFO" : "No entry price: no purchases in the saved operations";
   const ghostFigure = (g) => {
     const wasWhale = g.pct >= 1, approx = g.kind !== "exact" && g.e ? "≈" : "";
-    const when = g.at != null ? " " + hoverAge(Date.now() - g.at) + " назад" : "";
-    const tip = short(g.wallet) + " · " + ghostName(g) + when + (g.pass ? " · на пике " : " · на начало периода ") + pct2(g.pct) + " эмиссии" + (g.e ? " · вход тогда " + approx + fmtE(g.e) : " · цены входа нет");
+    const when = g.at != null ? " " + hoverAge(Date.now() - g.at) + " ago" : "";
+    const tip = short(g.wallet) + " · " + ghostName(g) + when + (g.pass ? " · at peak " : " · at start of period ") + pct2(g.pct) + " of supply" + (g.e ? " · entry then " + approx + fmtE(g.e) : " · no entry price");
     const fig = bayFigure({
-      whale: wasWhale, pct: g.pct, mine: isMine(g.wallet), tip: mineTip(g.wallet) + tip, entry: g.e, rate, index: bayN++, gone: true, act: 0, dir: null, openHint: "Показать сделки?",
+      whale: wasWhale, pct: g.pct, mine: isMine(g.wallet), tip: mineTip(g.wallet) + tip, entry: g.e, rate, index: bayN++, gone: true, act: 0, dir: null, openHint: "Show trades?",
       onOpen: (opener) => { hideHover(); openWalletModal({ key: ST.key, address: g.wallet, opener, unit: ST.unit }); },
     });
     fig.classList.add("lm-bay-ghost", "bay-gone");
     setBayHintHead(fig, { entry: g.e ? approx + fmtCap(g.e * sup) : null, left: g.left > 0.5 ? fmtTok(g.left) : "0" });
     baseExtra.set(fig, [
       ghostName(g) + when,
-      g.pass ? "Зашёл " + hoverAge(Date.now() - g.enteredAt) + " назад" : null,
-      (g.pass ? "Наибольший остаток: " : "На начало периода: ") + fmtTok(g.before) + " (" + pct2(g.pct) + " эмиссии)",
-      g.pass && g.bought > 0 && "Купил " + fmtTok(g.bought) + (g.boughtUsd > 0 ? " на " + usdText(g.boughtUsd) : ""),
-      g.sold > 0 && "За период продал " + fmtTok(g.sold) + (g.soldPx ? " в среднем по " + fmtE(g.soldPx) : ""),
-      g.moved > 0 && "За период перевёл " + fmtTok(g.moved),
-      Math.abs(g.realized) >= 0.5 && "Зафиксировано за всю историю " + fmtMoney(g.realized) + (g.realizedPartial ? " (неполный: часть продаж без цены входа)" : ""),
+      g.pass ? "Entered " + hoverAge(Date.now() - g.enteredAt) + " ago" : null,
+      (g.pass ? "Largest balance: " : "At start of period: ") + fmtTok(g.before) + " (" + pct2(g.pct) + " of supply)",
+      g.pass && g.bought > 0 && "Bought " + fmtTok(g.bought) + (g.boughtUsd > 0 ? " for " + usdText(g.boughtUsd) : ""),
+      g.sold > 0 && "Sold in the period: " + fmtTok(g.sold) + (g.soldPx ? " at an average of " + fmtE(g.soldPx) : ""),
+      g.moved > 0 && "Transferred in the period: " + fmtTok(g.moved),
+      Math.abs(g.realized) >= 0.5 && "Realized over all history " + fmtMoney(g.realized) + (g.realizedPartial ? " (incomplete: some sales have no entry price)" : ""),
       ghostEntryNote(g),
     ].filter(Boolean).join("\n"));
     setExtra(fig, null);
@@ -1269,7 +1269,7 @@ function render() {
     for (const [v, c] of [[rz, rz >= 0 ? "pn-ru" : "pn-rd"], [op || 0, (op || 0) >= 0 ? "pn-ou" : "pn-od"]]) { if (Math.abs(v) < 0.005) continue; const s = el("i", c); s.style.width = (Math.abs(v) / sum * 100) + "%"; b.appendChild(s); }
     wrap.append(fig, b); return wrap;
   };
-  const pnlTxt = (rz, op) => (Math.abs(rz) >= 0.005 || op != null ? " · итого " + fmtMoney(rz + (op || 0)) + (Math.abs(rz) >= 0.005 ? ", продал " + fmtMoney(rz) : "") + (op != null ? ", открытая часть " + fmtMoney(op) : "") : "");
+  const pnlTxt = (rz, op) => (Math.abs(rz) >= 0.005 || op != null ? " · total " + fmtMoney(rz + (op || 0)) + (Math.abs(rz) >= 0.005 ? ", sold " + fmtMoney(rz) : "") + (op != null ? ", open part " + fmtMoney(op) : "") : "");
 
   const flocks = ws.map(() => []), end = [];
   for (const f of fish) { const k = ws.findIndex((w) => w.e < f.e); (k === -1 ? end : flocks[k]).push(f); }
@@ -1286,10 +1286,10 @@ function render() {
     const first = sorted.filter(() => ++others <= GONE_SHOWN);
     /* ради одной спрятанной фигуры кнопка не нужна */
     const visible = open || sorted.length - first.length < 2 ? sorted : first;
-    for (const g of sorted) findReg.push({ a: g.wallet, pct: g.pct, key: gkey, type: g.pass ? "зашёл и вышел за период (доля на пике)" : "ушедший за период (доля на начало периода)" });
+    for (const g of sorted) findReg.push({ a: g.wallet, pct: g.pct, key: gkey, type: g.pass ? "entered and exited during the period (share at peak)" : "departed during the period (share at start of period)" });
     for (const g of visible) { const fig = ghostFigure(g), rz = Math.abs(g.realized) >= 0.5 ? g.realized : null; const node = rz == null ? fig : pnlFig(fig, bayW(g.pct, g.pct >= 1), rz, 0); if (node !== fig) node.classList.add("lm-bay-ghostw"); box.appendChild(filtered(node, g)); }
     if (visible.length < sorted.length || (open && sorted.length > first.length + 1)) {
-      const more = el("button", "lm-bay-more", open ? "свернуть ушедших" : "ушли ещё " + (sorted.length - visible.length));
+      const more = el("button", "lm-bay-more", open ? "collapse departed" : (sorted.length - visible.length) + " more departed");
       more.onclick = () => { if (open) ST.open.delete(gkey); else ST.open.add(gkey); render(); };
       box.appendChild(more);
     }
@@ -1300,16 +1300,16 @@ function render() {
     const cell = el("div", "lm-bay-pc");
     if (!list.length) return cell;
     const sorted = list.slice().sort((a, b) => b.pct - a.pct);
-    for (const g of sorted) findReg.push({ a: g.wallet, pct: g.pct, key, col: true, type: "зашёл и вышел за период (доля на пике)" });
+    for (const g of sorted) findReg.push({ a: g.wallet, pct: g.pct, key, col: true, type: "entered and exited during the period (share at peak)" });
     if (!ST.passOpen) {
       const chip = el("button", "lm-bay-pcn", String(sorted.length)); chip.type = "button";
-      chip.title = "Зашли и вышли за " + hoursTxt(ST.hours) + " в этом ряду: " + sorted.length + ". Нажмите, чтобы открыть колонку";
+      chip.title = "Entered and exited within " + hoursTxt(ST.hours) + " in this row: " + sorted.length + ". Click to open the column";
       chip.onclick = () => setPass(true); cell.appendChild(chip); return cell;
     }
     const open = ST.open.has(key), visible = open || sorted.length - PASS_SHOWN < 2 ? sorted : sorted.slice(0, PASS_SHOWN), box = el("div", "lm-bay-fish");
     for (const g of visible) { const fig = ghostFigure(g), rz = Math.abs(g.realized) >= 0.5 ? g.realized : null; const node = rz == null ? fig : pnlFig(fig, bayW(g.pct, g.pct >= 1), rz, 0); if (node !== fig) node.classList.add("lm-bay-ghostw"); box.appendChild(filtered(node, g)); }
     if (visible.length < sorted.length || (open && sorted.length > PASS_SHOWN + 1)) {
-      const more = el("button", "lm-bay-more", open ? "свернуть" : "ещё " + (sorted.length - visible.length)); more.type = "button";
+      const more = el("button", "lm-bay-more", open ? "collapse" : (sorted.length - visible.length) + " more"); more.type = "button";
       more.onclick = () => { if (open) ST.open.delete(key); else ST.open.add(key); render(); };
       box.appendChild(more);
     }
@@ -1324,27 +1324,27 @@ function render() {
     let budget = 2 * BAY_W;
     if (whale) {
       const rz = whale.realized, op = openOf(whale);
-      const tip = short(whale.wallet) + " · " + pct2(whale.pct) + " эмиссии · вход " + fmtE(whale.e) + entryNote(whale) + pnlTxt(rz, op);
-      findReg.push({ a: whale.wallet, pct: whale.pct, type: "кит" });
+      const tip = short(whale.wallet) + " · " + pct2(whale.pct) + " of supply · entry " + fmtE(whale.e) + entryNote(whale) + pnlTxt(rz, op);
+      findReg.push({ a: whale.wallet, pct: whale.pct, type: "whale" });
       box.appendChild(filtered(pnlFig(pitchRoom(figure(whale, { whale: true, pct: whale.pct, tip })), bayW(whale.pct, true), rz, op), whale));
       budget -= bayW(whale.pct, true) + 6;
     }
     let shown = 0;
-    for (const f of sorted) findReg.push({ a: f.wallet, pct: f.pct, key, type: f.peakPct >= 1 ? "дельфин" : "рыбка" });
+    for (const f of sorted) findReg.push({ a: f.wallet, pct: f.pct, key, type: f.peakPct >= 1 ? "dolphin" : "fish" });
     for (const f of sorted) {
       const w = bayW(f.pct) + 6;
       if (!open && (budget -= w) < 0) break;
       shown++;
       const ex = f.peakPct >= 1;
       const rz = ex ? f.realized : null, op = ex ? openOf(f) : null;
-      const tip = short(f.wallet) + " · " + pct2(f.pct) + " эмиссии · вход " + fmtE(f.e) + entryNote(f) + (ex ? " · была китом (пик " + pct2(f.peakPct) + ")" + pnlTxt(rz, op) : "");
+      const tip = short(f.wallet) + " · " + pct2(f.pct) + " of supply · entry " + fmtE(f.e) + entryNote(f) + (ex ? " · was a whale (peak " + pct2(f.peakPct) + ")" + pnlTxt(rz, op) : "");
       const fig = figure(f, { pct: f.pct, tip, dolphin: ex });
       box.appendChild(filtered(rz != null ? pnlFig(fig, bayW(f.pct), rz, op) : fig, f));
     }
     smallTags(box);
     if (shown < sorted.length || (open && sorted.length > 1)) {
       const hidden = sorted.slice(shown).reduce((a, f) => a + f.pct, 0);
-      const more = el("button", "lm-bay-more", open ? "свернуть" : "ещё " + (sorted.length - shown) + " · " + nf(1).format(hidden) + " %");
+      const more = el("button", "lm-bay-more", open ? "collapse" : (sorted.length - shown) + " more · " + nf(1).format(hidden) + " %");
       more.onclick = () => { if (open) ST.open.delete(key); else ST.open.add(key); render(); };
       box.appendChild(more);
     }
@@ -1356,9 +1356,9 @@ function render() {
   const medianW = med(ws.map((r) => r.e).sort((a, b) => a - b));
   const medianM = med(fish.filter((r) => !r.extra).map((r) => r.e).sort((a, b) => a - b));
   const lines = [];
-  if (rate > 0) lines.push({ p: rate, strict: false, cls: "mkt", text: fmtE(rate) + " · Рынок сейчас" });
-  if (medianW != null) lines.push({ p: medianW, strict: true, cls: "med", text: fmtE(medianW) + " · Медиана китов" });
-  if (medianM != null) lines.push({ p: medianM, strict: true, cls: "mid", text: fmtE(medianM) + " · Медиана средних" });
+  if (rate > 0) lines.push({ p: rate, strict: false, cls: "mkt", text: fmtE(rate) + " · Market now" });
+  if (medianW != null) lines.push({ p: medianW, strict: true, cls: "med", text: fmtE(medianW) + " · Whale median" });
+  if (medianM != null) lines.push({ p: medianM, strict: true, cls: "mid", text: fmtE(medianM) + " · Mid-size median" });
   for (const l of lines) { const i = ws.findIndex((r) => (l.strict ? r.e < l.p : r.e <= l.p)); l.at = i === -1 ? ws.length : i; }
   /* Стая первого кита под линией рынка может содержать вошедших выше рынка: их место над линией, отдельным рядом. */
   const mkLine = lines.find((l) => l.cls === "mkt");
@@ -1379,8 +1379,8 @@ function render() {
     for (const l of lines.filter((x) => x.at === i).sort((x, y) => y.p - x.p)) {
       if (l === mkLine && (aboveMk.length || aboveG.length || aboveP.length)) {
         const row = el("div", "lm-bay-row lm-bay-above");
-        const c = entryCell(Math.max(...[...aboveMk, ...aboveG, ...aboveP].map((f) => f.e)), "до ", "из ряда ниже");
-        c.title = "Эти кошельки вошли выше рынка, но в стае кита под линией рынка: их место над линией";
+        const c = entryCell(Math.max(...[...aboveMk, ...aboveG, ...aboveP].map((f) => f.e)), "up to ", "from the row below");
+        c.title = "These wallets entered above the market but are in a whale's flock below the market line: their place is above the line";
         row.append(c, aboveMk.length ? rowCell(null, aboveMk) : el("div"), flock(null, aboveMk, "mk-hi", aboveG), passCell(aboveP, "p-mk-hi"));
         list.appendChild(row);
       }
@@ -1390,21 +1390,21 @@ function render() {
 
   const list = el("div", "lm-bay-list" + (passers.length ? " has-pc" : "") + (ST.passOpen ? " pc-open" : ""));
   const head = el("div", "lm-bay-row lm-bay-head");
-  const unitBtn = el("button", "lm-bay-unit", unit === "cap" ? "Вход, кап. ⇄" : "Вход, цена ⇄");
-  unitBtn.type = "button"; unitBtn.title = unit === "cap" ? "Показывать вход ценой токена" : "Показывать вход капитализацией";
+  const unitBtn = el("button", "lm-bay-unit", unit === "cap" ? "Entry, cap ⇄" : "Entry, price ⇄");
+  unitBtn.type = "button"; unitBtn.title = unit === "cap" ? "Show entry as token price" : "Show entry as market cap";
   /* клик не должен дойти до списка: там он снимает закреплённые стрелки связей */
   unitBtn.onclick = (e) => { e.stopPropagation(); ST.unit = unit === "cap" ? "price" : "cap"; render(); };
   const unitCell = el("div"); unitCell.appendChild(unitBtn);
   const FISH = (rot) => '<svg width="24" height="17" viewBox="0 0 46 32" aria-hidden="true"><g transform="rotate(' + rot + ' 23 16)"><ellipse cx="26" cy="16" rx="17" ry="6.5" fill="currentColor"/><polygon points="12,16 1,9 1,23" fill="currentColor"/></g></svg>';
   const passTog = (cls) => {
     const b = el("button", "lm-bay-pt " + cls); b.type = "button"; b.setAttribute("aria-pressed", String(ST.passOpen));
-    b.title = "Зашли и вышли за " + hoursTxt(ST.hours) + ": " + passers.length + ". Нажмите, чтобы " + (ST.passOpen ? "свернуть" : "открыть") + " колонку"; b.setAttribute("aria-label", "Зашли и вышли за период");
+    b.title = "Entered and exited within " + hoursTxt(ST.hours) + ": " + passers.length + ". Click to " + (ST.passOpen ? "collapse" : "open") + " the column"; b.setAttribute("aria-label", "Entered and exited during the period");
     b.innerHTML = FISH(-25) + FISH(25); // постоянная разметка значков, данных страницы в ней нет
     b.append(el("span", "a", ST.passOpen ? "◂" : "▸"), el("span", "n", String(passers.length)));
     b.onclick = () => setPass(!ST.passOpen); return b;
   };
   const tog3 = el("div"); if (passers.length) tog3.appendChild(passTog("lm-bay-pt-m"));
-  head.append(unitCell, el("div", "lm-bay-r", rate > 0 ? "В ряду, $" : "В ряду"), tog3);
+  head.append(unitCell, el("div", "lm-bay-r", rate > 0 ? "In row, $" : "In row"), tog3);
   if (passers.length) head.appendChild(passTog("lm-bay-pt-d"));
   list.appendChild(head);
   ws.forEach((w, i) => {
@@ -1417,46 +1417,46 @@ function render() {
   addLines(ws.length);
   if (end.length || endG.length || endP.length) {
     const row = el("div", "lm-bay-row");
-    row.append(el("div", "lm-bay-sub", ws.length ? "дешевле самого дешёвого кита" : "китов нет"), flock(null, end, "end", endG), passCell(endP, "p-end"));
+    row.append(el("div", "lm-bay-sub", ws.length ? "cheaper than the cheapest whale" : "no whales"), flock(null, end, "end", endG), passCell(endP, "p-end"));
     list.appendChild(row);
   }
   if (noPriceG.length || noPriceP.length) {
     const row = el("div", "lm-bay-row");
-    row.append(el("div", "lm-bay-sub", "ушли, цены входа нет"), flock(null, [], "gone-np", noPriceG), passCell(noPriceP, "p-np"));
+    row.append(el("div", "lm-bay-sub", "departed, no entry price"), flock(null, [], "gone-np", noPriceG), passCell(noPriceP, "p-np"));
     list.appendChild(row);
   }
-  if (!ws.length && !end.length && !ghosts.length && !passers.length) list.appendChild(el("div", "lm-bay-row")).appendChild(el("div", "muted", "Нет кошельков от " + FM() + " % эмиссии с известной ценой входа."));
+  if (!ws.length && !end.length && !ghosts.length && !passers.length) list.appendChild(el("div", "lm-bay-row")).appendChild(el("div", "muted", "No wallets from " + FM() + " % of supply with a known entry price."));
   main.appendChild(list);
   wireLinks(list, d.links || [], enriched);
 
-  main.appendChild(el("p", "legend", "Мельче " + FM() + " % эмиссии не показаны: кошельков " + nf(0).format(d.hiddenN) + ", " + nf(1).format(d.hiddenPct) + " % эмиссии" + (d.burnedPct > 0.01 ? " · сожжено " + nf(1).format(d.burnedPct) + " %" : "")));
+  main.appendChild(el("p", "legend", "Below " + FM() + " % of supply not shown: wallets " + nf(0).format(d.hiddenN) + ", " + nf(1).format(d.hiddenPct) + " % of supply" + (d.burnedPct > 0.01 ? " · burned " + nf(1).format(d.burnedPct) + " %" : "")));
 
   // механические хищники: цены входа нет, поэтому в лесенку не встают
   if (mechs.length) {
     const counted = mechs.filter((m) => !m.extra), held = counted.filter((m) => m.remaining >= 0.2 * m.peak).reduce((a, m) => a + m.pct, 0);
-    const form = new Intl.PluralRules("ru-RU").select(counted.length);
-    const jump = el("button", "lm-bay-nomech", "Без цены входа: " + counted.length + " " + ({ one: "кошелёк", few: "кошелька" }[form] || "кошельков") + ", держат " + nf(1).format(held) + " % эмиссии ↓");
+    const noun = counted.length === 1 ? "wallet" : "wallets";
+    const jump = el("button", "lm-bay-nomech", "No entry price: " + counted.length + " " + noun + ", hold " + nf(1).format(held) + " % of supply ↓");
     jump.type = "button"; jump.onclick = () => $("#mech")?.scrollIntoView({ behavior: "smooth", block: "center" });
     main.appendChild(jump);
     const kindOf = (p) => (p >= 1 ? "shark" : p >= 0.3 ? "barracuda" : "drone");
-    const NAME = { shark: "акула", barracuda: "барракуда", drone: "дрон" };
+    const NAME = { shark: "shark", barracuda: "barracuda", drone: "drone" };
     const box = el("div", "mech"); box.id = "mech";
-    box.appendChild(el("div", "mech-h", "Механические хищники: токены получены без покупки на пуле (нет цены входа). Размер держащих по остатку, вышедших по пику."));
-    for (const [title, grp] of [["держат", mechs.filter((m) => m.remaining >= 0.2 * m.peak)], ["вышли", mechs.filter((m) => m.remaining < 0.2 * m.peak)]]) {
+    box.appendChild(el("div", "mech-h", "Mechanical predators: tokens obtained without a purchase on the pool (no entry price). Holders are sized by balance, those who exited by peak."));
+    for (const [title, grp] of [["hold", mechs.filter((m) => m.remaining >= 0.2 * m.peak)], ["exited", mechs.filter((m) => m.remaining < 0.2 * m.peak)]]) {
       if (!grp.length) continue;
       const row = el("div", "lm-bay-row");
       const f = el("div", "lm-bay-fish");
-      grp.sort((a, b) => isMine(b.wallet) - isMine(a.wallet) || (title === "вышли" ? b.peakPct - a.peakPct : b.pct - a.pct));
+      grp.sort((a, b) => isMine(b.wallet) - isMine(a.wallet) || (title === "exited" ? b.peakPct - a.peakPct : b.pct - a.pct));
       const mkey = "mech-" + title, mopen = ST.open.has(mkey);
-      for (const m of grp) findReg.push({ a: m.wallet, pct: m.pct, key: mkey, type: "механический хищник" });
+      for (const m of grp) findReg.push({ a: m.wallet, pct: m.pct, key: mkey, type: "mechanical predator" });
       for (const m of mopen ? grp : grp.slice(0, 40)) {
-        const gone = title === "вышли", shown = gone ? m.peakPct : m.pct, mech = kindOf(shown);
-        const tip = short(m.wallet) + " · " + NAME[mech] + " · " + (gone ? `вышла: пик ${pct2(m.peakPct)}, сейчас ${pct2(m.pct)}` : `держит ${pct2(m.pct)} (пик ${pct2(m.peakPct)})`) + (m.realized > 0.5 ? ", продала на " + fmtMoney(m.realized) : "");
+        const gone = title === "exited", shown = gone ? m.peakPct : m.pct, mech = kindOf(shown);
+        const tip = short(m.wallet) + " · " + NAME[mech] + " · " + (gone ? `exited: peak ${pct2(m.peakPct)}, now ${pct2(m.pct)}` : `holds ${pct2(m.pct)} (peak ${pct2(m.peakPct)})`) + (m.realized > 0.5 ? ", sold for " + fmtMoney(m.realized) : "");
         f.appendChild(filtered(figure(m, { pct: shown, tip, mech, gone, entryForState: null }), m));
       }
       smallTags(f);
       if (grp.length > 40) {
-        const more = el("button", "lm-bay-more", mopen ? "свернуть" : "ещё " + (grp.length - 40));
+        const more = el("button", "lm-bay-more", mopen ? "collapse" : (grp.length - 40) + " more");
         more.onclick = () => { if (mopen) ST.open.delete(mkey); else ST.open.add(mkey); render(); };
         f.appendChild(more);
       }
@@ -1477,15 +1477,15 @@ function render() {
 }
 
 function circlesBar() {
-  const bar = el("div", "lm-tc-bar"), btn = el("button", "chip", ST.circles ? "Круги: показаны" : "Круги: скрыты");
+  const bar = el("div", "lm-tc-bar"), btn = el("button", "chip", ST.circles ? "Circles: shown" : "Circles: hidden");
   btn.type = "button"; btn.setAttribute("aria-pressed", String(ST.circles));
-  btn.title = "Круг у фигуры — результат кошелька во всех токенах базы: зелёная доля — сумма плюсов, красная — сумма минусов";
+  btn.title = "A circle by a figure is the wallet's result across all tokens in the database: the green part is the sum of gains, the red part the sum of losses";
   btn.onclick = () => { ST.circles = !ST.circles; localStorage.setItem("bay-circles", ST.circles ? "1" : "0"); render(); };
   bar.appendChild(btn);
   if (!ST.circles) return bar;
-  for (const [cls, text] of [["", "2 токена"], [" lm-tc-big", "3 и больше"]]) { const item = el("span"); item.append(el("i", "lm-tc" + cls), text); bar.appendChild(item); }
-  bar.appendChild(el("span", null, "без круга — мало данных"));
-  if (ST.labels?.signedIn && (ST.labels.own.length || ST.labels.shared.length)) { const item = el("span"); item.append(el("i", "lm-lb"), "цветной квадрат — метка кошелька"); bar.appendChild(item); }
+  for (const [cls, text] of [["", "2 tokens"], [" lm-tc-big", "3 or more"]]) { const item = el("span"); item.append(el("i", "lm-tc" + cls), text); bar.appendChild(item); }
+  bar.appendChild(el("span", null, "no circle — too little data"));
+  if (ST.labels?.signedIn && (ST.labels.own.length || ST.labels.shared.length)) { const item = el("span"); item.append(el("i", "lm-lb"), "colored square — wallet label"); bar.appendChild(item); }
   return bar;
 }
 
@@ -1494,7 +1494,7 @@ function addCircles(box) {
   for (const fig of box.querySelectorAll(".bay-fig[data-wallet]")) {
     const x = ST.traders[fig.dataset.wallet];
     if (!x) continue;
-    const text = "В токенах базы: плюсы " + fmtMoney(x.plus) + " · минусы " + fmtMoney(-x.minus) + " · в плюсе " + x.wins + " из " + x.n + (x.one ? " · решает один токен" : "");
+    const text = "In database tokens: gains " + fmtMoney(x.plus) + " · losses " + fmtMoney(-x.minus) + " · in profit " + x.wins + " of " + x.n + (x.one ? " · decided by a single token" : "");
     baseExtra.set(fig, [baseExtra.get(fig), text].filter(Boolean).join("\n")); setExtra(fig, null);
     fig.setAttribute("aria-label", fig.getAttribute("aria-label") + " · " + text);
     const mark = el("i", "lm-tc" + (x.n >= 3 ? " lm-tc-big" : ""));
@@ -1516,7 +1516,7 @@ function labelsChip(main) {
   if (ST.lblCat && !counts.some((c) => c[0] === ST.lblCat)) ST.lblCat = null;
   const chip = el("button", "lm-chip"), arr = el("span", "arr", ST.lblOpen ? "▴" : "▾");
   chip.type = "button"; chip.setAttribute("aria-expanded", String(ST.lblOpen)); arr.setAttribute("aria-hidden", "true");
-  chip.title = "Меток за " + hoursTxt(ST.hours) + ": было " + wasT.size + ", стало " + nowT.size + ", +" + fresh + " новых, −" + exited + " вышло" + (passedN ? ", ещё " + passedN + " зашли и вышли" : "") + (counts.length ? ". На схеме: " + categorySummary(counts) : ""); chip.setAttribute("aria-label", chip.title);
+  chip.title = "Labels in " + hoursTxt(ST.hours) + ": was " + wasT.size + ", now " + nowT.size + ", +" + fresh + " new, −" + exited + " exited" + (passedN ? ", another " + passedN + " entered and exited" : "") + (counts.length ? ". On the chart: " + categorySummary(counts) : ""); chip.setAttribute("aria-label", chip.title);
   chip.append(iconOf(IC_TAG), el("span", "v", wasT.size + " → " + nowT.size), arr);
   const panel = el("div", "lm-chg-panel"), msg = el("p", "lm-lbp-msg");
   panel.hidden = !ST.lblOpen;
@@ -1532,14 +1532,14 @@ function labelsChip(main) {
   for (const { hit, label } of shown) {
     const row = el("button", "lm-lbp-row"), sq = el("i", "lm-lb"), name = el("span", "n", label.name);
     row.type = "button"; sq.style.background = categoryColor(label.category); sq.style.position = "static";
-    if (label.public) name.appendChild(el("span", "t", "общая"));
-    row.append(sq, name, el("span", "p", pct2(hit.pct) + " эмиссии"), el("span", "s", categoryName(label.category) + " · " + short(hit.a) + " · " + hit.type.split(" (")[0]));
-    row.title = label.note ? label.note.split("\n")[0].slice(0, 160) : "Показать фигуру на схеме";
-    row.onclick = () => { if (!revealFigure(hit)) { const m = document.querySelector(".lm-lbp-msg"); if (m) m.textContent = "Фигуры на схеме нет: кошелёк за этот период не показан."; } };
+    if (label.public) name.appendChild(el("span", "t", "shared"));
+    row.append(sq, name, el("span", "p", pct2(hit.pct) + " of supply"), el("span", "s", categoryName(label.category) + " · " + short(hit.a) + " · " + hit.type.split(" (")[0]));
+    row.title = label.note ? label.note.split("\n")[0].slice(0, 160) : "Show the figure on the chart";
+    row.onclick = () => { if (!revealFigure(hit)) { const m = document.querySelector(".lm-lbp-msg"); if (m) m.textContent = "No figure on the chart: the wallet is not shown for this period."; } };
     panel.appendChild(row);
   }
   if (rows.length > LIMIT) {
-    const more = el("button", "lm-lbp-more", ST.lblAll ? "свернуть" : "ещё " + (rows.length - LIMIT));
+    const more = el("button", "lm-lbp-more", ST.lblAll ? "collapse" : (rows.length - LIMIT) + " more");
     more.type = "button"; more.onclick = () => { ST.lblAll = !ST.lblAll; render(); };
     panel.appendChild(more);
   }
@@ -1549,7 +1549,7 @@ function labelsChip(main) {
   box.appendChild(panel);
 }
 
-/* Плашка «стена китов»: мини-лесенка из cryptan.club. Серая линия на каждого кита от 1 % эмиссии (сверху вошли дороже), жёлтая медиана китов,
+/* Плашка «стена китов»: мини-лесенка из cryptan.club. Серая линия на каждого кита от 1 % of supply (сверху вошли дороже), жёлтая медиана китов,
    фиолетовая медиана средних, точка рынок, синяя линия ваш вход. Текста на плашке нет: он в подсказке и в раскрытой панели. */
 function wallChip(main, { whales, rate, mine, medianW, medianM, fmtE }) {
   const bar = main.querySelector(".lm-chg-bar"), box = main.querySelector(".lm-chg"), w = wallOf(whales, { rate, mine, medianW, medianM });
@@ -1581,7 +1581,7 @@ function wallChip(main, { whales, rate, mine, medianW, medianM, fmtE }) {
   panel.appendChild(el("p", null, title + "."));
   for (const l of levels) { const sw = el("i"); sw.style.background = colors[l.key]; lv.append(sw, el("span", null, l.label), el("span", null, l.value), el("span", null, l.note)); }
   panel.appendChild(lv);
-  panel.appendChild(el("p", null, "Киты — кошельки от 1 % эмиссии с известной ценой входа. Чем больше эмиссии у китов, вошедших дороже рынка, тем плотнее стена на пути вверх: до своей цены входа они в минусе."));
+  panel.appendChild(el("p", null, "Whales are wallets with 1 % of supply or more and a known entry price. The more supply held by whales who entered above the market, the denser the wall on the way up: they are at a loss until their entry price."));
   chip.onclick = () => { ST.wallOpen = !ST.wallOpen; panel.hidden = !ST.wallOpen; chip.setAttribute("aria-expanded", String(ST.wallOpen)); arr.textContent = ST.wallOpen ? "▴" : "▾"; };
   bar.prepend(chip); // зебра идёт первой, затем кошельки и метки
   box.appendChild(panel);
@@ -1602,7 +1602,7 @@ function addLabels(box) {
   for (const fig of box.querySelectorAll(".bay-fig[data-wallet]")) {
     const l = shownLabel(ST.labels, fig.dataset.wallet, ST.key);
     if (!l) continue;
-    const text = "Метка: " + l.name + " · " + categoryName(l.category) + (l.public ? " · общая" : "") + (l.note ? " · " + l.note.split("\n")[0].slice(0, 120) : "");
+    const text = "Label: " + l.name + " · " + categoryName(l.category) + (l.public ? " · shared" : "") + (l.note ? " · " + l.note.split("\n")[0].slice(0, 120) : "");
     baseExtra.set(fig, [text, baseExtra.get(fig)].filter(Boolean).join("\n")); setExtra(fig, null);
     fig.setAttribute("aria-label", text + " · " + fig.getAttribute("aria-label"));
     const wrap = wrapOf(fig), dot = el("i", "lm-lb");
@@ -1622,36 +1622,36 @@ function openMineFlocks() {
 /* ── Блок «Вы»: сумма по своим кошелькам, их чипы и переключатель «Только мои» ── */
 function meBox(fmtE) {
   if (!ST.mine.size) {
-    const p = el("div", "lm-me-add"), a = el("a", null, "Отметьте свои кошельки, чтобы видеть себя в Заливе →");
+    const p = el("div", "lm-me-add"), a = el("a", null, "Mark your wallets to see yourself in the Bay →");
     a.href = "/me"; p.appendChild(a);
     return p;
   }
   const box = el("div", "lm-me"), me = ST.me, h = el("div", "lm-me-h"), msg = el("div", "lm-me-msg");
   msg.setAttribute("aria-live", "polite");
   const holding = me ? me.wallets.filter((w) => w.found && w.remaining > 0.001) : [];
-  if (!me) h.append(el("b", null, "Вы"), el("span", "m", "ваших адресов этой сети нет в списке"));
+  if (!me) h.append(el("b", null, "You"), el("span", "m", "none of your addresses on this network are in the list"));
   else if (!holding.length) {
     const r = me.total.realized;
-    h.append(el("b", null, "Вы"), el("span", "m", "остатка " + me.symbol + " на ваших кошельках нет" + (Math.abs(r) >= 0.5 ? ", реализовано " + fmtMoney(r) : "")));
+    h.append(el("b", null, "You"), el("span", "m", "no " + me.symbol + " balance on your wallets" + (Math.abs(r) >= 0.5 ? ", realized " + fmtMoney(r) : "")));
   } else {
     const t = me.total;
-    h.appendChild(el("b", null, "Вы: " + fmtTok(t.remaining) + " " + me.symbol + " · " + pct2(t.pct) + " эмиссии"));
-    if (t.entry > 0) h.appendChild(el("span", "m", "средний вход " + fmtE(t.entry)));
-    if (t.open != null) h.appendChild(el("span", t.open >= 0 ? "up" : "dn", "открытая " + fmtMoney(t.open)));
-    if (Math.abs(t.realized) >= 0.5) h.appendChild(el("span", t.realized >= 0 ? "up" : "dn", "реализовано " + fmtMoney(t.realized)));
-    if (holding.length > 1) h.appendChild(el("span", "m", "на " + holding.length + " кошельках"));
+    h.appendChild(el("b", null, "You: " + fmtTok(t.remaining) + " " + me.symbol + " · " + pct2(t.pct) + " of supply"));
+    if (t.entry > 0) h.appendChild(el("span", "m", "average entry " + fmtE(t.entry)));
+    if (t.open != null) h.appendChild(el("span", t.open >= 0 ? "up" : "dn", "open " + fmtMoney(t.open)));
+    if (Math.abs(t.realized) >= 0.5) h.appendChild(el("span", t.realized >= 0 ? "up" : "dn", "realized " + fmtMoney(t.realized)));
+    if (holding.length > 1) h.appendChild(el("span", "m", "on " + holding.length + " wallets"));
   }
   box.appendChild(h);
   if (holding.length) {
     const ws = el("div", "lm-me-ws");
     for (const w of holding) {
       const b = el("button", "lm-me-w", ST.mine.get(w.wallet) || short(w.wallet));
-      b.type = "button"; b.title = w.wallet + " · показать на схеме";
+      b.type = "button"; b.title = w.wallet + " · show on the chart";
       b.appendChild(el("small", null, w.pct >= 0.01 ? pct2(w.pct) : "<0,01 %"));
       b.onclick = () => {
         const hit = findReg.find((r) => r.a === w.wallet);
         if (hit && revealFigure(hit)) { msg.textContent = ""; return; }
-        msg.textContent = (ST.mine.get(w.wallet) || short(w.wallet)) + ": меньше " + FM() + " % эмиссии, фигуры на схеме нет. Открываю сделки кошелька";
+        msg.textContent = (ST.mine.get(w.wallet) || short(w.wallet)) + ": under " + FM() + " % of supply, no figure on the chart. Opening the wallet's trades";
         openWalletModal({ key: ST.key, address: w.wallet, opener: b, unit: ST.unit });
       };
       ws.appendChild(b);
@@ -1660,7 +1660,7 @@ function meBox(fmtE) {
   }
   const tools = el("div", "lm-me-tools");
   if (holding.length) {
-    const only = el("button", "lm-me-w", "Только мои на схеме");
+    const only = el("button", "lm-me-w", "Only mine on the chart");
     only.type = "button"; only.setAttribute("aria-pressed", String(ST.onlyMine));
     only.onclick = () => {
       ST.onlyMine = !ST.onlyMine;
@@ -1669,7 +1669,7 @@ function meBox(fmtE) {
     };
     tools.appendChild(only);
   }
-  const edit = el("a", null, "Мои кошельки: " + ST.mine.size);
+  const edit = el("a", null, "My wallets: " + ST.mine.size);
   edit.href = "/me"; tools.appendChild(edit);
   box.append(tools, msg);
   return box;

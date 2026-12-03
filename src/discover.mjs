@@ -22,7 +22,7 @@ const fail = (text) => { throw new RegistryError(text); };
 export function chainOf(address) {
   if (EVM.test(address)) return "robinhood";
   if (BASE58.test(address)) return "solana";
-  return fail("адрес не распознан: нужен адрес токена Robinhood Chain или Elysium (0x…) или Solana");
+  return fail("address not recognized: a Robinhood Chain or Elysium (0x…) or Solana token address is required");
 }
 
 /**
@@ -31,7 +31,7 @@ export function chainOf(address) {
  */
 export async function evmChainOf(address, { want = null, clients = {} } = {}) {
   if (want) {
-    if (!CHAINS[want]) fail("неизвестная сеть: " + want);
+    if (!CHAINS[want]) fail("unknown network: " + want);
     return want;
   }
   const found = [];
@@ -41,8 +41,8 @@ export async function evmChainOf(address, { want = null, clients = {} } = {}) {
     catch { /* сеть не ответила: решает другая */ }
   }));
   if (found.length === 1) return found[0];
-  if (!found.length) fail("по этому адресу нет контракта ни в одной сети EVM: " + EVM_CHAINS.map((c) => CHAINS[c].name).join(", "));
-  return fail("контракт с этим адресом есть в нескольких сетях (" + found.map((c) => CHAINS[c].name).join(", ") + "): выберите сеть");
+  if (!found.length) fail("no contract at this address on any EVM network: " + EVM_CHAINS.map((c) => CHAINS[c].name).join(", "));
+  return fail("a contract with this address exists on several networks (" + found.map((c) => CHAINS[c].name).join(", ") + "): choose a network");
 }
 
 /** Название и символ страницы вставляют в разметку: лишние знаки убираются. */
@@ -149,25 +149,25 @@ export async function findLaunchPool(c, { manager, launchHook, token, curve, sup
 
 export async function discoverEvm(address, { chain = "robinhood", manager, launchHook, client = makeClient(chain) }) {
   const c = client, token = address.toLowerCase(), notes = [], net = CHAINS[chain], Q = net.quote;
-  if (!manager) fail("для сети " + net.name + " не задан PoolManager (config/tokens.json)");
+  if (!manager) fail("no PoolManager set for network " + net.name + " (config/tokens.json)");
   const call = (data) => c.call("eth_call", [{ to: token, data }, "latest"]);
   const code = await c.call("eth_getCode", [token, "latest"]);
-  if (!code || code === "0x") fail("по этому адресу в " + net.name + " нет контракта");
+  if (!code || code === "0x") fail("no contract at this address on " + net.name);
   let name, symbol, decimals, supply;
   try {
     [name, symbol] = [abiString(await call("0x06fdde03")), abiString(await call("0x95d89b41"))];
     decimals = Number(BigInt(await call("0x313ce567")));
     supply = Number(BigInt(await call("0x18160ddd"))) / 10 ** decimals;
-  } catch { fail("это не токен ERC-20: контракт не отдаёт decimals и эмиссию"); }
+  } catch { fail("this is not an ERC-20 token: the contract does not return decimals and supply"); }
   const head = parseInt(await c.call("eth_blockNumber", []), 16) - 20;
 
   const pools = await poolLogs(c, manager, token, 0, head);
   /* токен выпускается раньше своего первого пула; без пулов — читается вся история */
   const mints = await logs(c, { address: token, topics: [TRANSFER, ZERO_TOPIC] }, 0, pools.length ? Math.min(...pools.map(block)) : head);
-  if (!mints.length) fail("не найден выпуск токена: начало истории определить нельзя");
+  if (!mints.length) fail("token mint not found: the start of history cannot be determined");
   const startBlock = block(mints[0]);
   const born = await c.call("eth_getBlockByNumber", [hex(startBlock), false]);
-  if (parseInt(born.timestamp, 16) * 1000 < Date.parse(net.rateFrom)) fail("токен выпущен раньше " + net.rateFrom.split("-").reverse().join(".") + ": для того времени нет курса " + Q);
+  if (parseInt(born.timestamp, 16) * 1000 < Date.parse(net.rateFrom)) fail("token was minted before " + net.rateFrom.split("-").reverse().join(".") + ": there is no rate for that time for " + Q);
 
   const common = { chain, ...cleanNames(symbol, name, token), address: token, decimals, supply: Math.round(supply) };
   /* у площадки сети нет кривой запуска: только пулы v4 к нативной монете */
@@ -186,27 +186,27 @@ export async function discoverEvm(address, { chain = "robinhood", manager, launc
     if (curve.length) onCurve = curve;
   }
   if (onCurve) {
-    notes.push(ON_CURVE + ": сделок на ней " + onCurve.length + ". Цена и сделки берутся только с кривой; переход на пул расчёт заметит сам");
-    if (pools.length) notes.push("посторонние пулы к " + Q + " не учитываются: " + pools.length);
+    notes.push(ON_CURVE + ": trades on it " + onCurve.length + ". Price and trades come only from the curve; the calculation will notice the move to a pool itself");
+    if (pools.length) notes.push("unrelated pools against " + Q + " are not counted: " + pools.length);
     return { token: { ...common, startBlock, curve: holder }, notes };
   }
-  if (!pools.length) fail(curves ? "у токена нет ни пула Uniswap v4 к " + Q + ", ни действующей кривой знакомого вида: другие пулы и площадки не поддерживаются"
-    : "у токена нет пула Uniswap v4 к " + Q + ": пулы к другим монетам не поддерживаются");
+  if (!pools.length) fail(curves ? "the token has neither a Uniswap v4 pool against " + Q + " nor an active curve of a known kind: other pools and venues are not supported"
+    : "the token has no Uniswap v4 pool against " + Q + ": pools against other coins are not supported");
 
   let poolId;
   if (launch) {
     poolId = launch.topics[1];
-    if (pools.length > 1) notes.push("пулов к " + Q + ": " + pools.length + ", выбран пул, созданный площадкой" + (curves ? " при переходе с кривой" : " запуска"));
+    if (pools.length > 1) notes.push("pools against " + Q + ": " + pools.length + ", picked the pool created by the venue" + (curves ? " on the move from the curve" : " at launch"));
   } else {
     const ids = pools.map((l) => l.topics[1]);
     poolId = ids[0];
     if (ids.length > 1) {
       const volume = await poolVolumes(c, manager, ids, Math.min(...pools.map(block)), head);
       const total = [...volume.values()].reduce((a, v) => a + v, 0);
-      if (!(total > 0)) fail("в пулах токена не было сделок");
+      if (!(total > 0)) fail("there were no trades in the token's pools");
       poolId = ids.reduce((best, id) => (volume.get(id) > volume.get(best) ? id : best));
       const rest = 1 - volume.get(poolId) / total;
-      notes.push("пулов к " + Q + ": " + ids.length + ", выбран самый торгуемый" + (rest > 0.005 ? "; на остальные приходится " + Math.max(1, Math.round(rest * 100)) + " % недавнего объёма, эти сделки идут без цены" : ""));
+      notes.push("pools against " + Q + ": " + ids.length + ", picked the most traded" + (rest > 0.005 ? "; the rest account for " + Math.max(1, Math.round(rest * 100)) + " % of recent volume, those trades have no price" : ""));
     }
   }
 
@@ -218,8 +218,8 @@ export async function discoverEvm(address, { chain = "robinhood", manager, launc
   if (curve.length) {
     /* у пула площадки кривая закрывается блоком его создания: так же, как при переходе во время расчёта */
     Object.assign(result, { curve: holder, curveRange: [startBlock, launch ? migrated : Math.max(...curve.map(block))] });
-    notes.push("найдена кривая запуска, сделок на ней: " + curve.length);
-  } else notes.push("кривая запуска знакомого вида не найдена: если она была, покупки на ней останутся без цены входа");
+    notes.push("launch curve found, trades on it: " + curve.length);
+  } else notes.push("no launch curve of a known kind found: if there was one, purchases on it will have no entry price");
   return { token: result, notes };
 }
 
@@ -231,7 +231,7 @@ async function geckoTerminal(path) {
     await new Promise((done) => setTimeout(done, 8000 * (i + 1)));
   }
   if (r.status === 404) return null;
-  if (!r.ok) fail("GeckoTerminal не отвечает (HTTP " + r.status + "), попробуйте через минуту");
+  if (!r.ok) fail("GeckoTerminal is not responding (HTTP " + r.status + "), try again in a minute");
   return r.json();
 }
 
@@ -251,29 +251,29 @@ export async function discoverSolana(address, { gecko = geckoTerminal, rpc = nul
   const ask = rpc ?? ((method, params) => makeSolana().official(method, params, 4));
   const info = (await ask("getAccountInfo", [address, { encoding: "jsonParsed" }]))?.value;
   const parsed = info?.data?.parsed;
-  if (parsed?.type !== "mint") fail("по этому адресу в Solana нет токена");
+  if (parsed?.type !== "mint") fail("no token at this address on Solana");
   const decimals = parsed.info.decimals;
   const supply = Math.round(Number(BigInt(parsed.info.supply)) / 10 ** decimals);
 
   const meta = (await gecko("tokens/" + address))?.data?.attributes;
   const onChain = (parsed.info.extensions ?? []).find((e) => e.extension === "tokenMetadata")?.state;
   const pools = poolsOf(await gecko("tokens/" + address + "/pools?page=1"));
-  if (!pools.length) fail("GeckoTerminal не знает пулов этого токена: посчитать цену не из чего");
-  const since = Math.min(...pools.map((p) => p.created)), notes = ["пулов на GeckoTerminal: " + pools.length];
+  if (!pools.length) fail("GeckoTerminal knows no pools of this token: there is nothing to compute a price from");
+  const since = Math.min(...pools.map((p) => p.created)), notes = ["pools on GeckoTerminal: " + pools.length];
 
   const quotes = {};
   const others = [...new Set(pools.map((p) => (p.base === address ? p.quote : p.base)))].filter((m) => m !== WSOL && m !== USDC);
   for (const mint of others) {
     const list = poolsOf(await gecko("tokens/" + mint + "/pools?page=1"));
     const best = ratePool(list, mint, since);
-    if (!best) { notes.push("котировка " + mint.slice(0, 4) + "… не торгуется к SOL или USDC: сделки в паре с ней останутся без цены"); continue; }
+    if (!best) { notes.push("quote " + mint.slice(0, 4) + "… does not trade against SOL or USDC: trades in a pair with it will have no price"); continue; }
     const q = (await gecko("tokens/" + mint))?.data?.attributes;
     quotes[mint] = { name: cleanNames(q?.symbol, q?.name, mint).name, geckoPool: best.address };
-    notes.push("курс " + quotes[mint].name + " берётся из пула " + best.address.slice(0, 4) + "…");
+    notes.push("the " + quotes[mint].name + " rate is taken from pool " + best.address.slice(0, 4) + "…");
     /* свечи GeckoTerminal отдаются за последние 1000 часов */
-    if (Date.now() - since > 990 * 3_600_000) notes.push("токен старше 41 дня: курса " + quotes[mint].name + " на начало истории может не хватить");
+    if (Date.now() - since > 990 * 3_600_000) notes.push("token is older than 41 days: the " + quotes[mint].name + " rate may not cover the start of history");
   }
-  if (others.length && !Object.keys(quotes).length && !pools.some((p) => [p.base, p.quote].some((m) => m === WSOL || m === USDC))) fail("у токена нет пары, цену которой можно перевести в доллары");
+  if (others.length && !Object.keys(quotes).length && !pools.some((p) => [p.base, p.quote].some((m) => m === WSOL || m === USDC))) fail("the token has no pair whose price can be converted to dollars");
 
   return { token: { chain: "solana", ...cleanNames(meta?.symbol ?? onChain?.symbol, meta?.name ?? onChain?.name, address), address, decimals, supply, ...(Object.keys(quotes).length ? { quotes } : {}) }, notes };
 }

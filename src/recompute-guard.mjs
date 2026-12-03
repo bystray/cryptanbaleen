@@ -34,8 +34,8 @@ export function compareRows(oldRows, newRows) {
 export function refusal(oldSize, newSize, cmp, expected = []) {
   const ok = new Set(expected.map((a) => a.toLowerCase()));
   const lost = cmp.goneList.filter((w) => !ok.has(w.toLowerCase()));
-  if (lost.length) return "пропали кошельки: " + lost.length;
-  if (newSize < oldSize - cmp.gone) return "строк стало меньше: " + oldSize + " → " + newSize;
-  if (oldSize > 0 && cmp.material > oldSize * MATERIAL_SHARE) return "заметно изменились " + cmp.material + " из " + oldSize + " кошельков (больше " + MATERIAL_SHARE * 100 + " %)";
+  if (lost.length) return "wallets disappeared: " + lost.length;
+  if (newSize < oldSize - cmp.gone) return "fewer rows: " + oldSize + " → " + newSize;
+  if (oldSize > 0 && cmp.material > oldSize * MATERIAL_SHARE) return "notably changed: " + cmp.material + " of " + oldSize + " wallets (more than " + MATERIAL_SHARE * 100 + " %)";
   return null;
 }

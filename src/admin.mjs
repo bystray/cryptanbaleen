@@ -27,8 +27,8 @@ export function sameSite(req) {
 
 async function readBody(req, limit = 16_384) {
   let body = "";
-  for await (const chunk of req) { body += chunk; if (body.length > limit) throw new RegistryError("слишком большой запрос"); }
-  try { return JSON.parse(body || "{}") ?? {}; } catch { throw new RegistryError("ожидался JSON"); }
+  for await (const chunk of req) { body += chunk; if (body.length > limit) throw new RegistryError("request too large"); }
+  try { return JSON.parse(body || "{}") ?? {}; } catch { throw new RegistryError("JSON expected"); }
 }
 
 /* расчёты токенов с журналом задач: src/jobs.mjs */
@@ -44,7 +44,7 @@ export function makeAdder(discover, { journal = makeMemoryJournal(), log = () =>
   const pending = new Map(); // адрес → { address, startedAt, error }
   function start(address, ctx, { by = null, source = "admin", resumedFrom = null, attempt = 1, chain = null } = {}) {
     chainOf(address);
-    if (Object.values(ctx.tokens()).some((t) => sameAddress(t.address, address))) throw new RegistryError("этот адрес уже есть в списке");
+    if (Object.values(ctx.tokens()).some((t) => sameAddress(t.address, address))) throw new RegistryError("this address is already in the list");
     const id = address.startsWith("0x") ? address.toLowerCase() : address;
     const cur = pending.get(id);
     if (cur && !cur.error) return cur.done;
@@ -55,7 +55,7 @@ export function makeAdder(discover, { journal = makeMemoryJournal(), log = () =>
       .then(async (jobId) => {
         item.jobId = jobId;
         const p = makeProgress(journal, jobId, { log });
-        await p.plan([["discover", "Поиск настроек: пул, площадки, котировки"], ["add", "Добавление в список"]]);
+        await p.plan([["discover", "Settings discovery: pool, venues, quotes"], ["add", "Adding to the list"]]);
         await p.start("discover");
         return p;
       }).catch((e) => { log(JSON.stringify({ journal_error: String(e.message || e) })); return null; });
@@ -73,7 +73,7 @@ export function makeAdder(discover, { journal = makeMemoryJournal(), log = () =>
       if ((token.chain ?? chainOf(token.address)) === "solana" && !built) setHistoryDays(ctx.registryFile, key, DEFAULT_SOLANA_DAYS);
       await ctx.store.syncTokens?.(ctx.tokens());
       pending.delete(id);
-      p?.done("add", "ключ " + key);
+      p?.done("add", "key " + key);
       await finish({ status: "done", token_key: key, result: { key } });
       ctx.jobs.start(key, { source: "adder", by }).catch(() => {}); // ошибка расчёта останется в журнале
       return key;
@@ -94,8 +94,8 @@ export function makeAdder(discover, { journal = makeMemoryJournal(), log = () =>
 export async function handleAdmin(req, res, u, ctx, send) {
   if (!u.pathname.startsWith("/api/admin/")) return false;
   const address = ctx.gate.session(req);
-  if (!address) return send(res, 401, { error: "войдите кошельком администратора" }), true;
-  if (!ctx.isAdmin(req)) return send(res, 403, { error: "кошелёк " + address + " не администратор" }), true;
+  if (!address) return send(res, 401, { error: "sign in with the admin wallet" }), true;
+  if (!ctx.isAdmin(req)) return send(res, 403, { error: "wallet " + address + " is not an admin" }), true;
   const action = u.pathname.slice("/api/admin/".length);
   try {
     if (action === "state" && req.method === "GET") return send(res, 200, { address, tokens: await describe(ctx), pending: ctx.adder.list() }), true;
@@ -104,42 +104,42 @@ export async function handleAdmin(req, res, u, ctx, send) {
     if (action === "access" && req.method === "GET") return send(res, 200, { address, ...(await ctx.access?.() ?? {}) }), true;
     if (action === "job" && req.method === "GET") {
       const job = await ctx.jobs.journal.get(u.searchParams.get("id"));
-      return send(res, job ? 200 : 404, job ? { now: new Date().toISOString(), job } : { error: "нет такой задачи" }), true;
+      return send(res, job ? 200 : 404, job ? { now: new Date().toISOString(), job } : { error: "no such job" }), true;
     }
-    if (req.method !== "POST") return send(res, 405, { error: "нужен POST" }), true;
-    if (!sameSite(req)) return send(res, 403, { error: "запрос не с этого сайта" }), true;
+    if (req.method !== "POST") return send(res, 405, { error: "POST required" }), true;
+    if (!sameSite(req)) return send(res, 403, { error: "request not from this site" }), true;
     const body = await readBody(req);
     if (action === "add") ctx.adder.start(String(body.address ?? "").trim(), ctx, { by: address, chain: typeof body.chain === "string" && body.chain !== "auto" ? body.chain : null });
     else if (action === "dismiss") ctx.adder.dismiss(body.address);
     else if (action === "visible") {
       const t = Object.hasOwn(ctx.tokens(), body.key ?? "") ? ctx.tokens()[body.key] : null;
-      if (body.visible === true && t && (await ctx.store.cursor(t.address)) == null) throw new RegistryError("сначала посчитайте токен: данных ещё нет");
+      if (body.visible === true && t && (await ctx.store.cursor(t.address)) == null) throw new RegistryError("compute the token first: there is no data yet");
       setVisible(ctx.registryFile, ctx.base(), body.key, body.visible);
     } else if (action === "remove") {
       /* идущий расчёт снимается сам: сначала проверяем, что удаление вообще допустимо, чтобы не снять расчёт зря */
       if (ctx.jobs.state(body.key)?.running) {
         if (!Object.hasOwn(readRegistry(ctx.registryFile).added, body.key ?? "") || body.confirm !== body.key) removeToken(ctx.registryFile, body.key, body.confirm); // бросит нужную ошибку
-        if (!(await ctx.jobs.stop(body.key))) throw new RegistryError("расчёт ещё останавливается, повторите через минуту");
+        if (!(await ctx.jobs.stop(body.key))) throw new RegistryError("the calculation is still stopping, retry in a minute");
       }
       removeToken(ctx.registryFile, body.key, body.confirm);
     } else if (action === "refresh") {
-      if (!Object.hasOwn(ctx.tokens(), body.key ?? "")) throw new RegistryError("нет такого токена");
+      if (!Object.hasOwn(ctx.tokens(), body.key ?? "")) throw new RegistryError("no such token");
       ctx.jobs.start(body.key, { by: address }).catch(() => {}); // первый расчёт долгий: ошибка останется в журнале
     } else if (action === "window") {
-      if (ctx.jobs.state(body.key)?.running) throw new RegistryError("идёт расчёт этого токена: поменяйте окно после него или снимите задачу");
+      if (ctx.jobs.state(body.key)?.running) throw new RegistryError("this token is being calculated: change the window after it finishes or cancel the job");
       setHistoryDays(ctx.registryFile, body.key, +body.days);
     } else if (action === "cancel") {
-      if (!(await ctx.jobs.cancel(body.id))) throw new RegistryError("задача уже закончилась");
+      if (!(await ctx.jobs.cancel(body.id))) throw new RegistryError("the job has already finished");
     } else if (action === "retry") {
       const job = await ctx.jobs.journal.get(body.id);
-      if (!job) throw new RegistryError("нет такой задачи");
-      if (["queued", "running"].includes(job.status)) throw new RegistryError("задача ещё идёт");
+      if (!job) throw new RegistryError("no such job");
+      if (["queued", "running"].includes(job.status)) throw new RegistryError("the job is still running");
       if (job.kind === "discover") ctx.adder.start(job.address, ctx, { by: address, resumedFrom: job.id });
       else {
-        if (!Object.hasOwn(ctx.tokens(), job.token_key ?? "")) throw new RegistryError("токена уже нет в списке");
+        if (!Object.hasOwn(ctx.tokens(), job.token_key ?? "")) throw new RegistryError("the token is no longer in the list");
         ctx.jobs.start(job.token_key, { by: address, resumedFrom: job.id }).catch(() => {});
       }
-    } else return send(res, 404, { error: "нет такого действия" }), true;
+    } else return send(res, 404, { error: "no such action" }), true;
     await ctx.store.syncTokens?.(ctx.tokens()); // каталог в Postgres следует за списком администратора
     return send(res, 200, { ok: true, tokens: await describe(ctx), pending: ctx.adder.list() }), true;
   } catch (e) {

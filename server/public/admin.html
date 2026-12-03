@@ -1,10 +1,10 @@
 <!doctype html>
-<html lang="ru">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
-<title>Администратор — Baleen</title>
+<title>Admin — Baleen</title>
 <style>
   :root { --bg-page:#f6f7f9; --bg-surface:#fff; --text-primary:#15181d; --text-muted:#6a7280; --border:#e3e6eb; --border-strong:#c9cfd8; --accent:#2f6bff; --buy:#1D9E75; --sell:#E24B4A; }
   @media (prefers-color-scheme: dark) { :root { --bg-page:#0e1217; --bg-surface:#161b22; --text-primary:#e8ebf0; --text-muted:#8b94a3; --border:#262c35; --border-strong:#39414d; --accent:#6c93ff; } }
@@ -32,22 +32,22 @@
 </style>
 </head>
 <body>
-<header><h1>Администратор</h1>
-  <nav class="admin"><a href="/admin" aria-current="page">Токены</a><a href="/admin/jobs">Задачи</a><a href="/admin/wallets">Кошельки</a><a href="/admin/access">Доступ</a><a href="/bay.html">← Залив</a></nav>
+<header><h1>Admin</h1>
+  <nav class="admin"><a href="/admin" aria-current="page">Tokens</a><a href="/admin/jobs">Jobs</a><a href="/admin/wallets">Wallets</a><a href="/admin/access">Access</a><a href="/bay.html">← Bay</a></nav>
 </header>
 <main>
-  <p id="msg" role="status">Загрузка…</p>
+  <p id="msg" role="status">Loading…</p>
   <div id="panel" hidden>
-    <h2>Добавить токен</h2>
+    <h2>Add token</h2>
     <form id="add" class="card" autocomplete="off">
-      <label for="address">Адрес токена Robinhood Chain, Elysium или Solana</label>
-      <div class="row"><input id="address" name="address" required spellcheck="false" placeholder="0x… или адрес Solana">
-        <select id="chain" name="chain" aria-label="Сеть для адреса 0x…"><option value="auto">Сеть: определить</option><option value="robinhood">Robinhood Chain</option><option value="elysium">Elysium</option></select>
-        <button class="main" type="submit">Добавить</button></div>
-      <div id="addmsg" class="muted" role="status">Остальные настройки найдутся сами. Новый токен скрыт: проверьте его на «Заливе» и только потом покажите на главной.</div>
+      <label for="address">Robinhood Chain, Elysium or Solana token address</label>
+      <div class="row"><input id="address" name="address" required spellcheck="false" placeholder="0x… or Solana address">
+        <select id="chain" name="chain" aria-label="Network for the 0x… address"><option value="auto">Network: auto-detect</option><option value="robinhood">Robinhood Chain</option><option value="elysium">Elysium</option></select>
+        <button class="main" type="submit">Add</button></div>
+      <div id="addmsg" class="muted" role="status">The other settings will be found automatically. A new token is hidden: check it in the Bay first, then show it on the main page.</div>
     </form>
     <div id="pending"></div>
-    <h2>Токены</h2>
+    <h2>Tokens</h2>
     <div id="list"></div>
   </div>
 </main>
@@ -55,7 +55,7 @@
 <script type="module">
 const $ = (s) => document.querySelector(s);
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
-const stamp = (ms) => new Date(ms).toLocaleString("ru-RU", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
+const stamp = (ms) => new Date(ms).toLocaleString("en-US", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
 let tokens = [], pending = [], removing = null, timer = 0;
 const opened = new Set(); // раскрытые настройки переживают перерисовку списка
 
@@ -73,21 +73,21 @@ const button = (text, cls, onclick) => { const b = el("button", cls, text); b.ty
 
 function card(t) {
   const box = el("div", "card"), head = el("div", "row"), note = el("div", "err");
-  head.append(el("b", null, t.symbol), el("span", "muted", t.name + " · " + t.chain), el("span", t.public ? "ok" : "muted", t.public ? "на главной" : "скрыт"));
+  head.append(el("b", null, t.symbol), el("span", "muted", t.name + " · " + t.chain), el("span", t.public ? "ok" : "muted", t.public ? "on main page" : "hidden"));
   box.append(head, el("code", null, t.address));
-  const state = [t.built ? "посчитан " + stamp(t.updatedAt) + " · держателей " + t.holders : "ещё не посчитан"];
-  if (t.onCurve) state.push("торгуется на кривой запуска, пула ещё нет");
-  if (t.verify) state.push("сверка балансов с сетью: " + t.verify.matched + " из " + t.verify.holders);
-  if (t.window) state.push("окно истории " + t.window.days + " дн., с " + stamp(t.window.since * 1000));
+  const state = [t.built ? "computed " + stamp(t.updatedAt) + " · holders " + t.holders : "not computed yet"];
+  if (t.onCurve) state.push("trading on the launch curve, no pool yet");
+  if (t.verify) state.push("balances checked against the chain: " + t.verify.matched + " of " + t.verify.holders);
+  if (t.window) state.push("history window " + t.window.days + " d, since " + stamp(t.window.since * 1000));
   box.appendChild(el("div", "muted", state.join(" · ")));
   const lj = t.lastJob;
   if (lj && (lj.status === "running" || lj.status === "queued")) box.appendChild(stageView(lj));
-  else if (lj?.status === "interrupted" && !t.job?.running) box.appendChild(el("div", "warn", "Расчёт прерван перезапуском сервиса " + stamp(lj.finished_at) + ". Нажмите «Посчитать», он продолжит с места остановки."));
-  else if (lj?.status === "cancelled" && !t.built) box.appendChild(el("div", "muted", "Расчёт снят " + stamp(lj.finished_at) + "."));
-  if (t.window) box.appendChild(el("div", "muted", "Цены входа у тех, кто держал токен до начала окна истории, неизвестны: эти остатки учтены без цены."));
+  else if (lj?.status === "interrupted" && !t.job?.running) box.appendChild(el("div", "warn", "Calculation interrupted by a service restart " + stamp(lj.finished_at) + ". Press “Compute” and it will resume where it stopped."));
+  else if (lj?.status === "cancelled" && !t.built) box.appendChild(el("div", "muted", "Calculation cancelled " + stamp(lj.finished_at) + "."));
+  if (t.window) box.appendChild(el("div", "muted", "Entry prices for those who held the token before the history window began are unknown: those balances are counted without a price."));
   if (t.settings) {
     const found = el("details", "muted"), ul = el("ul");
-    found.appendChild(el("summary", null, "Найденные настройки" + (t.notes.length ? " и замечания: " + t.notes.length : "")));
+    found.appendChild(el("summary", null, "Settings found" + (t.notes.length ? " and notes: " + t.notes.length : "")));
     for (const n of t.notes) ul.appendChild(el("li", null, n));
     for (const [k, v] of Object.entries(t.settings)) if (v !== undefined) { const li = el("li"); li.append(k + ": ", el("code", null, typeof v === "object" ? JSON.stringify(v) : String(v))); ul.appendChild(li); }
     found.appendChild(ul);
@@ -96,29 +96,29 @@ function card(t) {
     box.appendChild(found);
   }
   const lastError = t.job?.error ?? (lj?.status === "failed" ? lj.error : null);
-  if (lastError) box.appendChild(el("div", "err", "Последний расчёт не удался: " + lastError));
+  if (lastError) box.appendChild(el("div", "err", "Last calculation failed: " + lastError));
   const actions = el("div", "row");
-  const calc = button(t.job?.running ? "Считается…" : t.built ? "Обновить" : "Посчитать", "main", () => act("refresh", { key: t.key }, note));
+  const calc = button(t.job?.running ? "Computing…" : t.built ? "Update" : "Compute", "main", () => act("refresh", { key: t.key }, note));
   calc.disabled = !!t.job?.running;
-  actions.append(calc, button(t.public ? "Скрыть с главной" : "Показать на главной", null, () => act("visible", { key: t.key, visible: !t.public }, note)));
-  if (t.built) { const a = el("a", null, "Открыть «Залив»"); a.href = "/bay.html?t=" + t.key; actions.appendChild(a); }
-  if (t.added) actions.appendChild(button("Удалить", "danger", () => { removing = t.key; paint(); }));
+  actions.append(calc, button(t.public ? "Hide from main page" : "Show on main page", null, () => act("visible", { key: t.key, visible: !t.public }, note)));
+  if (t.built) { const a = el("a", null, "Open Bay"); a.href = "/bay.html?t=" + t.key; actions.appendChild(a); }
+  if (t.added) actions.appendChild(button("Delete", "danger", () => { removing = t.key; paint(); }));
   box.appendChild(actions);
   if (t.added && t.chain === "solana") {
     /* окно истории: у токена с бурным запуском полная история с бесплатных узлов грузится сутками */
     const row = el("div", "row"), input = el("input");
     input.className = "days"; input.type = "number"; input.min = "0"; input.max = "365"; input.inputMode = "numeric";
-    input.value = t.historyDays ?? 0; input.setAttribute("aria-label", "Окно истории, дней");
-    row.append(el("span", "muted", "Окно истории, дней (0 — вся история):"), input,
-      button("Сохранить", null, () => act("window", { key: t.key, days: Math.max(0, Math.round(+input.value || 0)) }, note)));
+    input.value = t.historyDays ?? 0; input.setAttribute("aria-label", "History window, days");
+    row.append(el("span", "muted", "History window, days (0 — all history):"), input,
+      button("Save", null, () => act("window", { key: t.key, days: Math.max(0, Math.round(+input.value || 0)) }, note)));
     box.appendChild(row);
   }
   if (removing === t.key) {
     const ask = el("div", "row"), input = el("input");
-    input.placeholder = t.key; input.setAttribute("aria-label", "Ключ токена для подтверждения");
-    ask.append(el("span", "muted wide", (t.job?.running ? "Идущий расчёт будет снят. " : "") + "Токен пропадёт из списка, расчёт в базе останется. Для подтверждения введите " + t.key + ":"), input,
-      button("Удалить", "danger", async () => { if (await act("remove", { key: t.key, confirm: input.value.trim() }, note)) { removing = null; paint(); } }),
-      button("Отмена", null, () => { removing = null; paint(); }));
+    input.placeholder = t.key; input.setAttribute("aria-label", "Token key to confirm");
+    ask.append(el("span", "muted wide", (t.job?.running ? "The running calculation will be cancelled. " : "") + "The token will disappear from the list; the calculation stays in the database. To confirm, enter " + t.key + ":"), input,
+      button("Delete", "danger", async () => { if (await act("remove", { key: t.key, confirm: input.value.trim() }, note)) { removing = null; paint(); } }),
+      button("Cancel", null, () => { removing = null; paint(); }));
     box.appendChild(ask);
   }
   box.appendChild(note);
@@ -129,15 +129,15 @@ function card(t) {
 function stageView(j) {
   const box = el("div", "stage");
   const s = (j.steps ?? []).find((x) => x.status === "running") ?? null;
-  const n = (v) => Math.round(v).toLocaleString("ru-RU");
+  const n = (v) => Math.round(v).toLocaleString("en-US");
   const steps = j.steps ?? [], done = steps.filter((x) => x.status === "done" || x.status === "skipped").length;
-  const head = el("div", null, "Идёт расчёт с " + stamp(j.started_at) + (steps.length ? " · этап " + Math.min(steps.length, done + 1) + " из " + steps.length : "") + (s ? ": " + s.label : ""));
+  const head = el("div", null, "Calculation running since " + stamp(j.started_at) + (steps.length ? " · stage " + Math.min(steps.length, done + 1) + " of " + steps.length : "") + (s ? ": " + s.label : ""));
   box.appendChild(head);
   if (s?.total > 0) { const bar = el("div", "bar"), f = el("i"); f.style.width = Math.min(100, 100 * (s.done ?? 0) / s.total).toFixed(1) + "%"; bar.appendChild(f); box.appendChild(bar); }
   const bits = [];
-  if (s?.done != null) bits.push(n(s.done) + (s.total != null ? " из " + n(s.total) : "") + (s.unit ? " " + s.unit : ""));
+  if (s?.done != null) bits.push(n(s.done) + (s.total != null ? " of " + n(s.total) : "") + (s.unit ? " " + s.unit : ""));
   if (s?.note) bits.push(s.note);
-  const a = el("a", null, "подробнее в «Задачах»"); a.href = "/admin/jobs#job-" + j.id;
+  const a = el("a", null, "details in “Jobs”"); a.href = "/admin/jobs#job-" + j.id;
   const line = el("div", "muted", bits.join(" · ") + (bits.length ? " · " : "")); line.appendChild(a);
   box.appendChild(line);
   return box;
@@ -146,11 +146,11 @@ function stageView(j) {
 function pendingCard(p) {
   const box = el("div", "card");
   box.appendChild(el("code", null, p.address));
-  if (!p.error) box.appendChild(el("div", "muted", "Ищу настройки с " + stamp(p.startedAt) + ". Обычно это до трёх минут, страницу можно закрыть. Потом расчёт начнётся сам."));
+  if (!p.error) box.appendChild(el("div", "muted", "Looking for settings since " + stamp(p.startedAt) + ". Usually up to three minutes; you can close the page. The calculation then starts by itself."));
   else {
     const note = el("div", "err"), row = el("div", "row");
-    row.append(button("Повторить", "main", () => act("add", { address: p.address }, note)), button("Убрать", null, () => act("dismiss", { address: p.address }, note)));
-    box.append(el("div", "err", "Не добавлен: " + p.error), row, note);
+    row.append(button("Retry", "main", () => act("add", { address: p.address }, note)), button("Dismiss", null, () => act("dismiss", { address: p.address }, note)));
+    box.append(el("div", "err", "Not added: " + p.error), row, note);
   }
   return box;
 }
@@ -165,7 +165,7 @@ function paint() {
 async function load() {
   try {
     const s = await api("state");
-    $("#msg").className = "muted"; $("#msg").textContent = "Вход: " + s.address;
+    $("#msg").className = "muted"; $("#msg").textContent = "Signed in: " + s.address;
     $("#panel").hidden = false;
     ({ tokens, pending } = s);
     /* пока вводят подтверждение удаления, список не перерисовывается */
@@ -173,7 +173,7 @@ async function load() {
   } catch (e) {
     $("#panel").hidden = true;
     $("#msg").className = e.status === 401 ? "muted" : "err";
-    $("#msg").textContent = e.status === 401 ? "Войдите кошельком администратора: кнопка «Войти кошельком» вверху страницы." : e.message;
+    $("#msg").textContent = e.status === 401 ? "Sign in with the admin wallet: the “Sign in with wallet” button at the top of the page." : e.message;
   }
 }
 
@@ -181,7 +181,7 @@ $("#add").onsubmit = async (e) => {
   e.preventDefault();
   const form = e.target, note = $("#addmsg");
   note.className = "muted";
-  if (await act("add", { address: form.address.value.trim(), chain: form.chain.value }, note)) { form.reset(); note.textContent = "Принято: ход поиска виден ниже."; }
+  if (await act("add", { address: form.address.value.trim(), chain: form.chain.value }, note)) { form.reset(); note.textContent = "Accepted: search progress is shown below."; }
 };
 load();
 </script>

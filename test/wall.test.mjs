@@ -38,11 +38,11 @@ test("уровни по убыванию цены; нет вашего вход�
   const w = wallOf(whales, { rate: 5, mine: 7, medianW: 6, medianM: 3 });
   assert.deepEqual(levelsOf(w, (p) => "$" + p).map((x) => x.key), ["me", "med", "mkt", "mid"]);
   assert.deepEqual(levelsOf(wallOf(whales, { rate: 5 }), String).map((x) => x.key), ["mkt"]);
-  assert.equal(levelsOf(w, (p) => "$" + p).find((x) => x.key === "mkt").note, "дороже вошли 3 из 5");
+  assert.equal(levelsOf(w, (p) => "$" + p).find((x) => x.key === "mkt").note, "entered higher: 3 of 5");
 });
 
 test("заголовок плашки", () => {
   const f = (x) => x + " %";
-  assert.equal(wallTitle(wallOf(whales, { rate: 5, mine: 7 }), f), "Выше рынка 3 из 5 китов · 10 % эмиссии; выше вашего входа 2 · 8 %");
-  assert.equal(wallTitle(wallOf(whales, {}), f), "Китов от 1 % эмиссии: 5 · 12 % эмиссии");
+  assert.equal(wallTitle(wallOf(whales, { rate: 5, mine: 7 }), f), "Above market: 3 of 5 whales · 10 % of supply; above your entry: 2 · 8 %");
+  assert.equal(wallTitle(wallOf(whales, {}), f), "Whales from 1 % of supply: 5 · 12 % of supply");
 });

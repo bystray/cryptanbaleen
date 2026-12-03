@@ -45,7 +45,7 @@ export function serviceKey(file) {
     writeFileSync(file, `${SERVICE_HEADER}: ${randomBytes(32).toString("hex")}\n`, { mode: 0o600 });
   }
   const key = readFileSync(file, "utf8").split(":")[1]?.trim();
-  if (!key) throw new Error("не читается ключ обновления: " + file);
+  if (!key) throw new Error("cannot read the refresh key: " + file);
   return key;
 }
 
@@ -69,7 +69,7 @@ export function rpcBalance(rpc, token) {
 
 const isAddr = (a) => typeof a === "string" && /^0x[0-9a-fA-F]{40}$/.test(a);
 const units = (raw, dec) => Number(raw / 10n ** BigInt(Math.max(dec - 6, 0))) / 10 ** Math.min(dec, 6);
-const ruAmount = (n) => n >= 1e6 ? (n / 1e6).toLocaleString("ru-RU", { maximumFractionDigits: 2 }) + " млн" : n.toLocaleString("ru-RU", { maximumFractionDigits: 0 });
+const ruAmount = (n) => n >= 1e6 ? (n / 1e6).toLocaleString("en-US", { maximumFractionDigits: 2 }) + "M" : n.toLocaleString("en-US", { maximumFractionDigits: 0 });
 
 function cookies(req) {
   const out = {};
@@ -82,8 +82,8 @@ function cookies(req) {
 
 export async function readJson(req, limit = 4096) {
   let body = "";
-  for await (const chunk of req) { body += chunk; if (body.length > limit) throw Object.assign(new Error("слишком большой запрос"), { code: 413 }); }
-  try { return JSON.parse(body || "{}"); } catch { throw Object.assign(new Error("ожидался JSON"), { code: 400 }); }
+  for await (const chunk of req) { body += chunk; if (body.length > limit) throw Object.assign(new Error("request too large"), { code: 413 }); }
+  try { return JSON.parse(body || "{}"); } catch { throw Object.assign(new Error("JSON expected"), { code: 400 }); }
 }
 
 /**
@@ -141,7 +141,7 @@ export function makeGate(g, { secret, refreshKey = null, isPublic = () => false,
     const host = g.domain || req.headers["x-forwarded-host"] || req.headers.host || "baleen.fit";
     const origin = (secure(req) ? "https://" : "http://") + host;
     return `${host} wants you to sign in with your Ethereum account:\n${checksum(address)}\n\n`
-      + `Вход в Baleen: подпись подтверждает, что кошелёк ваш. Это не транзакция, она ничего не стоит и не даёт права распоряжаться средствами.\n\n`
+      + `Baleen sign-in: the signature confirms the wallet is yours. It is not a transaction, it costs nothing and gives no right to move funds.\n\n`
       + `URI: ${origin}\nVersion: 1\nChain ID: ${g.chainId}\nNonce: ${nonce}\nIssued At: ${new Date(issued).toISOString()}\nExpiration Time: ${new Date(exp).toISOString()}`;
   }
 
@@ -163,10 +163,10 @@ export function makeGate(g, { secret, refreshKey = null, isPublic = () => false,
       if (p === "/api/gate/logout" && req.method === "POST") return send(res, 200, { ok: true }, { "set-cookie": cookie(req, SESSION, "", 0) }), true;
       if (p === "/api/gate/nonce" && req.method === "POST") {
         const { address } = await readJson(req);
-        if (!isAddr(address)) return send(res, 400, { ok: false, error: "неверный адрес" }), true;
+        if (!isAddr(address)) return send(res, 400, { ok: false, error: "invalid address" }), true;
         const t = now();
         for (const [k, v] of nonces) if (v.exp < t) nonces.delete(k);
-        if (nonces.size >= NONCE_MAX) return send(res, 503, { ok: false, error: "слишком много входов, попробуйте через минуту" }), true;
+        if (nonces.size >= NONCE_MAX) return send(res, 503, { ok: false, error: "too many sign-ins, try again in a minute" }), true;
         const id = randomBytes(16).toString("hex"), nonce = randomBytes(12).toString("hex");
         const msg = message(req, address.toLowerCase(), nonce, t, t + NONCE_TTL);
         nonces.set(id, { address: address.toLowerCase(), message: msg, exp: t + NONCE_TTL });
@@ -176,18 +176,18 @@ export function makeGate(g, { secret, refreshKey = null, isPublic = () => false,
         const { address, signature } = await readJson(req);
         const id = cookies(req)[NONCE], n = id && nonces.get(id);
         if (id) nonces.delete(id); // одна попытка на nonce
-        if (!n || n.exp < now()) return send(res, 400, { ok: false, error: "запрос на вход устарел, начните заново" }), true;
-        if (!isAddr(address) || address.toLowerCase() !== n.address) return send(res, 400, { ok: false, error: "адрес не совпадает с запросом на вход" }), true;
+        if (!n || n.exp < now()) return send(res, 400, { ok: false, error: "the sign-in request has expired, start again" }), true;
+        if (!isAddr(address) || address.toLowerCase() !== n.address) return send(res, 400, { ok: false, error: "the address does not match the sign-in request" }), true;
         let signer;
-        try { signer = recoverPersonal(n.message, signature); } catch (e) { return send(res, 400, { ok: false, error: "подпись не читается: " + e.message }), true; }
-        if (signer !== n.address) return send(res, 401, { ok: false, error: "подпись сделана другим кошельком" }), true;
+        try { signer = recoverPersonal(n.message, signature); } catch (e) { return send(res, 400, { ok: false, error: "cannot read the signature: " + e.message }), true; }
+        if (signer !== n.address) return send(res, 401, { ok: false, error: "the signature was made by another wallet" }), true;
         const st = await status(req, n.address, { fresh: true });
         const exp = now() + g.sessionHours * 3_600_000;
         /* журнал входов не должен ломать вход: сбой записи только в лог */
-        try { await onLogin?.({ wallet: n.address, allowed: st.full, balance: st.held }); } catch (e) { console.error("журнал входов:", e.message || e); }
+        try { await onLogin?.({ wallet: n.address, allowed: st.full, balance: st.held }); } catch (e) { console.error("sign-in log:", e.message || e); }
         return send(res, 200, { ok: true, ...st }, { "set-cookie": [cookie(req, SESSION, sign({ a: n.address, exp }), g.sessionHours * 3600), cookie(req, NONCE, "", 0)] }), true;
       }
-      return send(res, 404, { error: "нет такого адреса" }), true;
+      return send(res, 404, { error: "no such address" }), true;
     } catch (e) {
       return send(res, e.code || 500, { ok: false, error: String(e.message || e) }), true;
     }
@@ -203,11 +203,11 @@ export function makeGate(g, { secret, refreshKey = null, isPublic = () => false,
     if (isAdmin(req)) return null;
     const need = `${ruAmount(g.threshold)} ${g.symbol}`;
     const addr = session(req);
-    if (!addr) return { code: 401, body: { error: `Это полный деск: войдите кошельком, где лежит ${need}`, gate: "signin", needed: g.threshold, symbol: g.symbol } };
+    if (!addr) return { code: 401, body: { error: `This is the full desk: sign in with a wallet holding ${need}`, gate: "signin", needed: g.threshold, symbol: g.symbol } };
     let st;
-    try { st = await status(req, addr); } catch (e) { return { code: 503, body: { error: "не удалось проверить остаток: " + e.message, gate: "rpc" } }; }
+    try { st = await status(req, addr); } catch (e) { return { code: 503, body: { error: "could not check the balance: " + e.message, gate: "rpc" } }; }
     if (st.full) return null;
-    return { code: 403, body: { error: `Это полный деск: на кошельке ${ruAmount(st.held)} ${g.symbol}, нужно ${need}`, gate: "balance", held: st.held, needed: g.threshold, symbol: g.symbol } };
+    return { code: 403, body: { error: `This is the full desk: the wallet holds ${ruAmount(st.held)} ${g.symbol}, ${need} needed`, gate: "balance", held: st.held, needed: g.threshold, symbol: g.symbol } };
   }
 
   return { handle, check, session, isAdmin, isTimer };

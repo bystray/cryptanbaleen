@@ -22,7 +22,7 @@ const pad = (a) => "0x" + "0".repeat(24) + a.toLowerCase().slice(2);
 const hex = (n) => "0x" + n.toString(16);
 
 export function makeClient(chain) {
-  if (!CHAINS[chain]) throw new Error("неизвестная сеть " + chain);
+  if (!CHAINS[chain]) throw new Error("unknown network " + chain);
   const url = process.env["BALEEN_RPC_" + chain.toUpperCase()] || CHAINS[chain].rpc;
   const stats = { calls: 0 };
   const blockTimes = new Map();

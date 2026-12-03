@@ -33,7 +33,7 @@ export function tokenRow(t) {
 }
 
 export function openPgStore(url = process.env.BALEEN_PG_URL, { max = 4 } = {}) {
-  if (!url) throw new Error("не задан BALEEN_PG_URL");
+  if (!url) throw new Error("BALEEN_PG_URL is not set");
   const sql = postgres(url, { max, idle_timeout: 60, connect_timeout: 15, onnotice: () => {}, types: { int8 }, connection: { application_name: "baleen" } });
 
   async function putToken(tx, t) {
@@ -162,7 +162,7 @@ export function openPgStore(url = process.env.BALEEN_PG_URL, { max = 4 } = {}) {
       await sql.begin(async (tx) => {
         const { threshold, ...rest } = gate;
         await tx`insert into baleen.tiers (id, title, min_balance, token_slots, position) values
-          ('guest', 'Гость', 0, 0, 0), ('holder', 'Держатель', ${threshold}, 3, 1)
+          ('guest', 'Guest', 0, 0, 0), ('holder', 'Holder', ${threshold}, 3, 1)
           on conflict (id) do update set min_balance = excluded.min_balance, token_slots = excluded.token_slots`;
         await tx`insert into baleen.settings (key, value) values ('gate', ${JSON.stringify(rest)}::text::jsonb) on conflict (key) do update set value = excluded.value, updated_at = now()`;
         for (const a of admins) {

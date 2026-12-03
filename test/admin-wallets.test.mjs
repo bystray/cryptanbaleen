@@ -41,9 +41,9 @@ test("категория «Наблюдение» есть и на сервер�
 test("список адресов: строка — адрес и название, запятые, повторы, мусор", () => {
   const r = parseBulk(`${A} Dev  кошелёк\n\n  мусор строка\n${B}, ${C}\n${A.toUpperCase().replace("0X", "0x")}\tповтор\n${SOL}`);
   assert.deepEqual(r.items, [{ wallet: A, name: "Dev кошелёк" }, { wallet: B, name: "" }, { wallet: C, name: "" }, { wallet: SOL, name: "" }]);
-  assert.deepEqual(r.errors, [{ line: 3, text: "мусор", error: "неверный адрес" }]);
+  assert.deepEqual(r.errors, [{ line: 3, text: "мусор", error: "invalid address" }]);
   const many = Array.from({ length: BULK_MAX + 1 }, (_, i) => "0x" + String(i + 1).padStart(40, "0")).join("\n");
-  assert.throws(() => parseBulk(many), /не больше/);
+  assert.throws(() => parseBulk(many), /no more than/);
 });
 
 test("/api/admin/wallets: только администратор, все метки всех авторов, добавление, тип, правка, удаление", async () => {
@@ -84,7 +84,7 @@ test("/api/admin/wallets: только администратор, все мет
     assert.equal((await user.call(W)).code, 403, "обычному пользователю раздел закрыт");
 
     /* метка, поставленная пользователем в карточке кошелька, тоже видна в разделе */
-    await user.call("/api/me/labels", "PUT", { wallet: C, name: "Знакомый", category: "friend" });
+    await user.call("/api/me/labels", "PUT", { wallet: C, name: "Acquaintance", category: "friend" });
     const add = await adm.call(W, "POST", { action: "add", text: `${A} Dev\n${B}\nневерный`, category: "team", token: "offrouter", note: "из чата" });
     assert.equal(add.code, 200);
     assert.equal(add.body.added, 2);
@@ -95,7 +95,7 @@ test("/api/admin/wallets: только администратор, все мет
     assert.deepEqual(all.holdings[A].chains, ["robinhood", "elysium"], "остатки приходят вместе со списком");
     const byWallet = Object.fromEntries(all.labels.map((l) => [l.wallet, l]));
     assert.equal(byWallet[A].name, "Dev");
-    assert.equal(byWallet[B].name, "Команда " + B.slice(0, 6) + "…" + B.slice(-4), "без названия оно составляется из типа и адреса");
+    assert.equal(byWallet[B].name, "Team " + B.slice(0, 6) + "…" + B.slice(-4), "без названия оно составляется из типа и адреса");
     assert.equal(byWallet[B].note, "из чата");
     assert.equal(byWallet[A].owner, adminAddr);
     assert.equal(byWallet[C].owner.toLowerCase(), addressOf(mul(G, 0x1234567n)).toLowerCase(), "автор чужой метки виден");
@@ -111,7 +111,7 @@ test("/api/admin/wallets: только администратор, все мет
     const c = byWallet[C];
     const t = await adm.call(W, "POST", { action: "edit", id: c.id, category: "watch" });
     assert.equal(t.code, 200);
-    assert.deepEqual([t.body.label.category, t.body.label.name, t.body.label.owner], ["watch", "Знакомый", c.owner]);
+    assert.deepEqual([t.body.label.category, t.body.label.name, t.body.label.owner], ["watch", "Acquaintance", c.owner]);
     const ed = await adm.call(W, "POST", { action: "edit", id: c.id, name: "  Кит  ", note: "смотрим", public: true });
     assert.deepEqual([ed.body.label.name, ed.body.label.note, ed.body.label.public], ["Кит", "смотрим", true]);
     const pr = await adm.call(W, "POST", { action: "edit", id: c.id, profile: "https://fomo.family/profile/kit" });

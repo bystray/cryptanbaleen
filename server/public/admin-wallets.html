@@ -1,10 +1,10 @@
 <!doctype html>
-<html lang="ru">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
-<title>Кошельки — Baleen</title>
+<title>Wallets — Baleen</title>
 <link rel="stylesheet" href="/admin.css">
 <style>
   main, header { max-width:1000px; }
@@ -77,37 +77,37 @@
 </style>
 </head>
 <body>
-<header><h1>Администратор</h1>
-  <nav class="admin"><a href="/admin">Токены</a><a href="/admin/jobs">Задачи</a><a href="/admin/wallets" aria-current="page">Кошельки</a><a href="/admin/access">Доступ</a><a href="/bay.html">← Залив</a></nav>
+<header><h1>Admin</h1>
+  <nav class="admin"><a href="/admin">Tokens</a><a href="/admin/jobs">Jobs</a><a href="/admin/wallets" aria-current="page">Wallets</a><a href="/admin/access">Access</a><a href="/bay.html">← Bay</a></nav>
 </header>
 <main>
-  <p class="muted">Размеченные кошельки, собранные по людям: кошельки с одной ссылкой на профиль идут одной карточкой.
-    Тип — роль кошелька: команда, наблюдение (по ним будет считаться winrate), бот и другие. Профиль в соцсети — ссылка у метки.</p>
-  <p id="msg" role="status">Загрузка…</p>
+  <p class="muted">Labeled wallets grouped by person: wallets sharing one profile link form a single card.
+    Type is the wallet's role: team, watch (winrate will be computed for these), bot and others. Social profile is the link on the label.</p>
+  <p id="msg" role="status">Loading…</p>
 
   <details class="card" id="addBox" hidden>
-    <summary><strong>Добавить кошельки</strong></summary>
+    <summary><strong>Add wallets</strong></summary>
     <form id="addForm">
-      <label class="muted" for="addText">По строке на кошелёк: адрес и, через пробел, название. Без названия оно составится из типа и адреса.</label>
-      <textarea id="addText" spellcheck="false" placeholder="0x1234…abcd Dev кошелёк&#10;0x5678…ef01&#10;3RkzUvj17tpcFrWYatMCALtv6LWgALZqJiszDCwpen49 Маркетмейкер"></textarea>
+      <label class="muted" for="addText">One wallet per line: address and, after a space, a name. Without a name it is built from the type and address.</label>
+      <textarea id="addText" spellcheck="false" placeholder="0x1234…abcd Dev wallet&#10;0x5678…ef01&#10;3RkzUvj17tpcFrWYatMCALtv6LWgALZqJiszDCwpen49 Market maker"></textarea>
       <div class="grid">
-        <label>Тип<select id="addCat"></select></label>
-        <label>Профиль в соцсети<input id="addProfile" maxlength="300" placeholder="https://fomo.family/profile/…"></label>
-        <label>Токен<select id="addToken"></select></label>
-        <label>Заметка<input id="addNote" maxlength="500" placeholder="необязательно"></label>
-        <label class="check"><input type="checkbox" id="addPublic"> Открытая: видят все вошедшие</label>
+        <label>Type<select id="addCat"></select></label>
+        <label>Social profile<input id="addProfile" maxlength="300" placeholder="https://fomo.family/profile/…"></label>
+        <label>Token<select id="addToken"></select></label>
+        <label>Note<input id="addNote" maxlength="500" placeholder="optional"></label>
+        <label class="check"><input type="checkbox" id="addPublic"> Public: visible to everyone signed in</label>
       </div>
-      <div class="row" style="margin-top:10px"><button class="main" type="submit">Добавить</button><span id="addMsg" class="muted"></span></div>
+      <div class="row" style="margin-top:10px"><button class="main" type="submit">Add</button><span id="addMsg" class="muted"></span></div>
     </form>
   </details>
 
   <section id="listBox" hidden>
     <div class="chips" id="chips"></div>
     <div class="filters">
-      <input type="search" id="q" placeholder="Поиск по адресу, имени, профилю, заметке" aria-label="Поиск">
-      <select id="fChain" aria-label="Сеть"><option value="">Все сети</option><option value="robinhood">Robinhood</option><option value="elysium">Elysium</option><option value="solana">Solana</option></select>
-      <select id="fToken" aria-label="Токен"></select>
-      <select id="fAuthor" aria-label="Автор"><option value="">Все авторы</option><option value="me">Мои</option><option value="public">Только открытые</option></select>
+      <input type="search" id="q" placeholder="Search by address, name, profile, note" aria-label="Search">
+      <select id="fChain" aria-label="Network"><option value="">All networks</option><option value="robinhood">Robinhood</option><option value="elysium">Elysium</option><option value="solana">Solana</option></select>
+      <select id="fToken" aria-label="Token"></select>
+      <select id="fAuthor" aria-label="Author"><option value="">All authors</option><option value="me">Mine</option><option value="public">Public only</option></select>
     </div>
     <p class="muted" id="count"></p>
     <div id="people"></div>
@@ -125,17 +125,17 @@ const NET = {
   solana: { name: "Solana", explorer: "https://solscan.io/account/" },
 };
 const short = (w) => w.slice(0, 6) + "…" + w.slice(-4);
-const day = (iso) => iso ? new Date(iso).toLocaleDateString("ru-RU", { day: "2-digit", month: "2-digit", year: "numeric" }) : "";
+const day = (iso) => iso ? new Date(iso).toLocaleDateString("en-US", { day: "2-digit", month: "2-digit", year: "numeric" }) : "";
 const pctFmt = (p) => p == null ? "" : (p >= 1 ? p.toFixed(1) : p >= 0.01 ? p.toFixed(2) : "<0,01").toString().replace(".", ",") + " %";
-const usd = (v) => v == null ? "" : "$" + (v >= 1000 ? Math.round(v).toLocaleString("ru-RU") : v.toFixed(v >= 10 ? 0 : 2));
+const usd = (v) => v == null ? "" : "$" + (v >= 1000 ? Math.round(v).toLocaleString("en-US") : v.toFixed(v >= 10 ? 0 : 2));
 const signedUsd = (v) => (v < 0 ? "−" : "+") + usd(Math.abs(v));
 const MIN_CLOSED = 3; // как MIN_CLOSED в src/winrate.mjs
 function ago(ms) {
   const m = Math.round((Date.now() - ms) / 60000);
-  if (m < 60) return Math.max(1, m) + " мин назад";
+  if (m < 60) return Math.max(1, m) + " min ago";
   const h = Math.round(m / 60);
-  if (h < 48) return h + " ч назад";
-  return Math.round(h / 24) + " дн назад";
+  if (h < 48) return h + " h ago";
+  return Math.round(h / 24) + " d ago";
 }
 /** Ссылка на профиль коротко: «fomo.family/bigwarzeth». */
 const profileText = (href) => { try { const u = new URL(href); return u.host.replace(/^www\./, "") + u.pathname.replace(/^\/(profile|u)\//, "/").replace(/\/$/, ""); } catch { return href; } };
@@ -190,7 +190,7 @@ function chips(list) {
     b.addEventListener("click", () => { cat = key; render(); });
     return b;
   };
-  $("#chips").replaceChildren(chip("", "Все", list.length), ...CATEGORIES.filter(([k]) => n.get(k)).map(([k, t]) => chip(k, t, n.get(k))));
+  $("#chips").replaceChildren(chip("", "All", list.length), ...CATEGORIES.filter(([k]) => n.get(k)).map(([k, t]) => chip(k, t, n.get(k))));
 }
 
 function button(text, cls, fn) {
@@ -203,12 +203,12 @@ function link(text, href, title) { const a = el("a", null, text); a.href = href;
 
 async function act(body, done) {
   try { const r = await api(body); data.labels = r.labels; $("#msg").textContent = done; return true; }
-  catch (e) { $("#msg").textContent = "Не получилось: " + e.message; return false; }
+  catch (e) { $("#msg").textContent = "Failed: " + e.message; return false; }
   finally { render(); }
 }
 /** Смена роли у всех меток человека. */
 async function setRole(p, v) {
-  for (const l of p.labels) if (l.category !== v) if (!(await act({ action: "edit", id: l.id, category: v }, "Тип изменён: " + categoryName(v) + "."))) return;
+  for (const l of p.labels) if (l.category !== v) if (!(await act({ action: "edit", id: l.id, category: v }, "Type changed: " + categoryName(v) + "."))) return;
 }
 
 /** Подробности строки: полный адрес, сеть, ссылки, пометки, заметка и автор; здесь же форма правки. */
@@ -218,32 +218,32 @@ function detailsOf(l, chains) {
   for (const c of chains) top.append(el("span", "net", NET[c]?.name ?? c));
   if (!chains.length) top.append(el("span", "net", "EVM"));
   top.append(el("code", null, l.wallet));
-  if (l.token) top.append(el("span", "pill", "метка только для " + (tokenOf(l.token)?.symbol ?? l.token)));
-  if (l.public) top.append(el("span", "pill", "открытая"));
+  if (l.token) top.append(el("span", "pill", "label only for " + (tokenOf(l.token)?.symbol ?? l.token)));
+  if (l.public) top.append(el("span", "pill", "public"));
   box.append(top);
   const links = el("div", "row");
   const cardKey = h.tokens[0]?.key ?? h.last?.key ?? h.seen?.[0] ?? (l.token && tokenOf(l.token) ? l.token : null);
-  if (cardKey) { const a = el("a", null, "Карточка кошелька"); a.href = "/?t=" + encodeURIComponent(cardKey) + "&w=" + encodeURIComponent(l.wallet); links.append(a); }
-  for (const c of chains.length ? chains : ["robinhood", "elysium"]) if (NET[c]) links.append(link("Обозреватель " + NET[c].name, NET[c].explorer + l.wallet));
+  if (cardKey) { const a = el("a", null, "Wallet card"); a.href = "/?t=" + encodeURIComponent(cardKey) + "&w=" + encodeURIComponent(l.wallet); links.append(a); }
+  for (const c of chains.length ? chains : ["robinhood", "elysium"]) if (NET[c]) links.append(link("Explorer " + NET[c].name, NET[c].explorer + l.wallet));
   if (editing !== l.id) links.append(armed === l.id
-    ? button("Точно удалить?", "danger", () => { armed = null; return act({ action: "remove", id: l.id }, "Метка удалена."); })
-    : button("Удалить метку", "danger", () => { armed = l.id; render(); setTimeout(() => { if (armed === l.id) { armed = null; render(); } }, 4000); }));
+    ? button("Really delete?", "danger", () => { armed = null; return act({ action: "remove", id: l.id }, "Label deleted."); })
+    : button("Delete label", "danger", () => { armed = l.id; render(); setTimeout(() => { if (armed === l.id) { armed = null; render(); } }, 4000); }));
   box.append(links);
   if (l.note && editing !== l.id) box.append(el("div", "muted", l.note));
-  box.append(el("div", "muted", "Автор: " + (l.owner === data.address ? "вы" : l.owner ?? "—") + " · добавлена " + day(l.createdAt)));
+  box.append(el("div", "muted", "Author: " + (l.owner === data.address ? "you" : l.owner ?? "—") + " · added " + day(l.createdAt)));
   if (editing === l.id) {
     const f = el("form", "edit"), mk = (t, input) => { const lab = el("label", null, t); lab.append(input); return lab; };
     const ni = el("input"); ni.value = l.name; ni.maxLength = 40; ni.required = true;
     const pi = el("input"); pi.value = l.profile ?? ""; pi.maxLength = 300; pi.placeholder = "https://fomo.family/profile/…";
     const nt = el("textarea"); nt.value = l.note; nt.maxLength = 500; nt.rows = 2;
-    const pubL = el("label"), pc = el("input"); pc.type = "checkbox"; pc.checked = l.public; pubL.style.flexDirection = "row"; pubL.style.alignItems = "center"; pubL.append(pc, " открытая");
+    const pubL = el("label"), pc = el("input"); pc.type = "checkbox"; pc.checked = l.public; pubL.style.flexDirection = "row"; pubL.style.alignItems = "center"; pubL.append(pc, " public");
     const row = el("div", "row");
-    const save = el("button", "main", "Сохранить"); save.type = "submit";
-    row.append(save, button("Отмена", null, () => { editing = null; render(); }));
-    f.append(mk("Имя", ni), mk("Профиль в соцсети", pi), mk("Заметка", nt), pubL, row);
+    const save = el("button", "main", "Save"); save.type = "submit";
+    row.append(save, button("Cancel", null, () => { editing = null; render(); }));
+    f.append(mk("Name", ni), mk("Social profile", pi), mk("Note", nt), pubL, row);
     f.addEventListener("submit", async (ev) => {
       ev.preventDefault(); save.disabled = true;
-      if (await act({ action: "edit", id: l.id, name: ni.value, profile: pi.value, note: nt.value, public: pc.checked }, "Сохранено.")) { editing = null; render(); }
+      if (await act({ action: "edit", id: l.id, name: ni.value, profile: pi.value, note: nt.value, public: pc.checked }, "Saved.")) { editing = null; render(); }
       else save.disabled = false;
     });
     box.append(f);
@@ -258,14 +258,14 @@ function holdsOf(l, chains) {
   for (const p of h.positions ?? []) {
     const a = el("a", "tk" + (p.total != null && Math.abs(p.total) >= 0.005 ? (p.total > 0 ? " win" : " loss") : "") + (p.held ? "" : " gone"));
     a.href = "/?t=" + encodeURIComponent(p.key) + "&w=" + encodeURIComponent(l.wallet);
-    a.title = p.symbol + " · " + (p.held ? pctFmt(p.pct) + (p.value != null ? " · " + usd(p.value) : "") : "вышел") + (p.total != null && Math.abs(p.total) >= 0.005 ? " · итог " + signedUsd(p.total) : p.held ? "" : " · итога нет");
+    a.title = p.symbol + " · " + (p.held ? pctFmt(p.pct) + (p.value != null ? " · " + usd(p.value) : "") : "exited") + (p.total != null && Math.abs(p.total) >= 0.005 ? " · total " + signedUsd(p.total) : p.held ? "" : " · no total");
     a.setAttribute("aria-label", a.title);
     /* клик открывает сделки кошелька в этом токене, как фигура в Заливе; с Ctrl, Cmd или средней кнопкой остаётся обычная ссылка */
     a.addEventListener("click", (ev) => { if (ev.ctrlKey || ev.metaKey || ev.shiftKey || ev.button) return; ev.preventDefault(); openWalletModal({ key: p.key, address: l.wallet, opener: a }); });
     a.append(window.tokenIcon({ key: p.key, symbol: p.symbol, chain: p.chain }));
     holds.append(a);
   }
-  if (!h.positions?.length) holds.append(el("span", "muted", chains.length ? "остатка нет" : "не торговал"));
+  if (!h.positions?.length) holds.append(el("span", "muted", chains.length ? "no balance" : "never traded"));
   return holds;
 }
 
@@ -279,8 +279,8 @@ function winCell(l) {
   if (!hold(l.wallet).positions?.length) { td.append(el("span", "muted", "—")); return td; }
   if (closed >= MIN_CLOSED) {
     td.append((w.approx ? "≈" : "") + Math.round(w.wins / closed * 100) + " % ", el("span", "muted", "(" + w.wins + "/" + closed + ")"));
-    td.title = "Закрытые продажи: " + w.wins + " в плюсе из " + closed + (w.approx ? ". Приблизительно: в базе последние 400 операций токена, часть проданного пришла переводом без цены входа; такие продажи не считаются" : "");
-  } else { td.append(el("span", "muted", closed ? "мало (" + closed + ")" : "—")); td.title = "Закрытых продаж " + closed + ", для винрейта нужно от " + MIN_CLOSED; }
+    td.title = "Closed sales: " + w.wins + " in profit of " + closed + (w.approx ? ". Approximate: the database holds only the token's last 400 operations, and part of what was sold arrived by transfer with no entry price; such sales are not counted" : "");
+  } else { td.append(el("span", "muted", closed ? "few (" + closed + ")" : "—")); td.title = "Closed sales " + closed + ", a winrate needs at least " + MIN_CLOSED; }
   return td;
 }
 
@@ -289,8 +289,8 @@ function walletRows(p, l, first) {
   const chains = chainsOf(l), shown = open.has(l.id) || editing === l.id;
   const tr = el("tr", "wr");
   const c0 = el("td", "cp"), copy = el("button", "copy", "⧉");
-  copy.type = "button"; copy.title = "Скопировать адрес " + short(l.wallet); copy.setAttribute("aria-label", "Скопировать адрес");
-  copy.addEventListener("click", () => navigator.clipboard?.writeText(l.wallet).then(() => ($("#msg").textContent = "Адрес скопирован.")).catch(() => {}));
+  copy.type = "button"; copy.title = "Copy address " + short(l.wallet); copy.setAttribute("aria-label", "Copy address");
+  copy.addEventListener("click", () => navigator.clipboard?.writeText(l.wallet).then(() => ($("#msg").textContent = "Address copied.")).catch(() => {}));
   c0.append(copy);
   const nm = el("td", "nm"), line = el("div", "nm-line");
   const dot = el("span", "dot"); dot.style.background = categoryColor(l.category);
@@ -298,8 +298,8 @@ function walletRows(p, l, first) {
   nm.append(line);
   if (first) {
     const roles = [...new Set(p.labels.map((x) => x.category))];
-    const sel = el("select"); sel.setAttribute("aria-label", "Тип");
-    if (roles.length > 1) { const o = el("option", null, "разные типы"); o.value = ""; sel.append(o); }
+    const sel = el("select"); sel.setAttribute("aria-label", "Type");
+    if (roles.length > 1) { const o = el("option", null, "mixed types"); o.value = ""; sel.append(o); }
     for (const [k, t] of CATEGORIES) { const o = el("option", null, t); o.value = k; sel.append(o); }
     sel.value = roles.length > 1 ? "" : roles[0];
     sel.addEventListener("change", () => sel.value && setRole(p, sel.value));
@@ -308,13 +308,13 @@ function walletRows(p, l, first) {
     if (prof) sub.append(link(profileText(prof), prof, prof));
     nm.append(sub);
   }
-  nm.title = "Автор: " + (l.owner === data.address ? "вы" : l.owner ?? "—") + " · добавлена " + day(l.createdAt);
+  nm.title = "Author: " + (l.owner === data.address ? "you" : l.owner ?? "—") + " · added " + day(l.createdAt);
   const tk = el("td"); tk.append(holdsOf(l, chains));
   const acts = el("div", "acts-in"), actTd = el("td", "actcell");
   if (editing !== l.id) {
-    acts.append(button("Изменить", null, () => { editing = l.id; armed = null; render(); }));
+    acts.append(button("Edit", null, () => { editing = l.id; armed = null; render(); }));
   }
-  const more = el("button", "more", shown ? "▴" : "▾"); more.type = "button"; more.title = shown ? "Скрыть подробности" : "Адрес, ссылки, заметка"; more.setAttribute("aria-expanded", String(shown));
+  const more = el("button", "more", shown ? "▴" : "▾"); more.type = "button"; more.title = shown ? "Hide details" : "Address, links, note"; more.setAttribute("aria-expanded", String(shown));
   more.addEventListener("click", () => { if (open.has(l.id)) open.delete(l.id); else open.add(l.id); if (editing === l.id) editing = null; render(); });
   acts.append(more);
   actTd.append(acts);
@@ -324,8 +324,8 @@ function walletRows(p, l, first) {
   return [tr, dt];
 }
 
-const SORTS = [["name", "Метка", (p) => p.labels[0].name.toLowerCase()], ["tokens", "Токены", (p) => p.labels.reduce((a, l) => a + (hold(l.wallet).positions?.length ?? 0), 0)],
-  ["win", "Винрейт", (p) => { const v = p.labels.map(winOf).filter((x) => x != null); return v.length ? Math.max(...v) : null; }]];
+const SORTS = [["name", "Label", (p) => p.labels[0].name.toLowerCase()], ["tokens", "Tokens", (p) => p.labels.reduce((a, l) => a + (hold(l.wallet).positions?.length ?? 0), 0)],
+  ["win", "Winrate", (p) => { const v = p.labels.map(winOf).filter((x) => x != null); return v.length ? Math.max(...v) : null; }]];
 function sorted(list) {
   const s = SORTS.find(([k]) => k === sort.key);
   if (!s) return list;
@@ -342,7 +342,7 @@ function head() {
   tr.append(el("th", "cp"));
   for (const [k, text] of SORTS) {
     const th = el("th", k === "win" ? "num" : null), b = el("button", "sortb", text + (sort.key === k ? (sort.dir > 0 ? " ▲" : " ▼") : ""));
-    b.type = "button"; b.title = "Сортировать";
+    b.type = "button"; b.title = "Sort";
     b.addEventListener("click", () => { sort = sort.key === k ? { key: k, dir: -sort.dir } : { key: k, dir: k === "name" ? 1 : -1 }; render(); });
     th.append(b); tr.append(th);
   }
@@ -355,7 +355,7 @@ function render() {
   chips(all);
   const list = sorted(all.filter(matches));
   const nW = list.reduce((a, p) => a + p.labels.length, 0);
-  $("#count").textContent = (list.length === all.length ? "Всего " : "Показано ") + list.length + " из " + all.length + " · кошельков " + nW;
+  $("#count").textContent = (list.length === all.length ? "Total " : "Shown ") + list.length + " of " + all.length + " · wallets " + nW;
   const table = el("table", "tbl"), cols = el("colgroup");
   for (const w of ["44px", "34%", "", "15%", "17%"]) { const c = el("col"); if (w) c.style.width = w; cols.append(c); }
   const thead = el("thead"); thead.append(head());
@@ -365,21 +365,21 @@ function render() {
     p.labels.forEach((l, i) => tb.append(...walletRows(p, l, i === 0)));
     table.append(tb);
   }
-  $("#people").replaceChildren(list.length ? table : el("p", "muted", data.labels.length ? "Ничего не нашлось." : "Пока нет ни одной метки."));
+  $("#people").replaceChildren(list.length ? table : el("p", "muted", data.labels.length ? "Nothing found." : "No labels yet."));
 }
 
 $("#addForm").addEventListener("submit", async (ev) => {
   ev.preventDefault();
   const b = ev.submitter; if (b) b.disabled = true;
-  $("#addMsg").textContent = "Добавляю…";
+  $("#addMsg").textContent = "Adding…";
   try {
     const r = await api({ action: "add", text: $("#addText").value, category: $("#addCat").value, token: $("#addToken").value || null, note: $("#addNote").value, profile: $("#addProfile").value, public: $("#addPublic").checked });
     data.labels = r.labels;
     const bits = [];
-    if (r.added) bits.push("добавлено " + r.added);
-    if (r.updated) bits.push("обновлено " + r.updated);
-    if (r.errors.length) bits.push("не принято " + r.errors.length + ": " + r.errors.map((e) => (e.line ? "строка " + e.line + " " : "") + e.text + " — " + e.error).join("; "));
-    $("#addMsg").textContent = (bits.join(", ") || "Ничего не добавлено.") + (r.added ? " Остатки появятся после обновления страницы." : "");
+    if (r.added) bits.push("added " + r.added);
+    if (r.updated) bits.push("updated " + r.updated);
+    if (r.errors.length) bits.push("rejected " + r.errors.length + ": " + r.errors.map((e) => (e.line ? "line " + e.line + " " : "") + e.text + " — " + e.error).join("; "));
+    $("#addMsg").textContent = (bits.join(", ") || "Nothing added.") + (r.added ? " Balances will appear after the page is refreshed." : "");
     if (!r.errors.length) $("#addText").value = "";
     render();
   } catch (e) { $("#addMsg").textContent = e.message; }
@@ -395,15 +395,15 @@ async function load() {
   try {
     data = await api();
     options($("#addCat"), CATEGORIES.filter(([k]) => k !== "mine" && k !== "profile").map(([k, t]) => [k, t]), "watch");
-    const toks = data.tokens.map((t) => [t.key, t.symbol + (t.public ? "" : " (скрыт)")]);
-    options($("#addToken"), [["", "Все токены"], ...toks]);
-    options($("#fToken"), [["", "Любой токен"], ["*", "Метки на все токены"], ...toks]);
+    const toks = data.tokens.map((t) => [t.key, t.symbol + (t.public ? "" : " (hidden)")]);
+    options($("#addToken"), [["", "All tokens"], ...toks]);
+    options($("#fToken"), [["", "Any token"], ["*", "Labels for all tokens"], ...toks]);
     $("#addBox").hidden = false; $("#listBox").hidden = false;
     $("#addBox").open = !data.labels.length;
     $("#msg").textContent = "";
     render();
   } catch (e) {
-    $("#msg").textContent = e.status === 401 || e.status === 403 ? "Войдите кошельком администратора на странице «Токены»." : "Не удалось загрузить: " + e.message;
+    $("#msg").textContent = e.status === 401 || e.status === 403 ? "Sign in with the admin wallet on the “Tokens” page." : "Failed to load: " + e.message;
   }
 }
 load();
