@@ -1,0 +1,946 @@
+<meta charset="utf-8">
+<title>Baleen Sea Chart</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500;700&family=Space+Grotesk:wght@500;600;700&display=swap">
+<style>
+/* Layout: an explorable night chart. Three big seas (chains); their shores are cut by coves (bays). Charted bays are tokens, lit and full of the Bay's own creatures; the rest sit under fog until someone charts them. Panning the chart scouts the fog. Below: pilot book, method, legend with the real figures, access. Dark-first. */
+:root {
+  --bg: #07111d;
+  --land: #0b1724;
+  --land-dot: #1a2a3c;
+  --water-hi: #0f3555;
+  --water-lo: #0a2038;
+  --fog: #0d1a29;
+  --fog-hi: #1a2e46;
+  --surface: #0d1a29;
+  --line: #1d3047;
+  --fg: #e4edf6;
+  --muted: #8ea4bb;
+  --accent: #f5a524;
+  --on-accent: #1a1204;
+  --sea-rh: #3ddc97;
+  --sea-sol: #a98bff;
+  --sea-ely: #4fd1e0;
+  --up: #3ddc97; --down: #ff7a7a;
+  --font-display: "Space Grotesk", "Segoe UI", system-ui, sans-serif;
+  --font-body: "Inter", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+  color-scheme: dark;
+}
+@media (prefers-color-scheme: light) { :root:not([data-theme="dark"]) {
+  --bg: #eef2f4; --land: #e4eaee; --land-dot: #cdd6dd; --water-hi: #d3e6f1; --water-lo: #b5d2e3; --fog: #dfe6eb; --fog-hi: #eef2f5; --surface: #ffffff; --line: #d3dde4;
+  --fg: #0c1b2a; --muted: #4f6476; --accent: #b86a00; --on-accent: #ffffff;
+  --sea-rh: #12865a; --sea-sol: #6547d0; --sea-ely: #0a8293; --up: #12865a; --down: #c43c3c; color-scheme: light; } }
+:root[data-theme="light"] {
+  --bg: #eef2f4; --land: #e4eaee; --land-dot: #cdd6dd; --water-hi: #d3e6f1; --water-lo: #b5d2e3; --fog: #dfe6eb; --fog-hi: #eef2f5; --surface: #ffffff; --line: #d3dde4;
+  --fg: #0c1b2a; --muted: #4f6476; --accent: #b86a00; --on-accent: #ffffff;
+  --sea-rh: #12865a; --sea-sol: #6547d0; --sea-ely: #0a8293; --up: #12865a; --down: #c43c3c; color-scheme: light; }
+
+* { box-sizing: border-box; }
+body { background: var(--bg); color: var(--fg); font: 16px/1.55 var(--font-body); }
+a { color: inherit; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; border-radius: 4px; }
+.wrap { max-width: 1200px; margin: 0 auto; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
+
+body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-area-inset-top, 0px); z-index: 10; background: var(--bg); }
+header.top { position: sticky; top: env(safe-area-inset-top, 0px); z-index: 9; background: color-mix(in srgb, var(--bg) 88%, transparent); backdrop-filter: blur(8px); border-bottom: 1px solid var(--line); }
+header.top .wrap { display: flex; align-items: center; gap: 24px; padding-block: 12px; }
+.brand { display: flex; align-items: center; gap: 10px; font: 700 18px var(--font-display); text-decoration: none; letter-spacing: -.01em; }
+.brand svg { width: 26px; height: 26px; color: var(--accent); }
+nav.links { display: flex; gap: 20px; flex: 1; }
+nav.links a { color: var(--muted); text-decoration: none; font-size: 14px; }
+nav.links a:hover { color: var(--fg); }
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; padding: 0 18px; border-radius: 10px; border: 1px solid var(--line); background: var(--surface); color: var(--fg); font: 600 14px var(--font-body); text-decoration: none; cursor: pointer; transition: border-color .2s, background .2s, transform .2s; }
+.btn:hover { border-color: var(--muted); }
+.btn.primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+.btn.primary:hover { transform: translateY(-1px); }
+@media (max-width: 720px) { nav.links { display: none; } header.top .wrap { justify-content: space-between; } }
+
+.hero { padding-block: 40px 18px; display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, .9fr); gap: 20px 48px; align-items: end; }
+.eyebrow { font: 500 12px var(--font-mono); letter-spacing: .14em; text-transform: uppercase; color: var(--muted); }
+h1 { font: 700 clamp(40px, 7vw, 76px)/1 var(--font-display); letter-spacing: -.035em; margin: 12px 0 0; text-wrap: balance; }
+h1 em { font-style: normal; color: var(--accent); }
+.lead { color: var(--muted); font-size: 17px; max-width: 48ch; margin: 0 0 18px; }
+.ctas { display: flex; gap: 10px; flex-wrap: wrap; }
+@media (max-width: 820px) { .hero { grid-template-columns: minmax(0, 1fr); padding-block: 28px 12px; } }
+
+/* explorer */
+.explorer { position: relative; height: clamp(460px, 68vh, 640px); border: 1px solid var(--line); border-radius: 18px; overflow: hidden; background: var(--land); touch-action: none; cursor: grab; user-select: none; }
+.explorer.dragging { cursor: grabbing; }
+#world, #world2 { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
+#world2 { z-index: 3; pointer-events: none; }
+#geo { position: absolute; left: 0; top: 0; overflow: visible; }
+#geo .shore path { fill: none; stroke-width: 4.4; vector-effect: non-scaling-stroke; stroke-linejoin: round; }
+#geo .wet path { fill: url(#waterGrad); stroke: none; }
+#geo .waves path { fill: url(#waves); stroke: none; }
+#geo .isle-edge { fill: none; stroke-width: 1.6; vector-effect: non-scaling-stroke; }
+#geo .route { fill: none; stroke: var(--accent); stroke-width: 2; stroke-dasharray: 2 9; stroke-linecap: round; vector-effect: non-scaling-stroke; opacity: .7; }
+#geo .route.fresh { stroke-width: 3; opacity: 1; animation: march .9s linear 6; }
+@keyframes march { to { stroke-dashoffset: -22; } }
+#geo .landfill { fill: var(--land); }
+#geo .landdot { fill: var(--land-dot); }
+#geo .water { fill: url(#waterGrad); }
+#geo .coast { fill: none; stroke-width: 2.2; }
+#geo .contour { fill: none; stroke-width: 1; opacity: .3; vector-effect: non-scaling-stroke; }
+#geo .wave { fill: none; stroke: var(--fg); stroke-width: .8; opacity: .08; }
+#geo .rh { stroke: var(--sea-rh); } #geo .sol { stroke: var(--sea-sol); } #geo .ely { stroke: var(--sea-ely); }
+#geo .sea-name { font: 600 30px var(--font-display); letter-spacing: .4em; fill: var(--fg); opacity: .9; }
+#geo .sea-sub { font: 400 15px var(--font-mono); fill: var(--muted); letter-spacing: .06em; }
+#fog { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 2; }
+.lod-far #creatures { display: none; }
+#creatures { position: absolute; left: 0; top: 0; pointer-events: none; }
+.cr { position: absolute; height: auto; animation: swim var(--d, 9s) ease-in-out infinite alternate; animation-delay: var(--dl, 0s); }
+.cr.flip { scale: -1 1; }
+.cr.bob { animation-name: bob; }
+@keyframes swim { 0% { translate: calc(var(--sx, 18px) * -1) 0; } 50% { translate: 0 var(--sy, 4px); } 100% { translate: var(--sx, 18px) 0; } }
+@keyframes bob { 0%, 100% { translate: 0 calc(var(--sy, 4px) * -1); } 50% { translate: 0 var(--sy, 4px); } }
+@keyframes drift { from { transform: translateX(0); } to { transform: translateX(-60px); } }
+#marks { position: absolute; left: 0; top: 0; }
+.mk { position: absolute; transform: translate(-50%, -50%) scale(var(--k, 1)); pointer-events: auto; display: flex; flex-direction: column; align-items: center; gap: 4px; background: none; border: 0; padding: 6px; color: var(--fg); cursor: pointer; font: inherit; }
+.mk .pin { width: 22px; height: 22px; border-radius: 50%; border: 2.5px solid var(--c); background: var(--bg); display: grid; place-items: center; box-shadow: 0 0 0 6px color-mix(in srgb, var(--c) 18%, transparent); }
+.mk .pin::after { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--c); }
+.mk .lb { font: 700 14px var(--font-mono); letter-spacing: .04em; white-space: nowrap; text-shadow: 0 1px 6px var(--bg), 0 0 2px var(--bg); }
+.mk .lb small { display: block; font: 400 11px var(--font-mono); color: var(--muted); text-align: center; }
+.mk.unk { color: var(--muted); }
+.mk.unk .pin { border-style: dashed; border-color: var(--muted); box-shadow: none; background: transparent; }
+.mk.unk .pin::after { content: "?"; width: auto; height: auto; background: none; font: 700 12px var(--font-mono); color: var(--muted); }
+.mk .lb em { display: block; font: 500 10px var(--font-mono); font-style: normal; color: var(--c); text-align: center; letter-spacing: .04em; }
+.mk.lvl1 .pin { width: 16px; height: 16px; border-width: 2px; box-shadow: 0 0 0 4px color-mix(in srgb, var(--c) 18%, transparent); }
+.mk.lvl1 .pin::after { width: 6px; height: 6px; }
+.mk.lvl1 .lb { font-size: 12px; }
+.lod-far .mk.lvl1, .lod-far .mk .lb small, .lod-far .mk.unk .lb { display: none; }
+.mk.new .lb::after { content: "new"; display: block; width: max-content; margin: 3px auto 0; padding: 0 6px; border-radius: 99px; background: var(--accent); color: var(--on-accent); font: 700 10px/16px var(--font-mono); text-transform: uppercase; letter-spacing: .08em; }
+.mk.port, .mk.edge { pointer-events: none; }
+.mk.port .pin { border-radius: 7px; }
+.mk.port .pin::after { content: "⚓"; width: auto; height: auto; background: none; color: var(--c); font-size: 12px; line-height: 1; }
+.mk.edge { color: var(--accent); }
+.mk.edge .pin { border-style: dotted; border-color: var(--accent); background: transparent; box-shadow: none; }
+.mk.edge .pin::after { background: var(--accent); }
+.newtag { display: inline-block; padding: 0 6px; border-radius: 99px; background: var(--accent); color: var(--on-accent); font: 700 10px/16px var(--font-mono); text-transform: uppercase; letter-spacing: .08em; vertical-align: 2px; }
+.sealbl { position: absolute; transform: translate(-50%, -50%) scale(var(--k, 1)); text-align: center; pointer-events: none; white-space: nowrap; }
+.sealbl b { display: block; font: 600 34px var(--font-display); letter-spacing: .4em; text-transform: uppercase; color: var(--fg); opacity: .85; }
+.sealbl span { font: 400 14px var(--font-mono); color: var(--muted); letter-spacing: .04em; }
+#geo .isle { stroke-width: 1.4; }
+.mk.unk .lb { font-weight: 500; font-size: 12px; }
+.mk.unk.spotted .pin { border-color: var(--accent); }
+.mk.unk.spotted .pin::after { color: var(--accent); }
+.mk.sel .pin { outline: 2px solid var(--accent); outline-offset: 4px; }
+
+.hud { position: absolute; z-index: 4; display: flex; gap: 6px; flex-wrap: wrap; }
+.hud.tl { left: 12px; top: 12px; right: 12px; }
+.hud.br { right: 12px; bottom: 12px; align-items: flex-end; }
+.chip { min-height: 36px; padding: 0 12px; border-radius: 99px; border: 1px solid var(--line); background: color-mix(in srgb, var(--surface) 90%, transparent); backdrop-filter: blur(6px); color: var(--fg); font: 500 13px var(--font-body); display: inline-flex; align-items: center; gap: 8px; cursor: pointer; }
+.chip i { width: 9px; height: 9px; border-radius: 50%; background: var(--c); }
+.chip:hover { border-color: var(--muted); }
+.chip[aria-pressed="true"] { border-color: var(--c); background: color-mix(in srgb, var(--c) 16%, var(--surface)); font-weight: 600; }
+[data-sea][hidden] { display: none !important; }
+.stat { margin-left: auto; cursor: default; font: 500 12px var(--font-mono); gap: 10px; }
+.stat b { color: var(--accent); font-weight: 700; }
+.bar { width: 70px; height: 4px; border-radius: 2px; background: var(--line); overflow: hidden; }
+.bar span { display: block; height: 100%; background: var(--accent); width: 0; transition: width .4s; }
+.zoom { display: flex; flex-direction: column; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; background: var(--surface); }
+.zoom button { width: 40px; height: 40px; border: 0; background: none; color: var(--fg); font: 600 18px var(--font-body); cursor: pointer; }
+.zoom button + button { border-top: 1px solid var(--line); }
+.chip.add { border-color: var(--accent); color: var(--accent); font-weight: 600; }
+.chip.add:hover { background: color-mix(in srgb, var(--accent) 14%, var(--surface)); }
+#mini { width: 240px; height: 64px; display: block; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); cursor: pointer; }
+.hint { position: absolute; left: 12px; bottom: 12px; z-index: 4; font: 400 12px var(--font-mono); color: var(--muted); background: color-mix(in srgb, var(--surface) 85%, transparent); padding: 6px 10px; border-radius: 8px; max-width: calc(100% - 320px); }
+@media (max-width: 640px) { #mini { display: none; } .hint { max-width: calc(100% - 80px); } .stat .bar { display: none; } }
+
+.card { position: absolute; z-index: 5; left: 12px; top: 60px; width: min(300px, calc(100% - 24px)); background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 16px; box-shadow: 0 16px 40px rgba(0,0,0,.35); cursor: auto; }
+.card .x { position: absolute; right: 6px; top: 6px; width: 36px; height: 36px; border: 0; background: none; color: var(--muted); font-size: 20px; cursor: pointer; }
+.card .t { font: 700 18px var(--font-mono); }
+.card .s { color: var(--muted); font-size: 13px; }
+.card .kv { display: grid; grid-template-columns: 1fr auto; gap: 3px 12px; margin: 12px 0; font-size: 14px; font-variant-numeric: tabular-nums; }
+.card .kv span:nth-child(odd) { color: var(--muted); }
+.card .who { display: flex; gap: 10px; align-items: flex-end; margin: 6px 0 12px; }
+.card .who figure { margin: 0; text-align: center; font: 400 11px var(--font-mono); color: var(--muted); }
+.card .who img { display: block; height: 22px; width: auto; margin: 0 auto 2px; }
+.card p { margin: 8px 0 12px; font-size: 14px; color: var(--muted); }
+.card .btn { width: 100%; }
+.card .btn + .btn { margin-top: 8px; }
+.row.sub { margin-left: 28px; border-style: dashed; }
+
+/* bay view: the existing Bay and Positions pages, inside the chart's shell */
+#bayview { padding-block: 28px 0; scroll-margin-top: 70px; }
+.crumb { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font: 500 13px var(--font-mono); color: var(--muted); }
+.crumb a { color: var(--muted); text-decoration: none; } .crumb a:hover { color: var(--fg); }
+.crumb .sw { width: 9px; height: 9px; border-radius: 50%; background: var(--c); }
+.bv-head { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 18px; margin: 12px 0 16px; }
+.bv-head h2 { margin: 0; font-size: clamp(26px, 3vw, 34px); }
+.bv-head .addr { font: 400 12px var(--font-mono); color: var(--muted); border: 1px solid var(--line); border-radius: 8px; padding: 3px 8px; }
+.tabs { display: inline-flex; border: 1px solid var(--line); border-radius: 12px; padding: 3px; background: var(--surface); margin-left: auto; }
+.tabs button { min-height: 38px; padding: 0 16px; border: 0; border-radius: 9px; background: none; color: var(--muted); font: 600 14px var(--font-body); cursor: pointer; }
+.tabs button[aria-selected="true"] { background: color-mix(in srgb, var(--c) 18%, var(--surface)); color: var(--fg); }
+.panel { border: 1px solid var(--line); border-radius: 16px; background: var(--surface); }
+.tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin-bottom: 12px; }
+.tile { border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; background: var(--surface); min-width: 0; }
+.tile .k { font-size: 12px; color: var(--muted); }
+.tile .v { font: 600 20px var(--font-mono); font-variant-numeric: tabular-nums; margin-top: 2px; }
+.tile .s { font-size: 12px; color: var(--muted); }
+.tile.cnt { display: flex; align-items: center; gap: 10px; }
+.tile.cnt img { height: 22px; width: auto; }
+.seg { display: inline-flex; gap: 2px; border: 1px solid var(--line); border-radius: 10px; padding: 2px; }
+.seg button { min-height: 32px; padding: 0 10px; border: 0; border-radius: 8px; background: none; color: var(--muted); font: 500 12px var(--font-mono); cursor: pointer; }
+.seg button[aria-pressed="true"] { background: color-mix(in srgb, var(--accent) 18%, transparent); color: var(--fg); }
+.bar-tools { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 12px; }
+.ladder { overflow-x: auto; }
+.lad { min-width: 640px; }
+.lrow { display: grid; grid-template-columns: 120px 90px minmax(0, 1fr); align-items: center; gap: 12px; padding: 8px 14px; border-top: 1px solid var(--line); }
+.lrow:first-child { border-top: 0; }
+.lrow .e { font: 600 14px var(--font-mono); } .lrow .e small, .lrow .m small { display: block; font: 400 11px var(--font-body); color: var(--muted); }
+.lrow .m { font: 500 13px var(--font-mono); }
+.school { display: flex; align-items: center; gap: 4px; flex-wrap: nowrap; overflow: hidden; }
+.school .wh { position: relative; flex: none; }
+.school .wh img { display: block; height: auto; }
+.school .wh i { position: absolute; left: 6%; right: 6%; bottom: -5px; height: 3px; border-radius: 2px; background: var(--res); opacity: .85; }
+.school .fi { height: 14px; width: auto; flex: none; }
+.school .do { height: 22px; width: auto; flex: none; }
+.lline { display: flex; align-items: center; gap: 10px; padding: 4px 14px; font: 500 12px var(--font-mono); color: var(--lc); background: color-mix(in srgb, var(--lc) 8%, transparent); border-top: 1px solid var(--line); }
+.lline::after { content: ""; flex: 1; height: 2px; background: var(--lc); border-radius: 1px; }
+.hist { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 8px; align-items: end; height: 150px; padding: 14px; }
+.hist div { display: flex; flex-direction: column; justify-content: flex-end; align-items: center; height: 100%; font: 500 12px var(--font-mono); gap: 4px; }
+.hist b { display: block; width: 100%; border-radius: 6px 6px 0 0; min-height: 2px; background: var(--hc); }
+.hist span { font: 400 11px var(--font-body); color: var(--muted); text-align: center; }
+.tbl { overflow-x: auto; margin-top: 12px; }
+table { width: 100%; border-collapse: collapse; font: 13px var(--font-mono); font-variant-numeric: tabular-nums; min-width: 760px; }
+th, td { padding: 9px 12px; text-align: right; border-bottom: 1px solid var(--line); white-space: nowrap; }
+th { color: var(--muted); font: 600 12px var(--font-body); }
+th:nth-child(-n+2), td:nth-child(-n+2) { text-align: left; }
+.bv-note { font: 400 12px var(--font-mono); color: var(--muted); margin: 10px 0 0; }
+.howto { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin-top: 18px; }
+.howto div { border: 1px dashed var(--line); border-radius: 12px; padding: 12px 14px; font-size: 14px; color: var(--muted); }
+.howto b { display: block; color: var(--fg); font: 600 14px var(--font-mono); margin-bottom: 2px; }
+@media (max-width: 760px) { .howto { grid-template-columns: minmax(0, 1fr); } .tabs { margin-left: 0; } }
+@media (prefers-reduced-motion: reduce) { .cr, #geo .route.fresh { animation: none; } }
+
+section { padding-block: 64px 0; }
+h2 { font: 700 clamp(26px, 3.4vw, 36px)/1.1 var(--font-display); letter-spacing: -.02em; margin: 8px 0 10px; text-wrap: balance; }
+.sec-lead { color: var(--muted); max-width: 62ch; margin: 0 0 24px; }
+
+/* inhabitants */
+.fauna { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); border: 1px solid var(--line); border-radius: 16px; overflow: hidden; }
+.fa { padding: 18px; border-right: 1px solid var(--line); border-bottom: 1px solid var(--line); display: flex; flex-direction: column; gap: 6px; }
+.fa .pic { height: 74px; display: flex; align-items: center; }
+.fa .pic img { max-height: 64px; width: auto; max-width: 100%; }
+.fa b { font: 600 17px var(--font-display); }
+.fa .rule { font: 500 12px var(--font-mono); color: var(--accent); }
+.fa p { margin: 0; color: var(--muted); font-size: 14px; }
+
+/* pilot book */
+.sea-block { border-top: 1px solid var(--line); padding-block: 18px; display: grid; grid-template-columns: 220px minmax(0, 1fr); gap: 12px 32px; }
+.sea-h { display: flex; flex-direction: column; gap: 4px; }
+.sea-h .nm { display: flex; align-items: center; gap: 10px; font: 600 18px var(--font-display); }
+.sea-h .sw { width: 12px; height: 12px; border-radius: 50%; background: var(--c); box-shadow: 0 0 0 4px color-mix(in srgb, var(--c) 22%, transparent); }
+.sea-h .meta { font: 400 12px var(--font-mono); color: var(--muted); }
+.rows { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.row { display: grid; grid-template-columns: minmax(160px, 1.4fr) repeat(3, minmax(70px, .6fr)) auto; align-items: center; gap: 12px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); scroll-margin-top: 90px; transition: border-color .2s; }
+.row:hover, .row:target { border-color: var(--c); }
+.tok { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.ic { width: 34px; height: 34px; flex: none; border-radius: 50%; display: grid; place-items: center; font: 700 12px var(--font-mono); color: var(--c); border: 1.5px solid var(--c); background: color-mix(in srgb, var(--c) 10%, transparent); }
+.tok b { font: 700 15px var(--font-mono); display: block; }
+.tok small { color: var(--muted); font-size: 12px; }
+.num { font: 500 14px var(--font-mono); font-variant-numeric: tabular-nums; }
+.num small { display: block; font: 400 11px var(--font-body); color: var(--muted); }
+.up { color: var(--up); } .down { color: var(--down); }
+.row .acts { display: flex; gap: 6px; }
+.row .acts .btn { min-height: 38px; padding: 0 12px; font-size: 13px; }
+.row.slim { grid-template-columns: minmax(0, 1fr) auto; }
+.row.new { grid-template-columns: minmax(0, 1fr) auto; border-style: dashed; background: transparent; }
+.row.new p { margin: 0; color: var(--muted); font-size: 14px; }
+@media (max-width: 860px) { .sea-block { grid-template-columns: minmax(0, 1fr); } .row { grid-template-columns: minmax(0, 1fr) repeat(3, auto); } .row .acts { grid-column: 1 / -1; } .row .acts .btn { flex: 1; } }
+@media (max-width: 480px) { .row { grid-template-columns: repeat(3, minmax(0, 1fr)); } .row .tok { grid-column: 1 / -1; } }
+
+.steps { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+.step { border-top: 2px solid var(--accent); padding-top: 14px; }
+.step .k { font: 500 12px var(--font-mono); letter-spacing: .12em; color: var(--accent); text-transform: uppercase; }
+.step h3 { font: 600 20px var(--font-display); margin: 6px 0 6px; }
+.step p { color: var(--muted); margin: 0; font-size: 15px; }
+@media (max-width: 760px) { .steps { grid-template-columns: minmax(0, 1fr); } }
+.words { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 10px 24px; margin-top: 28px; }
+.words div { border-top: 1px solid var(--line); padding-top: 10px; }
+.words dt { font: 700 15px var(--font-mono); }
+.words dd { margin: 2px 0 0; color: var(--muted); font-size: 14px; }
+
+.tiers { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+.tier { border: 1px solid var(--line); border-radius: 18px; padding: 24px; background: var(--surface); display: flex; flex-direction: column; gap: 14px; }
+.tier.hold { border-color: var(--accent); background: linear-gradient(160deg, color-mix(in srgb, var(--accent) 10%, var(--surface)), var(--surface) 60%); }
+.tier .price { font: 700 30px var(--font-display); letter-spacing: -.02em; }
+.tier .price small { font: 400 13px var(--font-mono); color: var(--muted); letter-spacing: 0; display: block; margin-top: 2px; }
+.tier ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.tier li { display: grid; grid-template-columns: 18px minmax(0, 1fr); gap: 8px; font-size: 15px; }
+.tier li svg { width: 18px; height: 18px; margin-top: 3px; color: var(--sea-rh); }
+.tier .ctas { margin-top: auto; }
+@media (max-width: 760px) { .tiers { grid-template-columns: minmax(0, 1fr); } }
+footer { margin-top: 72px; border-top: 1px solid var(--line); }
+footer .wrap { padding-block: 24px 36px; display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px 24px; font: 400 12px var(--font-mono); color: var(--muted); }
+.note { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 6px 16px; padding-block: 10px 0; font: 400 12px var(--font-mono); color: var(--muted); }
+.note .sample { color: var(--accent); }
+</style>
+
+<header class="top"><div class="wrap">
+  <a class="brand" href="#top" aria-label="Baleen home">
+    <svg viewBox="0 0 32 32" fill="none" aria-hidden="true"><path d="M3 18c4-9 22-11 26-2-3 6-13 9-20 6" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/><path d="M9 20v4M13 21v4M17 21v4M21 20v4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/><circle cx="23.5" cy="14.5" r="1.4" fill="currentColor"/></svg>
+    Baleen
+  </a>
+  <nav class="links" aria-label="Sections"><a href="#chart">Chart</a><a href="#fauna">Who lives here</a><a href="#seas">Pilot book</a><a href="#bayview" data-open="offrouter">A bay inside</a><a href="#access">Access</a></nav>
+  <a class="btn primary" href="#access">Connect wallet</a>
+</div></header>
+
+<main id="top">
+  <div class="wrap hero">
+    <div>
+      <div class="eyebrow">Baleen by Cryptan Club · On-chain holder chart</div>
+      <h1>Filter the bay.<br><em>Keep the fit.</em></h1>
+    </div>
+    <div>
+      <p class="lead">Pick a chain above the chart to sail its sea. Its coast has no end: each new token charts the next bay at the edge of the fog, and related tokens open as smaller bays inside a fjord. Each bay holds its token's whales, dolphins and schools of fish.</p>
+      <div class="ctas"><a class="btn primary" href="#chart">Sail the chart</a><a class="btn" href="#fauna">Who lives in a bay</a></div>
+    </div>
+  </div>
+
+  <div class="wrap" id="chart">
+    <div class="explorer" id="ex" tabindex="0" aria-label="Sea chart. Drag or use arrow keys to sail along the coast, plus and minus to zoom; tab to a bay to open it.">
+      <div id="world">
+        <svg id="geo" aria-hidden="true"></svg>
+        <div id="creatures"></div>
+      </div>
+      <canvas id="fog"></canvas>
+      <div id="world2"><div id="marks"></div></div>
+      <div class="hud tl" id="seaChips"></div>
+      <div class="hud br"><canvas id="mini" width="480" height="128" aria-label="The whole coast: click to sail there"></canvas><div class="zoom"><button type="button" id="zin" aria-label="Zoom in">+</button><button type="button" id="zout" aria-label="Zoom out">−</button></div></div>
+      <div class="hint" id="hint">Drag to sail along the coast · pinch, Ctrl+wheel or +/− to zoom: the shore grows finer detail</div>
+      <div class="card" id="card" hidden></div>
+    </div>
+    <div class="note"><span>Each new token charts the next bay at the edge of the fog · related tokens open inside a fjord · the coast has no end</span><span class="sample">Sample figures · tokens added here vanish on reload</span></div>
+  </div>
+
+
+  <section id="bayview" hidden><div class="wrap">
+    <div class="crumb" id="bvCrumb"></div>
+    <div class="bv-head"><h2 id="bvTitle"></h2><span class="addr" id="bvAddr"></span>
+      <div class="tabs" role="tablist" aria-label="Bay views"><button type="button" role="tab" id="tabBay" aria-selected="true">Bay</button><button type="button" role="tab" id="tabPos" aria-selected="false">Positions</button></div></div>
+    <div id="bvBay" role="tabpanel" aria-labelledby="tabBay">
+      <div class="bar-tools"><div class="seg" id="bvPeriod"></div><span class="bv-note" style="margin:0">Last trade 12/03, 3:09 PM · updated 3:10 PM</span></div>
+      <div class="tiles" id="bvTiles"></div>
+      <div class="panel ladder"><div class="lad" id="bvLadder"></div></div>
+    </div>
+    <div id="bvPos" role="tabpanel" aria-labelledby="tabPos" hidden>
+      <div class="tiles" id="pvTiles"></div>
+      <div class="panel"><div class="eyebrow" style="padding:14px 14px 0">Share of tokens by position, price now vs entry</div><div class="hist" id="pvHist"></div></div>
+      <div class="panel tbl"><table><thead><tr><th>#</th><th>Wallet</th><th>Holds</th><th>% of supply</th><th>Entry</th><th>Invested</th><th>Now</th><th>Result</th><th>Realized</th><th>Lots</th></tr></thead><tbody id="pvRows"></tbody></table></div>
+    </div>
+    <p class="bv-note" id="bvNote"></p>
+    <div class="howto">
+      <div><b>/sea/robinhood</b>The chart with one sea open. Sea tabs switch the URL.</div>
+      <div><b>/bay/offrouter</b>The Bay view of a token under the chart, with the same figures and rows as bay.html today.</div>
+      <div><b>/bay/offrouter/positions</b>The holder table from index.html, now the second tab of the bay.</div>
+    </div>
+  </div></section>
+
+  <section id="fauna"><div class="wrap">
+    <div class="eyebrow">Who lives in a bay</div>
+    <h2>Every wallet becomes a creature</h2>
+    <p class="sec-lead">Open a charted bay and its holders swim in rows by entry price against the market. The figure tells you the size of the stake and how the wallet got it.</p>
+    <div class="fauna" id="faunaGrid"></div>
+  </div></section>
+
+  <section id="seas"><div class="wrap">
+    <div class="eyebrow">Pilot book</div>
+    <h2>Charted bays</h2>
+    <p class="sec-lead">The same bays as a list, in the order they were charted along each coast. Related tokens sit inside their fjord.</p>
+    <div id="book"></div>
+  </div></section>
+
+  <section id="method"><div class="wrap">
+    <div class="eyebrow">How a bay is filtered</div>
+    <h2>From raw trades to a living bay</h2>
+    <p class="sec-lead">Three passes, all from public chain data.</p>
+    <div class="steps">
+      <div class="step"><div class="k">1 · Sweep</div><h3>Read the new trades</h3><p>Every 10 minutes Baleen reads swaps and transfers added since the last pass.</p></div>
+      <div class="step"><div class="k">2 · Krill to catch</div><h3>Rebuild every position</h3><p>Each trade (krill) updates the wallet's open lots (catch) by LIFO: entry price, size, realized result.</p></div>
+      <div class="step"><div class="k">3 · The bay</div><h3>Release the creatures</h3><p>Each wallet becomes a whale, dolphin, fish or machine, placed by entry price against the market.</p></div>
+    </div>
+    <dl class="words">
+      <div><dt>Sea</dt><dd>A chain: Robinhood, Solana or Elysium.</dd></div>
+      <div><dt>Bay</dt><dd>One token and everyone who holds it.</dd></div>
+      <div><dt>Krill</dt><dd>A single trade: buy, sell or transfer.</dd></div>
+      <div><dt>Catch</dt><dd>Open lots a wallet still holds, each with its own entry price.</dd></div>
+      <div><dt>Sweep</dt><dd>Reading the trades added since the last pass.</dd></div>
+      <div><dt>Fog</dt><dd>Coast nobody has charted yet. The next new token charts the bay at its edge.</dd></div>
+      <div><dt>Fjord</dt><dd>A bay that holds related tokens as smaller bays inside it. It runs deeper inland with each one.</dd></div>
+    </dl>
+  </div></section>
+
+  <section id="access"><div class="wrap">
+    <div class="eyebrow">Access</div>
+    <h2>Sail for free. Hold $SCORE to chart your own bays.</h2>
+    <p class="sec-lead">Sign in with your wallet. It is a signature, not a transaction: Baleen only checks your $SCORE balance.</p>
+    <div class="tiers">
+      <div class="tier">
+        <div><div class="eyebrow">Open water</div><div class="price">Free<small>No sign-in needed</small></div></div>
+        <ul>
+          <li><svg viewBox="0 0 18 18" aria-hidden="true"><path d="M3 9.5l4 4 8-9" fill="none" stroke="currentColor" stroke-width="2"/></svg><span>The whole chart and every charted bay</span></li>
+          <li><svg viewBox="0 0 18 18" aria-hidden="true"><path d="M3 9.5l4 4 8-9" fill="none" stroke="currentColor" stroke-width="2"/></svg><span>Token summary and holder table</span></li>
+          <li><svg viewBox="0 0 18 18" aria-hidden="true"><path d="M3 9.5l4 4 8-9" fill="none" stroke="currentColor" stroke-width="2"/></svg><span>The bay with whales, dolphins and fish</span></li>
+        </ul>
+        <div class="ctas"><a class="btn" href="#chart">Sail the chart</a></div>
+      </div>
+      <div class="tier hold">
+        <div><div class="eyebrow">Holder</div><div class="price">1.8M $SCORE<small>held in your wallet on Robinhood Chain</small></div></div>
+        <ul>
+          <li><svg viewBox="0 0 18 18" aria-hidden="true"><path d="M3 9.5l4 4 8-9" fill="none" stroke="currentColor" stroke-width="2"/></svg><span>3 slots to chart bays for your own tokens</span></li>
+          <li><svg viewBox="0 0 18 18" aria-hidden="true"><path d="M3 9.5l4 4 8-9" fill="none" stroke="currentColor" stroke-width="2"/></svg><span>Wallet card with the full trade history</span></li>
+          <li><svg viewBox="0 0 18 18" aria-hidden="true"><path d="M3 9.5l4 4 8-9" fill="none" stroke="currentColor" stroke-width="2"/></svg><span>Walk-back and manual refresh</span></li>
+          <li><svg viewBox="0 0 18 18" aria-hidden="true"><path d="M3 9.5l4 4 8-9" fill="none" stroke="currentColor" stroke-width="2"/></svg><span>Private wallet labels</span></li>
+        </ul>
+        <div class="ctas"><a class="btn primary" href="#access">Connect wallet</a><a class="btn" href="#access">Buy $SCORE</a></div>
+      </div>
+    </div>
+  </div></section>
+</main>
+
+<footer><div class="wrap"><span>Baleen by Cryptan Club · baleen.fit</span><span>Public chain data · not financial advice</span></div></footer>
+
+<script>
+(function () {
+  "use strict";
+  var NS = "http://www.w3.org/2000/svg";
+  var nf = new Intl.NumberFormat("en-US");
+  var SEAS = [
+    { key: "robinhood", cls: "rh", cssVar: "--sea-rh", name: "Robinhood", meta: "Uniswap v4 · chain 4663 · full history", seed: 11 },
+    { key: "solana", cls: "sol", cssVar: "--sea-sol", name: "Solana", meta: "Meteora · Raydium · last N days", seed: 29 },
+    { key: "elysium", cls: "ely", cssVar: "--sea-ely", name: "Elysium", meta: "Kinetiq L2 on HyperEVM · quoted in HYPE", seed: 47 }
+  ];
+  function rng(seed) { return function () { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646; }; }
+  function sample(a, i) {
+    var r = rng(31 + i * 17);
+    return { key: a[0], sea: a[1], sym: a[2], name: a[3], parent: a[4] || null, holders: 150 + Math.round(r() * 2400), whales: 3 + Math.round(r() * 10), dolphins: Math.round(r() * 5), fish: 20 + Math.round(r() * 120), mech: Math.round(r() * 24), d24: Math.round((r() - 0.45) * 160) / 10 };
+  }
+  // The 17 public tokens from baleen.fit/api/tokens on 3 Dec, in the order they were charted. OFFROUTER counts are real (Bay page, 1 h); the rest are samples.
+  // A fifth field puts the token inside the fjord of a related one. These links are samples for the mockup.
+  var TOKENS = [
+    ["offrouter", "robinhood", "OFFROUTER", "OffRouter"], ["stampd", "robinhood", "STAMPD", "Stampd"], ["hyena", "robinhood", "HYENA", "Huygena"],
+    ["bell", "robinhood", "BELL", "BELL POOLS"], ["gh0st", "robinhood", "GH0ST", "GH0ST"], ["tender", "robinhood", "TENDER", "Tender", "stampd"],
+    ["score", "robinhood", "SCORE", "TetraScore"], ["fem", "robinhood", "FEM", "Femeora", "stampd"], ["don", "robinhood", "DON", "DigitalDon", "bell"],
+    ["pacc", "solana", "PACC", "p/acc"], ["wrapped", "solana", "WRAPPED", "Trench Wrapped"],
+    ["fuel", "elysium", "FUEL", "Fuel"], ["elylock", "elysium", "ELYLOCK", "Elylock", "fuel"], ["privasium", "elysium", "PRIVASIUM", "Privasium"],
+    ["tape", "elysium", "TAPE", "TapeStocks"], ["lumi", "elysium", "LUMI", "Luminaries", "tape"], ["bell2", "elysium", "BELL", "Bellora"]
+  ].map(sample);
+  TOKENS[0].holders = 382; TOKENS[0].whales = 9; TOKENS[0].dolphins = 8; TOKENS[0].fish = 134; TOKENS[0].mech = 0;
+  var FAUNA = [
+    { img: "whale-body", name: "Whale", rule: "1% of supply or more", text: "Leads a row. Its school of fish entered at a price between this whale and the one above." },
+    { img: "dolphin", name: "Dolphin", rule: "once a whale, now below 1%", text: "A former whale that sold down. Watch where it swims next." },
+    { img: "fish", name: "Fish", rule: "0.1% to 1% of supply", text: "Swims in the school under the whale whose entry price it shares." },
+    { img: "mech-shark", name: "Machines", rule: "no buys on the pool", text: "Wallets that got tokens by transfer or from a contract: launch factories, lockers, airdrops." }
+  ];
+
+  function el(tag, attrs, parent) { var e = document.createElementNS(NS, tag); for (var k in attrs) e.setAttribute(k, attrs[k]); if (parent) parent.appendChild(e); return e; }
+  function isDark() { var t = document.documentElement.getAttribute("data-theme"); if (t) return t === "dark"; return !matchMedia("(prefers-color-scheme: light)").matches; }
+  function fig(name) { return "assets/img/bay/" + name + (isDark() ? "-dark" : "") + ".webp"; }
+  function tokenVar(n) { return getComputedStyle(document.documentElement).getPropertyValue(n).trim(); }
+  function f1(v) { return v.toFixed(1); }
+
+  // ---------- noise ----------
+  // Octaves are only ever added, never renormalised: zooming in adds finer wiggles while the large shape stays where it was.
+  function hash1(i, sd) { var h = Math.sin(i * 127.1 + sd * 311.7) * 43758.5453; return h - Math.floor(h); }
+  function noise1(x, sd) { var i = Math.floor(x), f = x - i, u = f * f * (3 - 2 * f), a = hash1(i, sd); return a + (hash1(i + 1, sd) - a) * u; }
+  function fbm1(x, sd, oct) { var s = 0, amp = 1, f = 1; for (var k = 0; k < oct; k++) { s += amp * (noise1(x * f, sd + k * 13.7) - 0.5) * 2; amp *= 0.55; f *= 2.03; } return s; }
+  function hash2(i, j, sd) { var h = Math.sin(i * 127.1 + j * 311.7 + sd * 74.7) * 43758.5453; return h - Math.floor(h); }
+  function noise2(x, y, sd) {
+    var i = Math.floor(x), j = Math.floor(y), fx = x - i, fy = y - j, ux = fx * fx * (3 - 2 * fx), uy = fy * fy * (3 - 2 * fy);
+    var a = hash2(i, j, sd), b = hash2(i + 1, j, sd), c = hash2(i, j + 1, sd), d = hash2(i + 1, j + 1, sd);
+    return a + (b - a) * ux + (c - a) * uy + (a - b - c + d) * ux * uy;
+  }
+  function fbmC(sd, t, oct) { var sum = 0, amp = 0.26, f = 1.1, cx = Math.cos(t), cy = Math.sin(t); for (var k = 0; k < oct; k++) { sum += amp * (noise2(cx * f + 17, cy * f + 31, sd + k) - 0.5) * 2; amp *= 0.56; f *= 2.05; } return sum; }
+
+  // ---------- the coast ----------
+  // Each sea is one coastline running east without end. It is cut into segments, one bay per segment, in the order tokens were charted.
+  // Segment i, its bay and its islands depend only on the sea's seed and i, so charting a new token only adds coast at the edge of the fog.
+  var AMP = 300, WL = 1700, DS = 3, ROUTE = 120, ZMIN = 0.12, ZMAX = 2.6, AHEAD = 7;
+  SEAS.forEach(function (s) { s.S = []; s.nodes = {}; s.top = []; s.byKey = {}; s.trail = []; s.spotted = {}; s.ver = 0; });
+  try {
+    var saved = JSON.parse(localStorage.getItem("baleen-coast1") || "null");
+    if (saved) SEAS.forEach(function (s) { var o = saved[s.key]; if (!o) return; s.trail = o.t || []; (o.sp || []).forEach(function (i) { s.spotted[i] = true; }); });
+  } catch (e) {}
+  function persist() { try { var o = {}; SEAS.forEach(function (s) { o[s.key] = { t: s.trail.slice(-300), sp: Object.keys(s.spotted).map(Number) }; }); localStorage.setItem("baleen-coast1", JSON.stringify(o)); } catch (e) {} }
+
+  function baseY(s, x, oct) { return AMP * fbm1(x / WL, s.seed * 3.1, oct); }
+  function seg(s, i) {
+    while (s.S.length <= i) {
+      var k = s.S.length, x0 = k ? s.S[k - 1].x1 : -300, w = k ? 480 + hash1(k, s.seed + 5) * 300 : 600;
+      s.S.push({ i: k, x0: x0, x1: x0 + w, mx: x0 + w * (0.42 + hash1(k, s.seed + 9) * 0.16) });
+    }
+    return s.S[i];
+  }
+  function segAt(s, x) { if (x < -300) return 0; var i = 0; while (seg(s, i).x1 < x) i++; return i; }
+  function mkNode(s, token, level, mouth, dir, w0, sd, kind) {
+    return { sea: s, token: token, level: level, mouth: mouth, dir: dir, w0: w0, sd: sd, kind: kind, children: [], fl: level ? 18 : 70, cl: [{ x: mouth.x, y: mouth.y, h: dir, lat: 0 }] };
+  }
+  function segNode(s, i) {
+    var n = s.nodes[i]; if (n) return n;
+    var g = seg(s, i), sd = s.seed * 1000 + i * 7.3;
+    n = mkNode(s, null, 0, { x: g.mx, y: baseY(s, g.mx, 3) }, -Math.PI / 2 + (i ? (hash1(2, sd) - 0.5) * 0.9 : 0), i === 0 ? 190 : 100 + hash1(1, sd) * 80, sd, i === 0 ? "harbour" : i <= s.top.length ? "bay" : "wild");
+    if (n.kind === "wild" && hash1(4, sd) > 0.64) n.w0 *= 0.7; // a natural fjord: narrow and long
+    n.i = i; s.nodes[i] = n; return n;
+  }
+  // a cape between two bays: land running out to sea, built with the same fractal banks as a bay
+  function cape(s, i) {
+    if (i < 1) return null;
+    var key = "c" + i; if (s.nodes[key] !== undefined) return s.nodes[key];
+    var g = seg(s, i), sd = s.seed * 991 + i * 5.9, n = null;
+    if (hash1(1, sd) < 0.72) { n = mkNode(s, null, 0, { x: g.x0, y: baseY(s, g.x0, 3) }, Math.PI / 2 + (hash1(2, sd) - 0.5) * 0.9, 90 + hash1(3, sd) * 90, sd, "cape"); n.fl = 60; }
+    s.nodes[key] = n; return n;
+  }
+  function routeY(s, x) {
+    var y = baseY(s, x, 4) + ROUTE, i = segAt(s, x);
+    for (var k = i; k <= i + 1; k++) { var c = cape(s, k); if (!c) continue; var tip = at(c, inletLen(c)), cx = (c.mouth.x + tip.x) / 2, need = tip.y + 55 - (baseY(s, cx, 4) + ROUTE); if (need > 0) y += need * Math.exp(-Math.pow((x - cx) / 190, 2)); }
+    return y;
+  }
+  function each(n, fn) { fn(n); n.children.forEach(function (c) { each(c, fn); }); }
+  function countDesc(n) { var k = -1; each(n, function () { k++; }); return k; }
+  function charted(s) { var out = []; for (var i = 1; i <= s.top.length; i++) each(segNode(s, i), function (n) { out.push(n); }); return out; }
+  function frontierX(s) { return seg(s, s.top.length).x1; }
+  function baseLen(n) {
+    var h = hash1(3, n.sd);
+    if (n.kind === "harbour") return 130;
+    if (n.kind === "cape") return 150 + h * 230;
+    if (n.level) return 170 + h * 80;
+    return hash1(4, n.sd) > 0.64 ? 330 + h * 160 : 130 + h * 170;
+  }
+  // a bay that holds related tokens becomes a fjord and runs deeper inland with each one: its mouth and the coast never move
+  function inletLen(n) { var k = n.children.length, b = baseLen(n); return k ? Math.max(b, n.level ? 170 + 130 * k : 240 + 170 * k) : b; }
+  function grow(n, t) {
+    var cl = n.cl, wob = n.level ? 0.2 : 0.24;
+    while ((cl.length - 1) * DS < t) {
+      var p = cl[cl.length - 1], tt = (cl.length - 1) * DS;
+      var h = n.dir + wob * fbm1(tt / 240, n.sd + 0.5, 3) - Math.max(-0.6, Math.min(0.6, p.lat / 200));
+      var nx = p.x + Math.cos(h) * DS, ny = p.y + Math.sin(h) * DS;
+      cl.push({ x: nx, y: ny, h: h, lat: (nx - n.mouth.x) * -Math.sin(n.dir) + (ny - n.mouth.y) * Math.cos(n.dir) });
+    }
+  }
+  function at(n, t) {
+    if (t <= 0) return { x: n.mouth.x + Math.cos(n.dir) * t, y: n.mouth.y + Math.sin(n.dir) * t, h: n.dir };
+    grow(n, t + DS); return n.cl[Math.min(n.cl.length - 1, Math.round(t / DS))];
+  }
+  function halfW(n, t, len) {
+    var w = n.w0 / 2;
+    if (n.kind === "cape") { if (t < 0) return w * 1.4; w *= (1 - 0.55 * t / len) * (t < 50 ? 1 + 0.4 * Math.pow(1 - t / 50, 2) : 1); var cc = n.w0 * 0.4; if (t > len - cc) w *= Math.sqrt(Math.max(0, 1 - Math.pow((t - (len - cc)) / cc, 2))); return w; }
+    if (t < 0) return w * 1.65 * (1 + 0.9 * (-t / n.fl));
+    // a funnel at the mouth, then the bay narrows towards its head
+    var fun = n.children.length ? 130 : len * 0.32;
+    w *= (n.children.length ? Math.max(0.6, Math.exp(-t / 1300)) : 1 - 0.45 * t / len) * (t < fun ? 1 + 0.65 * Math.pow(1 - t / fun, 2) : 1);
+    var cap = n.w0 * 0.6; if (t > len - cap) w *= Math.sqrt(Math.max(0, 1 - Math.pow((t - (len - cap)) / cap, 2)));
+    return w;
+  }
+  function inletPath(n, oct, stepK) {
+    var len = inletLen(n), L = [], R = [], t, c, hw, nx, ny, a, b;
+    grow(n, len + DS);
+    for (t = -n.fl; t <= len; t += DS * stepK) {
+      c = at(n, t); hw = halfW(n, t, len); nx = -Math.sin(c.h); ny = Math.cos(c.h);
+      a = hw * Math.max(0.35, 1 + 0.26 * fbm1(t / 120, n.sd + 3, oct)); b = hw * Math.max(0.35, 1 + 0.26 * fbm1(t / 120, n.sd + 7, oct));
+      L.push(f1(c.x + nx * a) + "," + f1(c.y + ny * a)); R.push(f1(c.x - nx * b) + "," + f1(c.y - ny * b));
+    }
+    c = at(n, len); L.push(f1(c.x) + "," + f1(c.y));
+    return "M" + L.concat(R.reverse()).join("L") + "Z";
+  }
+  function addChild(n, token) {
+    var k = n.children.length, lv = n.level, tk = (lv ? 95 : 150) + k * (lv ? 130 : 170), side = k % 2 ? 1 : -1;
+    var c = at(n, tk), hw = n.w0 / 2 * Math.max(0.6, Math.exp(-tk / 1300)) * 0.95;
+    var m = { x: c.x - Math.sin(c.h) * hw * side, y: c.y + Math.cos(c.h) * hw * side };
+    var ch = mkNode(n.sea, token, lv + 1, m, c.h + side * 1.3, Math.max(60, n.w0 * 0.55), n.sd * 1.37 + k * 31.1, "bay");
+    ch.parent = n; n.children.push(ch); return ch;
+  }
+  function islands(s, i) {
+    var g = seg(s, i), out = [], sd = s.seed * 77 + i * 13.1, n = (hash1(1, sd) > 0.45 ? 1 : 0) + (hash1(2, sd) > 0.8 ? 1 : 0);
+    for (var k = 0; k < n; k++) {
+      var x = g.x0 + (g.x1 - g.x0) * (0.1 + 0.8 * hash1(3 + k, sd)); if (Math.abs(x - g.mx) < 130) x += x < g.mx ? -130 : 130;
+      out.push({ x: x, y: baseY(s, x, 3) + 200 + hash1(5 + k, sd) * 260, r: 16 + hash1(7 + k, sd) * 42, sd: sd + k * 5 });
+    }
+    return out;
+  }
+  function islePath(o, oct) { var p = []; for (var t = 0; t < Math.PI * 2; t += 0.04) { var q = o.r * (1 + fbmC(o.sd, t, oct) * 1.4); p.push(f1(o.x + Math.cos(t) * q) + "," + f1(o.y + Math.sin(t) * q * 0.8)); } return "M" + p.join("L") + "Z"; }
+
+  // ---------- drawing: only the stretch of coast around the view, at the detail the zoom asks for ----------
+  var ex = document.getElementById("ex"), world = document.getElementById("world"), world2 = document.getElementById("world2");
+  var geo = document.getElementById("geo"), cre = document.getElementById("creatures"), marks = document.getElementById("marks");
+  var card = document.getElementById("card"), sel = null, act = SEAS[0], z = 0.4, tx = 0, ty = 0, R = null, moved = false;
+  function octFor(zz) { return Math.max(4, Math.min(10, Math.round(6 + Math.log2(zz / 0.3)))); }
+  function lodFor(zz) { return zz < 0.28 ? "far" : zz < 0.75 ? "mid" : "near"; }
+  function render(x0, x1) {
+    var s = act, oct = octFor(z), lod = lodFor(z), stepB = Math.max(1.2, 2.4 / z), stepK = Math.max(1, Math.round(1.8 / z / DS)), sc = Math.max(1, 0.7 / z);
+    var y0 = -2600, y1 = 2400, x, i;
+    geo.innerHTML = "";
+    geo.setAttribute("width", x1 - x0); geo.setAttribute("height", y1 - y0); geo.setAttribute("viewBox", [x0, y0, x1 - x0, y1 - y0].join(" "));
+    geo.style.left = x0 + "px"; geo.style.top = y0 + "px";
+    var defs = el("defs", {}, geo);
+    var pat = el("pattern", { id: "dots", width: 12, height: 12, patternUnits: "userSpaceOnUse", patternTransform: "scale(" + sc + ")" }, defs);
+    el("circle", { cx: 2, cy: 2, r: 1.2, class: "landdot" }, pat);
+    var wp = el("pattern", { id: "waves", width: 40, height: 18, patternUnits: "userSpaceOnUse", patternTransform: "scale(" + sc + ")" }, defs);
+    el("path", { d: "M0 9 q10 -4 20 0 t20 0", class: "wave" }, wp);
+    var gr = el("linearGradient", { id: "waterGrad", gradientUnits: "userSpaceOnUse", x1: 0, y1: -500, x2: 0, y2: 1500 }, defs);
+    el("stop", { offset: "0%", style: "stop-color:var(--water-hi)" }, gr);
+    el("stop", { offset: "100%", style: "stop-color:var(--water-lo)" }, gr);
+    el("rect", { x: x0, y: y0, width: x1 - x0, height: y1 - y0, class: "landfill" }, geo);
+    el("rect", { x: x0, y: y0, width: x1 - x0, height: y1 - y0, fill: "url(#dots)" }, geo);
+    var pts = [];
+    for (x = x0 - 40; x <= x1 + 40; x += stepB) pts.push(f1(x) + "," + f1(baseY(s, x, oct)));
+    var shapes = ["M" + pts.join("L") + "L" + (x1 + 40) + "," + y1 + "L" + (x0 - 40) + "," + y1 + "Z"], nodes = [];
+    var i0 = segAt(s, x0 - 700), i1 = segAt(s, x1 + 700);
+    for (i = i0; i <= i1; i++) each(segNode(s, i), function (n) { nodes.push(n); shapes.push(inletPath(n, Math.min(oct, 8), stepK)); });
+    // water shapes overlap: stroke them all first, then fill them all, so only the outer shore of the union shows a line
+    var gs = el("g", { class: "shore " + s.cls }, geo), gw = el("g", { class: "wet" }, geo), gv = el("g", { class: "waves" }, geo);
+    shapes.forEach(function (d) { el("path", { d: d }, gs); el("path", { d: d }, gw); el("path", { d: d }, gv); });
+    var gc = el("g", { class: s.cls }, geo);
+    [110, 250, 420, 640].forEach(function (dd, k) { var p = []; for (x = x0 - 40; x <= x1 + 40; x += stepB * 3) p.push(f1(x) + "," + f1(baseY(s, x, k > 1 ? 3 : 4) + dd)); el("path", { d: "M" + p.join("L"), class: "contour" }, gc); });
+    var clip = el("clipPath", { id: "wetclip" }, defs); shapes.forEach(function (d) { el("path", { d: d }, clip); });
+    var gk = el("g", { class: "shore " + s.cls, "clip-path": "url(#wetclip)" }, geo), gl = el("g", {}, geo);
+    for (i = i0; i <= i1 + 1; i++) { var cp = cape(s, i); if (!cp) continue; var cd = inletPath(cp, Math.min(oct, 8), stepK); el("path", { d: cd }, gk); el("path", { d: cd, class: "landfill" }, gl); el("path", { d: cd, fill: "url(#dots)" }, gl); }
+    var gi = el("g", { class: s.cls }, geo);
+    for (i = i0; i <= i1; i++) islands(s, i).forEach(function (o) { var d = islePath(o, Math.min(oct, 8)); el("path", { d: d, class: "landfill" }, gi); el("path", { d: d, fill: "url(#dots)" }, gi); el("path", { d: d, class: "isle-edge" }, gi); });
+    // the ship's route from the home port to the newest bay
+    var ha = segNode(s, 0).mouth.x, fr = segNode(s, s.top.length).mouth.x, fresh = s.fresh && s.fresh.routeFrom != null ? s.fresh.routeFrom : null;
+    function leg(a, b, cls) {
+      a = Math.max(a, x0 - 40); b = Math.min(b, x1 + 40); if (b <= a) return;
+      var p = []; for (var xx = a; xx < b; xx += stepB * 2) p.push(f1(xx) + "," + f1(routeY(s, xx))); p.push(f1(b) + "," + f1(routeY(s, b)));
+      el("path", { d: "M" + p.join("L"), class: cls }, geo);
+    }
+    if (fresh != null && fresh < fr) { leg(ha, fresh, "route"); leg(fresh, fr, "route fresh"); } else leg(ha, fr, "route");
+    cre.innerHTML = ""; marks.innerHTML = "";
+    nodes.forEach(function (n) { placeMarks(n); if (lod !== "far" && n.token) placeCreatures(n); });
+    var fx = frontierX(s);
+    if (fx > x0 && fx < x1) {
+      var e = document.createElement("div"); e.className = "mk edge"; e.style.left = fx + "px"; e.style.top = routeY(s, fx) + "px"; e.style.setProperty("--c", "var(--accent)");
+      e.innerHTML = '<span class="pin"></span><span class="lb">Edge of the chart<small>next token charts bay ' + (s.top.length + 1) + "</small></span>"; marks.appendChild(e);
+    }
+    var lx = (-350 + fx) / 2, lb = document.createElement("div"); lb.className = "sealbl"; lb.style.left = lx + "px"; lb.style.top = (baseY(s, lx, 3) + 520) + "px";
+    lb.innerHTML = "<b>" + s.name + " Sea</b><span>" + charted(s).length + " bays charted · the coast runs on past the fog</span>"; marks.appendChild(lb);
+    R = { x0: x0, x1: x1, oct: oct, lod: lod, sea: s, ver: s.ver };
+  }
+  function mk(cls, x, y, html, label, onclick) {
+    var b = document.createElement("button"); b.type = "button"; b.className = "mk " + cls; b.style.left = x + "px"; b.style.top = y + "px";
+    b.style.setProperty("--c", "var(" + act.cssVar + ")"); b.innerHTML = html; if (label) b.setAttribute("aria-label", label);
+    b.addEventListener("click", function (e) { if (moved) { e.preventDefault(); return; } onclick(); });
+    marks.appendChild(b); return b;
+  }
+  function placeMarks(n) {
+    var s = n.sea, len = inletLen(n);
+    if (n.kind === "harbour") { var h = at(n, len * 0.45), d = document.createElement("div"); d.className = "mk port"; d.style.left = h.x + "px"; d.style.top = h.y + "px"; d.style.setProperty("--c", "var(" + s.cssVar + ")"); d.innerHTML = '<span class="pin"></span><span class="lb">Home port<small>' + s.name + " Sea</small></span>"; marks.appendChild(d); return; }
+    if (n.token) {
+      var t = n.token, p = n.level ? at(n, len * 0.8) : { x: n.mouth.x, y: n.mouth.y + 56 }, k = countDesc(n);
+      n.mk = mk((n.level ? "lvl1" : "lvl0") + (t.isNew ? " new" : "") + (sel === n ? " sel" : ""), p.x, p.y,
+        '<span class="pin"></span><span class="lb">' + t.sym + "<small>" + t.name + "</small>" + (k ? "<em>fjord · " + k + " related</em>" : "") + "</span>",
+        t.sym + " bay in the " + s.name + " Sea", function () { open(n); });
+      return;
+    }
+    if (n.kind === "wild" && s.spotted[n.i]) {
+      var q = at(n, len * 0.4);
+      n.mk = mk("unk spotted" + (sel === n ? " sel" : ""), q.x, q.y, '<span class="pin"></span><span class="lb">Uncharted bay</span>', "Uncharted bay " + n.i + " in the " + s.name + " Sea", function () { open(n); });
+    }
+  }
+  function addCr(name, x, y, w, opts) {
+    var im = document.createElement("img"); im.alt = ""; im.className = "cr" + (opts.flip ? " flip" : "") + (opts.bob ? " bob" : "");
+    im.style.left = (x - w / 2) + "px"; im.style.top = (y - w * 0.25) + "px"; im.style.width = w + "px";
+    im.style.setProperty("--d", (6 + Math.random() * 6).toFixed(1) + "s"); im.style.setProperty("--dl", (-Math.random() * 6).toFixed(1) + "s");
+    im.style.setProperty("--sx", (opts.sx || 14) + "px"); im.style.setProperty("--sy", (opts.sy || 4) + "px");
+    im.dataset.f = name; im.src = fig(name); cre.appendChild(im);
+  }
+  function placeCreatures(n) {
+    var t = n.token, len = inletLen(n), sc = n.level ? 0.62 : 1, r = rng(Math.floor(n.sd * 10) % 100000 + 7);
+    var flip = Math.cos(at(n, len * 0.5).h + Math.PI) < 0;
+    var nW = Math.min(n.level ? 1 : 3, Math.ceil(t.whales / 4));
+    for (var i = 0; i < nW; i++) { var c = at(n, len * (0.62 - i * 0.18)), o = i % 2 ? 10 : -10; addCr("whale-body", c.x - Math.sin(c.h) * o, c.y + Math.cos(c.h) * o, (82 - i * 10) * sc, { flip: flip, sx: 10 }); }
+    if (t.dolphins) { var d = at(n, len * 0.15); addCr("dolphin", d.x, d.y, 48 * sc, { flip: !flip, sx: 14 }); }
+    var nF = Math.min(6, 3 + Math.round(t.fish / 40)), fb = at(n, n.level ? 4 : -8);
+    for (var j = 0; j < nF; j++) addCr("fish", fb.x + ((j % 3) * 18 - 18) * sc + r() * 5, fb.y + Math.floor(j / 3) * 13 * sc - 6 + r() * 4, 22 * sc, { flip: flip, sx: 8, sy: 3 });
+    if (t.mech && !n.level) {
+      var m = { x: n.mouth.x + 100, y: n.mouth.y + 74 };
+      addCr(t.mech > 10 ? "mech-shark" : "mech-barracuda", m.x, m.y, 60, { flip: !flip, sx: 22, sy: 2 });
+      if (t.mech > 15) addCr("mech-drone", m.x + 50, m.y - 30, 38, { bob: true, sy: 5 });
+    }
+  }
+
+  // ---------- fog: drawn in screen space each frame, so the chart can run on forever ----------
+  var fog = document.getElementById("fog"), fctx = fog.getContext("2d"), FQ = 0.5, fogTex = null, fogQueued = false;
+  function fogTexture() {
+    var c = document.createElement("canvas"), W = 640, H = 420, g = c.getContext("2d"), r = rng(5); c.width = W; c.height = H;
+    g.fillStyle = tokenVar("--fog-hi"); g.globalAlpha = 0.2;
+    for (var k = 0; k < 26; k++) { var x = r() * W, y = r() * H, a = 40 + r() * 90, b = 14 + r() * 30; for (var ox = -W; ox <= W; ox += W) for (var oy = -H; oy <= H; oy += H) { g.beginPath(); g.ellipse(x + ox, y + oy, a, b, 0, 0, 7); g.fill(); } }
+    return c;
+  }
+  function revealPts(s) {
+    var key = s.ver + ":" + (s.fresh ? s.fresh.t0 : 0);
+    if (s.rp && s.rp.key === key) return s.rp.pts;
+    var pts = [], fx = frontierX(s), rf = s.fresh && s.fresh.routeFrom != null ? s.fresh.routeFrom : Infinity, fn = s.fresh ? s.fresh.nodes : [];
+    for (var x = -460; x <= fx + 60; x += 110) pts.push({ x: x, y: routeY(s, x) - 40, r: 340, fresh: x > rf ? 700 * (x - rf) / Math.max(1, fx - rf) : -1 });
+    var hp = segNode(s, 0); pts.push({ x: hp.mouth.x, y: hp.mouth.y - 60, r: 300, fresh: -1 });
+    charted(s).forEach(function (n) { var len = inletLen(n), fr = fn.indexOf(n) >= 0 ? 600 : -1; for (var t = 0; t <= len + 60; t += 90) { var c = at(n, Math.min(t, len)); pts.push({ x: c.x, y: c.y, r: n.level ? 180 : 230, fresh: fr }); } });
+    s.rp = { key: key, pts: pts }; return pts;
+  }
+  function drawFog() {
+    fogQueued = false;
+    var cw = Math.round(ex.clientWidth * FQ), ch = Math.round(ex.clientHeight * FQ);
+    if (fog.width !== cw || fog.height !== ch) { fog.width = cw; fog.height = ch; }
+    fctx.globalCompositeOperation = "source-over"; fctx.globalAlpha = 1;
+    fctx.fillStyle = tokenVar("--fog"); fctx.fillRect(0, 0, cw, ch);
+    if (!fogTex) fogTex = fogTexture();
+    var pat = fctx.createPattern(fogTex, "repeat"); if (pat.setTransform) pat.setTransform(new DOMMatrix([z * FQ, 0, 0, z * FQ, tx * FQ, ty * FQ]));
+    fctx.fillStyle = pat; fctx.fillRect(0, 0, cw, ch);
+    fctx.globalCompositeOperation = "destination-out";
+    var s = act, now = performance.now(), fr = s.fresh, busy = false;
+    function hole(x, y, r, a) {
+      var sx = (tx + x * z) * FQ, sy = (ty + y * z) * FQ, rr = r * z * FQ;
+      if (rr < 0.5 || sx < -rr || sy < -rr || sx > cw + rr || sy > ch + rr) return;
+      var g = fctx.createRadialGradient(sx, sy, 0, sx, sy, rr); g.addColorStop(0, "rgba(0,0,0," + a + ")"); g.addColorStop(0.6, "rgba(0,0,0," + a * 0.75 + ")"); g.addColorStop(1, "rgba(0,0,0,0)");
+      fctx.fillStyle = g; fctx.beginPath(); fctx.arc(sx, sy, rr, 0, 7); fctx.fill();
+    }
+    revealPts(s).forEach(function (q) {
+      var k = 1;
+      if (fr && q.fresh >= 0) { var p = Math.min(1, Math.max(0, (now - fr.t0 - q.fresh) / 900)); k = 1 - Math.pow(1 - p, 3); if (p < 1) busy = true; }
+      if (k > 0.01) hole(q.x, q.y, q.r * k, 1);
+    });
+    s.trail.forEach(function (q) { hole(q[0], q[1], 230, 0.85); });
+    if (busy) queueFog();
+  }
+  function queueFog() { if (!fogQueued) { fogQueued = true; requestAnimationFrame(drawFog); } }
+  var lastScout = null;
+  function scout(x, y) {
+    if (lastScout && Math.hypot(x - lastScout[0], y - lastScout[1]) < 120) return;
+    var s = act; lastScout = [x, y]; s.trail.push([Math.round(x), Math.round(y)]); if (s.trail.length > 300) s.trail.shift();
+    for (var i = s.top.length + 1; i <= s.top.length + AHEAD; i++) {
+      if (s.spotted[i]) continue; var n = segNode(s, i), q = at(n, inletLen(n) * 0.4);
+      if (Math.hypot(q.x - x, q.y - y) < 260) { s.spotted[i] = true; s.ver++; }
+    }
+    persist(); updStat(); apply();
+  }
+
+  // ---------- view ----------
+  var reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  function deepest(s) { if (s.dp && s.dp.ver === s.ver) return s.dp.y; var y = -620; charted(s).forEach(function (n) { y = Math.min(y, at(n, inletLen(n)).y); }); s.dp = { ver: s.ver, y: y }; return y; }
+  function bounds() { var s = act; return { x0: -700, x1: seg(s, s.top.length + AHEAD).x1, y0: deepest(s) - 160, y1: 760 }; }
+  function viewCenter() { return { x: (ex.clientWidth / 2 - tx) / z, y: (ex.clientHeight / 2 - ty) / z }; }
+  function setCenter(x, y) { tx = ex.clientWidth / 2 - x * z; ty = ex.clientHeight / 2 - y * z; }
+  function clamp() {
+    z = Math.min(ZMAX, Math.max(ZMIN, z));
+    var b = bounds(), c = viewCenter();
+    setCenter(Math.min(b.x1, Math.max(b.x0, c.x)), Math.min(b.y1, Math.max(b.y0, c.y)));
+  }
+  function apply(extra) {
+    clamp();
+    var tr = "translate(" + tx + "px," + ty + "px) scale(" + z + ")"; world.style.transform = tr; world2.style.transform = tr; world2.style.setProperty("--k", (1 / z).toFixed(4));
+    var lod = lodFor(z); ex.classList.toggle("lod-far", lod === "far"); ex.classList.toggle("lod-near", lod === "near");
+    var vx0 = -tx / z, vx1 = (ex.clientWidth - tx) / z, span = vx1 - vx0;
+    if (extra) { vx0 = Math.min(vx0, extra[0]); vx1 = Math.max(vx1, extra[1]); }
+    if (!R || R.sea !== act || R.ver !== act.ver || R.oct !== octFor(z) || R.lod !== lod || vx0 < R.x0 || vx1 > R.x1) render(vx0 - span, vx1 + span);
+    queueFog(); drawMini();
+  }
+  function flyTo(x, y, nz, ms) {
+    nz = Math.min(ZMAX, Math.max(ZMIN, nz || z));
+    var c0 = viewCenter(), z0 = z, t0 = performance.now(), w = ex.clientWidth / Math.min(z0, nz), ext = [Math.min(c0.x, x) - w, Math.max(c0.x, x) + w];
+    ms = reduce ? 0 : ms || 700;
+    function step(now) {
+      var p = ms ? Math.min(1, Math.max(0, (now - t0) / ms)) : 1, e = 1 - Math.pow(1 - p, 3);
+      z = z0 + (nz - z0) * e; setCenter(c0.x + (x - c0.x) * e, c0.y + (y - c0.y) * e); apply(ext);
+      if (p < 1) requestAnimationFrame(step); else scout(x, y);
+    }
+    requestAnimationFrame(step);
+  }
+  function zoomAt(f, sx, sy) { var wx = (sx - tx) / z, wy = (sy - ty) / z; z = Math.min(ZMAX, Math.max(ZMIN, z * f)); tx = sx - wx * z; ty = sy - wy * z; apply(); }
+  var drag = null, ptrs = {};
+  ex.addEventListener("pointerdown", function (e) {
+    if (e.target.closest(".card, .hud")) return;
+    ptrs[e.pointerId] = { x: e.clientX, y: e.clientY }; var ids = Object.keys(ptrs);
+    if (ids.length === 1) { drag = { x: e.clientX, y: e.clientY, tx: tx, ty: ty }; moved = false; }
+    else if (ids.length === 2) { var a = ptrs[ids[0]], b = ptrs[ids[1]]; drag = { pinch: Math.hypot(a.x - b.x, a.y - b.y) || 1, z: z }; moved = true; }
+  });
+  window.addEventListener("pointermove", function (e) {
+    if (!drag || !ptrs[e.pointerId]) return; ptrs[e.pointerId] = { x: e.clientX, y: e.clientY };
+    if (drag.pinch) { var ids = Object.keys(ptrs); if (ids.length < 2) return; var a = ptrs[ids[0]], b = ptrs[ids[1]], r = ex.getBoundingClientRect(); zoomAt(drag.z * Math.hypot(a.x - b.x, a.y - b.y) / drag.pinch / z, (a.x + b.x) / 2 - r.left, (a.y + b.y) / 2 - r.top); return; }
+    var dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+    if (!moved && Math.abs(dx) + Math.abs(dy) > 5) { moved = true; ex.classList.add("dragging"); document.getElementById("hint").hidden = true; }
+    if (moved) { tx = drag.tx + dx; ty = drag.ty + dy; apply(); var c = viewCenter(); scout(c.x, c.y); }
+  });
+  function up(e) { delete ptrs[e.pointerId]; if (!Object.keys(ptrs).length) { drag = null; ex.classList.remove("dragging"); setTimeout(function () { moved = false; }, 0); } else if (drag && drag.pinch) drag = null; }
+  window.addEventListener("pointerup", up); window.addEventListener("pointercancel", up);
+  ex.addEventListener("wheel", function (e) { if (!e.ctrlKey && !e.metaKey) return; e.preventDefault(); var r = ex.getBoundingClientRect(); zoomAt(Math.exp(-e.deltaY * 0.0025), e.clientX - r.left, e.clientY - r.top); }, { passive: false });
+  ex.addEventListener("dblclick", function (e) { if (e.target.closest(".card, .hud, .mk")) return; var r = ex.getBoundingClientRect(); flyTo((e.clientX - r.left - tx) / z, (e.clientY - r.top - ty) / z, z * 1.8, 450); });
+  ex.addEventListener("keydown", function (e) {
+    if (e.target !== ex) return;
+    if (e.key === "+" || e.key === "=") { e.preventDefault(); zoomAt(1.25, ex.clientWidth / 2, ex.clientHeight / 2); return; }
+    if (e.key === "-") { e.preventDefault(); zoomAt(0.8, ex.clientWidth / 2, ex.clientHeight / 2); return; }
+    var k = { ArrowLeft: [1, 0], ArrowRight: [-1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1] }[e.key]; if (!k) return;
+    e.preventDefault(); tx += k[0] * 120; ty += k[1] * 120; apply(); var c = viewCenter(); scout(c.x, c.y);
+  });
+  document.getElementById("zin").onclick = function () { var c = viewCenter(); flyTo(c.x, c.y, z * 1.5, 300); };
+  document.getElementById("zout").onclick = function () { var c = viewCenter(); flyTo(c.x, c.y, z / 1.5, 300); };
+
+  // ---------- HUD ----------
+  var chips = document.getElementById("seaChips");
+  SEAS.forEach(function (s) { var b = document.createElement("button"); b.type = "button"; b.className = "chip"; b.style.setProperty("--c", "var(" + s.cssVar + ")"); b.setAttribute("data-k", s.key); b.setAttribute("aria-pressed", "false"); b.innerHTML = "<i></i>" + s.name; b.onclick = function () { selectSea(s); }; chips.appendChild(b); });
+  var st = document.createElement("div"); st.className = "chip stat"; chips.appendChild(st);
+  var addB = document.createElement("button"); addB.type = "button"; addB.className = "chip add"; addB.textContent = "+ Chart a new token"; addB.onclick = function () { addNew(1); }; chips.appendChild(addB);
+  var add10 = document.createElement("button"); add10.type = "button"; add10.className = "chip add"; add10.textContent = "+10"; add10.setAttribute("aria-label", "Chart ten new tokens"); add10.onclick = function () { addNew(10); }; chips.appendChild(add10);
+  function updStat() {
+    var s = act, all = charted(s), fj = all.filter(function (n) { return n.children.length; }).length, sp = 0;
+    for (var k in s.spotted) if (+k > s.top.length) sp++;
+    st.innerHTML = "<span><b>" + all.length + "</b> bays charted · " + fj + " fjord" + (fj === 1 ? "" : "s") + (sp ? " · " + sp + " spotted past the edge" : "") + "</span>";
+  }
+  var mini = document.getElementById("mini"), mctx = mini.getContext("2d"), miniCache = null;
+  function miniBox() { var b = bounds(); return { X0: b.x0, X1: b.x1, Y0: -900, Y1: 700 }; }
+  function drawMini() {
+    var s = act, W = mini.width, H = mini.height, m = miniBox(), sx = W / (m.X1 - m.X0), sy = H / (m.Y1 - m.Y0), key = s.key + ":" + s.ver + ":" + isDark(), i, x;
+    if (!miniCache || miniCache.key !== key) {
+      var c = document.createElement("canvas"); c.width = W; c.height = H; var g = c.getContext("2d");
+      g.fillStyle = tokenVar("--land"); g.fillRect(0, 0, W, H);
+      g.beginPath(); for (i = 0; i <= W; i += 2) { x = m.X0 + i / sx; g.lineTo(i, (baseY(s, x, 3) - m.Y0) * sy); } g.lineTo(W, H); g.lineTo(0, H); g.closePath(); g.fillStyle = tokenVar("--water-lo"); g.fill();
+      g.beginPath(); for (i = 0; i <= W; i += 2) { x = m.X0 + i / sx; g.lineTo(i, (baseY(s, x, 3) - m.Y0) * sy); } g.strokeStyle = tokenVar(s.cssVar); g.lineWidth = 2; g.stroke();
+      charted(s).forEach(function (n) { var p = n.level ? at(n, inletLen(n)) : n.mouth; g.fillStyle = tokenVar(s.cssVar); g.beginPath(); g.arc((p.x - m.X0) * sx, (p.y - m.Y0) * sy, n.level ? 2.5 : 4.5, 0, 7); g.fill(); });
+      var fx = (frontierX(s) - m.X0) * sx; g.fillStyle = tokenVar("--fog"); g.globalAlpha = 0.85; g.fillRect(fx, 0, W - fx, H); g.globalAlpha = 1;
+      g.strokeStyle = tokenVar("--accent"); g.lineWidth = 2; g.setLineDash([4, 4]); g.beginPath(); g.moveTo(fx, 0); g.lineTo(fx, H); g.stroke();
+      miniCache = { key: key, c: c };
+    }
+    mctx.clearRect(0, 0, W, H); mctx.drawImage(miniCache.c, 0, 0);
+    mctx.strokeStyle = tokenVar("--fg"); mctx.lineWidth = 2;
+    mctx.strokeRect((-tx / z - m.X0) * sx, (-ty / z - m.Y0) * sy, Math.max(4, ex.clientWidth / z * sx), Math.max(4, ex.clientHeight / z * sy));
+  }
+  mini.addEventListener("click", function (e) { var r = mini.getBoundingClientRect(), m = miniBox(); flyTo(m.X0 + (e.clientX - r.left) / r.width * (m.X1 - m.X0), m.Y0 + (e.clientY - r.top) / r.height * (m.Y1 - m.Y0), z, 600); });
+
+  // ---------- card ----------
+  function open(n) {
+    if (sel && sel.mk) sel.mk.classList.remove("sel"); sel = n; if (n.mk) n.mk.classList.add("sel");
+    var s = n.sea, t = n.token, h = '<button type="button" class="x" aria-label="Close">×</button>';
+    if (t) {
+      var k = countDesc(n), where = n.level ? "inside the " + n.parent.token.sym + " fjord" : "bay " + n.i + " on the " + s.name + " coast";
+      h += '<div class="t">' + t.sym + (t.isNew ? ' <span class="newtag">new</span>' : "") + '</div><div class="s">' + t.name + " · " + where + "</div>" +
+        '<div class="who">' + [["whale-body", t.whales], ["dolphin", t.dolphins], ["fish", t.fish], ["mech-shark", t.mech]].map(function (p) { return '<figure><img alt="" data-f="' + p[0] + '" src="' + fig(p[0]) + '">' + p[1] + "</figure>"; }).join("") + "</div>" +
+        '<div class="kv"><span>Holders</span><span>' + nf.format(t.holders) + '</span><span>24h</span><span class="' + (t.d24 >= 0 ? "up" : "down") + '">' + (t.d24 >= 0 ? "+" : "−") + Math.abs(t.d24).toFixed(1) + "%</span></div>" +
+        (k ? "<p>A fjord: " + k + " related token" + (k > 1 ? "s" : "") + " opened as smaller bays inside it.</p>" : "") +
+        '<a class="btn primary" href="#bayview" data-open="' + t.key + '">Enter the bay</a><button type="button" class="btn" data-related="1">Chart a related token here</button>';
+    } else {
+      var ahead = n.i - s.top.length;
+      h += '<div class="t">Uncharted bay</div><div class="s">' + s.name + " coast · bay " + n.i + "</div>" +
+        "<p>Bays are charted in order along the coast. This one opens after " + ahead + " more new token" + (ahead > 1 ? "s" : "") + ".</p>" +
+        '<a class="btn primary" href="#access">Chart a token</a>';
+    }
+    card.innerHTML = h; card.hidden = false;
+    card.querySelector(".x").onclick = function () { card.hidden = true; if (n.mk) { n.mk.classList.remove("sel"); n.mk.focus(); } sel = null; };
+    var rb = card.querySelector("[data-related]"); if (rb) rb.onclick = function () { addRelated(n); };
+  }
+
+  // ---------- charting ----------
+  var SYL = ["ka", "ro", "mi", "zu", "fel", "tor", "vy", "nax", "lo", "quin", "shi", "bel", "dra", "pum", "or", "tek", "sa", "lun"], demoR = rng(777), demoN = 0;
+  function pick() { return SYL[Math.floor(demoR() * SYL.length)]; }
+  function fakeToken(s, parent) {
+    var nm = pick() + pick() + (demoR() > 0.5 ? pick() : ""); nm = nm.charAt(0).toUpperCase() + nm.slice(1); demoN++;
+    var t = sample(["demo" + demoN, s.key, nm.toUpperCase().slice(0, 4 + Math.floor(demoR() * 3)), nm, parent || null], 200 + demoN);
+    t.isNew = true; TOKENS.push(t); return t;
+  }
+  function chartTop(s, t) { s.top.push(t); var n = segNode(s, s.top.length); n.kind = "bay"; n.token = t; s.byKey[t.key] = n; delete s.spotted[n.i]; s.ver++; return n; }
+  function chartChild(p, t) { var n = addChild(p, t); p.sea.byKey[t.key] = n; p.sea.ver++; return n; }
+  function addNew(count) {
+    var s = act, from = segNode(s, s.top.length).mouth.x, nodes = [], n;
+    for (var k = 0; k < count; k++) { n = chartTop(s, fakeToken(s)); nodes.push(n); }
+    s.fresh = { t0: performance.now() + 300, routeFrom: from, nodes: nodes }; card.hidden = true; sel = null;
+    renderBook(); updStat();
+    var a = nodes[0].mouth.x, b = n.mouth.x;
+    flyTo((a + b) / 2, n.mouth.y - 40, count > 1 ? Math.min(0.5, ex.clientWidth * 0.85 / (b - a + 900)) : Math.max(z, 0.55), 900);
+  }
+  function addRelated(p) {
+    var s = p.sea, n = chartChild(p, fakeToken(s, p.token.key));
+    s.fresh = { t0: performance.now() + 300, routeFrom: null, nodes: [n] }; card.hidden = true; sel = null;
+    renderBook(); updStat();
+    var q = at(n, inletLen(n) * 0.6); flyTo(q.x, q.y, Math.max(z, 0.9), 800);
+  }
+  function selectSea(s) {
+    act = s; R = null; sel = null; lastScout = null; miniCache = null; card.hidden = true;
+    chips.querySelectorAll("button[data-k]").forEach(function (b) { b.setAttribute("aria-pressed", String(b.getAttribute("data-k") === s.key)); });
+    var fx = frontierX(s);
+    z = Math.max(0.22, Math.min(0.5, ex.clientWidth * 0.95 / (fx + 500)));
+    setCenter((-350 + fx) / 2, -60); apply(); updStat();
+  }
+
+  // bay view: OFFROUTER figures read from baleen.fit on 3 Dec (Bay, 1 h period; Positions); other bays reuse them in this mockup
+  var LADDER = [
+    [322.79, 70, 9.79, 51.7, 1, 14], [315.45, 66, 3.82, 20.2, 0, 3], [283.01, 49, 3.22, 17, 0, 5], [261.84, 38, 5.84, 30.8, 0, 7], [226.58, 20, 15.08, 79.5, 1, 8],
+    "market", [182.63, -3.7, 3.59, 19, 0, 2], [144.45, -24, 8.39, 44.2, 1, 10], [117.02, -38, 2.58, 13.6, 0, 4], [100.62, -47, 2.35, 12.4, 0, 1], [77.07, -59, 5.02, 26.5, 0, 2],
+    "median", [43.34, -77, 10.28, 54.2, 0, 12], [31.7, -83, 8.71, 45.9, 0, 9]
+  ];
+  var bv = document.getElementById("bayview"), bvToken = null;
+  function money(k) { return "$" + k.toFixed(2) + " K"; }
+  function renderBay(t, c) {
+    var sea = c.sea;
+    bv.style.setProperty("--c", "var(" + sea.cssVar + ")");
+    document.getElementById("bvCrumb").innerHTML = '<a href="#chart" data-back="1">The chart</a> › <span class="sw"></span><a href="#chart" data-back="1">' + sea.name + " Sea</a> › <span>" + t.sym + "</span>";
+    document.getElementById("bvTitle").textContent = "Bay " + t.sym;
+    document.getElementById("bvAddr").textContent = t.name;
+    document.getElementById("bvPeriod").innerHTML = ["15 min", "1 h", "3 h", "24 h", "3 d", "14 d"].map(function (p) { return '<button type="button" aria-pressed="' + (p === "1 h") + '">' + p + "</button>"; }).join("");
+    document.getElementById("bvTiles").innerHTML =
+      '<div class="tile"><div class="k">Market cap now</div><div class="v">$189.56 K</div><div class="s">whale median $77.07 K</div></div>' +
+      '<div class="tile"><div class="k">Wallets with balance</div><div class="v">338 → 331</div><div class="s">over the last hour</div></div>' +
+      [["whale-body", 9, "whales"], ["dolphin", 8, "dolphins"], ["mech-shark", 0, "machines"], ["fish", 134, "fish"]].map(function (q) { return '<div class="tile cnt"><img alt="" data-f="' + q[0] + '" src="' + fig(q[0]) + '"><div><div class="v">' + q[1] + '</div><div class="s">' + q[2] + "</div></div></div>"; }).join("");
+    var h = '<div class="lrow" style="border-top:0"><span class="s eyebrow">Entry, cap</span><span class="s eyebrow">In row</span><span class="s eyebrow">Whale and its school</span></div>';
+    LADDER.forEach(function (r) {
+      if (r === "market") { h += '<div class="lline" style="--lc:var(--sea-sol)">$189.56 K · market now</div>'; return; }
+      if (r === "median") { h += '<div class="lline" style="--lc:var(--accent)">$77.07 K · whale median</div>'; return; }
+      var w = Math.round(56 + 62 * Math.sqrt(r[3] / 80)), school = "";
+      if (r[4]) school += '<img class="do" alt="" data-f="dolphin" src="' + fig("dolphin") + '">';
+      for (var i = 0; i < r[5]; i++) school += '<img class="fi" alt="" data-f="fish" src="' + fig("fish") + '">';
+      h += '<div class="lrow"><div class="e">' + money(r[0]) + "<small>" + (r[1] > 0 ? "+" : "−") + Math.abs(r[1]) + ' % vs market</small></div><div class="m">$' + r[2].toFixed(2) + " K<small>" + r[3] + 'M</small></div><div class="school"><span class="wh" style="--res:var(' + (r[1] > 0 ? "--down" : "--up") + ')"><img alt="whale" data-f="whale-body" src="' + fig("whale-body") + '" style="width:' + w + 'px"><i></i></span>' + school + "</div></div>";
+    });
+    document.getElementById("bvLadder").innerHTML = h;
+    document.getElementById("pvTiles").innerHTML = [["Price now", "$0.00019", "from the pool's last trade"], ["Holders", "382", "with history: 2,794"], ["In profit", "48%", "169 of 349 with a known entry"], ["Total position result", '<span class="up">$33,700</span>', "invested $111,403, now $145,103"], ["Median entry", "$0.000195", 'vs price now: <span class="down">−2.6%</span>'], ["Top 10 hold", "28.5%", "of total supply"], ["Realized by sales", '<span class="up">$90,531</span>', "across all wallets"]].map(function (q) { return '<div class="tile"><div class="k">' + q[0] + '</div><div class="v">' + q[1] + '</div><div class="s">' + q[2] + "</div></div>"; }).join("");
+    var HB = [[3.2, "< −50%", "--down"], [19.2, "−50…−20%", "--down"], [21, "−20…0%", "--down"], [8.9, "0…+50%", "--up"], [3.2, "+50…+100%", "--up"], [44.5, "> +100%", "--up"], [0.1, "unknown", "--muted"]];
+    document.getElementById("pvHist").innerHTML = HB.map(function (b) { return '<div style="--hc:var(' + b[2] + ')">' + b[0] + '%<b style="height:' + Math.max(2, b[0] / 44.5 * 90) + '%"></b><span>' + b[1] + "</span></div>"; }).join("");
+    var PR = [["0x9e5e…33be", "37.97M", "3.80%", "$0.000192", "$7,298", "$7,197", -1.4, "—", 12], ["0x62a5…6974", "37.05M", "3.71%", "$0.000227", "$8,395", "$7,023", -16.3, "$164.43", 22], ["0x0cf6…f336", "35.03M", "3.50%", "$0.0000317", "$1,109", "$6,640", 498.8, "−$87.66", 15], ["0x0869…c040", "34.34M", "3.43%", "$0.0000433", "$1,488", "$6,509", 337.4, "—", 8], ["0xaedf…9498", "32.43M", "3.24%", "$0.0000317", "$1,028", "$6,147", 498.1, "$439.97", 5]];
+    document.getElementById("pvRows").innerHTML = PR.map(function (r, i) { return "<tr><td>" + (i + 1) + "</td><td>" + r[0] + "</td><td>" + r[1] + "</td><td>" + r[2] + "</td><td>" + r[3] + "</td><td>" + r[4] + "</td><td>" + r[5] + '</td><td class="' + (r[6] >= 0 ? "up" : "down") + '">' + (r[6] >= 0 ? "+" : "−") + Math.abs(r[6]) + "%</td><td>" + r[7] + "</td><td>" + r[8] + "</td></tr>"; }).join("");
+    document.getElementById("bvNote").textContent = t.key === "offrouter" ? "Figures read from baleen.fit for OFFROUTER on 3 Dec." : "Mockup: every bay shows OFFROUTER's figures. On the site this panel loads the token's own data.";
+  }
+  function setTab(pos) {
+    document.getElementById("tabBay").setAttribute("aria-selected", String(!pos)); document.getElementById("tabPos").setAttribute("aria-selected", String(pos));
+    document.getElementById("bvBay").hidden = pos; document.getElementById("bvPos").hidden = !pos;
+  }
+  document.getElementById("tabBay").onclick = function () { setTab(false); };
+  document.getElementById("tabPos").onclick = function () { setTab(true); };
+  function find(key) { for (var i = 0; i < SEAS.length; i++) if (SEAS[i].byKey[key]) return SEAS[i].byKey[key]; return null; }
+  function openBay(key, pos) {
+    var n = find(key); if (!n) return;
+    if (act !== n.sea) selectSea(n.sea);
+    var p = at(n, inletLen(n) * (n.level ? 0.6 : 0.4)); flyTo(p.x, p.y, 1.1, 700); card.hidden = true;
+    renderBay(n.token, n); setTab(!!pos); bv.hidden = false;
+    setTimeout(function () { bv.scrollIntoView({ behavior: reduce ? "auto" : "smooth", block: "start" }); }, 350);
+  }
+  document.addEventListener("click", function (e) {
+    var a = e.target.closest("[data-open]"); if (a) { e.preventDefault(); openBay(a.getAttribute("data-open"), a.getAttribute("data-tab") === "pos"); return; }
+    var b = e.target.closest("[data-back]"); if (b) { e.preventDefault(); document.getElementById("chart").scrollIntoView({ behavior: "smooth" }); }
+  });
+
+  // fauna legend and pilot book
+  document.getElementById("faunaGrid").innerHTML = FAUNA.map(function (f) { return '<div class="fa"><div class="pic"><img alt="' + f.name + '" data-f="' + f.img + '" src="' + fig(f.img) + '"></div><b>' + f.name + '</b><span class="rule">' + f.rule + "</span><p>" + f.text + "</p></div>"; }).join("");
+  var book = document.getElementById("book");
+  function renderBook() {
+    var html = "";
+    SEAS.forEach(function (s) {
+      html += '<div class="sea-block" style="--c:var(' + s.cssVar + ')"><div class="sea-h"><div class="nm"><span class="sw"></span>' + s.name + ' Sea</div><div class="meta">' + s.meta + '</div><div class="meta">' + charted(s).length + ' bays charted · the coast runs on</div></div><div class="rows">';
+      for (var i = 1; i <= s.top.length; i++) each(segNode(s, i), function (m) {
+        var t = m.token;
+        html += '<div class="row slim' + (m.level ? " sub" : "") + '" id="bay-' + t.key + '"><div class="tok"><div class="ic">' + t.sym.slice(0, 2) + "</div><div><b>" + t.sym + (t.isNew ? ' <span class="newtag">new</span>' : "") + "</b><small>" + t.name + (m.level ? " · in the " + m.parent.token.sym + " fjord" : " · bay " + m.i) + "</small></div></div>" +
+          '<div class="acts"><a class="btn primary" href="#bayview" data-open="' + t.key + '">Bay</a><a class="btn" href="#bayview" data-open="' + t.key + '" data-tab="pos">Positions</a></div></div>';
+      });
+      html += '<div class="row new"><p>The next new token charts bay ' + (s.top.length + 1) + " at the edge of the fog. A related token opens as a smaller bay inside its fjord.</p><a class=\"btn\" href=\"#access\">Chart one</a></div></div></div>";
+    });
+    book.innerHTML = html;
+  }
+
+  // theme follow
+  function retheme() { document.querySelectorAll("img[data-f]").forEach(function (im) { im.src = fig(im.dataset.f); }); fogTex = null; miniCache = null; R = null; apply(); }
+  matchMedia("(prefers-color-scheme: light)").addEventListener("change", retheme);
+  new MutationObserver(retheme).observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
+
+  // chart the sample tokens in the order they were added
+  TOKENS.slice().forEach(function (t) { var s = SEAS.filter(function (x) { return x.key === t.sea; })[0]; if (t.parent && s.byKey[t.parent]) chartChild(s.byKey[t.parent], t); else chartTop(s, t); });
+  renderBook();
+  selectSea(SEAS[0]);
+  window.addEventListener("resize", function () { apply(); });
+})();
+</script>
