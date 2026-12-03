@@ -57,3 +57,14 @@ h1, h2, .lm-bay-hd h2 { font-family: var(--font-display); letter-spacing: -.01em
 .lm-bay-list .lm-bay-row:last-child { padding-bottom: 14px; }
 @media (max-width: 560px) { .lm-bay-list { border-radius: 12px; } .lm-bay-row, .lm-bay-list.has-pc .lm-bay-row { padding: 10px 12px; } .line { padding: 0 12px; } }
 @media (max-width: 560px) { .lm-bay-row.lm-bay-head { text-transform: none; letter-spacing: 0; font-size: 11px; } }
+
+/* Липкие панели Bay стоят под шапкой сайта: --site-h (высота шапки) выставляет страница и обновляет при изменении размера.
+   Остальные отступы (--hd-h, --bar-h, --flt-h) считает bay-app.js, здесь к ним добавляется высота шапки сайта. */
+.lm-bay-hd { top: var(--site-h, 0px); }
+.lm-chg-sticky { top: calc(var(--site-h, 0px) + var(--hd-h, 0px)); max-height: max(120px, calc(55vh - var(--site-h, 0px))); }
+.lm-bay-flt { top: calc(var(--site-h, 0px) + var(--hd-h, 0px) + var(--bar-h, 0px)); }
+.lm-bay-list .lm-bay-row.lm-bay-head { top: calc(var(--site-h, 0px) + var(--hd-h, 0px) + var(--flt-h, 0px) + var(--bar-h, 0px)); }
+/* окно кошелька на позициях поверх шапки сайта */
+aside#side { z-index: 40; }
+/* на узких экранах вкладки токенов занимают в шапке несколько строк: шапка уезжает при прокрутке, липнут только панели Bay (--site-h тогда 0) */
+@media (max-width: 900px) { header.sea-top { position: static; } }

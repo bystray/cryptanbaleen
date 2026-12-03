@@ -20,6 +20,10 @@
   <nav aria-label="Sections"><a href="/sea.html">Chart</a><a href="#" class="on" id="navbay">Bay</a><a href="/" id="navpos">Positions</a><a href="/me">My wallets</a></nav>
   <div class="tabs" id="tabs"></div>
 </header>
+<script>
+/* высота шапки сайта для липких панелей под ней (sea-theme.css, --site-h) */
+(function () { var h = document.querySelector("header.sea-top"); function s() { document.documentElement.style.setProperty("--site-h", (getComputedStyle(h).position === "sticky" ? h.offsetHeight : 0) + "px"); } s(); window.addEventListener("resize", s); if (window.ResizeObserver) new ResizeObserver(s).observe(h); })();
+</script>
 <main id="main"><p class="muted">Loading…</p></main>
 <script>
 /* адреса новой страницы: /bay/<токен>, позиции токена на /bay/<токен>/positions */
