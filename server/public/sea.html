@@ -567,7 +567,7 @@ footer .wrap { padding-block: 24px 36px; display: flex; flex-wrap: wrap; justify
   var geo = document.getElementById("geo"), cre = document.getElementById("creatures"), marks = document.getElementById("marks");
   var card = document.getElementById("card"), sel = null, act = SEAS[0], z = 0.4, tx = 0, ty = 0, R = null, moved = false;
   function octFor(zz) { return Math.max(4, Math.min(10, Math.round(6 + Math.log2(zz / 0.3)))); }
-  function lodFor(zz) { return zz < 0.28 ? "far" : zz < 0.75 ? "mid" : "near"; }
+  function lodFor(zz) { return zz < 0.2 ? "far" : zz < 0.75 ? "mid" : "near"; }
   function render(x0, x1) {
     var s = act, oct = octFor(z), lod = lodFor(z), stepB = Math.max(1.2, 2.4 / z), stepK = Math.max(1, Math.round(1.8 / z / DS)), sc = Math.max(1, 0.7 / z);
     var y0 = -2600, y1 = 2400, x, i;
