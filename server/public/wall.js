@@ -33,10 +33,10 @@ export function ladderRows(whales, mine = null) {
 export const slotOf = (rows, p) => { const i = rows.findIndex((x) => x.p < p); return i < 0 ? rows.length : i; };
 
 /** Подпись и подсказка: уровни по убыванию цены. levels — [{ key, label, price, note }]. */
-export function levelsOf(w, fmt) {
+export function levelsOf(w, fmt, fishMin = "0,05") {
   const out = [];
   if (w.medianW > 0) out.push({ key: "med", label: "Медиана китов", price: w.medianW, note: "от 1 % эмиссии: " + w.n });
-  if (w.medianM > 0) out.push({ key: "mid", label: "Медиана средних", price: w.medianM, note: "от 0,1 до 1 % эмиссии" });
+  if (w.medianM > 0) out.push({ key: "mid", label: "Медиана средних", price: w.medianM, note: "от " + fishMin + " до 1 % эмиссии" });
   if (w.rate > 0) out.push({ key: "mkt", label: "Рынок сейчас", price: w.rate, note: "дороже вошли " + w.above + " из " + w.n });
   if (w.mine > 0) out.push({ key: "me", label: "Ваш вход", price: w.mine, note: "дороже вошли " + w.aboveMine + " из " + w.n });
   return out.sort((a, b) => b.price - a.price).map((x) => ({ ...x, value: fmt(x.price) }));

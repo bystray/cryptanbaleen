@@ -278,6 +278,9 @@ const savedHours = () => { try { return JSON.parse(localStorage.getItem(HOURS_KE
 const loadHours = (key) => { const m = savedHours(), h = Number(m[key] ?? m.last); return PERIODS.some((p) => p[0] === h) ? h : 72; };
 const saveHours = (key, h) => { try { localStorage.setItem(HOURS_KEY, JSON.stringify({ ...savedHours(), [key]: h, last: h })); } catch (e) { /* без запоминания */ } };
 const BAY_W = 440;
+/* нижняя граница рыбки, % эмиссии: приходит с сервера (src/changes.mjs FISH_MIN) */
+let FMIN = 0.05;
+const FM = () => FMIN.toLocaleString("ru-RU");
 let bayN = 0;
 
 /* ── Ценовой график ── */
@@ -705,7 +708,7 @@ function findBox() {
     if (parts.join("").length < 6) return say("err", "Слишком короткий запрос: нужно не меньше 6 знаков адреса");
     const hit = findReg.find((r) => r.a.toLowerCase() === q) ??
       (parts.length > 1 ? findReg.find((r) => r.a.toLowerCase().startsWith(parts[0]) && r.a.toLowerCase().endsWith(parts[parts.length - 1])) : findReg.find((r) => r.a.toLowerCase().startsWith(q)));
-    if (!hit) return say("err", "Этого кошелька нет на Заливе за выбранный период: он не держал от 0,1 % эмиссии или адрес от другого токена");
+    if (!hit) return say("err", "Этого кошелька нет на Заливе за выбранный период: он не держал от " + FM() + " % эмиссии или адрес от другого токена");
     const txt = hit.a + " · " + pct2(hit.pct) + " эмиссии · " + hit.type;
     say("ok", revealFigure(hit) ? "Найден: " + txt : "Найден: " + txt + ". Фигуры на схеме нет");
   };
@@ -834,7 +837,7 @@ function wireHover(wallet, fig) {
 
 /* ── Новые кошельки за период: плашка с числами и метки у фигур ── */
 /* группа: ключ, короткое название, граница доли эмиссии (на узком экране не показывается) */
-const GROUP_NAMES = [["whale", "Киты", ", от 1 %"], ["mid", "Средние", ", 0,1–1 %"], ["small", "Мелкие", ", меньше 0,1 %"]];
+const groupNames = () => [["whale", "Киты", ", от 1 %"], ["mid", "Средние", ", " + FM() + "–1 %"], ["small", "Мелкие", ", меньше " + FM() + " %"]];
 const signed = (v) => (v > 0 ? "+" + v : v < 0 ? "−" + -v : "0");
 const IC_WALLET = '<svg class="ic" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 8V5a1 1 0 0 0-1-1H6a2 2 0 0 0 0 4h12a1 1 0 0 1 1 1v3m0 4v3a1 1 0 0 1-1 1H6a2 2 0 0 1-2-2V6"/><path d="M20 12v4h-4a2 2 0 0 1 0-4h4"/></svg>';
 const IC_TAG = '<svg class="ic" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7.5 7.5h.01"/><path d="M3 6v5.172a2 2 0 0 0 .586 1.414l7.71 7.71a2.41 2.41 0 0 0 3.408 0l5.592-5.592a2.41 2.41 0 0 0 0-3.408l-7.71-7.71A2 2 0 0 0 11.172 3H6a3 3 0 0 0-3 3z"/></svg>';
@@ -850,11 +853,11 @@ function changesChip(d) {
   /* строка читается слева направо: было + новых − вышло ± переходы = стало */
   const table = el("table"), line = (tag, cells, cls) => { const tr = el("tr", cls); for (const v of cells) { const cell = el(tag); cell.append(...[v].flat().map((x) => (x instanceof Node ? x : String(x)))); tr.appendChild(cell); } return tr; };
   table.appendChild(line("th", ["Группа", "Было", "Новых", "Вышло", "Переходы", "Стало"]));
-  for (const [k, name, range] of GROUP_NAMES) { const g = c.groups[k]; table.appendChild(line("td", [[name, el("span", "lm-chg-range", range)], g.was, signed(g.fresh), signed(-g.exited), signed(g.moved), g.now])); }
+  for (const [k, name, range] of groupNames()) { const g = c.groups[k]; table.appendChild(line("td", [[name, el("span", "lm-chg-range", range)], g.was, signed(g.fresh), signed(-g.exited), signed(g.moved), g.now])); }
   table.appendChild(line("td", ["Всего", c.was, signed(c.fresh), signed(-c.exited), "0", c.now], "lm-chg-sum"));
   panel.appendChild(table);
   /* столбец показывает только итог по группе: встречные переходы в нём гасятся, поэтому направления названы отдельно */
-  const word = (k) => GROUP_NAMES.find((g) => g[0] === k)[1].toLowerCase();
+  const word = (k) => groupNames().find((g) => g[0] === k)[1].toLowerCase();
   const moves = Object.entries(c.moves).map(([k, n]) => { const [from, to] = k.split(">"); return word(from) + " → " + word(to) + " " + n; });
   panel.append(el("p", null, "Переходы между группами: " + (moves.length ? moves.join(", ") : "не было") + "."),
     el("p", null, "Новые: купили " + c.freshBought + ", получили только переводом " + c.freshTransfer + "."),
@@ -948,9 +951,9 @@ const HELP = [
   "Размер фигуры — доля эмиссии. Киты от 1 %, средние 0,1–1 %; расставлены по цене входа.",
   "Цвет и живость — вход относительно рынка, скорость — сделки за период, наклон и фонтан — покупки или продажи.",
   "Полоска под фигурой: плотная — зафиксировано продажами, штриховка — открытая часть.",
-  "Бледная фигура — ушёл за период (держал от 0,1 %, сейчас меньше): с крестом — продал почти всё, без креста — остаток ещё есть, со стрелкой → — ушёл переводом. Размер и место — на начало периода; в медианы и «В ряду» не входит.",
+  "Бледная фигура — ушёл за период (держал от " + FM() + " %, сейчас меньше): с крестом — продал почти всё, без креста — остаток ещё есть, со стрелкой → — ушёл переводом. Размер и место — на начало периода; в медианы и «В ряду» не входит.",
   LINKS_HELP,
-  "«Зашли и вышли за период» под таблицей — в начале периода и сейчас меньше 0,1 % эмиссии, а внутри периода было больше. Фильтры движения на этот раздел не действуют.",
+  "«Зашли и вышли за период» под таблицей — в начале периода и сейчас меньше " + FM() + " % эмиссии, а внутри периода было больше. Фильтры движения на этот раздел не действуют.",
   "Механические хищники внизу — токены получены без покупки, цены входа нет.",
   "Под свечой адрес сжигания и контракт площадки не считаются покупателями и продавцами: их объёмы названы отдельно. Адрес копируется по клику.",
   "Ромб над свечой — группа похожих сделок: не меньше 4 разных кошельков за 60 секунд в одну сторону на суммы в пределах ±2 %. Это совпадение в сделках, а не доказательство одного владельца.",
@@ -1055,6 +1058,7 @@ function wireLinks(list, links, rows) {
 }
 
 function render() {
+  FMIN = ST.data.fishMinPct ?? 0.1;
   const d = ST.data, main = $("#main"), y0 = scrollY; /* перестройка схлопывает страницу и сбивает прокрутку: место возвращается в конце */
   tapOff(); hideHover();
   main.textContent = ""; bayN = 0; findReg = [];
@@ -1126,8 +1130,8 @@ function render() {
   const enriched = d.rows.map((r) => ({ ...r, pct: r.remaining / sup * 100, peakPct: r.peak / sup * 100, e: r.entry > 0 ? r.entry : null }));
   const ws = enriched.filter((r) => r.pct >= 1 && r.e).sort((a, b) => b.e - a.e);
   /* extra — свой кошелёк меньше 0,1 %: рыбка или дрон, в медианы и счётчик «без цены входа» не входит */
-  const fish = enriched.filter((r) => r.pct < 1 && (r.pct >= 0.1 || r.extra) && r.e);
-  const mechs = enriched.filter((r) => !r.e && (r.pct >= 0.1 || r.extra || (r.peakPct >= 1 && r.buys === 0)));
+  const fish = enriched.filter((r) => r.pct < 1 && (r.pct >= FMIN || r.extra) && r.e);
+  const mechs = enriched.filter((r) => !r.e && (r.pct >= FMIN || r.extra || (r.peakPct >= 1 && r.buys === 0)));
   const unit = ST.unit, fmtE = (p) => (unit === "cap" ? fmtCap(p * sup) : price(p));
   /* Расстояние от рынка до цены входа: «+14», «−7», у самого рынка с десятой */
   const distTxt = (p) => {
@@ -1421,11 +1425,11 @@ function render() {
     row.append(el("div", "lm-bay-sub", "ушли, цены входа нет"), flock(null, [], "gone-np", noPriceG), passCell(noPriceP, "p-np"));
     list.appendChild(row);
   }
-  if (!ws.length && !end.length && !ghosts.length && !passers.length) list.appendChild(el("div", "lm-bay-row")).appendChild(el("div", "muted", "Нет кошельков от 0,1 % эмиссии с известной ценой входа."));
+  if (!ws.length && !end.length && !ghosts.length && !passers.length) list.appendChild(el("div", "lm-bay-row")).appendChild(el("div", "muted", "Нет кошельков от " + FM() + " % эмиссии с известной ценой входа."));
   main.appendChild(list);
   wireLinks(list, d.links || [], enriched);
 
-  main.appendChild(el("p", "legend", "Мельче 0,1 % эмиссии не показаны: кошельков " + nf(0).format(d.hiddenN) + ", " + nf(1).format(d.hiddenPct) + " % эмиссии" + (d.burnedPct > 0.01 ? " · сожжено " + nf(1).format(d.burnedPct) + " %" : "")));
+  main.appendChild(el("p", "legend", "Мельче " + FM() + " % эмиссии не показаны: кошельков " + nf(0).format(d.hiddenN) + ", " + nf(1).format(d.hiddenPct) + " % эмиссии" + (d.burnedPct > 0.01 ? " · сожжено " + nf(1).format(d.burnedPct) + " %" : "")));
 
   // механические хищники: цены входа нет, поэтому в лесенку не встают
   if (mechs.length) {
@@ -1557,7 +1561,7 @@ function wallChip(main, { whales, rate, mine, medianW, medianM, fmtE }) {
   if (w.medianW > 0) line(slotOf(rows, w.medianW) * step - 1, 2, "med");
   if (w.medianM > 0) line(slotOf(rows, w.medianM) * step - 1, 2, "mid");
   if (w.rate > 0) { const d = el("b"); d.style.top = slotOf(rows, w.rate) * step - 3 + "px"; ladder.appendChild(d); }
-  const levels = levelsOf(w, fmtE), title = wallTitle(w, (x) => pct2(x));
+  const levels = levelsOf(w, fmtE, FM()), title = wallTitle(w, (x) => pct2(x));
   const text = title + "\n" + levels.map((l) => l.label + " " + l.value + " · " + l.note).join("\n");
   const chip = el("button", "lm-chip lm-wall"), arr = el("span", "arr", ST.wallOpen ? "▴" : "▾");
   chip.type = "button"; chip.setAttribute("aria-expanded", String(ST.wallOpen)); arr.setAttribute("aria-hidden", "true");
@@ -1647,7 +1651,7 @@ function meBox(fmtE) {
       b.onclick = () => {
         const hit = findReg.find((r) => r.a === w.wallet);
         if (hit && revealFigure(hit)) { msg.textContent = ""; return; }
-        msg.textContent = (ST.mine.get(w.wallet) || short(w.wallet)) + ": меньше 0,1 % эмиссии, фигуры на схеме нет. Открываю сделки кошелька";
+        msg.textContent = (ST.mine.get(w.wallet) || short(w.wallet)) + ": меньше " + FM() + " % эмиссии, фигуры на схеме нет. Открываю сделки кошелька";
         openWalletModal({ key: ST.key, address: w.wallet, opener: b, unit: ST.unit });
       };
       ws.appendChild(b);

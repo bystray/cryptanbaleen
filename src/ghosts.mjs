@@ -1,6 +1,6 @@
-// Ушедшие фигуры Залива: на начало периода кошелёк держал от 0,1 % эмиссии, сейчас меньше.
+// Ушедшие фигуры Залива: на начало периода кошелёк держал от 0,05 % эмиссии, сейчас меньше.
 // Всё восстанавливается из сохранённых операций: [секунды, код 1 покупка / 2 продажа / 3 приход / 4 уход, токены, цена, контрагент].
-import { DUST, walletPeriod } from "./changes.mjs";
+import { DUST, FISH_MIN, walletPeriod } from "./changes.mjs";
 
 const EPS = 0.001;
 /* доля позиции из переводов меньше 0,1 % (пыль и остатки округления) не мешает считать цену входа точной */
@@ -51,7 +51,7 @@ export function entryAtStart({ trades, ntr }, since) {
  * at — когда остаток в последний раз опустился ниже порога Залива.
  */
 export function ghostOf(wallet, since, supply) {
-  const { balance, trades } = wallet, limit = supply * 0.001;
+  const { balance, trades } = wallet, limit = supply * FISH_MIN;
   if (balance >= limit) return null;
   const p = walletPeriod(wallet, since);
   if (p.before == null || p.before < limit) return null;

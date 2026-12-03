@@ -3,7 +3,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { passerOf } from "../src/passers.mjs";
 
-const SUPPLY = 1_000_000, SINCE = 1_000_000; // порог 1000 токенов, период с 1000-й секунды
+const SUPPLY = 2_000_000, SINCE = 1_000_000; // порог 0,05 % = 1000 токенов, период с 1000-й секунды
 const of = (trades, balance = 0, ntr = trades.length) => passerOf({ balance, trades, ntr }, SINCE, SUPPLY);
 
 test("купил и продал внутри периода: пик, время входа и выхода, суммы", () => {

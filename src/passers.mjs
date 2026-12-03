@@ -1,13 +1,13 @@
-// «Зашли и вышли за период»: на начало периода и сейчас меньше 0,1 % эмиссии, а внутри периода остаток до этого порога
+// «Зашли и вышли за период»: на начало периода и сейчас меньше 0,05 % эмиссии, а внутри периода остаток до этого порога
 // доходил. Ни фигурой Залива, ни «ушедшим» такой кошелёк не становится, хотя мог двигать цену.
-import { walletPeriod } from "./changes.mjs";
+import { FISH_MIN, walletPeriod } from "./changes.mjs";
 import { actsOf } from "./candle.mjs";
 
 const EPS = 0.001;
 
 /** wallet = { balance, trades: [[секунды, код 1 покупка / 2 продажа / 3 приход / 4 уход, токены, цена]], ntr } → описание или null. */
 export function passerOf(wallet, since, supply) {
-  const { balance, trades } = wallet, limit = supply * 0.001;
+  const { balance, trades } = wallet, limit = supply * FISH_MIN;
   if (balance >= limit || !trades.length || trades[trades.length - 1][0] * 1000 < since) return null;
   const { before } = walletPeriod(wallet, since);
   if (before == null || before >= limit) return null;

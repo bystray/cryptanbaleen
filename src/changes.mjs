@@ -3,11 +3,13 @@
 
 /** Остаток больше этого числа токенов считается позицией (правило сайта cryptan.club). */
 export const DUST = 1000;
+/** Нижняя граница рыбки Залива, доля эмиссии (0,05 %): от неё фигура рисуется, ниже — «мелкие». */
+export const FISH_MIN = 0.0005;
 export const PERIOD_HOURS = [0.25, 1, 3, 24, 72, 336];
 const GROUPS = ["whale", "mid", "small"];
 
 const sign = (code) => (code === 1 || code === 3 ? 1 : -1);
-export const groupOf = (balance, supply) => (balance >= supply * 0.01 ? "whale" : balance >= supply * 0.001 ? "mid" : "small");
+export const groupOf = (balance, supply) => (balance >= supply * 0.01 ? "whale" : balance >= supply * FISH_MIN ? "mid" : "small");
 
 /**
  * Кошелёк за период с момента since (мс).
@@ -58,15 +60,15 @@ export function addToTotals(t, p, balance, supply) {
 }
 
 /**
- * Метка фигуры Залива за период или null. Показывается только у тех, кто сейчас держит от 0,1 % эмиссии:
- * new — на начало периода токена не было; whale — перешёл порог 1 %; in — токен был, но меньше 0,1 %.
+ * Метка фигуры Залива за период или null. Показывается только у тех, кто сейчас держит от 0,05 % эмиссии:
+ * new — на начало периода токена не было; whale — перешёл порог 1 %; in — токен был, но меньше 0,05 %.
  */
 export function markOf(p, balance, supply) {
-  if (p.before == null || balance < supply * 0.001) return null;
+  if (p.before == null || balance < supply * FISH_MIN) return null;
   let kind, limit;
   if (p.before <= DUST) { kind = "new"; limit = DUST; }
   else if (balance >= supply * 0.01 && p.before < supply * 0.01) { kind = "whale"; limit = supply * 0.01; }
-  else if (p.before < supply * 0.001) { kind = "in"; limit = supply * 0.001; }
+  else if (p.before < supply * FISH_MIN) { kind = "in"; limit = supply * FISH_MIN; }
   else return null;
   /* остаток ровно на пороге: пересечения «строго выше» нет, а метка по правилам положена — берём без времени */
   return { kind, at: p.crossed(limit), usd: p.boughtUsd, bought: p.bought > 0 };

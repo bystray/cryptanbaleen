@@ -8,7 +8,7 @@ import { openStore } from "./store.mjs";
 import { openPgStore, dualStore } from "./pg-store.mjs";
 import { nullProgress } from "./jobs.mjs";
 import { refreshSolana } from "./solana-service.mjs";
-import { PERIOD_HOURS, DUST, walletPeriod, addToTotals, markOf, emptyChanges } from "./changes.mjs";
+import { PERIOD_HOURS, DUST, FISH_MIN, walletPeriod, addToTotals, markOf, emptyChanges } from "./changes.mjs";
 import { ghostOf } from "./ghosts.mjs";
 import { candleDeals, actsOf, serviceKind } from "./candle.mjs";
 import { totalOf, traderOf } from "./traders.mjs";
@@ -187,7 +187,7 @@ function lastTransfer(json) {
   return null;
 }
 
-/** Данные Залива: кошельки от 0,1 % эмиссии (по остатку или по пику), с недавними сделками. */
+/** Данные Залива: кошельки от 0,05 % эмиссии (по остатку или по пику), с недавними сделками. */
 export async function bayView(key, store, mineAddrs = []) {
   const cfg = loadConfig();
   const t = cfg.tokens[key];
@@ -225,8 +225,8 @@ export async function bayView(key, store, mineAddrs = []) {
     }
     const pct = (r.remaining / t.supply) * 100, peakPct = (Math.max(r.peak, r.remaining) / t.supply) * 100;
     /* свои кошельки с остатком рисуются всегда, как бы мал он ни был; extra — строка только ради этого (в счёт «скрытых» и медианы не входит) */
-    const extra = pct < 0.1 && !(r.entry_usd == null && r.buys === 0 && peakPct >= 1) && r.remaining > 0.001 && mine.has(r.wallet);
-    if (pct < 0.1 && !(r.entry_usd == null && r.buys === 0 && peakPct >= 1) && !extra) { if (r.remaining > 0.001) { hiddenPct += pct; hiddenN++; } continue; }
+    const extra = pct < FISH_MIN * 100 && !(r.entry_usd == null && r.buys === 0 && peakPct >= 1) && r.remaining > 0.001 && mine.has(r.wallet);
+    if (pct < FISH_MIN * 100 && !(r.entry_usd == null && r.buys === 0 && peakPct >= 1) && !extra) { if (r.remaining > 0.001) { hiddenPct += pct; hiddenN++; } continue; }
     rows.push({ extra, wallet: r.wallet, remaining: r.remaining, peak: Math.max(r.peak, r.remaining), buys: r.buys, entry: r.entry_usd, cost: r.cost_usd, priced: r.priced_amount,
       realized: r.realized_usd, entryAt: r.entry_at, acts: JSON.parse(r.acts), xferAt: lastTransfer(r.trades), marks: marks.get(r.wallet) ?? null });
   }
@@ -234,7 +234,7 @@ export async function bayView(key, store, mineAddrs = []) {
   const drawn = new Set(rows.map((r) => r.wallet));
   const ghosts = Object.fromEntries(PERIOD_HOURS.map((h) => [h, []]));
   for (const r of all) {
-    if (DEAD.has(r.wallet) || drawn.has(r.wallet) || r.balance >= t.supply * 0.001) continue;
+    if (DEAD.has(r.wallet) || drawn.has(r.wallet) || r.balance >= t.supply * FISH_MIN) continue;
     const w = { balance: r.balance, trades: JSON.parse(r.trades), ntr: r.ntr };
     for (const h of PERIOD_HOURS) {
       const g = ghostOf(w, asOf - h * 3_600_000, t.supply);
@@ -245,7 +245,7 @@ export async function bayView(key, store, mineAddrs = []) {
   /* зашедшие и вышедшие внутри периода: их нет ни фигурой, ни среди ушедших */
   const passers = Object.fromEntries(PERIOD_HOURS.map((h) => [h, []]));
   for (const r of all) {
-    if (DEAD.has(r.wallet) || serviceKind(r.wallet, t.launchHook) || drawn.has(r.wallet) || r.balance >= t.supply * 0.001) continue;
+    if (DEAD.has(r.wallet) || serviceKind(r.wallet, t.launchHook) || drawn.has(r.wallet) || r.balance >= t.supply * FISH_MIN) continue;
     const w = { balance: r.balance, trades: JSON.parse(r.trades), ntr: r.ntr };
     for (const h of PERIOD_HOURS) {
       const x = passerOf(w, asOf - h * 3_600_000, t.supply);
@@ -283,7 +283,7 @@ export async function bayView(key, store, mineAddrs = []) {
     if (set.has(d)) links.push([w, d, tokens, n]);
   }
   return { key, symbol: t.symbol, name: t.name, address: t.address, supply: t.supply, built: true, cursor, price: last ? last.px : null, priceAt: last ? last.at : null,
-    asOf, changes, holders, passers, chain: t.chain ?? "robinhood", updatedAt: await store.cursorAt(t.address), burnedPct: (burned / t.supply) * 100, hiddenN, hiddenPct, rows, ghosts, links };
+    asOf, changes, holders, passers, fishMinPct: FISH_MIN * 100, chain: t.chain ?? "robinhood", updatedAt: await store.cursorAt(t.address), burnedPct: (burned / t.supply) * 100, hiddenN, hiddenPct, rows, ghosts, links };
 }
 
 /** Связные кошельки: прямые контрагенты по переводам вне пула, с их текущей позицией. */
