@@ -92,9 +92,9 @@
   .lm-wl { position:relative; flex:none; width:64px; } .lm-wl i { position:absolute; left:0; width:100%; border-radius:1px; background:var(--text-muted); opacity:.6; }
   .lm-wl i.med { background:#F2B705; opacity:1; } .lm-wl i.mid { background:#8B5CF6; opacity:1; } .lm-wl i.me { background:#378ADD; opacity:1; }
   .lm-wl-side { flex:none; display:flex; flex-direction:column; white-space:nowrap; font-variant-numeric:tabular-nums; line-height:1; } .lm-wl-side.l { align-items:flex-end; } .lm-wl-side.r { align-items:flex-start; }
-  .lm-wl-side > span { display:block; transform:translateY(-50%); } .lm-wl-side .n { font-size:17px; font-weight:500; } .lm-wl-side .d, .lm-wl-side .u { font-size:11px; color:var(--text-primary); } .lm-wl-side .d { margin-right:1px; } .lm-wl-side .u { margin-left:2px; }
+  .lm-wl-side > span { display:flex; flex-direction:column; } .lm-wl-side.l > span { align-items:flex-end; } .lm-wl-side.r > span { align-items:flex-start; } .lm-wl-side .n { font-size:17px; font-weight:500; } .lm-wl-side .sub { margin-top:2px; font-size:10px; } .lm-wl-side .d, .lm-wl-side .u { font-size:10px; color:var(--text-primary); } .lm-wl-side .u { margin-left:3px; }
   .lm-wl-side.l .n { color:#2F6FD0; } .lm-wl-side.r .n { color:var(--gold,#a87400); } @media (prefers-color-scheme: dark) { .lm-wl-side.l .n { color:#6FA8F0; } }
-  @media (max-width:560px) { .lm-chg-bar { flex-wrap:wrap; gap:4px; } .lm-wl-side .n { font-size:14px; } .lm-wl-side .d, .lm-wl-side .u { font-size:10px; } .lm-wl { width:40px; } .lm-chg-bar .lm-chip { gap:4px; padding:5px 15px 5px 7px; } .lm-chip .arr { right:5px; } .lm-chg-bar .lm-chip .v { font-size:15px; } }
+  @media (max-width:560px) { .lm-chg-bar { flex-wrap:wrap; gap:4px; } .lm-wl-side .n { font-size:14px; } .lm-wl { width:40px; } .lm-chg-bar .lm-chip { gap:4px; padding:5px 15px 5px 7px; } .lm-chip .arr { right:5px; } .lm-chg-bar .lm-chip .v { font-size:15px; } }
   .lm-wl b { position:absolute; left:calc(50% - 3px); width:7px; height:7px; border-radius:50%; background:#378ADD; box-shadow:0 0 0 1.5px var(--surface-1); z-index:1; }
   .lm-wall-lv { display:grid; grid-template-columns:14px 1fr auto auto; gap:2px 10px; align-items:center; max-width:520px; }
   .lm-wall-lv > i { width:12px; height:3px; border-radius:1px; } .lm-wall-lv > span:nth-child(3) { font-weight:600; color:var(--text-primary); font-variant-numeric:tabular-nums; }
@@ -1558,10 +1558,10 @@ function labelsChip(main) {
 function wallChip(main, { whales, rate, mine, medianW, medianM, fmtE }) {
   const bar = main.querySelector(".lm-chg-bar"), box = main.querySelector(".lm-chg"), w = wallOf(whales, { rate, mine, medianW, medianM });
   if (!bar || !w) return;
-  const rows = ladderRows(whales, mine), step = Math.max(1.4, Math.min(5, 38 / (rows.length + 1))), lw = step >= 4 ? 2 : 1;
+  const rows = ladderRows(whales, mine), step = Math.max(2, Math.min(5, Math.floor(40 / (rows.length + 1)))), lw = step >= 4 ? 2 : 1; /* шаг целый: линии не сливаются */
   const ladder = el("div", "lm-wl"); ladder.style.height = Math.round((rows.length + 1) * step) + "px"; ladder.setAttribute("aria-hidden", "true");
   const line = (top, h, cls) => { const i = el("i", cls); i.style.top = top + "px"; i.style.height = h + "px"; ladder.appendChild(i); };
-  rows.forEach((x, i) => line(i * step + step / 2 - lw / 2, x.me ? Math.max(lw, 2) : lw, x.me ? "me" : ""));
+  rows.forEach((x, i) => line(Math.round(i * step + step / 2 - lw / 2), x.me ? Math.max(lw, 2) : lw, x.me ? "me" : ""));
   if (w.medianW > 0) line(slotOf(rows, w.medianW) * step - 1, 2, "med");
   if (w.medianM > 0) line(slotOf(rows, w.medianM) * step - 1, 2, "mid");
   if (w.rate > 0) { const d = el("b"); d.style.top = slotOf(rows, w.rate) * step - 3 + "px"; ladder.appendChild(d); }
@@ -1575,8 +1575,8 @@ function wallChip(main, { whales, rate, mine, medianW, medianM, fmtE }) {
     if (!(price > 0)) return null;
     const m = /^(\$?)\s*(.*?\d)\s*(\D*)$/.exec(String(fmtE(price)).trim()), box = el("div", "lm-wl-side " + cls), t = el("span");
     box.style.height = Math.round(lh) + "px"; box.setAttribute("aria-hidden", "true");
-    t.style.marginTop = Math.round(Math.min(Math.max(slotOf(rows, price) * step, 8), lh - 8)) + "px";
-    if (m) t.append(...[m[1] && el("span", "d", m[1]), el("span", "n", m[2]), m[3] && el("span", "u", m[3])].filter(Boolean)); else t.append(el("span", "n", String(fmtE(price))));
+    t.style.marginTop = Math.round(Math.min(Math.max(slotOf(rows, price) * step - 9, 0), Math.max(lh - 30, 0))) + "px"; /* цифры центром на своей линии, мелкая строка под ними */
+    if (m) { const sub = el("span", "sub"); sub.append(...[m[1] && el("span", "d", m[1]), m[3] && el("span", "u", m[3])].filter(Boolean)); t.append(el("span", "n", m[2]), sub); } else t.append(el("span", "n", String(fmtE(price))));
     box.appendChild(t); return box;
   };
   chip.append(...[side("l", w.rate), ladder, side("r", w.medianW), arr].filter(Boolean));
