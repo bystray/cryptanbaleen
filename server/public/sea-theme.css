@@ -102,3 +102,26 @@ aside#side { z-index: 40; }
 .lm-me-w[aria-pressed="true"] { border-color: var(--accent); }
 .lm-tc-bar { font-size: 12px; color: var(--muted); }
 .lm-tc-bar .lm-lb, .lm-tc, .lm-lb { box-shadow: 0 0 0 1.5px var(--surface); }
+
+/* ── Позиции (/bay/<токен>/positions): карточки, гистограмма и таблица в оформлении лесенки ── */
+.bar h2 { font-family: var(--font-display); font-size: clamp(22px, 2.6vw, 28px); letter-spacing: -.01em; }
+button.act { border-radius: 12px; font-weight: 600; }
+button.ghost { border-color: var(--line); border-radius: 10px; background: var(--surface); }
+.cards { gap: 12px; }
+.card, .panel, .tbl { border-color: var(--line); border-radius: 16px; background: var(--surface); box-shadow: 0 1px 2px rgba(12, 27, 42, .04), 0 8px 24px -12px rgba(12, 27, 42, .12); }
+.card .k { font: 500 11px var(--font-mono); letter-spacing: .05em; text-transform: uppercase; }
+.card .v { font-family: var(--font-mono); font-size: 21px; font-weight: 600; letter-spacing: -.02em; }
+.panel h2 { font: 500 11px var(--font-mono); letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+.hist .n { font-family: var(--font-mono); }
+.hist .b { border-radius: 8px 8px 0 0; }
+input[type=search] { border-color: var(--line); border-radius: 12px; }
+input[type=search]:focus { outline: 2px solid color-mix(in srgb, var(--accent) 45%, transparent); outline-offset: 1px; border-color: var(--accent); }
+.tbl { overflow: auto; }
+table { font-family: var(--font-mono); font-size: 13px; }
+th { background: color-mix(in srgb, var(--bg) 55%, var(--surface)); font: 500 11px var(--font-mono); letter-spacing: .06em; text-transform: uppercase; border-bottom: 1px solid var(--line); }
+td { border-bottom-color: color-mix(in srgb, var(--line) 70%, transparent); }
+tbody tr:hover { background: color-mix(in srgb, var(--accent) 7%, var(--surface)); }
+.tag { border-radius: 99px; font-family: var(--font-body); }
+aside { border-radius: 16px 0 0 16px; }
+@media (max-width: 560px) { th { letter-spacing: 0; text-transform: none; } aside { border-radius: 0; } }
+aside a { color: var(--accent); }
