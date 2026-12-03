@@ -89,7 +89,7 @@
   .upd { margin:6px 0; font-size:12px; color:var(--text-secondary); }
   /* плашка «Кошельков с остатком»: было → стало за период, по нажатию разбивка по группам */
   .lm-chg { margin:0 0 8px; display:flex; flex-wrap:wrap; gap:8px 10px; align-items:flex-start; } .lm-chg:empty { display:none; }
-  .lm-chg-bar { position:sticky; top:calc(var(--hd-h,0px) + var(--flt-h,0px)); z-index:12; display:flex; gap:8px; align-items:stretch; margin:0 0 4px; padding:2px 0 6px; background:var(--bg-page); }
+  .lm-chg-bar { position:sticky; top:var(--hd-h,0px); z-index:12; display:flex; gap:8px; align-items:stretch; margin:0 0 4px; padding:2px 0 6px; background:var(--bg-page); }
   .lm-chg-bar .lm-chip { flex:0 0 auto; } .lm-chip .v { white-space:nowrap; } .lm-chip svg.ic { flex:none; display:block; color:var(--text-secondary); }
   .lm-chip { display:inline-flex; align-items:center; gap:8px; position:relative; min-width:0; padding:6px 26px 6px 10px; border:1px solid var(--border); border-radius:14px; background:var(--surface-1); color:var(--text-primary); font:inherit; text-align:left; cursor:pointer; }
   .lm-chip .v { display:block; font-size:18px; font-weight:700; font-variant-numeric:tabular-nums; } .lm-chip .lbl { display:block; font-size:12px; color:var(--text-secondary); line-height:1.6; }
@@ -121,7 +121,7 @@
   @keyframes lm-bay-emerge { 0% { opacity:0; transform:translateY(10px) scale(.55); } 60% { opacity:1; } 100% { opacity:1; transform:none; } }
   @keyframes lm-bay-tag { 0%,45% { left:50%; top:50%; transform:translate(-50%,-50%) scale(1.15); } 100% { left:7px; top:2px; transform:none; } }
   @keyframes lm-bay-ripple { 0% { transform:scale(.4); opacity:.6; } 100% { transform:scale(1.6); opacity:0; } }
-  .lm-bay-flt { position:sticky; top:var(--hd-h,0px); z-index:13; display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:6px; margin:0 0 4px; padding:2px 0 6px; background:var(--bg-page); }
+  .lm-bay-flt { position:sticky; top:calc(var(--hd-h,0px) + var(--bar-h,0px)); z-index:13; display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:6px; margin:0 0 4px; padding:2px 0 6px; background:var(--bg-page); }
   .lm-bay-f { all:unset; cursor:pointer; box-sizing:border-box; display:flex; align-items:center; justify-content:center; gap:5px; min-height:40px; padding:8px 6px; border:1px solid var(--border-strong); border-radius:8px; font-size:14px; line-height:20px; white-space:nowrap; color:var(--text-muted); background:var(--surface-1); }
   .lm-bay-f b { font-weight:500; } .lm-bay-f:not(.on) { opacity:.55; } .lm-bay-f.on { border-color:var(--text-secondary); color:var(--text-primary); }
   .lm-bay-f:focus-visible { outline:2px solid var(--accent); outline-offset:2px; } .lm-bay-fi { display:inline-flex; } .lm-bay-fi svg { display:block; }
