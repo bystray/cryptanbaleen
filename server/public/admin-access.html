@@ -1,60 +1,60 @@
 <!doctype html>
-<html lang="ru">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
-<title>Доступ — Baleen</title>
+<title>Access — Baleen</title>
 <link rel="stylesheet" href="/admin.css">
 </head>
 <body>
-<header><h1>Администратор</h1>
-  <nav class="admin"><a href="/admin">Токены</a><a href="/admin/jobs">Задачи</a><a href="/admin/wallets">Кошельки</a><a href="/admin/access" aria-current="page">Доступ</a><a href="/bay.html">← Залив</a></nav>
+<header><h1>Admin</h1>
+  <nav class="admin"><a href="/admin">Tokens</a><a href="/admin/jobs">Jobs</a><a href="/admin/wallets">Wallets</a><a href="/admin/access" aria-current="page">Access</a><a href="/bay.html">← Bay</a></nav>
 </header>
 <main>
-  <p class="muted">Вход по остатку токена, тарифы и администраторы. Пока только для просмотра: меняются на сервере.</p>
-  <p id="msg" role="status">Загрузка…</p>
+  <p class="muted">Token-balance sign-in, plans and admins. View-only for now: changed on the server.</p>
+  <p id="msg" role="status">Loading…</p>
   <div id="out"></div>
 </main>
 <script type="module">
 const $ = (s) => document.querySelector(s);
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
-const num = (v) => Number(v).toLocaleString("ru-RU");
+const num = (v) => Number(v).toLocaleString("en-US");
 function rows(card, list) {
   for (const [k, v] of list) { const r = el("div", "row"); r.append(el("span", "muted", k), el("span", null, v)); card.append(r); }
 }
-const when = (iso) => iso ? new Date(iso).toLocaleString("ru-RU", { day: "2-digit", month: "2-digit", year: "2-digit", hour: "2-digit", minute: "2-digit" }) : "—";
+const when = (iso) => iso ? new Date(iso).toLocaleString("en-US", { day: "2-digit", month: "2-digit", year: "2-digit", hour: "2-digit", minute: "2-digit" }) : "—";
 const short = (w) => w.length > 12 ? w.slice(0, 6) + "…" + w.slice(-4) : w;
 /** Подключения: кто и когда входил подписью. Журнал ведётся с первого входа после обновления, прошлые входы не восстановить. */
 function connections(out, s) {
-  out.append(el("h2", null, "Подключения"));
+  out.append(el("h2", null, "Connections"));
   const c = el("div", "card");
   rows(c, [
-    ["Всего входов", num(s.logins) + (s.since ? " с " + when(s.since) : "")],
-    ["Уникальных кошельков", num(s.wallets)],
-    ["Новых кошельков: сутки / неделя / месяц", [s.newWallets.day, s.newWallets.week, s.newWallets.month].map(num).join(" / ")],
-    ["Заходили: сутки / неделя / месяц", [s.activeWallets.day, s.activeWallets.week, s.activeWallets.month].map(num).join(" / ")],
-    ["Входов с достаточным остатком", s.allowedShare == null ? "—" : Math.round(s.allowedShare * 100) + " %"],
+    ["Total sign-ins", num(s.logins) + (s.since ? " since " + when(s.since) : "")],
+    ["Unique wallets", num(s.wallets)],
+    ["New wallets: day / week / month", [s.newWallets.day, s.newWallets.week, s.newWallets.month].map(num).join(" / ")],
+    ["Active: day / week / month", [s.activeWallets.day, s.activeWallets.week, s.activeWallets.month].map(num).join(" / ")],
+    ["Sign-ins with sufficient balance", s.allowedShare == null ? "—" : Math.round(s.allowedShare * 100) + " %"],
   ]);
   out.append(c);
-  if (!s.logins) { out.append(el("p", "muted", "Входов пока нет: журнал начал вестись после обновления.")); return; }
-  out.append(el("h2", null, "Входы по дням (30 суток, UTC)"));
+  if (!s.logins) { out.append(el("p", "muted", "No sign-ins yet: the log started after the update.")); return; }
+  out.append(el("h2", null, "Sign-ins by day (30 days, UTC)"));
   const max = Math.max(1, ...s.days.map((d) => d.logins)), chart = el("div");
   chart.style.cssText = "display:flex;align-items:flex-end;gap:2px;height:80px";
   for (const d of s.days) {
     const b = el("div"); b.style.cssText = "flex:1;min-width:3px;background:var(--accent);border-radius:2px 2px 0 0;height:" + Math.max(d.logins ? 3 : 1, d.logins / max * 100) + "%;opacity:" + (d.logins ? 1 : .25);
-    b.title = d.day + ": входов " + d.logins + ", кошельков " + d.wallets;
+    b.title = d.day + ": sign-ins " + d.logins + ", wallets " + d.wallets;
     chart.append(b);
   }
   out.append(chart);
-  out.append(el("h2", null, "Кошельки (по последнему входу)"));
+  out.append(el("h2", null, "Wallets (by last sign-in)"));
   const t = el("table", "tbl"), head = el("tr");
-  for (const h of ["Кошелёк", "Входов", "Первый вход", "Последний вход", "Остаток", "Тариф"]) head.append(el("th", null, h));
+  for (const h of ["Wallet", "Sign-ins", "First sign-in", "Last sign-in", "Balance", "Plan"]) head.append(el("th", null, h));
   t.append(head);
   for (const w of s.top) {
     const tr = el("tr"), a = el("td"), code = el("code", null, short(w.wallet)); code.title = w.wallet; a.append(code);
     tr.append(a, el("td", null, num(w.logins)), el("td", null, when(w.firstAt)), el("td", null, when(w.lastAt)),
-      el("td", null, (w.balance == null ? "—" : num(Math.round(w.balance))) + (w.allowed ? " ✓" : "")), el("td", null, [w.role === "admin" ? "админ" : "", w.tier ?? ""].filter(Boolean).join(" · ") || "—"));
+      el("td", null, (w.balance == null ? "—" : num(Math.round(w.balance))) + (w.allowed ? " ✓" : "")), el("td", null, [w.role === "admin" ? "admin" : "", w.tier ?? ""].filter(Boolean).join(" · ") || "—"));
     t.append(tr);
   }
   out.append(t);
@@ -66,35 +66,35 @@ try {
   $("#msg").textContent = "";
   const g = d.gate ?? {};
   const out = $("#out");
-  out.append(el("h2", null, "Вход по токену"));
+  out.append(el("h2", null, "Token sign-in"));
   const c1 = el("div", "card");
   rows(c1, [
-    ["Включён", g.enabled ? "да" : "нет"],
-    ["Токен", (g.symbol ?? "") + " · " + (g.chain ?? "") + " · " + (g.token ?? "")],
-    ["Порог «Держатель»", g.threshold != null ? num(g.threshold) + " " + (g.symbol ?? "") : "—"],
-    ["Закрытые адреса", (g.gated ?? []).join(", ") || "нет"],
-    ["Сессия", (g.sessionHours ?? "—") + " ч, перепроверка остатка раз в " + (g.recheckMinutes ?? "—") + " мин"],
-    ["Где хранится", d.source ?? ""],
+    ["Enabled", g.enabled ? "yes" : "no"],
+    ["Token", (g.symbol ?? "") + " · " + (g.chain ?? "") + " · " + (g.token ?? "")],
+    ["Threshold: Holder", g.threshold != null ? num(g.threshold) + " " + (g.symbol ?? "") : "—"],
+    ["Gated addresses", (g.gated ?? []).join(", ") || "none"],
+    ["Session", (g.sessionHours ?? "—") + " h, balance re-check every " + (g.recheckMinutes ?? "—") + " min"],
+    ["Stored in", d.source ?? ""],
   ]);
   out.append(c1);
   if (d.tiers) {
-    out.append(el("h2", null, "Тарифы"));
+    out.append(el("h2", null, "Plans"));
     for (const t of d.tiers) {
       const c = el("div", "card");
-      rows(c, [["Тариф", t.title + " (" + t.id + ")"], ["Порог", num(t.min_balance)], ["Своих токенов", String(t.token_slots)]]);
+      rows(c, [["Plan", t.title + " (" + t.id + ")"], ["Threshold", num(t.min_balance)], ["Own tokens", String(t.token_slots)]]);
       out.append(c);
     }
   }
-  out.append(el("h2", null, "Администраторы"));
+  out.append(el("h2", null, "Admins"));
   const c3 = el("div", "card");
   for (const a of d.admins ?? []) c3.append(el("code", null, a), el("br"));
-  if (!(d.admins ?? []).length) c3.append(el("div", "muted", "нет"));
-  c3.append(el("div", "muted", "Список в data/admin.json на сервере. Вы вошли как " + d.address));
+  if (!(d.admins ?? []).length) c3.append(el("div", "muted", "none"));
+  c3.append(el("div", "muted", "List in data/admin.json on the server. You are signed in as " + d.address));
   out.append(c3);
-  if (d.users != null) out.append(el("p", "muted", "Пользователей в базе: " + d.users + ". Раздел «Пользователи» появится вместе со своими токенами."));
+  if (d.users != null) out.append(el("p", "muted", "Users in the database: " + d.users + ". A “Users” section will appear along with own tokens."));
   if (d.logins) connections(out, d.logins);
 } catch (e) {
-  $("#msg").textContent = e.status === 401 || e.status === 403 ? "Войдите кошельком администратора на странице «Токены»." : "Не удалось загрузить: " + e.message;
+  $("#msg").textContent = e.status === 401 || e.status === 403 ? "Sign in with the admin wallet on the “Tokens” page." : "Failed to load: " + e.message;
 }
 </script>
 </body>

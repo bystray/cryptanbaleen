@@ -2,11 +2,11 @@
 
 /** [ключ, название, цвет значка]. Порядок — как в списке выбора. */
 export const CATEGORIES = [
-  ["mine", "Мой", "#e6b400"], ["friend", "Знакомый", "#378ADD"], ["team", "Команда токена", "#7C3AED"], ["watch", "Наблюдение (winrate)", "#B86E00"],
-  ["bot", "Бот", "#888780"],
-  ["service", "Биржа или сервис", "#0F6E56"], ["suspect", "Подозрительный", "#E24B4A"], ["profile", "Профиль в соцсети", "#D4537E"], ["other", "Другое", "#5F5E5A"],
+  ["mine", "Mine", "#e6b400"], ["friend", "Acquaintance", "#378ADD"], ["team", "Team (token)", "#7C3AED"], ["watch", "Watch (winrate)", "#B86E00"],
+  ["bot", "Bot", "#888780"],
+  ["service", "Exchange or service", "#0F6E56"], ["suspect", "Suspicious", "#E24B4A"], ["profile", "Social profile", "#D4537E"], ["other", "Other", "#5F5E5A"],
 ];
-export const categoryName = (key) => CATEGORIES.find((c) => c[0] === key)?.[1] ?? "Другое";
+export const categoryName = (key) => CATEGORIES.find((c) => c[0] === key)?.[1] ?? "Other";
 export const categoryColor = (key) => CATEGORIES.find((c) => c[0] === key)?.[2] ?? "#5F5E5A";
 
 const best = (list, wallet, token) => list.find((l) => l.wallet === wallet && l.token === token) ?? list.find((l) => l.wallet === wallet && l.token == null) ?? null;

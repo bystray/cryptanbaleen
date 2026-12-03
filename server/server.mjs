@@ -46,7 +46,7 @@ async function access() {
   const sql = store.sql ?? store.pg?.sql;
   const tiers = sql ? await sql`select id, title, min_balance, token_slots from baleen.tiers order by position` : null;
   const users = sql ? (await sql`select count(*)::int as n from baleen.users`)[0].n : null;
-  return { gate: g, tiers, users, logins: await loginLog.stats(), admins: [...admins()], source: typeof gateRaw === "string" ? "config/gate.json" : "база (settings.gate)" };
+  return { gate: g, tiers, users, logins: await loginLog.stats(), admins: [...admins()], source: typeof gateRaw === "string" ? "config/gate.json" : "database (settings.gate)" };
 }
 /* «Мои кошельки» вошедшего: в Postgres, без него — в памяти процесса */
 const pgSql = store.sql ?? store.pg?.sql;
@@ -69,8 +69,8 @@ const json = (res, code, body) => {
 /** Проход назад по одному кошельку: те же правила, но без потока, для сверки и разовых запросов. */
 async function walkBack(key, wallet) {
   const t = findToken(key);
-  if (t.chain === "solana") throw new Error("проход назад для Solana не реализован");
-  if (!t.poolId) throw new Error("проход назад для токена на кривой не реализован");
+  if (t.chain === "solana") throw new Error("walk back is not implemented for Solana");
+  if (!t.poolId) throw new Error("walk back is not implemented for a token on the curve");
   const chain = t.chain ?? "robinhood", c = makeClient(chain);
   const series = await quoteUsd(chain);
   const head = parseInt(await c.call("eth_blockNumber", []), 16) - 20;
@@ -98,54 +98,54 @@ createServer(async (req, res) => {
     /* скрытый токен для всех, кроме администратора и таймера, не существует */
     if (TOKEN_API.has(u.pathname)) {
       const t = findToken(u.searchParams.get("key"));
-      if (!t || (!t.public && !gate.isAdmin(req) && !gate.isTimer(req, u.pathname))) return json(res, 404, { error: "нет токена" });
+      if (!t || (!t.public && !gate.isAdmin(req) && !gate.isTimer(req, u.pathname))) return json(res, 404, { error: "no token" });
     }
     if (u.pathname === "/api/tokens") {
       const admin = gate.isAdmin(req);
       const list = [];
       for (const t of Object.values(tokens())) if (t.public || admin)
-        list.push({ key: t.key, symbol: t.symbol + (t.public ? "" : " (скрыт)"), name: t.name, chain: t.chain ?? "robinhood", address: t.address, built: (await store.cursor(t.address)) != null });
+        list.push({ key: t.key, symbol: t.symbol + (t.public ? "" : " (hidden)"), name: t.name, chain: t.chain ?? "robinhood", address: t.address, built: (await store.cursor(t.address)) != null });
       return json(res, 200, list);
     }
     if (u.pathname === "/api/icon") {
       const icon = await icons(findToken(u.searchParams.get("key")));
-      if (!icon) return json(res, 404, { error: "нет иконки" });
+      if (!icon) return json(res, 404, { error: "no icon" });
       res.writeHead(200, { "content-type": icon.type, "x-content-type-options": "nosniff", "cache-control": "private, max-age=3600" });
       return res.end(icon.body);
     }
     if (u.pathname === "/api/token") {
       const v = await tokenView(u.searchParams.get("key"), store);
-      return v ? json(res, 200, v) : json(res, 404, { error: "нет токена" });
+      return v ? json(res, 200, v) : json(res, 404, { error: "no token" });
     }
     if (u.pathname === "/api/bay") {
       const v = await bayView(u.searchParams.get("key"), store, (u.searchParams.get("addrs") || "").split(",").filter(Boolean));
-      return v ? json(res, 200, v) : json(res, 404, { error: "нет токена" });
+      return v ? json(res, 200, v) : json(res, 404, { error: "no token" });
     }
     if (u.pathname === "/api/candles") {
       const v = await candlesView(u.searchParams.get("key"), store);
-      return v ? json(res, 200, v) : json(res, 404, { error: "нет токена" });
+      return v ? json(res, 200, v) : json(res, 404, { error: "no token" });
     }
     /* итоги свечи открыты всегда; кошельки поимённо у закрытого токена — только после входа (config/gate.json) */
     if (u.pathname === "/api/candle" || u.pathname === "/api/candle-wallets") {
       const v = await candleDealsView(u.searchParams.get("key"), +u.searchParams.get("from"), +u.searchParams.get("to"), store);
-      if (!v) return json(res, 404, { error: "нет токена или неверный интервал" });
+      if (!v) return json(res, 404, { error: "no token or invalid interval" });
       return json(res, 200, u.pathname === "/api/candle" ? { totals: v.totals, partial: v.partial, groups: v.groups } : { wallets: v.wallets });
     }
     if (u.pathname === "/api/trades") {
       const v = await tradesView(u.searchParams.get("key"), u.searchParams.get("addr") || "", store);
-      return v ? json(res, 200, v) : json(res, 404, { error: "нет кошелька" });
+      return v ? json(res, 200, v) : json(res, 404, { error: "no wallet" });
     }
     if (u.pathname === "/api/bay-traders") {
       const v = await bayTradersView(u.searchParams.get("key"), store, { hidden: gate.isAdmin(req) });
-      return v ? json(res, 200, v) : json(res, 404, { error: "нет токена" });
+      return v ? json(res, 200, v) : json(res, 404, { error: "no token" });
     }
     if (u.pathname === "/api/wallet-tokens") {
       const v = await walletTokensView(u.searchParams.get("key"), u.searchParams.get("addr") || "", store, { hidden: gate.isAdmin(req) });
-      return v ? json(res, 200, v) : json(res, 404, { error: "нет токена" });
+      return v ? json(res, 200, v) : json(res, 404, { error: "no token" });
     }
     if (u.pathname === "/api/wallet") {
       const v = await walletView(u.searchParams.get("key"), u.searchParams.get("addr") || "", store);
-      return v ? json(res, 200, v) : json(res, 404, { error: "нет кошелька" });
+      return v ? json(res, 200, v) : json(res, 404, { error: "no wallet" });
     }
     /* позиция своих кошельков по всем токенам: по ней страницы расставляют кнопки токенов */
     if (u.pathname === "/api/mine-all") {
@@ -154,7 +154,7 @@ createServer(async (req, res) => {
     /* свои кошельки в токене: адреса из списка пользователя, через запятую */
     if (u.pathname === "/api/mine") {
       const v = await mineView(u.searchParams.get("key"), (u.searchParams.get("addrs") || "").split(",").filter(Boolean), store);
-      return v ? json(res, 200, v) : json(res, 404, { error: "нет токена" });
+      return v ? json(res, 200, v) : json(res, 404, { error: "no token" });
     }
     if (u.pathname === "/api/refresh" && req.method === "POST") {
       return json(res, 200, await jobs.start(u.searchParams.get("key"), { source: gate.isTimer(req, u.pathname) ? "timer" : "admin" }));
@@ -174,7 +174,7 @@ createServer(async (req, res) => {
       return json(res, 200, await walkBack(u.searchParams.get("key"), u.searchParams.get("addr") || ""));
     }
     const file = u.pathname === "/" ? "index.html" : ADMIN_PAGES[u.pathname] ?? u.pathname.slice(1);
-    if (!/^[\w.\-\/]+$/.test(file) || file.includes("..") || !existsSync(pub(file))) { res.writeHead(404); return res.end("не найдено"); }
+    if (!/^[\w.\-\/]+$/.test(file) || file.includes("..") || !existsSync(pub(file))) { res.writeHead(404); return res.end("not found"); }
     const MIME = { html: "text/html; charset=utf-8", js: "text/javascript; charset=utf-8", mjs: "text/javascript; charset=utf-8", css: "text/css; charset=utf-8", webp: "image/webp", md: "text/plain; charset=utf-8", txt: "text/plain; charset=utf-8", png: "image/png", svg: "image/svg+xml" };
     res.writeHead(200, { "content-type": MIME[file.split(".").pop()] || "application/octet-stream", "cache-control": "no-cache" });
     res.end(readFileSync(pub(file)));

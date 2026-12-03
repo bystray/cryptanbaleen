@@ -278,18 +278,18 @@ const showHint = (fig, fx, text, auto = false) => {
   if (head) {
     const g = document.createElement("div");
     g.className = "bay-hint-pos";
-    for (const [label, val] of [["Вход, кап.", head.entry], ["Остаток", head.left]]) {
+    for (const [label, val] of [["Entry, cap", head.entry], ["Balance", head.left]]) {
       const l = document.createElement("span");
       l.textContent = label;
       const v = document.createElement("b");
-      v.textContent = val == null ? "неизвестен" : val;
+      v.textContent = val == null ? "unknown" : val;
       if (val == null) v.className = "mut";
       g.append(l, v);
     }
     if (head.why) {   // откуда токены (у механиков и неразобранных): отдельная строка под входом и остатком
       const w = document.createElement("div");
       w.className = "bay-hint-why";
-      w.textContent = "Откуда: " + head.why;
+      w.textContent = "From: " + head.why;
       g.appendChild(w);
     }
     hintEl.appendChild(g);
@@ -323,7 +323,7 @@ export const bayFigure = ({ whale, pct, mine, tip, entry, rate, index, onOpen, h
   let dark = bayIsDark();
   let A = artOf(whale, dark, dolphin, mech);
   const vit = bayVit(entry, rate);
-  if (vit.plus != null) tip += vit.plus ? " · в плюсе" : " · в минусе";
+  if (vit.plus != null) tip += vit.plus ? " · in profit" : " · in loss";
   /* Движение: при заданной активности act (0…1, доля от самого активного кошелька токена) оно от неё, а не от входа: √act, чтобы слабая активность
      не пропадала; act = 0 — сделок за период нет, фигура замирает (анимация на паузе). Без act (нет адреса или данных) движение как раньше, по входу.
      Вид (тусклость, свечение, переворот) по-прежнему от входа: vit. */

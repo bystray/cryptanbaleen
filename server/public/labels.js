@@ -9,7 +9,7 @@ const call = async (method, body) => {
   const r = await fetch("/api/me/labels", { method, credentials: "same-origin", headers: { "content-type": "application/json", "x-gate-quiet": "1" }, body: body && JSON.stringify(body) });
   if (r.status === 401) return null;
   const j = await r.json().catch(() => ({}));
-  if (!r.ok) throw new Error(j.error || "ошибка " + r.status);
+  if (!r.ok) throw new Error(j.error || "error " + r.status);
   return j;
 };
 
@@ -25,14 +25,14 @@ window.addEventListener("gate:change", changed);
 /** Сохраняет одну метку: { wallet, token, name, category, note, link, public }. */
 export async function saveLabel(label) {
   const j = await call("PUT", label);
-  if (!j) throw new Error("войдите кошельком, чтобы ставить метки");
+  if (!j) throw new Error("sign in with a wallet to set labels");
   changed();
   return j.label;
 }
 /** Удаляет свою метку; { public: true } — открытую (только администратор). */
 export async function deleteLabel({ wallet, token = null, open = false }) {
   const j = await call("DELETE", { wallet, token, public: open });
-  if (!j) throw new Error("войдите кошельком, чтобы ставить метки");
+  if (!j) throw new Error("sign in with a wallet to set labels");
   changed();
 }
 
@@ -64,7 +64,7 @@ export function markTabs(container) {
       b.querySelector(".tab-lb")?.remove();
       const c = counts[b.dataset.k];
       if (!c?.holding.length) continue;
-      const badge = document.createElement("span"), text = "Помеченных кошельков сейчас: " + c.holding.length + " — " + c.holding.join(", ") + (c.exited.length ? ". Вышли: " + c.exited.join(", ") : "");
+      const badge = document.createElement("span"), text = "Labeled wallets now:" + c.holding.length + " — " + c.holding.join(", ") + (c.exited.length ? ". Exited: " + c.exited.join(", ") : "");
       badge.className = "tab-lb"; badge.textContent = String(c.holding.length); badge.title = text; badge.setAttribute("role", "img"); badge.setAttribute("aria-label", text);
       b.append(badge);
     }

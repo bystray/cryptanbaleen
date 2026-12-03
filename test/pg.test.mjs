@@ -319,7 +319,7 @@ test("миграция 008: профиль fomo.family уходит в поле 
   await put("0x02", "huygenaxyz Team", "fomo_family", "");
   await put("0x03", "llmgh0st", "кошелёк команды", "https://fomo.family/profile/llmgh0st");
   await put("0x04", "bigwarzeth", "", "https://fomo.family/profile/bigwarzeth");
-  await put("0x05", "Другое", "просто заметка", "https://x.com/proof");
+  await put("0x05", "Other", "просто заметка", "https://x.com/proof");
   const sqlText = readFileSync(fileURLToPath(new URL("../db/migrations/008_label_profile_url.sql", import.meta.url)), "utf8").replace(/^alter table[^;]+;/m, "");
   await sql.unsafe(sqlText);
   const rows = await sql`select wallet, name, category, note, link, profile from baleen.user_labels order by wallet`;
@@ -328,7 +328,7 @@ test("миграция 008: профиль fomo.family уходит в поле 
     ["0x02", "huygenaxyz", "team", "", "", "https://fomo.family/profile/huygenaxyz"],
     ["0x03", "llmgh0st", "team", "кошелёк команды", "", "https://fomo.family/profile/llmgh0st"],
     ["0x04", "bigwarzeth", "profile", "", "", "https://fomo.family/profile/bigwarzeth"],
-    ["0x05", "Другое", "profile", "просто заметка", "https://x.com/proof", ""],
+    ["0x05", "Other", "profile", "просто заметка", "https://x.com/proof", ""],
   ]);
   await sql`delete from baleen.user_labels`;
 });

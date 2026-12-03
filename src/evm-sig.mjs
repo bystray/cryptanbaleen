@@ -107,21 +107,21 @@ export function personalHash(message) {
 /** Восстановить адрес подписавшего из хеша и подписи 65 байт (r‖s‖v, v = 27/28 или 0/1). Ошибка, если подпись негодна. */
 export function recoverAddress(hash, signature) {
   const sig = Buffer.from(String(signature).replace(/^0x/, ""), "hex");
-  if (sig.length !== 65) throw new Error("подпись должна быть 65 байт");
+  if (sig.length !== 65) throw new Error("signature must be 65 bytes");
   const r = toBig(sig.subarray(0, 32)), s = toBig(sig.subarray(32, 64));
   let v = sig[64];
   if (v >= 27) v -= 27;
-  if (v !== 0 && v !== 1) throw new Error("неверный v подписи");
-  if (r <= 0n || r >= N || s <= 0n || s >= N) throw new Error("r или s вне диапазона");
+  if (v !== 0 && v !== 1) throw new Error("invalid signature v");
+  if (r <= 0n || r >= N || s <= 0n || s >= N) throw new Error("r or s out of range");
   const x = r;
   const alpha = mod(x * x * x + 7n);
   let y = powmod(alpha, (P + 1n) / 4n);
-  if ((y * y) % P !== alpha) throw new Error("r не точка кривой");
+  if ((y * y) % P !== alpha) throw new Error("r is not a curve point");
   if ((y & 1n) !== BigInt(v)) y = P - y;
   const e = mod(toBig(hash), N), ri = inv(r, N);
   // Q = r⁻¹ (sR − eG)
   const q = affine(jAdd(jMul([x, y], mod(s * ri, N)), jMul(G, mod(-e * ri, N))));
-  if (!q) throw new Error("ключ не восстановлен");
+  if (!q) throw new Error("key not recovered");
   return addressOf(q);
 }
 

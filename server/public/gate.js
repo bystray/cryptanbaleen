@@ -25,7 +25,7 @@
   st.textContent = css;
   document.head.appendChild(st);
 
-  const nf = (v) => v >= 1e6 ? (v / 1e6).toLocaleString("ru-RU", { maximumFractionDigits: 2 }) + " млн" : v >= 1e3 ? (v / 1e3).toLocaleString("ru-RU", { maximumFractionDigits: 1 }) + " тыс" : v.toLocaleString("ru-RU", { maximumFractionDigits: 0 });
+  const nf = (v) => v >= 1e6 ? (v / 1e6).toLocaleString("en-US", { maximumFractionDigits: 2 }) + "M" : v >= 1e3 ? (v / 1e3).toLocaleString("en-US", { maximumFractionDigits: 1 }) + "K" : v.toLocaleString("en-US", { maximumFractionDigits: 0 });
   const short = (a) => a.slice(0, 6) + "…" + a.slice(-4);
   const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
   const origFetch = window.fetch.bind(window);
@@ -59,21 +59,21 @@
     /* пока на сайте нечего открывать входом, кнопки нет; вошедшему она нужна, чтобы выйти */
     btn.hidden = !S.loginButton && !S.address && !onAdmin && !onMe;
     btn.classList.toggle("full", !!S.full);
-    btn.textContent = !S.address ? "Войти кошельком" : `${short(S.address)} · ${nf(S.held)} ${S.symbol}` + (S.full ? " ✓" : "");
+    btn.textContent = !S.address ? "Sign in with wallet" : `${short(S.address)} · ${nf(S.held)} ${S.symbol}` + (S.full ? " ✓" : "");
     const need = `${nf(S.threshold)} ${S.symbol}`;
-    let h = `<h3>${onAdmin ? "Вход администратора" : onMe && !S.address ? "Вход кошельком" : "Полный деск"}</h3>`;
+    let h = `<h3>${onAdmin ? "Admin sign-in" : onMe && !S.address ? "Wallet sign-in" : "Full desk"}</h3>`;
     if (reason) h += `<p>${esc(reason)}</p>`;
-    if (onMe && !S.address) h += `<p class="gt-mute">Войдите любым своим кошельком EVM, чтобы список ваших кошельков хранился на сервере и был виден на любом устройстве. Вход — подпись одного сообщения: это не транзакция, она ничего не стоит и не даёт права распоряжаться средствами.</p>`;
-    else h += onAdmin ? `<p class="gt-mute">Вход — подпись одного сообщения: это не транзакция, она ничего не стоит и не даёт права распоряжаться средствами.</p>` : `<p class="gt-mute">Токены на главной открыты всем без входа. Остальное открыто держателям ${esc(need)} в сети Robinhood Chain. Вход — подпись одного сообщения: это не транзакция, она ничего не стоит и не даёт права распоряжаться средствами. Остаток сервер перепроверяет каждые 15 минут.</p>`;
-    if (S.address) h += S.full ? `<p class="gt-ok">${short(S.address)}: ${esc(nf(S.held))} ${esc(S.symbol)}, доступ открыт</p>` : `<p>${short(S.address)}: ${esc(nf(S.held))} из ${esc(need)}</p>`;
+    if (onMe && !S.address) h += `<p class="gt-mute">Sign in with any of your EVM wallets so that your wallet list is stored on the server and visible on any device. Signing in means signing one message: it is not a transaction, it costs nothing and gives no right to move funds.</p>`;
+    else h += onAdmin ? `<p class="gt-mute">Signing in means signing one message: it is not a transaction, it costs nothing and gives no right to move funds.</p>` : `<p class="gt-mute">Tokens on the main page are open to everyone without signing in. The rest is open to holders of ${esc(need)} on the Robinhood Chain network. Signing in means signing one message: it is not a transaction, it costs nothing and gives no right to move funds. The server re-checks the balance every 15 minutes.</p>`;
+    if (S.address) h += S.full ? `<p class="gt-ok">${short(S.address)}: ${esc(nf(S.held))} ${esc(S.symbol)}, access granted</p>` : `<p>${short(S.address)}: ${esc(nf(S.held))} of ${esc(need)}</p>`;
     h += `<div class="gt-row">`;
-    if (!S.address || !S.full) h += `<button class="gt-go" data-a="in">${S.address ? "Войти другим кошельком" : "Войти кошельком"}</button>`;
-    if (S.address && !S.full) h += `<button class="gt-sec" data-a="re">Проверить снова</button>`;
-    if (S.buyUrl && !S.full && !onAdmin) h += `<a class="gt-sec" href="${esc(S.buyUrl)}" target="_blank" rel="noreferrer">Купить ${esc(S.symbol)}</a>`;
-    if (S.address) h += `<button class="gt-sec" data-a="out">Выйти</button>`;
-    h += `<button class="gt-sec" data-a="x">Закрыть</button></div><div class="gt-err" id="gt-err" role="status"></div><div class="gt-wc" id="gt-wc"></div>`;
+    if (!S.address || !S.full) h += `<button class="gt-go" data-a="in">${S.address ? "Sign in with another wallet" : "Sign in with wallet"}</button>`;
+    if (S.address && !S.full) h += `<button class="gt-sec" data-a="re">Check again</button>`;
+    if (S.buyUrl && !S.full && !onAdmin) h += `<a class="gt-sec" href="${esc(S.buyUrl)}" target="_blank" rel="noreferrer">Buy ${esc(S.symbol)}</a>`;
+    if (S.address) h += `<button class="gt-sec" data-a="out">Sign out</button>`;
+    h += `<button class="gt-sec" data-a="x">Close</button></div><div class="gt-err" id="gt-err" role="status"></div><div class="gt-wc" id="gt-wc"></div>`;
     /* уведомление требуется лицензией библиотеки */
-    if (!window.ethereum && S.walletConnect) h += `<div class="gt-legal">Подключение через WalletConnect. Portions © 2025 Reown, Inc. All Rights Reserved · <a href="/vendor/walletconnect-LICENSE.md" target="_blank" rel="noreferrer">лицензия</a> · <a href="/vendor/NOTICE.md" target="_blank" rel="noreferrer">сведения</a></div>`;
+    if (!window.ethereum && S.walletConnect) h += `<div class="gt-legal">Connecting via WalletConnect. Portions © 2025 Reown, Inc. All Rights Reserved · <a href="/vendor/walletconnect-LICENSE.md" target="_blank" rel="noreferrer">license</a> · <a href="/vendor/NOTICE.md" target="_blank" rel="noreferrer">notices</a></div>`;
     pop.innerHTML = h;
   }
   const say = (m, info) => { const e = pop.querySelector("#gt-err"); if (e) { e.textContent = m; e.classList.toggle("info", !!info); } };
@@ -108,7 +108,7 @@
     const q = qrcode(0, "L"); q.addData(uri); q.make();
     const n = q.getModuleCount(), m = 4, NS = "http://www.w3.org/2000/svg";
     const svg = document.createElementNS(NS, "svg"), bg = document.createElementNS(NS, "rect"), path = document.createElementNS(NS, "path");
-    svg.setAttribute("viewBox", `0 0 ${n + 2 * m} ${n + 2 * m}`); svg.setAttribute("role", "img"); svg.setAttribute("aria-label", "QR-код для подключения кошелька");
+    svg.setAttribute("viewBox", `0 0 ${n + 2 * m} ${n + 2 * m}`); svg.setAttribute("role", "img"); svg.setAttribute("aria-label", "QR code for connecting a wallet");
     svg.setAttribute("shape-rendering", "crispEdges"); svg.style.cssText = "width:100%;max-width:240px;align-self:center;background:#fff;border-radius:8px";
     bg.setAttribute("width", n + 2 * m); bg.setAttribute("height", n + 2 * m); bg.setAttribute("fill", "#fff");
     let d = "";
@@ -120,10 +120,10 @@
   function showWallets(uri) {
     const box = wcBox();
     if (!box) return;
-    say("Отсканируйте QR-код приложением кошелька на телефоне или выберите кошелёк ниже, подтвердите подключение и вернитесь на эту страницу.", true);
+    say("Scan the QR code with your phone's wallet app or pick a wallet below, confirm the connection and come back to this page.", true);
     qrOf(uri).then((svg) => { if (wcBox() === box) box.prepend(svg); }, () => {});
-    const copy = action("Скопировать ссылку подключения", () => navigator.clipboard.writeText(uri).then(() => { copy.textContent = "Ссылка скопирована"; }, () => say("Не удалось скопировать ссылку.")));
-    box.replaceChildren(...WALLETS.map(([name, base]) => link(name, base + encodeURIComponent(uri), true)), link("Другой кошелёк", uri), copy, action("Отмена", () => location.reload()));
+    const copy = action("Copy connection link", () => navigator.clipboard.writeText(uri).then(() => { copy.textContent = "Link copied"; }, () => say("Could not copy the link.")));
+    box.replaceChildren(...WALLETS.map(([name, base]) => link(name, base + encodeURIComponent(uri), true)), link("Other wallet", uri), copy, action("Cancel", () => location.reload()));
   }
   /* адрес возврата сообщает сам кошелёк: исполняемые схемы не принимаются */
   function walletLink(provider) {
@@ -132,11 +132,11 @@
     return href && !/^\s*(javascript|data|vbscript):/i.test(href) ? href : null;
   }
   async function walletConnect() {
-    say("Загружаю WalletConnect…", true);
+    say("Loading WalletConnect…", true);
     const { EthereumProvider } = await import("/vendor/walletconnect.js");
     const provider = await EthereumProvider.init({
       projectId: S.walletConnect, showQrModal: false, optionalChains: [1, S.chainId], optionalMethods: ["personal_sign"],
-      metadata: { name: "Baleen", description: "Позиции держателей токенов", url: location.origin, icons: [] },
+      metadata: { name: "Baleen", description: "Token holder positions", url: location.origin, icons: [] },
     });
     if (provider.session) await provider.disconnect().catch(() => {}); // прошлое подключение могло быть к другому кошельку
     provider.on("display_uri", showWallets);
@@ -148,26 +148,26 @@
   async function signIn() {
     if (busy) return;
     const injected = window.ethereum;
-    if (!injected && !S?.walletConnect) return say("Кошелёк в браузере не найден. Установите MetaMask, Rabby или другой кошелёк EVM.");
-    busy = true; say("Подтвердите в кошельке…", true);
+    if (!injected && !S?.walletConnect) return say("No wallet found in the browser. Install MetaMask, Rabby or another EVM wallet.");
+    busy = true; say("Confirm in your wallet…", true);
     let remote = null;
     try {
       const eth = injected || (remote = await walletConnect());
       const accts = injected ? await eth.request({ method: "eth_requestAccounts" }) : eth.accounts;
       const addr = (accts && accts[0] || "").toLowerCase();
-      if (!addr) throw new Error("кошелёк не дал адрес");
+      if (!addr) throw new Error("the wallet gave no address");
       const n = await getJson("/api/gate/nonce", { address: addr });
-      if (!n.ok) throw new Error(n.error || "не удалось начать вход");
+      if (!n.ok) throw new Error(n.error || "could not start sign-in");
       let message = n.message;
       if (remote) {
         message = hexText(n.message);
-        say("Теперь подпишите сообщение в кошельке и вернитесь на эту страницу.", true);
+        say("Now sign the message in your wallet and come back to this page.", true);
         const back = walletLink(remote);
-        wcBox()?.replaceChildren(...(back ? [link("Открыть кошелёк", back)] : []), action("Отмена", () => location.reload()));
+        wcBox()?.replaceChildren(...(back ? [link("Open wallet", back)] : []), action("Cancel", () => location.reload()));
       }
       const sig = await eth.request({ method: "personal_sign", params: [message, addr] }); // порядок: сообщение, адрес
       const d = await getJson("/api/gate/login", { address: addr, signature: sig });
-      if (!d.ok) throw new Error(d.error || "вход не удался");
+      if (!d.ok) throw new Error(d.error || "sign-in failed");
       /* нужна была только подпись: дальше действует сессия сайта */
       if (remote) await remote.disconnect().catch(() => {});
       S = d;
@@ -175,9 +175,9 @@
       changed();
       if (d.full || onAdmin) location.reload(); // перезапросить закрытые данные
     } catch (e) {
-      const m = (e && e.message) || "вход не удался";
+      const m = (e && e.message) || "sign-in failed";
       wcBox()?.replaceChildren();
-      say(/reject|denied|4001/i.test(m + (e && e.code)) ? "Вход отменён." : m);
+      say(/reject|denied|4001/i.test(m + (e && e.code)) ? "Sign-in cancelled." : m);
       if (remote) remote.disconnect().catch(() => {});
     } finally { busy = false; }
   }
@@ -187,7 +187,7 @@
     const a = e.target.closest("[data-a]")?.dataset.a;
     if (a === "x") pop.hidden = true;
     if (a === "in") signIn();
-    if (a === "re") { say("Проверяю…", true); await refresh(); }
+    if (a === "re") { say("Checking…", true); await refresh(); }
     if (a === "out") { await getJson("/api/gate/logout", {}); await refresh(); }
   });
   document.addEventListener("keydown", (e) => { if (e.key === "Escape") pop.hidden = true; });

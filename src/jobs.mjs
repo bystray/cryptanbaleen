@@ -4,7 +4,7 @@
 // Без Postgres (режим sqlite, тесты) журнал живёт в памяти процесса с теми же методами.
 
 export class CancelledError extends Error {
-  constructor() { super("снята администратором"); this.cancelled = true; }
+  constructor() { super("cancelled by the admin"); this.cancelled = true; }
 }
 
 const now = () => new Date().toISOString();
@@ -51,7 +51,7 @@ export function makeMemoryJournal() {
     },
     async interruptActive() {
       const out = [];
-      for (const j of jobs.values()) if (ACTIVE.has(j.status)) { Object.assign(j, { status: "interrupted", finished_at: now(), error: "прервана перезапуском сервиса" }); out.push(view(j)); }
+      for (const j of jobs.values()) if (ACTIVE.has(j.status)) { Object.assign(j, { status: "interrupted", finished_at: now(), error: "interrupted by a service restart" }); out.push(view(j)); }
       return out;
     },
     async prune() { return 0; },
@@ -120,7 +120,7 @@ export function makePgJournal(sql) {
     },
     /** При старте процесса: все идущие задачи остались от прежнего процесса. */
     async interruptActive() {
-      const rows = await sql`update baleen.jobs set status = 'interrupted', finished_at = now(), error = 'прервана перезапуском сервиса'
+      const rows = await sql`update baleen.jobs set status = 'interrupted', finished_at = now(), error = 'interrupted by a service restart'
         where status in ('queued', 'running') returning ${JOB_SELECT}`;
       await sql`update baleen.job_steps set status = 'failed', finished_at = now() where status = 'running' and job_id = any(${rows.map((r) => r.id)}::bigint[])`;
       return withSteps(rows);

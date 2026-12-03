@@ -36,7 +36,7 @@ function ensureCss() {
   document.head.appendChild(st);
 }
 
-const scopeText = (l, symbol) => (l.token ? "только " + symbol : "для всех токенов");
+const scopeText = (l, symbol) => (l.token ? "only " + symbol : "for all tokens");
 const hostOf = (href) => { try { return new URL(href).host; } catch { return href; } };
 
 /**
@@ -52,19 +52,19 @@ export function labelBox(wallet, key, symbol, { readOnly = false } = {}) {
     const r = el("div", "lb-row"), top = el("div", "lb-top"), dot = el("i", "lb-dot");
     dot.style.background = categoryColor(l.category);
     top.append(dot, el("span", "lb-name", l.name), el("span", "lb-tag", categoryName(l.category)));
-    if (l.public) top.append(el("span", "lb-tag", "общая"));
+    if (l.public) top.append(el("span", "lb-tag", "shared"));
     top.append(el("span", "lb-tag", scopeText(l, symbol)));
     const acts = el("div", "lb-acts");
-    if (kind === "own" && !readOnly) { const b = el("button", null, "Изменить"); b.type = "button"; b.onclick = () => { editing = true; draw(); }; acts.append(b); }
+    if (kind === "own" && !readOnly) { const b = el("button", null, "Edit"); b.type = "button"; b.onclick = () => { editing = true; draw(); }; acts.append(b); }
     if (kind === "open" && data.admin && !readOnly) {
-      const b = el("button", "danger", "Снять у всех"); b.type = "button";
+      const b = el("button", "danger", "Remove for everyone"); b.type = "button";
       b.onclick = async () => { b.disabled = true; try { await deleteLabel({ wallet, token: l.token, open: true }); } catch (e) { alert(e.message); b.disabled = false; } };
       acts.append(b);
     }
     top.append(acts);
     r.append(top);
     if (l.note) r.append(el("p", "lb-note", l.note));
-    if (l.profile && /^https:\/\//.test(l.profile)) { const a = el("a", null, "Профиль: " + hostOf(l.profile) + l.profile.replace(/^https:\/\/[^/]+/, "").replace(/^\/(profile|u)\//, "/")); a.href = l.profile; a.target = "_blank"; a.rel = "noopener noreferrer nofollow"; a.title = l.profile; r.append(a, " "); }
+    if (l.profile && /^https:\/\//.test(l.profile)) { const a = el("a", null, "Profile: " + hostOf(l.profile) + l.profile.replace(/^https:\/\/[^/]+/, "").replace(/^\/(profile|u)\//, "/")); a.href = l.profile; a.target = "_blank"; a.rel = "noopener noreferrer nofollow"; a.title = l.profile; r.append(a, " "); }
     if (l.link && /^https:\/\//.test(l.link)) { const a = el("a", null, hostOf(l.link)); a.href = l.link; a.target = "_blank"; a.rel = "noopener noreferrer nofollow"; a.title = l.link; r.append(a); }
     return r;
   }
@@ -74,24 +74,24 @@ export function labelBox(wallet, key, symbol, { readOnly = false } = {}) {
     err.setAttribute("role", "alert");
     const name = el("input"); name.type = "text"; name.maxLength = 40; name.required = true; name.value = existing?.name ?? ""; name.autocomplete = "off";
     const cat = el("select"); for (const [k, n] of CATEGORIES) { const o = el("option", null, n); o.value = k; cat.append(o); } cat.value = existing?.category ?? "other";
-    const scope = el("select"); for (const [v, t] of [["", "Для всех токенов"], [key, "Только " + symbol]]) { const o = el("option", null, t); o.value = v; scope.append(o); }
+    const scope = el("select"); for (const [v, t] of [["", "For all tokens"], [key, "Only " + symbol]]) { const o = el("option", null, t); o.value = v; scope.append(o); }
     scope.value = existing?.token ?? "";
     const note = el("textarea"); note.maxLength = 500; note.value = existing?.note ?? "";
     const link = el("input"); link.type = "text"; link.maxLength = 300; link.placeholder = "https://…"; link.value = existing?.link ?? ""; link.autocomplete = "off";
     const profile = el("input"); profile.type = "text"; profile.maxLength = 300; profile.placeholder = "https://fomo.family/profile/…"; profile.value = existing?.profile ?? ""; profile.autocomplete = "off";
-    f.append(mk("Название (обязательно)", name), el("div", "two"), mk("Заметка", note), mk("Профиль в соцсети", profile), mk("Ссылка-основание", link));
-    f.children[1].append(mk("Категория", cat), mk("Где действует", scope));
+    f.append(mk("Name (required)", name), el("div", "two"), mk("Note", note), mk("Social profile", profile), mk("Source link", link));
+    f.children[1].append(mk("Category", cat), mk("Applies to", scope));
     let open = null;
     if (data.admin) {
       const c = el("label", "chk"); open = el("input"); open.type = "checkbox"; open.checked = !!existing?.public;
-      c.append(open, el("span", null, "Открыть всем вошедшим"));
-      f.append(c, el("p", "lb-hint", "Открытую метку видят все вошедшие. «Мой» открыть нельзя, для «Подозрительный» и «Профиль в соцсети» нужна ссылка."));
+      c.append(open, el("span", null, "Open to everyone signed in"));
+      f.append(c, el("p", "lb-hint", "Everyone signed in sees a public label. \"Mine\" cannot be made public; \"Suspicious\" and \"Social profile\" need a link."));
       const sync = () => { open.disabled = cat.value === "mine"; if (open.disabled) open.checked = false; }; cat.onchange = sync; sync();
-    } else f.append(el("p", "lb-hint", "Личную метку видите только вы."));
-    const acts = el("div", "lb-acts"), save = el("button", "primary", "Сохранить"), cancel = el("button", null, "Отмена");
+    } else f.append(el("p", "lb-hint", "Only you see a personal label."));
+    const acts = el("div", "lb-acts"), save = el("button", "primary", "Save"), cancel = el("button", null, "Cancel");
     save.type = "submit"; cancel.type = "button";
     acts.style.marginLeft = "0"; acts.append(save, cancel);
-    if (existing) { const del = el("button", "danger", "Удалить"); del.type = "button"; del.onclick = async () => {
+    if (existing) { const del = el("button", "danger", "Delete"); del.type = "button"; del.onclick = async () => {
       del.disabled = true;
       try { await deleteLabel({ wallet, token: existing.token }); editing = false; } catch (e) { err.textContent = e.message; del.disabled = false; }
     }; acts.append(del); }
@@ -116,8 +116,8 @@ export function labelBox(wallet, key, symbol, { readOnly = false } = {}) {
     if (!data) return;
     if (!data.signedIn) {
       if (readOnly) return;
-      const p = el("p", "lb-hint"), a = el("a", null, "Войти кошельком"); a.href = "/me";
-      p.append("Метки: ", a, " — тогда здесь можно подписать этот кошелёк. Метки видите только вы" + (data.failed ? "" : ", а открытые администратором — все вошедшие") + ".");
+      const p = el("p", "lb-hint"), a = el("a", null, "Sign in with wallet"); a.href = "/me";
+      p.append("Labels: ", a, " — then you can label this wallet here. Only you see your labels" + (data.failed ? "" : ", while labels made public by the admin are visible to everyone signed in") + ".");
       box.append(p);
       return;
     }
@@ -125,7 +125,7 @@ export function labelBox(wallet, key, symbol, { readOnly = false } = {}) {
     if (editing && !readOnly) { box.append(form(own, data)); return; }
     if (own) box.append(row(own, "own", data));
     if (open) box.append(row(open, "open", data));
-    if (!own && !readOnly) { const b = el("button", "lb-add", "+ Метка"); b.type = "button"; b.onclick = () => { editing = true; draw(); }; box.append(b); }
+    if (!own && !readOnly) { const b = el("button", "lb-add", "+ Label"); b.type = "button"; b.onclick = () => { editing = true; draw(); }; box.append(b); }
   }
   const refresh = async () => { data = await loadLabels(); if (box.isConnected || !box.parentNode) draw(); };
   const onChange = () => { if (!document.body.contains(box)) { window.removeEventListener("labels:change", onChange); return; } refresh(); };

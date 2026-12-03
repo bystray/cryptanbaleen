@@ -18,6 +18,6 @@ test("свеча нового часа опаздывает: 15 минут де�
 });
 
 test("дальше запаса и раньше ряда — ошибка", () => {
-  assert.throws(() => rate(4 * H + 15 * MIN), /позже ряда курса/);
-  assert.throws(() => rate(H), /раньше ряда курса/);
+  assert.throws(() => rate(4 * H + 15 * MIN), /time after the rate series/);
+  assert.throws(() => rate(H), /time before the rate series/);
 });

@@ -41,8 +41,8 @@ test("цвет: плавно от нуля до потолка ±100 %, внут
 });
 
 test("подпись: стрелка, процент, ≈ и пометка закрытой позиции", () => {
-  assert.equal(tintText({ ret: 42.34, approx: false, held: true }), "Ваш результат: ▲ +42,3 %");
-  assert.equal(tintText({ ret: -8, approx: true, held: false }), "Ваш результат: ≈ ▼ −8 % (позиция закрыта)");
+  assert.equal(tintText({ ret: 42.34, approx: false, held: true }), "Your result: ▲ +42.3 %");
+  assert.equal(tintText({ ret: -8, approx: true, held: false }), "Your result: ≈ ▼ −8 % (position closed)");
 });
 
 test("сводка /api/mine-all отдаёт returns и по закрытым позициям; tokens по-прежнему только с остатком", async () => {

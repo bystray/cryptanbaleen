@@ -14,7 +14,7 @@ import { USDC, WSOL } from "../src/solana-stream.mjs";
 test("сеть по адресу, чистка названий и свободный ключ", () => {
   assert.equal(chainOf("0x" + "a".repeat(40)), "robinhood");
   assert.equal(chainOf("3RkzUvj17tpcFrWYatMCALtv6LWgALZqJiszDCwpen49"), "solana");
-  assert.throws(() => chainOf("мой токен"), /не распознан/);
+  assert.throws(() => chainOf("мой токен"), /not recognized/);
   assert.deepEqual(cleanNames('<img src=x>', 'a "b" <c>', "0xabcdef12"), { symbol: "IMGSRCX", name: "a b c" });
   assert.deepEqual(cleanNames("🚀", "", "0xabcdef1234"), { symbol: "ABCDEF", name: "ABCDEF" });
   assert.equal(freeKey("P/ACC", new Set()), "pacc");
@@ -58,7 +58,7 @@ test("Robinhood: берётся самый торгуемый пул, начал
   const f = fakeChain();
   const { token, notes } = await discoverRobinhood(f.token, { manager: "0xm", client: f.client });
   assert.deepEqual(token, { chain: "robinhood", symbol: "MINE", name: "My Token", address: f.token, decimals: 18, supply: 1e9, poolId: f.B, startBlock: 1_000_000, curve: f.holder, curveRange: [1_000_000, 1_000_800] });
-  assert.match(notes[0], /пулов к ETH: 2.*10 %/);
+  assert.match(notes[0], /pools against ETH: 2.*10 %/);
   assert.equal(parseToken({ ...token, key: "mine" }).token.poolId, f.B, "найденное проходит проверку списка");
 });
 
@@ -66,9 +66,9 @@ test("Robinhood: без кривой — замечание, без пула к 
   const plain = fakeChain({ curve: false });
   const r = await discoverRobinhood(plain.token, { manager: "0xm", client: plain.client });
   assert.equal(r.token.curve, undefined);
-  assert.ok(r.notes.some((n) => /кривая запуска знакомого вида не найдена/.test(n)));
+  assert.ok(r.notes.some((n) => /no launch curve of a known kind found/.test(n)));
   const none = fakeChain({ pools: false });
-  await assert.rejects(discoverRobinhood(none.token, { manager: "0xm", client: none.client }), /ни пула Uniswap v4 к ETH, ни действующей кривой/);
+  await assert.rejects(discoverRobinhood(none.token, { manager: "0xm", client: none.client }), /neither a Uniswap v4 pool against ETH nor an active curve/);
 });
 
 test("на кривой: пула нет в настройках, посторонние пулы не берутся", async () => {
@@ -92,13 +92,13 @@ test("Elysium: пул площадки к HYPE, кривая не ищется, 
   const f = fakeChain({ hooked: true, born: "2026-11-29" });
   const { token, notes } = await discoverEvm(f.token, { chain: "elysium", manager: "0xm", launchHook: f.HOOK, client: f.client });
   assert.deepEqual(token, { chain: "elysium", symbol: "MINE", name: "My Token", address: f.token, decimals: 18, supply: 1e9, poolId: f.B, startBlock: 1_000_000 });
-  assert.match(notes[0], /пулов к HYPE: 2, выбран пул, созданный площадкой запуска/);
-  assert.ok(!notes.some((n) => /кривая/.test(n)), "у площадки Elysium кривой нет");
+  assert.match(notes[0], /pools against HYPE: 2, picked the pool created by the venue at launch/);
+  assert.ok(!notes.some((n) => /curve/.test(n)), "у площадки Elysium кривой нет");
   const parsed = parseToken({ ...token, key: "mine" }).token;
   assert.equal(parsed.chain, "elysium");
   assert.equal(parseToken({ ...token, chain: "robinhood", key: "mine" }).token.chain, undefined, "у Robinhood поле сети по-прежнему не пишется");
-  await assert.rejects(discoverEvm(fakeChain({ born: "2026-10-01" }).token, { chain: "elysium", manager: "0xm", client: fakeChain({ born: "2026-10-01" }).client }), /раньше 19\.10\.2026: для того времени нет курса HYPE/);
-  await assert.rejects(discoverEvm(fakeChain({ pools: false, born: "2026-11-29" }).token, { chain: "elysium", manager: "0xm", client: fakeChain({ pools: false, born: "2026-11-29" }).client }), /нет пула Uniswap v4 к HYPE/);
+  await assert.rejects(discoverEvm(fakeChain({ born: "2026-10-01" }).token, { chain: "elysium", manager: "0xm", client: fakeChain({ born: "2026-10-01" }).client }), /before 19\.10\.2026: there is no rate for that time for HYPE/);
+  await assert.rejects(discoverEvm(fakeChain({ pools: false, born: "2026-11-29" }).token, { chain: "elysium", manager: "0xm", client: fakeChain({ pools: false, born: "2026-11-29" }).client }), /no Uniswap v4 pool against HYPE/);
 });
 
 test("сеть EVM определяется по контракту; в двух сетях сразу — нужен выбор", async () => {
@@ -106,10 +106,10 @@ test("сеть EVM определяется по контракту; в двух
   const addr = "0x" + "1".repeat(40);
   assert.equal(await evmChainOf(addr, { clients: { robinhood: node(false), elysium: node(true) } }), "elysium");
   assert.equal(await evmChainOf(addr, { clients: { robinhood: node(true), elysium: node(false) } }), "robinhood");
-  await assert.rejects(evmChainOf(addr, { clients: { robinhood: node(true), elysium: node(true) } }), /в нескольких сетях.*выберите сеть/);
-  await assert.rejects(evmChainOf(addr, { clients: { robinhood: node(false), elysium: node(false) } }), /нет контракта ни в одной сети/);
+  await assert.rejects(evmChainOf(addr, { clients: { robinhood: node(true), elysium: node(true) } }), /on several networks.*choose a network/);
+  await assert.rejects(evmChainOf(addr, { clients: { robinhood: node(false), elysium: node(false) } }), /no contract at this address on any EVM network/);
   assert.equal(await evmChainOf(addr, { want: "elysium" }), "elysium");
-  await assert.rejects(evmChainOf(addr, { want: "base" }), /неизвестная сеть/);
+  await assert.rejects(evmChainOf(addr, { want: "base" }), /unknown network/);
 });
 
 test("переход с кривой: нужны и пустая кривая, и пул площадки; настройки дополняются один раз", async () => {
@@ -125,8 +125,8 @@ test("переход с кривой: нужны и пустая кривая, �
   await adoptLaunchPool(t, f.client, { head: 2_000_000, from: 1_000_000, file });
   const saved = readRegistry(file);
   assert.deepEqual([saved.added.early.poolId, saved.added.early.curveRange, t.poolId], [f.B, [1_000_000, 1_000_900], f.B]);
-  assert.deepEqual(saved.notes.early, ["токен перешёл с кривой на пул в блоке 1000900"]);
-  assert.throws(() => setPool(file, "early", f.A, 1_000_950), /только токену на кривой/);
+  assert.deepEqual(saved.notes.early, ["token moved from the curve to a pool at block 1000900"]);
+  assert.throws(() => setPool(file, "early", f.A, 1_000_950), /only to a token on the curve/);
 });
 
 test("строки ERC-20: обычные и bytes32", () => {
@@ -148,7 +148,7 @@ test("Solana: котировке нужен пул курса, появивши�
   const { token } = await discoverSolana(MINT, { gecko: async (p) => answers[p], rpc });
   assert.deepEqual([token.symbol, token.supply, token.quotes[RING].geckoPool], ["PACC", 1e9, "OLD11111111111111111111111111111111"]);
   assert.equal(ratePool([{ base: RING, quote: USDC, address: "x", liquidity: 1, created: 5 }], RING, 1).address, "x", "раньше нет — берётся самый старый");
-  await assert.rejects(discoverSolana(MINT, { gecko: async () => null, rpc }), /не знает пулов/);
+  await assert.rejects(discoverSolana(MINT, { gecko: async () => null, rpc }), /knows no pools/);
 });
 
 test("добавление в фоне: скрытый токен, расчёт сам, ошибка остаётся до повтора или удаления", async () => {
@@ -162,8 +162,8 @@ test("добавление в фоне: скрытый токен, расчёт 
     return { token: { chain: "robinhood", symbol: "MAIN", name: "Second", address, decimals: 18, supply: 1, poolId: "0x" + "c".repeat(64), startBlock: 5 }, notes: ["пулов к ETH: 2"] };
   });
   const address = "0x" + "A".repeat(40);
-  assert.throws(() => adder.start("0x" + "9".repeat(40), ctx), /уже есть/);
-  assert.throws(() => adder.start("abc", ctx), /не распознан/);
+  assert.throws(() => adder.start("0x" + "9".repeat(40), ctx), /already in the list/);
+  assert.throws(() => adder.start("abc", ctx), /not recognized/);
   await adder.start(address, ctx);
   assert.deepEqual(adder.list().map((p) => p.error), ["узел недоступен"]);
   broken = false;

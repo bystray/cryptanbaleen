@@ -42,7 +42,7 @@ export async function saveMine(where, wallets) {
     const s = await server("PUT", { wallets });
     if (s) return { wallets: s.wallets, where: "server", address: s.address };
   }
-  if (!writeLocal(wallets)) throw new Error("браузер не даёт сохранить список (приватный режим?)");
+  if (!writeLocal(wallets)) throw new Error("the browser won't let the list be saved (private mode?)");
   return { wallets, where: "local", address: null };
 }
 
@@ -99,7 +99,7 @@ export function tintOf(ret) {
 /** Текст подсказки и подписи вкладки: стрелка и процент, «≈» при неполных данных, «закрыта» у вышедших из токена. */
 export function tintText(x) {
   const n = Math.round(Math.abs(x.ret) * 10) / 10, sign = x.ret > 0 ? "▲ +" : x.ret < 0 ? "▼ −" : "";
-  return "Ваш результат: " + (x.approx ? "≈ " : "") + sign + n.toLocaleString("ru-RU") + " %" + (x.held ? "" : " (позиция закрыта)");
+  return "Your result: " + (x.approx ? "≈ " : "") + sign + n.toLocaleString("en-US") + " %" + (x.held ? "" : " (position closed)");
 }
 
 /** Красит вкладки токенов (.tab[data-k]) по доходности своих кошельков; returns — поле ответа /api/mine-all. Закрытые позиции бледнее. */

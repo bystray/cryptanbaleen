@@ -18,7 +18,7 @@ test("заметный сдвиг у многих кошельков — отк�
   const next = base.map((r, i) => (i < 5 ? { ...r, realized_usd: r.realized_usd + 500 } : r));
   const c = compareRows(base, next);
   assert.equal(c.material, 5);
-  assert.match(refusal(100, 100, c), /заметно изменились 5 из 100/);
+  assert.match(refusal(100, 100, c), /notably changed: 5 of 100/);
 });
 
 test("заметный сдвиг у одного кошелька не блокирует запись", () => {
@@ -32,11 +32,11 @@ test("сдвиг остатка больше процента — заметны
 });
 
 test("строк меньше или кошельки пропали — отказ", () => {
-  assert.match(refusal(100, 99, compareRows(base, base.slice(1))), /пропали кошельки/);
+  assert.match(refusal(100, 99, compareRows(base, base.slice(1))), /wallets disappeared/);
   const swapped = [...base.slice(1), row("new", 1)];
   const c = compareRows(base, swapped);
   assert.equal(c.gone, 1);
-  assert.match(refusal(100, 100, c), /пропали кошельки/);
+  assert.match(refusal(100, 100, c), /wallets disappeared/);
 });
 
 test("без изменений — всё совпало", () => {
@@ -48,6 +48,6 @@ test("пропавший служебный контракт запуска ож
   const next = base.slice(1);
   const c = compareRows(base, next);
   assert.equal(refusal(100, 99, c, ["W0"]), null, "регистр адреса не важен");
-  assert.match(refusal(100, 99, c, ["w50"]), /пропали кошельки: 1/);
-  assert.match(refusal(100, 99, c), /пропали кошельки: 1/);
+  assert.match(refusal(100, 99, c, ["w50"]), /wallets disappeared: 1/);
+  assert.match(refusal(100, 99, c), /wallets disappeared: 1/);
 });

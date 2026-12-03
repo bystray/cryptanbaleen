@@ -16,7 +16,7 @@ export async function copySqliteToPg(lite, pg, tokens, { log = () => {} } = {}) 
   const copied = [], skipped = [];
   for (const address of sqliteTokens(lite)) {
     const t = byAddress.get(address);
-    if (!t) { skipped.push(address); log(JSON.stringify({ skip: address, reason: "нет в списке токенов" })); continue; }
+    if (!t) { skipped.push(address); log(JSON.stringify({ skip: address, reason: "not in the token list" })); continue; }
     const positions = lite.loadPositions(address).map(({ token, ...r }) => {
       for (const c of JSON_COLS) r[c] = JSON.parse(r[c] || "[]");
       return r;

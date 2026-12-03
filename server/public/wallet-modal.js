@@ -14,26 +14,26 @@ const NS = "http://www.w3.org/2000/svg";
 let asCapNow = () => true;
 const HOUR = 3_600_000, DAY = 24 * HOUR;
 const PERIODS = [
-  { label: "1Д", span: DAY, step: HOUR }, { label: "1Н", span: 7 * DAY, step: HOUR }, { label: "2Н", span: 14 * DAY, step: HOUR },
-  { label: "1М", span: 30 * DAY, step: 4 * HOUR }, { label: "3М", span: 90 * DAY, step: 12 * HOUR }, { label: "Всё", span: null, step: DAY },
+  { label: "1D", span: DAY, step: HOUR }, { label: "1W", span: 7 * DAY, step: HOUR }, { label: "2W", span: 14 * DAY, step: HOUR },
+  { label: "1M", span: 30 * DAY, step: 4 * HOUR }, { label: "3M", span: 90 * DAY, step: 12 * HOUR }, { label: "All", span: null, step: DAY },
 ];
 
-const ru = (n, d = 0) => (n == null || !isFinite(n) ? "—" : Number(n).toLocaleString("ru-RU", { maximumFractionDigits: d }));
+const ru = (n, d = 0) => (n == null || !isFinite(n) ? "—" : Number(n).toLocaleString("en-US", { maximumFractionDigits: d }));
 const usd = (v) => (v == null || !isFinite(v) ? "—" : (v < 0 ? "−" : "") + "$" + ru(Math.abs(v), Math.abs(v) < 10 ? 2 : 0));
 const signedUsd = (v) => (v == null || !isFinite(v) ? "—" : (v >= 0 ? "+" : "−") + "$" + ru(Math.abs(v), Math.abs(v) < 10 ? 2 : 0));
-const usdCents = (v) => (v == null || !isFinite(v) ? "—" : "$" + Number(v).toLocaleString("ru-RU", { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
-const px = (v) => (v == null || !isFinite(v) ? "—" : "$" + Number(v).toLocaleString("ru-RU", { maximumSignificantDigits: 4, maximumFractionDigits: 12 }));
+const usdCents = (v) => (v == null || !isFinite(v) ? "—" : "$" + Number(v).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
+const px = (v) => (v == null || !isFinite(v) ? "—" : "$" + Number(v).toLocaleString("en-US", { maximumSignificantDigits: 4, maximumFractionDigits: 12 }));
 const compact = (n) => {
   if (n == null || !isFinite(n)) return "—";
   const a = Math.abs(n);
-  if (a >= 1e9) return ru(n / 1e9, 2) + " млрд";
-  if (a >= 1e6) return ru(n / 1e6, 2) + " млн";
-  if (a >= 1e3) return ru(n / 1e3, 1) + " тыс";
+  if (a >= 1e9) return ru(n / 1e9, 2) + "B";
+  if (a >= 1e6) return ru(n / 1e6, 2) + "M";
+  if (a >= 1e3) return ru(n / 1e3, 1) + "K";
   return ru(n, a < 1 ? 4 : 0);
 };
-const capFmt = (v) => (v >= 1e6 ? "$" + ru(v / 1e6, 2) + " млн" : v >= 1e3 ? "$" + ru(v / 1e3, 1) + " тыс" : "$" + ru(v, 0));
-const fmtDT = (ms) => new Date(ms).toLocaleString("ru-RU", { day: "2-digit", month: "2-digit", year: "2-digit", hour: "2-digit", minute: "2-digit" });
-const fmtD = (ms) => new Date(ms).toLocaleDateString("ru-RU", { day: "2-digit", month: "2-digit" });
+const capFmt = (v) => (v >= 1e6 ? "$" + ru(v / 1e6, 2) + "M" : v >= 1e3 ? "$" + ru(v / 1e3, 1) + "K" : "$" + ru(v, 0));
+const fmtDT = (ms) => new Date(ms).toLocaleString("en-US", { day: "2-digit", month: "2-digit", year: "2-digit", hour: "2-digit", minute: "2-digit" });
+const fmtD = (ms) => new Date(ms).toLocaleDateString("en-US", { day: "2-digit", month: "2-digit" });
 const shortAddr = (a) => a.slice(0, 6) + "…" + a.slice(-4);
 const el = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; };
 const sv = (tag, attrs) => { const n = document.createElementNS(NS, tag); for (const [k, v] of Object.entries(attrs || {})) n.setAttribute(k, v); return n; };
@@ -125,7 +125,7 @@ function niceTicks(hi, n = 4) {
 
 /* Адрес в таблицах — кнопка, открывающая другой кошелёк, её текст не выделить: рядом отдельная кнопка «копировать» */
 function copyBtn(address) {
-  const b = el("button", "cpy", "⧉"); b.type = "button"; b.title = "Скопировать адрес " + address; b.setAttribute("aria-label", "Скопировать адрес");
+  const b = el("button", "cpy", "⧉"); b.type = "button"; b.title = "Copy address " + address; b.setAttribute("aria-label", "Copy address");
   b.onclick = async () => {
     try { await navigator.clipboard.writeText(address); b.textContent = "✓"; } catch { b.textContent = "✗"; }
     setTimeout(() => { b.textContent = "⧉"; }, 1200);
@@ -138,19 +138,19 @@ export async function openWalletModal({ key, address, opener, unit = "cap", trai
   const dlg = el("dialog", "whale-modal");
   const inner = el("div", "whale-modal-inner");
   dlg.appendChild(inner);
-  dlg.setAttribute("aria-label", "Сделки кошелька");
+  dlg.setAttribute("aria-label", "Wallet trades");
   const head = el("div", "whale-modal-head");
   const titleBox = el("div"); titleBox.style.cssText = "flex:1;min-width:0";
-  const h2 = el("h2", null, "… · сделки кошелька");
+  const h2 = el("h2", null, "… · wallet trades");
   const who = el("div", "who");
-  const addrBtn = el("button", "whale-modal-addr", shortAddr(address)); addrBtn.type = "button"; addrBtn.title = address + " — нажмите, чтобы скопировать";
-  addrBtn.onclick = async () => { try { await navigator.clipboard.writeText(address); addrBtn.textContent = "Скопировано"; } catch { addrBtn.textContent = "Не вышло"; } setTimeout(() => { addrBtn.textContent = shortAddr(address); }, 1500); };
-  const card = el("a", null, "Открыть позиции токена"); card.href = `/?t=${key}&w=${address}`;
+  const addrBtn = el("button", "whale-modal-addr", shortAddr(address)); addrBtn.type = "button"; addrBtn.title = address + " — click to copy";
+  addrBtn.onclick = async () => { try { await navigator.clipboard.writeText(address); addrBtn.textContent = "Copied"; } catch { addrBtn.textContent = "Failed"; } setTimeout(() => { addrBtn.textContent = shortAddr(address); }, 1500); };
+  const card = el("a", null, "Open token positions"); card.href = `/?t=${key}&w=${address}`;
   const unitBtn = el("button", "unit", "");
   if (trail.length) {
     // шаг назад: другой кошелёк того же токена или тот же кошелёк в другом токене
     const prev = trail[trail.length - 1], sameToken = prev.key === key;
-    const back = el("button", "unit", "← " + (sameToken ? shortAddr(prev.address) : prev.symbol)); back.type = "button"; back.title = sameToken ? "Вернуться к предыдущему кошельку" : "Вернуться к предыдущему токену";
+    const back = el("button", "unit", "← " + (sameToken ? shortAddr(prev.address) : prev.symbol)); back.type = "button"; back.title = sameToken ? "Back to the previous wallet" : "Back to the previous token";
     back.onclick = () => { dlg.close(); openWalletModal({ key: prev.key, address: prev.address, opener, unit: asCapNow() ? "cap" : "price", trail: trail.slice(0, -1) }); };
     who.append(back);
   }
@@ -158,36 +158,36 @@ export async function openWalletModal({ key, address, opener, unit = "cap", trai
   const others = el("div", "whale-modal-others"); others.hidden = true;
   const labelHost = el("div"); labelHost.style.marginTop = "6px";
   titleBox.append(h2, who, others, labelHost);
-  const x = el("button", "whale-modal-x", "×"); x.type = "button"; x.setAttribute("aria-label", "Закрыть"); x.onclick = () => dlg.close();
+  const x = el("button", "whale-modal-x", "×"); x.type = "button"; x.setAttribute("aria-label", "Close"); x.onclick = () => dlg.close();
   head.append(titleBox, x);
   const body = el("div", "whale-modal-body");
   inner.append(head, body);
   dlg.addEventListener("click", (e) => { if (e.target === dlg) dlg.close(); });
   dlg.addEventListener("close", () => { dlg.remove(); if (opener && opener.isConnected) opener.focus(); });
-  body.appendChild(el("p", "muted", "Загружаем сделки…"));
+  body.appendChild(el("p", "muted", "Loading trades…"));
   document.body.appendChild(dlg);
   dlg.showModal();
 
   const showOthers = (list, trader, symbol) => {
     if (!list.length) return;
-    others.append(el("span", null, "Ещё в токенах:"));
+    others.append(el("span", null, "Also in tokens:"));
     for (const t of list) {
       const sign = Math.abs(t.total) >= 0.005 ? (t.total > 0 ? "win" : "loss") : ""; // меньше полуцента — ни плюс, ни минус
-      const text = t.symbol + " · " + (t.held ? "держит" + (t.value != null ? " на " + usd(t.value) : "") : "вышел") +
-        (sign ? " · итого " + signedUsd(t.total) : "") + (t.buys ? "" : " · без покупок");
-      const b = el("button", (t.held ? "" : "gone ") + sign); b.type = "button"; b.title = text; b.setAttribute("aria-label", text + ". Открыть сделки");
+      const text = t.symbol + " · " + (t.held ? "holds" + (t.value != null ? " worth " + usd(t.value) : "") : "exited") +
+        (sign ? " · total" + signedUsd(t.total) : "") + (t.buys ? "" : " · no buys");
+      const b = el("button", (t.held ? "" : "gone ") + sign); b.type = "button"; b.title = text; b.setAttribute("aria-label", text + ". Open trades");
       b.append(window.tokenIcon(t));
       b.onclick = () => { dlg.close(); openWalletModal({ key: t.key, address, opener, unit: asCapNow() ? "cap" : "price", trail: [...trail, { key, address, symbol }] }); };
       others.append(b);
     }
-    if (trader) others.append(el("span", "sum", "В токенах базы вместе с этим: плюсы " + signedUsd(trader.plus) + " · минусы " + signedUsd(-trader.minus) + " · в плюсе " + trader.wins + " из " + trader.n + (trader.one ? " · решает один токен" : "")));
+    if (trader) others.append(el("span", "sum", "In database tokens together with this one: gains" + signedUsd(trader.plus) + " · losses" + signedUsd(-trader.minus) + " · in profit" + trader.wins + " of " + trader.n + (trader.one ? " · decided by a single token" : "")));
     others.hidden = false;
   };
 
   let d;
-  try { d = await getJson(`/api/trades?key=${key}&addr=${address}`); } catch (e) { body.replaceChildren(el("p", "muted", "Не удалось загрузить: " + e.message)); return; }
+  try { d = await getJson(`/api/trades?key=${key}&addr=${address}`); } catch (e) { body.replaceChildren(el("p", "muted", "Failed to load: " + e.message)); return; }
   if (!dlg.isConnected) return;
-  h2.textContent = d.symbol + " · сделки кошелька";
+  h2.textContent = d.symbol + " · wallet trades";
   labelHost.append(labelBox(address, key, d.symbol));
   // строка необязательная: окно её не ждёт, а при ошибке она просто не появляется
   getJson(`/api/wallet-tokens?key=${key}&addr=${address}`).then((x) => showOthers(x.tokens, x.trader, d.symbol), () => {});
@@ -195,37 +195,37 @@ export async function openWalletModal({ key, address, opener, unit = "cap", trai
   let asCap = unit === "cap";
   asCapNow = () => asCap;
   const quote = (v) => (asCap ? capFmt(v * sup) : px(v));
-  const syncUnit = () => { unitBtn.textContent = asCap ? "Кап." : "Цена"; unitBtn.title = "Показывать капитализацию или цену"; };
+  const syncUnit = () => { unitBtn.textContent = asCap ? "Cap" : "Price"; unitBtn.title = "Show market cap or price"; };
 
   // плитки
   body.replaceChildren();
   const tiles = el("div", "tiles");
   const tile = (label) => { const t = el("div", "stat-tile"), v = el("div", "stat-value", "…"), n = el("div", "stat-note", ""); t.append(el("div", "stat-label", label), v, n); tiles.appendChild(t); return { v, n }; };
-  const posT = tile("Открытая позиция"), resT = tile("Зафиксированный результат"), totT = tile("Итого по токену"), trT = tile("Переводы");
+  const posT = tile("Open position"), resT = tile("Realized result"), totT = tile("Total for token"), trT = tile("Transfers");
   body.appendChild(tiles);
   const rem = pos.remaining, hasPos = rem > 0.001;
   let entry = null;
   const posNote = () => {
-    if (!hasPos) return "вышел из токена";
-    return ru(rem / sup * 100, 3) + " % эмиссии · " + (price > 0 ? usd(rem * price) + " по цене сейчас" : "цены сейчас нет") + (pos.entry > 0 ? " · вход " + quote(pos.entry) + (asCap ? " (кап.)" : "") : "") +
-      (pos.unpriced > 0.001 * Math.max(1, rem) ? " · ещё " + compact(pos.unpriced) + " без цены входа (пришли переводом)" : "");
+    if (!hasPos) return "exited the token";
+    return ru(rem / sup * 100, 3) + " % of supply · " + (price > 0 ? usd(rem * price) + " at current price" : "no current price") + (pos.entry > 0 ? " · entry " + quote(pos.entry) + (asCap ? " (cap)" : "") : "") +
+      (pos.unpriced > 0.001 * Math.max(1, rem) ? " · another " + compact(pos.unpriced) + " with no entry price (received by transfer)" : "");
   };
   posT.v.textContent = hasPos ? compact(rem) + " " + d.symbol : "0";
   const real = pos.realized;
   resT.v.textContent = signedUsd(real); resT.v.classList.add(real > 0 ? "up" : real < 0 ? "down" : "none");
-  resT.n.textContent = "LIFO: продажа закрывает последнюю партию первой";
+  resT.n.textContent = "LIFO: a sale closes the latest lot first";
   const cost = pos.cost, hasOpen = pos.priced > 0.001 && price > 0 && cost > 0, open = hasOpen ? pos.priced * price - cost : 0, total = real + open;
   totT.v.textContent = signedUsd(total); totT.v.classList.add(total > 0 ? "up" : total < 0 ? "down" : "none");
-  totT.n.textContent = (total > 0 ? "в плюсе" : total < 0 ? "в минусе" : "в нуле") + " · зафиксировано " + signedUsd(real) +
-    (hasOpen ? ", открытая часть " + signedUsd(open) + " (" + (open >= 0 ? "+" : "−") + ru(Math.abs(open / cost) * 100, 1) + " % к стоимости остатка)" : hasPos ? ", открытая часть не оценена: нет цены сейчас или цены входа" : "");
+  totT.n.textContent = (total > 0 ? "in profit" : total < 0 ? "in loss" : "flat") + " · realized" + signedUsd(real) +
+    (hasOpen ? ", open part" + signedUsd(open) + " (" + (open >= 0 ? "+" : "−") + ru(Math.abs(open / cost) * 100, 1) + " % of remaining cost)" : hasPos ? ", open part not valued: no current price or entry price" : "");
   if (hasPos && pos.entry > 0 && pos.entryAt) entry = { t: Date.parse(pos.entryAt), y: pos.entry };
 
   // график
   const chartWrap = el("div");
-  const ch = el("div", "chart-head"); ch.append(el("h3", null, "График кошелька"));
+  const ch = el("div", "chart-head"); ch.append(el("h3", null, "Wallet chart"));
   const show = { buy: true, sell: true, in: true, out: true };
   const filters = el("div", "filters");
-  chartWrap.append(ch, el("p", "muted", "Свечи токена и сделки этого адреса с пулом. B — покупка, S — продажа, число — несколько сделок рядом. Жёлтый L — вход LIFO открытой позиции."));
+  chartWrap.append(ch, el("p", "muted", "Token candles and this address's trades with the pool. B — buy, S — sell, a number — several trades nearby. Yellow L — LIFO entry of the open position."));
   const plot = el("div", "plot"), tip = el("div", "tip"); plot.appendChild(tip);
   const bar = el("div", "period-bar");
   const legend = el("div", "legend");
@@ -238,8 +238,8 @@ export async function openWalletModal({ key, address, opener, unit = "cap", trai
   // плитка «Переводы»: приходы и уходы вне пула
   const sum = (k) => allTrades.filter((t) => t.kind === k).reduce((a, t) => a + t.tokens, 0), cnt = (k) => allTrades.filter((t) => t.kind === k).length;
   trT.v.textContent = "↓ " + cnt("in") + " · ↑ " + cnt("out");
-  trT.n.textContent = cnt("in") + cnt("out") ? "пришло " + compact(sum("in")) + ", ушло " + compact(sum("out")) + " " + d.symbol + " (не сделки: цены нет)" : "переводов нет";
-  const KINDS = [["buy", "Покупки"], ["sell", "Продажи"], ["in", "Приходы"], ["out", "Уходы"]];
+  trT.n.textContent = cnt("in") + cnt("out") ? "received " + compact(sum("in")) + ", sent " + compact(sum("out")) + " " + d.symbol + " (not trades: no price)" : "no transfers";
+  const KINDS = [["buy", "Buys"], ["sell", "Sells"], ["in", "Inflows"], ["out", "Outflows"]];
   for (const [k, label] of KINDS) {
     const n = cnt(k); if (!n) continue;
     const b = el("button", "chip", label + " " + n); b.type = "button"; b.setAttribute("aria-pressed", "true");
@@ -255,7 +255,7 @@ export async function openWalletModal({ key, address, opener, unit = "cap", trai
     plot.querySelectorAll("svg, p").forEach((n) => n.remove());
     const from = period.span ? endTs - period.span : 0;
     const pts = rebin(candlesAll.filter((c) => c[0] >= from), period.step);
-    if (!pts.length) { plot.appendChild(el("p", "muted", "Нет свечей за выбранный период")); return; }
+    if (!pts.length) { plot.appendChild(el("p", "muted", "No candles for the selected period")); return; }
     const trades = allTrades.filter((t) => t.t >= from && show[t.kind]);
     const W = plot.clientWidth || 700, H = 320, narrow = W < 460, m = { t: 14, r: 16, b: 36, l: narrow ? 56 : 74 };
     const css = getComputedStyle(dlg), col = (n, f) => css.getPropertyValue(n).trim() || f;
@@ -288,7 +288,7 @@ export async function openWalletModal({ key, address, opener, unit = "cap", trai
       if (home) home.m.push(p); else clusters.push({ x: p.x, y: p.y, m: [p] });
     }
     const showTip = (e, lines) => { tip.textContent = lines.join("\n"); tip.style.display = "block"; const r = plot.getBoundingClientRect(); tip.style.left = Math.min(W - 310, Math.max(0, e.clientX - r.left + 12)) + "px"; tip.style.top = Math.max(0, e.clientY - r.top + 12) + "px"; };
-    const line = (t) => fmtDT(t.t) + " · " + ({ buy: "покупка ", sell: "продажа ", in: "приход переводом ", out: "уход переводом " }[t.kind]) + ru(Math.round(t.tokens)) + " " + d.symbol + (t.px ? " · " + quote(t.px) + " · " + usdCents(t.tokens * t.px) : " · цены нет, значок на свече часа") + (t.peer ? (t.kind === "in" ? " · от " : " · на ") + shortAddr(t.peer) : "");
+    const line = (t) => fmtDT(t.t) + " · " + ({ buy: "buy ", sell: "sell ", in: "transfer in ", out: "transfer out " }[t.kind]) + ru(Math.round(t.tokens)) + " " + d.symbol + (t.px ? " · " + quote(t.px) + " · " + usdCents(t.tokens * t.px) : " · no price, marker on the hour candle") + (t.peer ? (t.kind === "in" ? " · from " : " · to ") + shortAddr(t.peer) : "");
     for (const c of clusters) {
       const k = c.m[0].t.kind, g = sv("g", { cursor: "default" });
       if (k === "in" || k === "out") {
@@ -300,7 +300,7 @@ export async function openWalletModal({ key, address, opener, unit = "cap", trai
         g.appendChild(sv("circle", { cx: c.x, cy: c.y, r: 8, fill: color, stroke: surface, "stroke-width": 1.5 }));
         const tx = sv("text", { x: c.x, y: c.y + 3.5, "text-anchor": "middle", "font-size": 10, fill: "#fff", "font-weight": 700 }); tx.textContent = c.m.length > 1 ? c.m.length : net >= 0 ? "B" : "S"; g.appendChild(tx);
       }
-      g.addEventListener("pointermove", (e) => showTip(e, c.m.slice(0, 6).map((p) => line(p.t)).concat(c.m.length > 6 ? ["… ещё " + (c.m.length - 6)] : [])));
+      g.addEventListener("pointermove", (e) => showTip(e, c.m.slice(0, 6).map((p) => line(p.t)).concat(c.m.length > 6 ? ["… another " + (c.m.length - 6)] : [])));
       g.addEventListener("pointerleave", () => { tip.style.display = "none"; });
       svg.appendChild(g);
     }
@@ -309,17 +309,17 @@ export async function openWalletModal({ key, address, opener, unit = "cap", trai
       g.appendChild(sv("line", { x1: ex, x2: W - m.r, y1: ey, y2: ey, stroke: "#e6b400", "stroke-dasharray": "4 3", "stroke-width": 1 }));
       g.appendChild(sv("circle", { cx: ex, cy: ey, r: 9, fill: "#e6b400", stroke: surface, "stroke-width": 1.5 }));
       const tx = sv("text", { x: ex, y: ey + 4, "text-anchor": "middle", "font-size": 11, fill: "#222", "font-weight": 700 }); tx.textContent = "L"; g.appendChild(tx);
-      g.addEventListener("pointermove", (e) => showTip(e, ["вход LIFO " + quote(entry.y), fmtDT(entry.t)]));
+      g.addEventListener("pointermove", (e) => showTip(e, ["LIFO entry " + quote(entry.y), fmtDT(entry.t)]));
       g.addEventListener("pointerleave", () => { tip.style.display = "none"; });
       svg.appendChild(g);
     }
     legend.replaceChildren();
     const item = (color, text) => { const s = el("span"); const i = el("i"); i.style.background = color; s.append(i, text); legend.appendChild(s); };
-    if (trades.some((t) => t.kind === "buy")) item(buy, "B — покупка кошелька");
-    if (trades.some((t) => t.kind === "sell")) item(sell, "S — продажа; число — несколько сделок рядом");
-    if (trades.some((t) => t.kind === "in")) item("#378ADD", "↓ — приход переводом (цены нет)");
-    if (trades.some((t) => t.kind === "out")) item("#888780", "↑ — уход переводом (не продажа)");
-    if (entry) item("#e6b400", "L — вход LIFO открытой позиции");
+    if (trades.some((t) => t.kind === "buy")) item(buy, "B — wallet buy");
+    if (trades.some((t) => t.kind === "sell")) item(sell, "S — sell; a number — several trades nearby");
+    if (trades.some((t) => t.kind === "in")) item("#378ADD", "↓ — transfer in (no price)");
+    if (trades.some((t) => t.kind === "out")) item("#888780", "↑ — transfer out (not a sale)");
+    if (entry) item("#e6b400", "L — LIFO entry of the open position");
   };
   for (const p of PERIODS) {
     const b = el("button", "chart-link", p.label); b.type = "button"; b.setAttribute("aria-pressed", String(p === period));
@@ -328,37 +328,37 @@ export async function openWalletModal({ key, address, opener, unit = "cap", trai
   }
 
   // таблица сделок
-  const KIND = { buy: "Покупка", sell: "Продажа", in: "⇣ Приход переводом", out: "⇡ Уход переводом" }, CLS = { buy: "up", sell: "down", in: "tr-in", out: "tr-out" };
+  const KIND = { buy: "Buy", sell: "Sell", in: "⇣ Transfer in", out: "⇡ Transfer out" }, CLS = { buy: "up", sell: "down", in: "tr-in", out: "tr-out" };
   const renderTrades = () => {
     tradesBox.replaceChildren();
-    if (!allTrades.length) { tradesBox.appendChild(el("p", "muted", "Записей по этому кошельку в журнале нет.")); return; }
+    if (!allTrades.length) { tradesBox.appendChild(el("p", "muted", "No records for this wallet in the log.")); return; }
     const wrap = el("div", "trades-wrap"), table = el("table"), hr = el("tr");
-    ["Время", "Операция", "Контрагент", "Количество", asCap ? "Капитализация" : "Цена", "Сумма"].forEach((l, i) => hr.appendChild(Object.assign(el("th", i >= 3 ? "num" : null, l))));
+    ["Time", "Operation", "Counterparty", "Amount", asCap ? "Market cap" : "Price", "Total"].forEach((l, i) => hr.appendChild(Object.assign(el("th", i >= 3 ? "num" : null, l))));
     table.appendChild(el("thead")).appendChild(hr);
     const tb = el("tbody");
     const shownRows = allTrades.filter((t) => show[t.kind]);
     for (const r of shownRows.slice().reverse().slice(0, 300)) {
       const tr = el("tr"), op = el("td", CLS[r.kind], KIND[r.kind]);
-      if (r.kind === "in") op.title = "Токены пришли переводом с другого адреса: это не покупка, цены нет"; else if (r.kind === "out") op.title = "Токены ушли переводом на другой адрес: это не продажа, цены нет";
+      if (r.kind === "in") op.title = "Tokens arrived by transfer from another address: not a buy, no price"; else if (r.kind === "out") op.title = "Tokens left by transfer to another address: not a sale, no price";
       const cp = el("td");
-      if (r.peer) { const a = el("button", "lnk", (r.kind === "in" ? "от " : "на ") + shortAddr(r.peer)); a.type = "button"; a.title = r.peer; a.onclick = () => openOther(r.peer); cp.append(a, copyBtn(r.peer)); }
-      else cp.appendChild(el("span", "muted", r.kind === "buy" || r.kind === "sell" ? "пул" : "—"));
+      if (r.peer) { const a = el("button", "lnk", (r.kind === "in" ? "from " : "to ") + shortAddr(r.peer)); a.type = "button"; a.title = r.peer; a.onclick = () => openOther(r.peer); cp.append(a, copyBtn(r.peer)); }
+      else cp.appendChild(el("span", "muted", r.kind === "buy" || r.kind === "sell" ? "pool" : "—"));
       tr.append(el("td", null, fmtDT(r.t)), op, cp, el("td", "num", compact(r.tokens)), el("td", "num", r.px ? quote(r.px) : "—"), el("td", "num", r.px ? usdCents(r.tokens * r.px) : "—"));
       tb.appendChild(tr);
     }
     table.appendChild(tb); wrap.appendChild(table); tradesBox.appendChild(wrap);
-    tradesBox.appendChild(el("p", "muted", "Приход и уход переводом сделками не считаются. " + (asCap ? "Капитализация = цена сделки × эмиссия токена." : "Цена показана как записана в журнале.") +
-      (d.ntr > allTrades.length ? ` Хранятся последние ${ru(allTrades.length)} из ${ru(d.ntr)} операций.` : allTrades.length > 300 ? ` Показаны последние 300 из ${ru(allTrades.length)}.` : "")));
+    tradesBox.appendChild(el("p", "muted", "Transfers in and out are not counted as trades." + (asCap ? "Market cap = trade price × token supply." : "Price shown as recorded in the log.") +
+      (d.ntr > allTrades.length ? ` Last ${ru(allTrades.length)} of ${ru(d.ntr)} operations stored.` : allTrades.length > 300 ? ` Showing the last 300 of ${ru(allTrades.length)}.` : "")));
   };
   const openOther = (addr) => { dlg.close(); openWalletModal({ key, address: addr, opener, unit: asCap ? "cap" : "price", trail: [...trail, { key, address }] }); };
   const renderLinks = () => {
     linkBox.replaceChildren();
     const L = d.links || [];
-    const h = el("div", "chart-head"); h.append(el("h3", null, "Связные кошельки"));
-    linkBox.append(h, el("p", "muted", "Кошельки, с которыми этот адрес обменивался токеном переводами вне пула: от кого пришло и кому ушло. Сделки на пуле связями не считаются."));
-    if (!L.length) { linkBox.appendChild(el("p", "muted", "Переводов с другими кошельками нет.")); return; }
+    const h = el("div", "chart-head"); h.append(el("h3", null, "Linked wallets"));
+    linkBox.append(h, el("p", "muted", "Wallets this address exchanged the token with by transfers outside the pool: who it came from and who it went to. Pool trades do not count as links."));
+    if (!L.length) { linkBox.appendChild(el("p", "muted", "No transfers with other wallets.")); return; }
     const wrap = el("div", "trades-wrap"), table = el("table"), hr = el("tr");
-    ["Кошелёк", "Получил от него", "Отправил ему", "Держит сейчас", asCap ? "Вход, кап." : "Вход", "Результат", "Период"].forEach((l, i) => hr.appendChild(el("th", i >= 1 && i <= 5 ? "num" : null, l)));
+    ["Wallet", "Received from it", "Sent to it", "Holds now", asCap ? "Entry, cap" : "Entry", "Result", "Period"].forEach((l, i) => hr.appendChild(el("th", i >= 1 && i <= 5 ? "num" : null, l)));
     table.appendChild(el("thead")).appendChild(hr);
     const tb = el("tbody");
     for (const x of L) {

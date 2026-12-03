@@ -1,40 +1,40 @@
 <!doctype html>
-<html lang="ru">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
-<title>Задачи — Baleen</title>
+<title>Jobs — Baleen</title>
 <link rel="stylesheet" href="/admin.css">
 </head>
 <body>
-<header><h1>Администратор</h1>
-  <nav class="admin"><a href="/admin">Токены</a><a href="/admin/jobs" aria-current="page">Задачи</a><a href="/admin/wallets">Кошельки</a><a href="/admin/access">Доступ</a><a href="/bay.html">← Залив</a></nav>
+<header><h1>Admin</h1>
+  <nav class="admin"><a href="/admin">Tokens</a><a href="/admin/jobs" aria-current="page">Jobs</a><a href="/admin/wallets">Wallets</a><a href="/admin/access">Access</a><a href="/bay.html">← Bay</a></nav>
 </header>
 <main>
-  <p class="muted">Расчёты токенов и поиск настроек: что идёт сейчас, на каком этапе и чем кончилось. Обновляется само.
-    Задача переживает перезапуск сервиса: она помечается прерванной, и первый расчёт продолжается с места остановки.</p>
-  <p id="msg" role="status">Загрузка…</p>
-  <section id="active" hidden><h2>Идут сейчас</h2><div id="activeList"></div></section>
-  <section id="recent" hidden><h2>Последние</h2><div id="recentList"></div></section>
+  <p class="muted">Token calculations and settings discovery: what is running now, at which stage and how it ended. Updates itself.
+    A job survives a service restart: it is marked interrupted, and the first calculation resumes where it stopped.</p>
+  <p id="msg" role="status">Loading…</p>
+  <section id="active" hidden><h2>Running now</h2><div id="activeList"></div></section>
+  <section id="recent" hidden><h2>Recent</h2><div id="recentList"></div></section>
 </main>
 <script type="module">
 const $ = (s) => document.querySelector(s);
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
-const KIND = { build: "Первый расчёт", refresh: "Дочитка", discover: "Поиск настроек" };
-const STATUS = { queued: "в очереди", running: "идёт", done: "готово", failed: "ошибка", cancelled: "снята", interrupted: "прервана" };
-const SOURCE = { admin: "администратор", timer: "таймер", adder: "после добавления", resume: "продолжение после перезапуска", cli: "консоль" };
+const KIND = { build: "First calculation", refresh: "Refresh", discover: "Settings discovery" };
+const STATUS = { queued: "queued", running: "running", done: "done", failed: "failed", cancelled: "cancelled", interrupted: "interrupted" };
+const SOURCE = { admin: "admin", timer: "timer", adder: "after adding", resume: "resume after restart", cli: "console" };
 const MARK = { pending: "○", running: "●", done: "✓", failed: "✗", skipped: "–" };
-const num = (v) => (v == null ? "" : Math.round(v).toLocaleString("ru-RU"));
-const stamp = (iso) => iso ? new Date(iso).toLocaleString("ru-RU", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }) : "";
+const num = (v) => (v == null ? "" : Math.round(v).toLocaleString("en-US"));
+const stamp = (iso) => iso ? new Date(iso).toLocaleString("en-US", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }) : "";
 function dur(ms) {
   if (ms == null || ms < 0) return "";
   const s = Math.round(ms / 1000);
-  if (s < 60) return s + " с";
+  if (s < 60) return s + " s";
   const m = Math.floor(s / 60);
-  if (m < 60) return m + " мин " + (s % 60) + " с";
+  if (m < 60) return m + " min " + (s % 60) + " s";
   const h = Math.floor(m / 60);
-  return h < 48 ? h + " ч " + (m % 60) + " мин" : Math.floor(h / 24) + " дн " + (h % 24) + " ч";
+  return h < 48 ? h + " h " + (m % 60) + " min" : Math.floor(h / 24) + " d " + (h % 24) + " h";
 }
 let now = Date.now(), timer = 0, busy = false;
 const opened = new Set(); // раскрытые задачи переживают перерисовку
@@ -52,7 +52,7 @@ function stepLine(s) {
   li.append(el("span", "mark", MARK[s.status] ?? "·"));
   const body = el("div");
   const head = el("div", null, s.label);
-  if (s.status === "skipped") head.append(el("span", "muted", " — пропущен"));
+  if (s.status === "skipped") head.append(el("span", "muted", " — skipped"));
   body.append(head);
   if (s.total != null && s.total > 0) {
     const bar = el("div", "bar"), fill = el("i");
@@ -60,14 +60,14 @@ function stepLine(s) {
     bar.append(fill); body.append(bar);
   }
   const bits = [];
-  if (s.done != null) bits.push(num(s.done) + (s.total != null ? " из " + num(s.total) : "") + (s.unit ? " " + s.unit : ""));
+  if (s.done != null) bits.push(num(s.done) + (s.total != null ? " of " + num(s.total) : "") + (s.unit ? " " + s.unit : ""));
   const started = s.started_at ? Date.parse(s.started_at) : null;
   const end = s.finished_at ? Date.parse(s.finished_at) : s.status === "running" ? now : null;
   if (started && end) bits.push(dur(end - started));
   if (s.status === "running" && started && s.done > 0) {
     const perMin = (s.done / Math.max(1, now - started)) * 60000;
-    bits.push(num(perMin) + " в минуту");
-    if (s.total > s.done) bits.push("осталось ≈ " + dur(((s.total - s.done) / perMin) * 60000));
+    bits.push(num(perMin) + " per minute");
+    if (s.total > s.done) bits.push("left ≈ " + dur(((s.total - s.done) / perMin) * 60000));
   }
   if (bits.length) body.append(el("div", "muted", bits.join(" · ")));
   if (s.note) body.append(el("div", s.status === "failed" ? "err" : "muted", s.note));
@@ -84,16 +84,16 @@ function jobCard(j) {
   box.append(head);
   const info = [];
   if (j.source) info.push(SOURCE[j.source] ?? j.source);
-  if (j.attempt > 1) info.push("попытка " + j.attempt);
-  info.push("начата " + stamp(j.started_at ?? j.created_at));
+  if (j.attempt > 1) info.push("attempt " + j.attempt);
+  info.push("started " + stamp(j.started_at ?? j.created_at));
   const end = j.finished_at ? Date.parse(j.finished_at) : now;
-  info.push((j.finished_at ? "длилась " : "идёт ") + dur(end - Date.parse(j.started_at ?? j.created_at)));
+  info.push((j.finished_at ? "lasted " : "running ") + dur(end - Date.parse(j.started_at ?? j.created_at)));
   if (j.status === "running" && j.heartbeat_at) {
     const ago = now - Date.parse(j.heartbeat_at);
-    info.push(ago > 60000 ? "нет пульса " + dur(ago) : "пульс " + dur(ago) + " назад");
+    info.push(ago > 60000 ? "no heartbeat " + dur(ago) : "heartbeat " + dur(ago) + " ago");
   }
   box.append(el("div", "muted", info.join(" · ")));
-  if (j.cancel_requested_at && j.status === "running") box.append(el("div", "warn", "Снятие запрошено: остановится на ближайшей отметке хода."));
+  if (j.cancel_requested_at && j.status === "running") box.append(el("div", "warn", "Cancel requested: it will stop at the next progress mark."));
   if (j.error) box.append(el("div", "err", j.error));
   const active = j.status === "running" || j.status === "queued";
   const steps = el("ul", "steps");
@@ -102,21 +102,21 @@ function jobCard(j) {
   else if (j.steps?.length) {
     const d = el("details"); d.open = opened.has(j.id);
     d.addEventListener("toggle", () => (d.open ? opened.add(j.id) : opened.delete(j.id)));
-    d.append(el("summary", "muted", "Этапы"), steps);
+    d.append(el("summary", "muted", "Stages"), steps);
     box.append(d);
   }
   if (j.result && j.status === "done") {
     const r = j.result, bits = [];
-    if (r.mode) bits.push(r.mode === "full" ? "полный" : r.mode === "incremental" ? "дочитка" : "без изменений");
-    if (r.transactions != null) bits.push("транзакций " + num(r.transactions));
-    if (r.blocks != null) bits.push("блоков " + num(r.blocks));
-    if (r.rows != null) bits.push("позиций " + num(r.rows));
-    if (r.window) bits.push("окно " + r.window.days + " дн.");
+    if (r.mode) bits.push(r.mode === "full" ? "full" : r.mode === "incremental" ? "refresh" : "no changes");
+    if (r.transactions != null) bits.push("transactions " + num(r.transactions));
+    if (r.blocks != null) bits.push("blocks " + num(r.blocks));
+    if (r.rows != null) bits.push("positions " + num(r.rows));
+    if (r.window) bits.push("window " + r.window.days + " d");
     if (bits.length) box.append(el("div", "muted", bits.join(" · ")));
   }
   const actions = el("div", "row");
-  if (active) actions.append(button("Снять", "danger", () => act("cancel", j.id)));
-  if (["failed", "interrupted", "cancelled"].includes(j.status)) actions.append(button("Повторить", "main", () => act("retry", j.id)));
+  if (active) actions.append(button("Cancel", "danger", () => act("cancel", j.id)));
+  if (["failed", "interrupted", "cancelled"].includes(j.status)) actions.append(button("Retry", "main", () => act("retry", j.id)));
   if (actions.childNodes.length) { actions.style.marginTop = "8px"; box.append(actions); }
   return box;
 }
@@ -129,7 +129,7 @@ function button(text, cls, fn) {
 }
 
 async function act(action, id) {
-  try { await api(action, { id }); $("#msg").textContent = action === "cancel" ? "Снятие запрошено." : "Задача поставлена заново."; }
+  try { await api(action, { id }); $("#msg").textContent = action === "cancel" ? "Cancel requested." : "Job queued again."; }
   catch (e) { $("#msg").textContent = e.message; }
   await load();
 }
@@ -146,10 +146,10 @@ async function load() {
     $("#activeList").replaceChildren(...active.map(jobCard));
     $("#recent").hidden = !recent.length;
     $("#recentList").replaceChildren(...recent.map(jobCard));
-    if ($("#msg").textContent === "Загрузка…") $("#msg").textContent = d.jobs.length ? "" : "Задач ещё не было.";
+    if ($("#msg").textContent === "Loading…") $("#msg").textContent = d.jobs.length ? "" : "No jobs yet.";
     timer = setTimeout(load, active.length ? 3000 : 15000);
   } catch (e) {
-    $("#msg").textContent = e.status === 401 || e.status === 403 ? "Войдите кошельком администратора на странице «Токены»." : "Не удалось загрузить: " + e.message;
+    $("#msg").textContent = e.status === 401 || e.status === 403 ? "Sign in with the admin wallet on the “Tokens” page." : "Failed to load: " + e.message;
     if (!(e.status === 401 || e.status === 403)) timer = setTimeout(load, 15000);
   } finally { busy = false; }
 }

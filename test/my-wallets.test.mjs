@@ -27,8 +27,8 @@ test("адреса: EVM в нижний регистр, Solana как есть, 
   ]);
   assert.deepEqual(errors, ["нет"]);
   const many = Array.from({ length: MAX_WALLETS + 1 }, (_, i) => "0x" + String(i).padStart(40, "0"));
-  assert.throws(() => cleanList(many), /не больше/);
-  assert.throws(() => cleanList("0x1"), /список/);
+  assert.throws(() => cleanList(many), /no more than/);
+  assert.throws(() => cleanList("0x1"), /list/);
 });
 
 test("/api/me/wallets: без входа 401, вошедший хранит и меняет свой список, чужой не видит", async () => {

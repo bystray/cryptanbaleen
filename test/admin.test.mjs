@@ -30,18 +30,18 @@ test("добавленный токен скрыт; удаляется толь�
   addToken(file, base, good);
   let all = mergeTokens(base, readRegistry(file));
   assert.deepEqual([all.main.public, all.newone.public, all.newone.added], [true, false, true]);
-  assert.throws(() => addToken(file, base, good), /занят/);
-  assert.throws(() => addToken(file, base, { ...good, key: "other" }), /уже есть/);
+  assert.throws(() => addToken(file, base, good), /already taken/);
+  assert.throws(() => addToken(file, base, { ...good, key: "other" }), /already in the list/);
   setVisible(file, base, "main", false);
   setVisible(file, base, "newone", true);
   all = mergeTokens(base, readRegistry(file));
   assert.deepEqual([all.main.public, all.newone.public], [false, true]);
-  assert.throws(() => removeToken(file, "main", "main"), /только токены, добавленные/);
-  assert.throws(() => removeToken(file, "newone", "да"), /введите ключ/);
+  assert.throws(() => removeToken(file, "main", "main"), /only tokens added/);
+  assert.throws(() => removeToken(file, "newone", "да"), /enter the token key/);
   removeToken(file, "newone", "newone");
   assert.ok(!Object.hasOwn(mergeTokens(base, readRegistry(file)), "newone"));
   /* в базе остался расчёт: вернуть можно только с теми же настройками */
-  assert.throws(() => addToken(file, base, { ...good, startBlock: 200 }, () => true), /другими настройками/);
+  assert.throws(() => addToken(file, base, { ...good, startBlock: 200 }, () => true), /other settings/);
   addToken(file, base, good, () => true);
 });
 
