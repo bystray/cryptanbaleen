@@ -5,8 +5,8 @@
 .legend .lg { display: inline-block; width: 12px; height: 12px; border-radius: 50%; margin-right: -6px; vertical-align: -2px; }
 .legend .lg.up { background: color-mix(in srgb, var(--up) 70%, transparent); border: 1px solid var(--up); }
 .legend .lg.down { background: color-mix(in srgb, var(--down) 70%, transparent); border: 1px solid var(--down); }
-.legend .lg.gone { border: 1px dashed var(--mute); }
-.legend .lg.dash { border: 1.5px dashed var(--mute); }
+.legend .lg.gone { width: 15px; height: 15px; margin-right: -7px; vertical-align: -3px; border: 1px dashed var(--mute); background: color-mix(in srgb, var(--mute) 10%, transparent); }
+.legend .lg.dash { border: 1.5px dashed var(--up); background: color-mix(in srgb, var(--up) 45%, transparent); }
 .legend .lg.ring { border: 1px dashed var(--line); width: 16px; height: 16px; vertical-align: -4px; margin-right: -8px; }
 #map .ring { fill: color-mix(in srgb, var(--bg) 40%, transparent); stroke: var(--line); stroke-dasharray: 5 4; cursor: pointer; }
 #map .cl.sel .ring { stroke: var(--accent); stroke-width: 2; stroke-dasharray: none; }
