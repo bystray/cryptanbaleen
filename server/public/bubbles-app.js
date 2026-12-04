@@ -287,8 +287,25 @@ async function init() {
   $("#cats").addEventListener("click", (e) => { const b = e.target.closest(".chip"); if (!b) return; state.cat = state.cat === b.dataset.k ? null : b.dataset.k; document.querySelectorAll("#cats .chip").forEach((x) => x.setAttribute("aria-pressed", x.dataset.k === state.cat)); draw(); });
   window.addEventListener("labels:change", async () => { await loadLabelsState(); if (state.key) load(state.key); });
   document.addEventListener("keydown", (e) => { if (e.key === "Escape" && state.sel) select(state.sel); });
-  /* раскрытый при наведении кластер поднимается над соседями */
-  $("#map").addEventListener("mouseover", (e) => { const g = e.target.closest(".cl"), svg = $("#map"); if (g && g !== svg.lastElementChild) svg.appendChild(g); });
+  /* раскрытие по наведению с задержкой входа и выхода: перерисовка под курсором не вызывает мигания; поднятый над соседями кластер переносится один раз */
+  const svgEl = $("#map");
+  let hot = null, tIn = 0, tOut = 0;
+  const cool = () => { if (hot) { hot.classList.remove("hot"); hot = null; } svgEl.classList.remove("has-hot"); };
+  svgEl.addEventListener("mouseover", (e) => {
+    const g = e.target.closest(".cl");
+    if (!g) return;
+    clearTimeout(tOut);
+    if (g === hot) return;
+    clearTimeout(tIn);
+    tIn = setTimeout(() => { cool(); hot = g; if (g !== svgEl.lastElementChild) svgEl.appendChild(g); g.classList.add("hot"); svgEl.classList.add("has-hot"); }, hot ? 60 : 140);
+  });
+  svgEl.addEventListener("mouseout", (e) => {
+    const g = e.target.closest(".cl");
+    if (!g || g.contains(e.relatedTarget)) return;
+    clearTimeout(tIn);
+    clearTimeout(tOut);
+    tOut = setTimeout(cool, 140);
+  });
   /* два клика подряд по одному кошельку — он в заливе, в новой вкладке; свой счётчик, потому что схема может перерисоваться между кликами */
   let lastW = null, lastT = 0;
   $("#map").addEventListener("click", (e) => {
