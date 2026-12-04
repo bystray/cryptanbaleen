@@ -16,7 +16,7 @@
 #detail h2 { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 14px; font-size: 15px; margin: 0 0 4px; }
 #detail .sub { color: var(--mute); font-size: 12px; margin: 0 0 12px; }
 #detail .kv { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 10px; margin-bottom: 12px; }
-#detail .kv > div { text-align: left; }
+#detail .kv > div, #detail .kv .k, #detail .kv .v { text-align: left; }
 #detail .kv .k { color: var(--mute); font-size: 12px; }
 #detail .kv .v { font: 600 16px var(--font-mono); font-variant-numeric: tabular-nums; }
 #detail .pattern { margin: 0 0 12px; padding: 8px 12px; border-radius: 8px; background: color-mix(in srgb, var(--accent) 7%, transparent); font-size: 13px; }
@@ -42,3 +42,7 @@ tr.mine td { background: color-mix(in srgb, var(--accent) 8%, transparent); }
 .cats .chip[aria-pressed="true"] { border-color: var(--accent); color: var(--ink); background: color-mix(in srgb, var(--accent) 8%, var(--card)); }
 .tag.lbl { display: inline-flex; align-items: center; gap: 5px; }
 .tag.lbl i { display: inline-block; width: 8px; height: 8px; border-radius: 2px; }
+.cp { all: unset; cursor: pointer; box-sizing: border-box; display: inline-flex; align-items: center; justify-content: center; min-width: 22px; height: 22px; margin-left: 6px; border-radius: 6px; color: var(--mute); font-size: 12px; vertical-align: middle; }
+.cp:hover { color: var(--accent); background: color-mix(in srgb, var(--accent) 10%, transparent); }
+.cp:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.cp.done { color: var(--up); }
