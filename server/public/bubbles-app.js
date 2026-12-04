@@ -143,7 +143,7 @@ function draw() {
       const hold = holding(w), ratio = w.peakPct > 0 ? Math.min(1, w.sharePct / w.peakPct) : 0, ri = hold ? Math.max(2.5, m.r * Math.sqrt(ratio)) : 0;
       const now = hold ? `<circle class="in ${w.role}" cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="${Math.min(ri, m.r).toFixed(1)}" fill="${f}" stroke="${s}" stroke-width="1.2"/>` : "";
       const held$ = hold ? `holds ${pc(w.sharePct)} now (${nf(0).format(ratio * 100)}% of peak)` : "exited";
-      return `<g class="wg${inCat(w) ? "" : " dim"}"><circle class="w ${w.role}${hold ? "" : " gone"}${me ? " mine" : ""}" cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="${m.r.toFixed(1)}" fill="color-mix(in srgb, ${s} 12%, transparent)"><title>${esc(who ? who + " · " : "")}${esc(w.wallet)} · ${w.role} · peak ${pc(w.peakPct)} · ${held$} · ${usd(w.pnl)}${w.approx ? " ≈" : ""}</title></circle>${now}${badge}${name}</g>`;
+      return `<g class="wg${inCat(w) ? "" : " dim"}" data-w="${esc(w.wallet)}"><circle class="w ${w.role}${hold ? "" : " gone"}${me ? " mine" : ""}" cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="${m.r.toFixed(1)}" fill="color-mix(in srgb, ${s} 12%, transparent)"><title>${esc(who ? who + " · " : "")}${esc(w.wallet)} · ${w.role} · peak ${pc(w.peakPct)} · ${held$} · ${usd(w.pnl)}${w.approx ? " ≈" : ""}</title></circle>${now}${badge}${name}</g>`;
     }).join("");
     const sum = i.single ? "" : catSummary(c), hs = held(c) || c.sharePct > DUST_PCT ? `holds ${pc(c.sharePct)} of ${pc(c.peakPct)}` : "exited";
     const label = !i.single ? `<text x="${i.x.toFixed(1)}" y="${(i.y - i.r - 4).toFixed(1)}">${usd(c.pnl)}${sum ? " · " + esc(sum) : ""}</text><text class="hs" x="${i.x.toFixed(1)}" y="${(i.y + i.r + 11).toFixed(1)}">${hs}</text>` : "";
@@ -268,6 +268,8 @@ async function init() {
   $("#onlyLabeled").onchange = () => { draw(); table(); };
   $("#cats").addEventListener("click", (e) => { const b = e.target.closest(".chip"); if (!b) return; state.cat = state.cat === b.dataset.k ? null : b.dataset.k; document.querySelectorAll("#cats .chip").forEach((x) => x.setAttribute("aria-pressed", x.dataset.k === state.cat)); draw(); });
   window.addEventListener("labels:change", async () => { await loadLabelsState(); if (state.key) load(state.key); });
+  /* двойной клик по кошельку — он в заливе, в новой вкладке, с подсветкой */
+  $("#map").addEventListener("dblclick", (e) => { const g = e.target.closest(".wg"); if (g) window.open(ROUTE.bay(state.key) + "?w=" + encodeURIComponent(g.dataset.w), "_blank", "noopener"); });
   $("#map").addEventListener("click", (e) => { const g = e.target.closest(".cl"); if (g) select(g.dataset.id); });
   document.addEventListener("click", copyHandler, true); /* до обработчиков строк: копирование не открывает кластер */
   $("#tbl tbody").addEventListener("click", (e) => { if (e.target.closest(".cp")) return; const r = e.target.closest("tr"); if (r) select(r.dataset.id); });

@@ -374,6 +374,7 @@ async function init() {
 }
 async function load(key) {
   try { localStorage.setItem("baleen-last-token", key); } catch { /* без запоминания */ }
+  const want = ST.wDone ? null : new URLSearchParams(location.search).get("w"); ST.wDone = true; /* ?w=адрес — открыть залив с найденным кошельком (ссылка со вкладки Bubbles) */
   ST.key = key; ST.lblCat = null; ST.lblAll = false; ST.open.clear(); ST.hours = loadHours(key); ST.chartBar = null; chartCandles = null; chartKey = null; hideHover(); tradesCache.clear(); candleCache.clear(); findNode = null;
   history.replaceState(null, "", ROUTE.url(key, ST.onlyMine));
   const navpos = $("#navpos"), navbay = $("#navbay"); if (navpos) navpos.href = ROUTE.positions(key); if (navbay) navbay.href = ROUTE.url(key);
@@ -385,6 +386,7 @@ async function load(key) {
   await loadMe(key);
   if (ST.chartOpen) { chartCandles = await api("/api/candles?key=" + key); chartKey = key; }
   render();
+  if (want) { const box = findBox(); box.querySelector("input").value = want; box.querySelector("form").requestSubmit(); }
 }
 
 /* круги необязательны: без них схема строится как обычно */
