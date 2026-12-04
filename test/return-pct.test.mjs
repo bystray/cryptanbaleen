@@ -53,6 +53,6 @@ test("сводка /api/mine-all отдаёт returns и по закрытым �
   const s = await mineSummary([A], tokens, store);
   assert.deepEqual(Object.keys(s.tokens), ["held"]);
   assert.deepEqual(Object.keys(s.returns).sort(), ["gone", "held"]);
-  assert.deepEqual(s.returns.gone, { ret: 200, approx: false, held: false });
+  assert.deepEqual(s.returns.gone, { ret: 200, approx: false, held: false, realized: 200 });
   assert.equal(s.returns.held.held, true);
 });
