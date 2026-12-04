@@ -113,15 +113,12 @@ function layout(clusters) {
     for (const m of ws) { sx += m.x * m.r * m.r; sy += m.y * m.r * m.r; sm += m.r * m.r; }
     const cx = sx / sm, cy = sy / sm;
     for (const m of ws) { m.x -= cx; m.y -= cy; }
-    /* выбранный кластер раздвигается внутри себя: между кошельками остаётся место для стрелок и подписей, место среди соседей не пересчитывается */
-    const r = Math.max(...ws.map((m) => Math.hypot(m.x, m.y) + m.r)) + 5;
-    if (c.id !== state.sel) return { c, r, ws };
-    const k = 2.2;
-    for (const m of ws) { m.x *= k; m.y *= k; }
-    return { c, r, ws, rz: Math.max(...ws.map((m) => Math.hypot(m.x, m.y) + m.r)) + 30 };
+    /* при наведении кластер раскрывается: те же кошельки, раздвинутые, со стрелками и подписями; место среди соседей не меняется */
+    const r = Math.max(...ws.map((m) => Math.hypot(m.x, m.y) + m.r)) + 5, k = 2.2;
+    const ex = ws.map((m) => ({ ...m, x: m.x * k, y: m.y * k }));
+    return { c, r, ws, ex, rx: Math.max(...ex.map((m) => Math.hypot(m.x, m.y) + m.r)) + 30 };
   });
   pack(items, 18);
-  for (const i of items) if (i.rz) i.r = i.rz; /* после расстановки: соседи не сдвигаются, раздутый кластер ложится поверх них */
   return items;
 }
 
@@ -138,51 +135,25 @@ function arrowsOf(c, i) {
   }).join("") + "</g>";
 }
 
-/* Плавное изменение области просмотра схемы: приближение к выбранному кластеру и возврат к общему виду */
-let zoomAnim = 0;
-function zoomTo(svg, to) {
-  cancelAnimationFrame(zoomAnim);
-  const cur = (svg.getAttribute("viewBox") || "").split(/\s+/).map(Number);
-  const set = (v) => svg.setAttribute("viewBox", v.map((x) => x.toFixed(1)).join(" "));
-  if (cur.length !== 4 || cur.some((x) => !Number.isFinite(x)) || matchMedia("(prefers-reduced-motion: reduce)").matches) { set(to); return; }
-  const t0 = performance.now(), D = 350;
-  const step = (now) => {
-    const k = Math.min(1, (now - t0) / D), e = 1 - (1 - k) ** 3;
-    set(cur.map((x, j) => x + (to[j] - x) * e));
-    if (k < 1) zoomAnim = requestAnimationFrame(step);
-  };
-  zoomAnim = requestAnimationFrame(step);
-}
-
 function draw() {
   const items = layout(visible()), svg = $("#map");
   const hidden = $("#onlyHold").checked ? state.data.clusters.filter((c) => !held(c) && (c.size > 1 || $("#showSingles").checked) && (!$("#onlyProfit").checked || c.pnl > 0) && !c.labeled).length : 0;
   $("#count").textContent = items.length + " shown" + (hidden ? ` · ${hidden} exited hidden` : "");
   if (!items.length) { svg.setAttribute("viewBox", "0 0 640 120"); svg.innerHTML = '<text x="320" y="62" style="font-weight:400">No clusters match the filters</text>'; return; }
   let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
-  for (const i of items) { x0 = Math.min(x0, i.x - i.r); y0 = Math.min(y0, i.y - i.r); x1 = Math.max(x1, i.x + i.r); y1 = Math.max(y1, i.y + i.r); }
+  for (const i of items) { const r = i.r + (i.rx ? (i.rx - i.r) * 0.5 : 0); x0 = Math.min(x0, i.x - r); y0 = Math.min(y0, i.y - r); x1 = Math.max(x1, i.x + r); y1 = Math.max(y1, i.y + r); }
   const W = Math.max(x1 - x0 + 30, 560), H = Math.max(y1 - y0 + 30, 300), mx = (x0 + x1) / 2, my = (y0 + y1) / 2;
-  let vb = [mx - W / 2, my - H / 2, W, H];
-  const si = state.sel ? items.find((i) => i.c.id === state.sel) : null;
-  if (si) { /* выбранный кластер приближается: кадр по его кругу с запасом, по пропорциям поля */
-    const ar = (svg.clientWidth || 640) / (svg.clientHeight || 400), d = si.r * 2 + 70;
-    const w = Math.max(d * Math.max(1, ar), 160), h = w / ar;
-    vb = [si.x - w / 2, si.y - h / 2, w, h];
-  }
-  zoomTo(svg, vb);
-  $("#zoomOut").hidden = !si;
-  items.sort((a, b) => (a.c.id === state.sel) - (b.c.id === state.sel)); /* выбранный кластер рисуется последним, поверх соседей */
+  svg.setAttribute("viewBox", `${(mx - W / 2).toFixed(1)} ${(my - H / 2).toFixed(1)} ${W.toFixed(1)} ${H.toFixed(1)}`);
   const inCat = (w) => !state.cat || catOf(w.wallet) === state.cat;
   svg.innerHTML = '<defs><marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="4" markerHeight="4" orient="auto-start-reverse"><path d="M0 0 10 5 0 10z" class="ah"/></marker></defs>' + items.map((i) => {
     const c = i.c, tip = `${short(c.id)} · ${c.size} wallet${c.size > 1 ? "s" : ""} · peak ${pc(c.peakPct)} of supply · result ${usd(c.pnl)}${c.approx ? " ≈" : ""}`;
     const mineC = clusterMine(c), rc = mineC ? null : ringColor(c);
     const ring = i.single ? "" : `<circle class="ring${mineC ? " mine" : ""}" cx="${i.x.toFixed(1)}" cy="${i.y.toFixed(1)}" r="${i.r.toFixed(1)}"${rc ? ` style="stroke:${rc};stroke-width:1.5"` : ""}/>`;
-    const dots = i.ws.map((m) => {
+    const dotsOf = (wsList, zoomed) => wsList.map((m) => {
       const w = m.w, [f, s] = fillOf(w.pnl), cx = i.x + (i.single ? 0 : m.x), cy = i.y + (i.single ? 0 : m.y), me = isMine(w.wallet), lb = labelOf(w.wallet), cat = catOf(w.wallet);
       const who = (me ? "You" + (state.mine.get(w.wallet) ? " (" + state.mine.get(w.wallet) + ")" : "") : "") + (lb ? (me ? " · " : "") + lb.name + " · " + state.L.categoryName(lb.category) + (lb.note ? " · " + lb.note.split("\n")[0].slice(0, 100) : "") : "");
       const bs = Math.max(6, Math.min(10, m.r * 0.8 + 4)), badge = cat ? `<rect class="bd" x="${(cx + m.r * 0.62 - 1).toFixed(1)}" y="${(cy - m.r * 0.62 - bs + 2).toFixed(1)}" width="${bs.toFixed(1)}" height="${bs.toFixed(1)}" rx="2" fill="${state.L.categoryColor(cat)}"/>` : "";
       /* название — у крупных пузырей с меткой и у своих; у мелких оно в подсказке */
-      const zoomed = state.sel === c.id && !i.single;
       const nm = me ? (lb?.name || state.mine.get(w.wallet) || "You") : lb && (m.r >= 18 || zoomed) ? lb.name : zoomed ? "…" + w.wallet.slice(-4) : "";
       const name = nm ? `<text class="${me ? "you" : "nm"}" x="${cx.toFixed(1)}" y="${(cy + m.r + 12).toFixed(1)}">${esc(nm.length > 14 ? nm.slice(0, 13) + "…" : nm)}</text>` : "";
       const hold = holding(w), ratio = w.peakPct > 0 ? Math.min(1, w.sharePct / w.peakPct) : 0, ri = hold ? Math.max(2.5, m.r * Math.sqrt(ratio)) : 0;
@@ -190,11 +161,12 @@ function draw() {
       const held$ = hold ? `holds ${pc(w.sharePct)} now (${nf(0).format(ratio * 100)}% of peak)` : "exited";
       return `<g class="wg${inCat(w) ? "" : " dim"}" data-w="${esc(w.wallet)}"><circle class="w ${w.role}${hold ? "" : " gone"}${me ? " mine" : ""}" cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="${m.r.toFixed(1)}" fill="color-mix(in srgb, ${s} 12%, transparent)"><title>${esc(who ? who + " · " : "")}${esc(w.wallet)} · ${w.role} · peak ${pc(w.peakPct)} · ${held$} · ${usd(w.pnl)}${w.approx ? " ≈" : ""}</title></circle>${now}${badge}${name}</g>`;
     }).join("");
+    const dots = dotsOf(i.ws, false);
     const sum = i.single ? "" : catSummary(c), hs = held(c) || c.sharePct > DUST_PCT ? `holds ${pc(c.sharePct)} of ${pc(c.peakPct)}` : "exited";
-    const label = !i.single ? `<text x="${i.x.toFixed(1)}" y="${(i.y - i.r - 4).toFixed(1)}">${usd(c.pnl)}${sum ? " · " + esc(sum) : ""}</text><text class="hs" x="${i.x.toFixed(1)}" y="${(i.y + i.r + 11).toFixed(1)}">${hs}</text>` : "";
-    const dim = (state.cat && !c.wallets.some(inCat) ? " dim" : "") + (state.sel && state.sel !== c.id ? " oth" : "");
-    const arrows = !i.single && state.sel === c.id ? arrowsOf(c, i) : "";
-    return `<g class="cl${state.sel === c.id ? " sel" : ""}${dim}" data-id="${esc(c.id)}"><title>${esc(tip)}</title>${ring}${dots}${arrows}${label}</g>`;
+    const labelAt = (r) => `<text x="${i.x.toFixed(1)}" y="${(i.y - r - 4).toFixed(1)}">${usd(c.pnl)}${sum ? " · " + esc(sum) : ""}</text><text class="hs" x="${i.x.toFixed(1)}" y="${(i.y + r + 11).toFixed(1)}">${hs}</text>`;
+    const dim = state.cat && !c.wallets.some(inCat) ? " dim" : "";
+    const ex = i.ex ? `<g class="ee"><circle class="ring xr${mineC ? " mine" : ""}" cx="${i.x.toFixed(1)}" cy="${i.y.toFixed(1)}" r="${i.rx.toFixed(1)}"${rc ? ` style="stroke:${rc};stroke-width:1.5"` : ""}/>${dotsOf(i.ex, true)}${arrowsOf(c, { x: i.x, y: i.y, ws: i.ex })}${labelAt(i.rx)}</g>` : "";
+    return `<g class="cl${state.sel === c.id ? " sel" : ""}${dim}" data-id="${esc(c.id)}"><title>${esc(tip)}</title><g class="cc">${ring}${dots}${i.single ? "" : labelAt(i.r)}</g>${ex}</g>`;
   }).join("");
 }
 
@@ -234,7 +206,7 @@ function detail() {
 
 function select(id) {
   state.sel = state.sel === id ? null : id;
-  draw(); /* приближение и стрелки переводов рисуются только у выбранного кластера */
+  document.querySelectorAll("#map .cl").forEach((g) => g.classList.toggle("sel", g.dataset.id === state.sel));
   detail();
   if (state.sel) $("#detail").scrollIntoView({ behavior: "smooth", block: "nearest" });
 }
@@ -314,11 +286,17 @@ async function init() {
   $("#onlyLabeled").onchange = () => { draw(); table(); };
   $("#cats").addEventListener("click", (e) => { const b = e.target.closest(".chip"); if (!b) return; state.cat = state.cat === b.dataset.k ? null : b.dataset.k; document.querySelectorAll("#cats .chip").forEach((x) => x.setAttribute("aria-pressed", x.dataset.k === state.cat)); draw(); });
   window.addEventListener("labels:change", async () => { await loadLabelsState(); if (state.key) load(state.key); });
-  /* двойной клик по кошельку — он в заливе, в новой вкладке, с подсветкой */
-  $("#map").addEventListener("dblclick", (e) => { const g = e.target.closest(".wg"); if (g) window.open(ROUTE.bay(state.key) + "?w=" + encodeURIComponent(g.dataset.w), "_blank", "noopener"); });
-  $("#zoomOut").onclick = () => select(state.sel);
   document.addEventListener("keydown", (e) => { if (e.key === "Escape" && state.sel) select(state.sel); });
-  $("#map").addEventListener("click", (e) => { const g = e.target.closest(".cl"); if (g) select(g.dataset.id); });
+  /* раскрытый при наведении кластер поднимается над соседями */
+  $("#map").addEventListener("mouseover", (e) => { const g = e.target.closest(".cl"), svg = $("#map"); if (g && g !== svg.lastElementChild) svg.appendChild(g); });
+  /* два клика подряд по одному кошельку — он в заливе, в новой вкладке; свой счётчик, потому что схема может перерисоваться между кликами */
+  let lastW = null, lastT = 0;
+  $("#map").addEventListener("click", (e) => {
+    const wg = e.target.closest(".wg"), now = Date.now();
+    if (wg && wg.dataset.w === lastW && now - lastT < 450) { lastW = null; window.open(ROUTE.bay(state.key) + "?w=" + encodeURIComponent(wg.dataset.w), "_blank", "noopener"); return; }
+    lastW = wg ? wg.dataset.w : null; lastT = now;
+    const g = e.target.closest(".cl"); if (g) select(g.dataset.id);
+  });
   document.addEventListener("click", copyHandler, true); /* до обработчиков строк: копирование не открывает кластер */
   $("#tbl tbody").addEventListener("click", (e) => { if (e.target.closest(".cp")) return; const r = e.target.closest("tr"); if (r) select(r.dataset.id); });
   $("#detail").addEventListener("click", (e) => { if (e.target.id === "closeDetail") select(state.sel); });
