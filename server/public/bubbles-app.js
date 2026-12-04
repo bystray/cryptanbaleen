@@ -108,14 +108,20 @@ function layout(clusters) {
   const K = 14, items = clusters.map((c) => {
     const ws = c.wallets.map((w) => ({ w, r: Math.max(3, K * Math.sqrt(Math.max(w.peakPct, 0.02))) }));
     if (c.size === 1) return { c, r: ws[0].r, ws, single: true };
-    pack(ws, 24); /* зазор между кошельками кластера: в нём видны стрелки переводов */
+    pack(ws, 10);
     let sx = 0, sy = 0, sm = 0;
     for (const m of ws) { sx += m.x * m.r * m.r; sy += m.y * m.r * m.r; sm += m.r * m.r; }
     const cx = sx / sm, cy = sy / sm;
     for (const m of ws) { m.x -= cx; m.y -= cy; }
-    return { c, r: Math.max(...ws.map((m) => Math.hypot(m.x, m.y) + m.r)) + 5, ws };
+    /* выбранный кластер раздвигается внутри себя: между кошельками остаётся место для стрелок и подписей, место среди соседей не пересчитывается */
+    const r = Math.max(...ws.map((m) => Math.hypot(m.x, m.y) + m.r)) + 5;
+    if (c.id !== state.sel) return { c, r, ws };
+    const k = 2.2;
+    for (const m of ws) { m.x *= k; m.y *= k; }
+    return { c, r, ws, rz: Math.max(...ws.map((m) => Math.hypot(m.x, m.y) + m.r)) + 30 };
   });
   pack(items, 18);
+  for (const i of items) if (i.rz) i.r = i.rz; /* после расстановки: соседи не сдвигаются, раздутый кластер ложится поверх них */
   return items;
 }
 
@@ -127,8 +133,8 @@ function arrowsOf(c, i) {
     if (!A || !B) return "";
     const dx = B.x - A.x, dy = B.y - A.y, len = Math.hypot(dx, dy) || 1, ux = dx / len, uy = dy / len, off = 3.5;
     const x1 = i.x + A.x + ux * A.r - uy * off, y1 = i.y + A.y + uy * A.r + ux * off, x2 = i.x + B.x - ux * (B.r + 2) - uy * off, y2 = i.y + B.y - uy * (B.r + 2) + ux * off;
-    const share = (t / sup) * 100, wd = Math.min(5, 1 + 1.6 * Math.sqrt(share));
-    return `<line class="ar" x1="${x1.toFixed(1)}" y1="${y1.toFixed(1)}" x2="${x2.toFixed(1)}" y2="${y2.toFixed(1)}" stroke-width="${wd.toFixed(1)}" marker-end="url(#ah)"/><text class="at" x="${((x1 + x2) / 2).toFixed(1)}" y="${((y1 + y2) / 2 - 6).toFixed(1)}">${pc(share)}</text>`;
+    const share = (t / sup) * 100, wd = Math.min(4, 1 + 1.2 * Math.sqrt(share));
+    return `<line class="ar" x1="${x1.toFixed(1)}" y1="${y1.toFixed(1)}" x2="${x2.toFixed(1)}" y2="${y2.toFixed(1)}" stroke-width="${wd.toFixed(1)}" marker-end="url(#ah)"/><text class="at" x="${((x1 + x2) / 2 - uy * 9).toFixed(1)}" y="${((y1 + y2) / 2 + ux * 9 + 3).toFixed(1)}">${pc(share)}</text>`;
   }).join("") + "</g>";
 }
 
@@ -165,8 +171,9 @@ function draw() {
   }
   zoomTo(svg, vb);
   $("#zoomOut").hidden = !si;
+  items.sort((a, b) => (a.c.id === state.sel) - (b.c.id === state.sel)); /* выбранный кластер рисуется последним, поверх соседей */
   const inCat = (w) => !state.cat || catOf(w.wallet) === state.cat;
-  svg.innerHTML = '<defs><marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse"><path d="M0 0 10 5 0 10z" class="ah"/></marker></defs>' + items.map((i) => {
+  svg.innerHTML = '<defs><marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="4" markerHeight="4" orient="auto-start-reverse"><path d="M0 0 10 5 0 10z" class="ah"/></marker></defs>' + items.map((i) => {
     const c = i.c, tip = `${short(c.id)} · ${c.size} wallet${c.size > 1 ? "s" : ""} · peak ${pc(c.peakPct)} of supply · result ${usd(c.pnl)}${c.approx ? " ≈" : ""}`;
     const mineC = clusterMine(c), rc = mineC ? null : ringColor(c);
     const ring = i.single ? "" : `<circle class="ring${mineC ? " mine" : ""}" cx="${i.x.toFixed(1)}" cy="${i.y.toFixed(1)}" r="${i.r.toFixed(1)}"${rc ? ` style="stroke:${rc};stroke-width:1.5"` : ""}/>`;
@@ -176,7 +183,7 @@ function draw() {
       const bs = Math.max(6, Math.min(10, m.r * 0.8 + 4)), badge = cat ? `<rect class="bd" x="${(cx + m.r * 0.62 - 1).toFixed(1)}" y="${(cy - m.r * 0.62 - bs + 2).toFixed(1)}" width="${bs.toFixed(1)}" height="${bs.toFixed(1)}" rx="2" fill="${state.L.categoryColor(cat)}"/>` : "";
       /* название — у крупных пузырей с меткой и у своих; у мелких оно в подсказке */
       const zoomed = state.sel === c.id && !i.single;
-      const nm = me ? (lb?.name || state.mine.get(w.wallet) || "You") : lb && (m.r >= 18 || zoomed) ? lb.name : zoomed ? short(w.wallet) : "";
+      const nm = me ? (lb?.name || state.mine.get(w.wallet) || "You") : lb && (m.r >= 18 || zoomed) ? lb.name : zoomed ? "…" + w.wallet.slice(-4) : "";
       const name = nm ? `<text class="${me ? "you" : "nm"}" x="${cx.toFixed(1)}" y="${(cy + m.r + 12).toFixed(1)}">${esc(nm.length > 14 ? nm.slice(0, 13) + "…" : nm)}</text>` : "";
       const hold = holding(w), ratio = w.peakPct > 0 ? Math.min(1, w.sharePct / w.peakPct) : 0, ri = hold ? Math.max(2.5, m.r * Math.sqrt(ratio)) : 0;
       const now = hold ? `<circle class="in ${w.role}" cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="${Math.min(ri, m.r).toFixed(1)}" fill="${f}" stroke="${s}" stroke-width="1.2"/>` : "";

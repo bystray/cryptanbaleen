@@ -53,7 +53,9 @@ tr.mine td { background: color-mix(in srgb, var(--accent) 8%, transparent); }
 #map text.hs { font-size: 9.5px; font-weight: 400; fill: var(--mute); }
 #map .ar { stroke: var(--accent); opacity: .8; pointer-events: none; }
 #map .ah { fill: var(--accent); }
-#map text.at { font-size: 9px; font-weight: 600; fill: var(--accent); }
+#map text.at { font-size: 9px; font-weight: 600; fill: var(--accent); stroke-width: 4px; }
 #map .cl.oth { opacity: .3; }
 #zoomOut { padding: 4px 10px; border: 1px solid var(--accent); border-radius: 999px; background: var(--card); color: var(--accent); font-size: 12px; cursor: pointer; font-family: inherit; }
 #zoomOut[hidden] { display: none; }
+#map .cl.sel .ring { fill: var(--bg); }
+#map .cl.sel { }
