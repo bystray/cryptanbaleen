@@ -6,11 +6,10 @@
 <meta name="robots" content="noindex">
 <title>Admin — Baleen</title>
 <style>
-  :root { --bg-page:#f6f7f9; --bg-surface:#fff; --text-primary:#15181d; --text-muted:#6a7280; --border:#e3e6eb; --border-strong:#c9cfd8; --accent:#2f6bff; --buy:#1D9E75; --sell:#E24B4A; }
-  @media (prefers-color-scheme: dark) { :root { --bg-page:#0e1217; --bg-surface:#161b22; --text-primary:#e8ebf0; --text-muted:#8b94a3; --border:#262c35; --border-strong:#39414d; --accent:#6c93ff; } }
+  :root { --bg-page:#eef2f4; --bg-surface:#fff; --text-primary:#15181d; --text-muted:#6a7280; --border:#e3e6eb; --border-strong:#c9cfd8; --accent:#2f6bff; --buy:#1D9E75; --sell:#E24B4A; }
   * { box-sizing:border-box; }
-  body { margin:0; background:var(--bg-page); color:var(--text-primary); font:14px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; }
-  header { padding:18px 16px 0; display:flex; flex-wrap:wrap; align-items:center; gap:10px 20px; max-width:860px; margin:0 auto; }
+  body { margin:0; background:var(--bg-page); color:var(--text-primary); font:14px/1.45 "Inter",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; }
+  .adm-head { padding:18px 16px 0; display:flex; flex-wrap:wrap; align-items:center; gap:10px 20px; max-width:860px; margin:0 auto; }
   h1 { font-size:18px; margin:0; } h2 { font-size:16px; margin:24px 0 8px; }
   main { padding:12px 16px 40px; max-width:860px; margin:0 auto; }
   nav.admin { display:flex; flex-wrap:wrap; gap:4px; }
@@ -30,11 +29,21 @@
   input, select { min-height:40px; padding:6px 10px; border:1px solid var(--border-strong); border-radius:8px; background:var(--bg-surface); color:var(--text-primary); font:inherit; font-size:16px; }
   [hidden] { display:none !important; }
 </style>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500;700&family=Space+Grotesk:wght@500;600;700&display=swap">
+<link rel="stylesheet" href="/site.css">
 </head>
 <body>
-<header><h1>Admin</h1>
-  <nav class="admin"><a href="/admin" aria-current="page">Tokens</a><a href="/admin/jobs">Jobs</a><a href="/admin/wallets">Wallets</a><a href="/admin/access">Access</a><a href="/bay.html">← Bay</a></nav>
+<header class="site-top">
+  <a class="brand" href="/sea" aria-label="Baleen sea chart">
+    <svg viewBox="0 0 32 32" fill="none" aria-hidden="true"><path d="M3 18c4-9 22-11 26-2-3 6-13 9-20 6" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/><path d="M9 20v4M13 21v4M17 21v4M21 20v4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+    Baleen
+  </a>
+  <nav aria-label="Sections"><a href="/sea">Chart</a><a href="/sea#seas" data-nav="bay" id="navbay">Bay</a><a href="/sea#seas" data-nav="pos" id="navpos">Positions</a><a href="/me">My wallets</a></nav>
 </header>
+<div class="adm-head"><h1>Admin</h1>
+  <nav class="admin"><a href="/admin" aria-current="page">Tokens</a><a href="/admin/jobs">Jobs</a><a href="/admin/wallets">Wallets</a><a href="/admin/access">Access</a></nav>
+</div>
 <main>
   <p id="msg" role="status">Loading…</p>
   <div id="panel" hidden>
@@ -101,7 +110,7 @@ function card(t) {
   const calc = button(t.job?.running ? "Computing…" : t.built ? "Update" : "Compute", "main", () => act("refresh", { key: t.key }, note));
   calc.disabled = !!t.job?.running;
   actions.append(calc, button(t.public ? "Hide from main page" : "Show on main page", null, () => act("visible", { key: t.key, visible: !t.public }, note)));
-  if (t.built) { const a = el("a", null, "Open Bay"); a.href = "/bay.html?t=" + t.key; actions.appendChild(a); }
+  if (t.built) { const a = el("a", null, "Open Bay"); a.href = "/bay/" + t.key; actions.appendChild(a); }
   if (t.added) actions.appendChild(button("Delete", "danger", () => { removing = t.key; paint(); }));
   box.appendChild(actions);
   if (t.added && t.chain === "solana") {
@@ -185,5 +194,7 @@ $("#add").onsubmit = async (e) => {
 };
 load();
 </script>
+<footer class="site-foot"><div><span>Baleen by Cryptan Club · baleen.fit</span><span>Public chain data · not financial advice</span></div></footer>
+<script src="/site-nav.js"></script>
 </body>
 </html>

@@ -4,7 +4,7 @@ import { readFileSync, existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
 const pub = (f) => fileURLToPath(new URL("../server/public/" + f, import.meta.url));
-const localRefs = (html) => [...html.matchAll(/(?:src|href)="(\/[\w.\-\/]+)"/g)].map((m) => m[1]).filter((p) => !p.endsWith("/") && (p !== "/me" && !p.startsWith("/admin")) && p !== "/");
+const localRefs = (html) => [...html.matchAll(/(?:src|href)="(\/[\w.\-\/]+)"/g)].map((m) => m[1]).filter((p) => !p.endsWith("/") && (p !== "/me" && p !== "/sea" && !p.startsWith("/admin")) && p !== "/");
 
 const SHARED = { "bay.html": ["/bay-app.js", "/bay.css"], "sea-bay.html": ["/bay-app.js", "/bay.css"], "index.html": ["/positions-app.js", "/positions.css"], "sea-positions.html": ["/positions-app.js", "/positions.css"], "me.html": ["/me-app.js", "/me.css"], "sea-me.html": ["/me-app.js", "/me.css"] };
 for (const [page, shared] of Object.entries(SHARED)) {
@@ -52,5 +52,23 @@ test("на всех страницах для посетителей стоит 
   for (const f of ["sea.html", "sea-bay.html", "sea-positions.html", "sea-me.html"]) {
     const html = readFileSync(new URL("../server/public/" + f, import.meta.url), "utf8");
     assert.match(html, /stats\.baleen\.fit\/script\.js/, f);
+  }
+});
+
+const SITE = ["sea.html", "sea-bay.html", "sea-positions.html", "sea-me.html", "admin.html", "admin-jobs.html", "admin-wallets.html", "admin-access.html"];
+
+test("тёмной темы нет: ни одна страница и ни один общий стиль не переключаются по теме системы", () => {
+  for (const f of [...SITE, "bay.css", "positions.css", "me.css", "admin.css", "sea-theme.css"])
+    assert.ok(!readFileSync(pub(f), "utf8").includes("prefers-color-scheme: dark"), f);
+});
+
+test("одно меню на всех страницах: Chart · Bay · Positions · My wallets, карта по адресу /sea", () => {
+  for (const f of SITE) {
+    const html = readFileSync(pub(f), "utf8"), nav = html.match(/<nav[^>]*aria-label="Sections">(.*?)<\/nav>/);
+    assert.ok(nav, f);
+    assert.deepEqual([...nav[1].matchAll(/>([^<]+)<\/a>/g)].map((m) => m[1]), ["Chart", "Bay", "Positions", "My wallets"], f);
+    assert.ok(!html.includes('href="/sea.html"') && !html.includes('href="/bay.html'), f + ": старые адреса");
+    assert.ok(html.includes('<footer class="site-foot">') || f === "sea.html", f + ": подвал");
+    assert.ok(html.includes('src="/site-nav.js"'), f + ": ссылки Bay и Positions на последний токен");
   }
 });

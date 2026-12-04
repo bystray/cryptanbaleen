@@ -58,10 +58,9 @@ const BAY_ART = {
 /* Вид фигуры: кит, дельфин (бывший кит), рыбка и три механических (mech: "shark" | "barracuda" | "drone", картинки mech-<вид>*.webp). */
 const speciesOf = (whale, dolphin, mech) => (whale ? "whale" : mech ? "mech-" + mech : dolphin ? "dolphin" : "fish");
 const artOf = (whale, dark, dolphin, mech) => BAY_ART[dark ? "dark" : "light"][speciesOf(whale, dolphin, mech)];
-/** Тёмная ли сейчас тема: атрибут data-theme (его ставит theme.js), иначе системная. */
+/** Тёмной темы на сайте нет: фигуры всегда из светлого набора. */
 export const bayIsDark = () => {
-  const t = document.documentElement.getAttribute("data-theme");
-  return t ? t === "dark" : !!(window.matchMedia && matchMedia("(prefers-color-scheme: dark)").matches);
+  return false; // на сайте только светлая тема
 };
 export const BAY_REACH = 8;
 const BAY_WHALE_FIX = 0.924;   // √(0,1478 / 0,1731): площадь силуэта кита на единицу ширины² больше, чем у рыбки; с поправкой равные доли занимают равную площадь

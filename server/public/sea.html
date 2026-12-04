@@ -30,11 +30,12 @@ header.top .wrap { display: flex; align-items: center; gap: 24px; padding-block:
 nav.links { display: flex; gap: 20px; flex: 1; }
 nav.links a { color: var(--muted); text-decoration: none; font-size: 14px; }
 nav.links a:hover { color: var(--fg); }
+nav.links a.on { color: var(--fg); font-weight: 600; }
 .btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; padding: 0 18px; border-radius: 10px; border: 1px solid var(--line); background: var(--surface); color: var(--fg); font: 600 14px var(--font-body); text-decoration: none; cursor: pointer; transition: border-color .2s, background .2s, transform .2s; }
 .btn:hover { border-color: var(--muted); }
 .btn.primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
 .btn.primary:hover { transform: translateY(-1px); }
-@media (max-width: 720px) { nav.links { display: none; } header.top .wrap { justify-content: space-between; } }
+@media (max-width: 720px) { header.top .wrap { flex-wrap: wrap; gap: 8px 16px; } nav.links { order: 3; flex: 1 0 100%; gap: 16px; overflow-x: auto; } }
 
 .hero { padding-block: 40px 18px; display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, .9fr); gap: 20px 48px; align-items: end; }
 .eyebrow { font: 500 12px var(--font-mono); letter-spacing: .14em; text-transform: uppercase; color: var(--muted); }
@@ -227,11 +228,11 @@ footer .wrap { padding-block: 24px 36px; display: flex; flex-wrap: wrap; justify
 </style>
 
 <header class="top"><div class="wrap">
-  <a class="brand" href="#top" aria-label="Baleen home">
+  <a class="brand" href="/sea" aria-label="Baleen home">
     <svg viewBox="0 0 32 32" fill="none" aria-hidden="true"><path d="M3 18c4-9 22-11 26-2-3 6-13 9-20 6" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/><path d="M9 20v4M13 21v4M17 21v4M21 20v4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/><circle cx="23.5" cy="14.5" r="1.4" fill="currentColor"/></svg>
     Baleen
   </a>
-  <nav class="links" aria-label="Sections"><a href="#chart">Chart</a><a href="#fauna">Who lives here</a><a href="#seas">Pilot book</a><a href="#access">Access</a><a href="/me">My wallets</a></nav>
+  <nav class="links" aria-label="Sections"><a href="/sea" class="on" aria-current="page">Chart</a><a href="/sea#seas" data-nav="bay" id="navbay">Bay</a><a href="/sea#seas" data-nav="pos" id="navpos">Positions</a><a href="/me">My wallets</a></nav>
 </div></header>
 
 <main id="top">
@@ -871,3 +872,4 @@ for (const a of FAUNA) {
     .catch(function () { start(SAMPLE); });
 })();
 </script>
+<script src="/site-nav.js"></script>

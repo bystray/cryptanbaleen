@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en" data-theme="light">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -9,15 +9,16 @@
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500;700&family=Space+Grotesk:wght@500;600;700&display=swap">
 <link rel="stylesheet" href="/positions.css">
 <link rel="stylesheet" href="/sea-theme.css">
+<link rel="stylesheet" href="/site.css">
 <script defer src="https://stats.baleen.fit/script.js" data-website-id="a442567a-f7a0-4e94-aed6-8eb7c16b5758"></script>
 </head>
 <body>
 <header class="sea-top">
-  <a class="brand" href="/sea.html" aria-label="Baleen sea chart">
+  <a class="brand" href="/sea" aria-label="Baleen sea chart">
     <svg viewBox="0 0 32 32" fill="none" aria-hidden="true"><path d="M3 18c4-9 22-11 26-2-3 6-13 9-20 6" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/><path d="M9 20v4M13 21v4M17 21v4M21 20v4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
     Baleen
   </a>
-  <nav aria-label="Sections"><a href="/sea.html">Chart</a><a href="/sea.html" id="navbay">Bay</a><a href="#" class="on">Positions</a><a href="/me">My wallets</a></nav>
+  <nav aria-label="Sections"><a href="/sea">Chart</a><a href="/sea#seas" data-nav="bay" id="navbay">Bay</a><a href="/sea#seas" data-nav="pos" id="navpos" class="on" aria-current="page">Positions</a><a href="/me">My wallets</a></nav>
   <div class="tabs" id="tabs"></div>
 </header>
 <script>
@@ -48,5 +49,7 @@ window.POS_ROUTE = {
 <script src="/gate.js"></script>
 <script src="/token-id.js"></script>
 <script src="/positions-app.js"></script>
+<footer class="site-foot"><div><span>Baleen by Cryptan Club · baleen.fit</span><span>Public chain data · not financial advice</span></div></footer>
+<script src="/site-nav.js"></script>
 </body>
 </html>

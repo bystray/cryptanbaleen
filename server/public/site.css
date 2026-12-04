@@ -1,0 +1,14 @@
+/* Общее для всех страниц сайта: шапка (для страниц без sea-theme.css, то есть админки) и подвал. Только светлая тема. */
+.site-top { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 24px; padding: 12px max(16px, calc((100vw - 1100px) / 2)) 10px; background: #eef2f4; border-bottom: 1px solid #d3dde4; }
+.site-top .brand { display: flex; align-items: center; gap: 10px; font: 700 18px "Space Grotesk", "Segoe UI", system-ui, sans-serif; text-decoration: none; color: #0c1b2a; letter-spacing: -.01em; }
+.site-top .brand svg { width: 26px; height: 26px; color: #2f6bff; }
+.site-top nav { display: flex; flex-wrap: wrap; gap: 20px; flex: 1; }
+.site-top nav a { color: #4f6476; font: 14px "Inter", system-ui, sans-serif; text-decoration: none; padding: 4px 0; border-bottom: 2px solid transparent; }
+.site-top nav a:hover { color: #0c1b2a; }
+.site-top nav a.on { color: #0c1b2a; font-weight: 600; border-bottom-color: #2f6bff; }
+.site-top .gt-btn { margin-left: 0; }
+footer.site-foot { margin-top: 56px; border-top: 1px solid #d3dde4; }
+footer.site-foot > div { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px 24px; padding: 20px max(16px, calc((100vw - 1100px) / 2)) 32px; font: 400 12px "JetBrains Mono", ui-monospace, Consolas, monospace; color: #4f6476; }
+footer.site-foot a { color: inherit; }
+/* админка: заголовок и содержимое начинаются по той же линии, что логотип в шапке */
+.adm-head, .adm-head ~ main { margin-left: max(0px, calc((100vw - 1100px) / 2 - 16px)); }

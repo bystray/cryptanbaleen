@@ -22,6 +22,7 @@
   .tid-ic-s .ph { font-size:9px; }
   .tid-ic-s .tid-net { right:-4px; bottom:-3px; width:11px; height:11px; border-width:1px; }
   .tab { display:inline-flex; align-items:center; gap:9px; }
+  .tab .tid-chain { font-size:11px; font-weight:400; opacity:.7; margin-left:-3px; }
   .tid-text { display:flex; flex-wrap:wrap; align-items:center; gap:2px 10px; min-width:0; }
   .tid-copy { all:unset; cursor:pointer; box-sizing:border-box; display:inline-flex; align-items:center; gap:6px; min-height:26px; padding:2px 8px; border:1px solid color-mix(in srgb,currentColor 25%,transparent); border-radius:8px; font:12px/1.4 ui-monospace,Consolas,monospace; white-space:nowrap; opacity:.85; }
   .tid-copy:hover { opacity:1; }
@@ -69,6 +70,17 @@
   }
 
   window.tokenChainName = (chain) => (NETS[chain] || NETS.robinhood).name;
+  /* у токенов с одинаковым символом в разных сетях (например, два BELL) на кнопке подписана сеть */
+  window.tokenTabNets = (box, list) => {
+    const seen = {};
+    list.forEach((t) => { seen[t.symbol] = (seen[t.symbol] || 0) + 1; });
+    box.querySelectorAll(".tab").forEach((b, i) => {
+      const t = list[i]; if (!t) return;
+      const name = (NETS[t.chain] || NETS.robinhood).name.replace(" Chain", "");
+      b.title = t.symbol + " · " + name;
+      if (seen[t.symbol] > 1) b.appendChild(node("small", "tid-chain", name));
+    });
+  };
   /* страница кошелька в обозревателе сети токена */
   window.tokenExplorer = (chain, address) => (NETS[chain] || NETS.robinhood).explorer + address;
   /* та же иконка в уменьшенном виде перед символом на кнопке выбора токена */
