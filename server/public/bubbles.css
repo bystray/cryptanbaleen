@@ -76,3 +76,8 @@ tr.mine td { background: color-mix(in srgb, var(--accent) 8%, transparent); }
 #leaders .lead-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 12px; }
 #leaders .tbl { max-height: 640px; overflow: auto; }
 #leaders td.up { color: var(--up); white-space: nowrap; }
+
+/* Роли запуска: Dev и Early */
+.tag.dev { color: #d9363e; border-color: #d9363e; }
+.tag.early { color: #e08a00; border-color: #e08a00; }
+#map .bdl { fill: #fff; text-anchor: middle; font-weight: 700; pointer-events: none; }
