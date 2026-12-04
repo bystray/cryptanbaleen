@@ -788,6 +788,14 @@ function goToFigure(w) {
   f.scrollIntoView({ block: "center", behavior: "smooth" }); f.classList.add("lk-rel"); setTimeout(() => f.classList.remove("lk-rel"), 2500);
   return true;
 }
+/* Клик по точке связного кошелька ведёт к его фигуре. Слушатель на документе: фигуры вне основного списка (механические хищники и др.) в нём не лежат */
+document.addEventListener("click", (e) => {
+  const peer = e.target.closest?.("i.dot")?.dataset.peer;
+  if (peer) setTimeout(() => goToFigure(peer), 50);
+  /* вне основного списка стрелки не рисуются, но список кошельков открывается так же */
+  const dots = e.target.closest?.(".lm-dots");
+  if (dots && !dots.closest(".lm-bay-list")) { const box = dots.parentElement.querySelector(".lm-lkw"); if (box) box.hidden = !box.hidden; }
+});
 /* Связные кошельки: после клика по точкам под фигурой подсвечиваются те, с кем был обмен переводами вне пула, и рисуются стрелки
    от отправителя к получателю: синяя — приход к выбранной фигуре, серая — уход от неё. */
 function wireLinks(list, links, rows) {
@@ -844,8 +852,6 @@ function wireLinks(list, links, rows) {
     const dots = e.target.closest(".lm-dots");
     const showList = () => list.querySelectorAll(".lm-lkw").forEach((b) => { b.hidden = !ST.pin || b.dataset.w !== ST.pin; });
     if (e.target.closest(".lm-lkw")) return;
-    const peer = e.target.closest("i.dot")?.dataset.peer;
-    if (peer) setTimeout(() => goToFigure(peer), 50); // после перерисовки стрелок и открытия списка
     if (dots) { ST.pin = ST.pin === dots.dataset.w ? null : dots.dataset.w; if (ST.pin) mark(ST.pin); else clear(); showList(); } else if (!e.target.closest(".bay-fig")) { ST.pin = null; clear(); showList(); }
   });
   if (ST.pin) requestAnimationFrame(() => { mark(ST.pin); list.querySelectorAll(".lm-lkw").forEach((b) => { b.hidden = b.dataset.w !== ST.pin; }); });
