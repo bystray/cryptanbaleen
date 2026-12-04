@@ -56,7 +56,7 @@ tr.mine td { background: color-mix(in srgb, var(--accent) 8%, transparent); }
 #map text.at { font-size: 9px; font-weight: 600; fill: var(--accent); stroke-width: 4px; }
 #map .cl.sel { }
 #map .cl .ee { display: none; }
-#map .cl:hover .ee { display: block; }
-#map .cl:hover .cc { display: none; }
-#map:has(.cl:hover) .cl:not(:hover) { opacity: .3; }
+#map .cl.hot .ee { display: block; }
+#map .cl.hot .cc { display: none; }
+#map.has-hot .cl:not(.hot) { opacity: .3; }
 #map .ee .ring { fill: var(--bg); }
