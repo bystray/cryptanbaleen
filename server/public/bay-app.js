@@ -762,6 +762,17 @@ function dotted(r, fig) {
   if (lk.hubs) row.appendChild(el("i", "dot hub"));
   row.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); row.click(); } });
   wrap.appendChild(row);
+  /* кошельки без фигуры на странице (например, посредник): список с копированием адреса, раскрывается кликом по точкам */
+  if (r.lkw?.length) {
+    const box = el("div", "lm-lkw"); box.hidden = true; box.dataset.w = r.wallet;
+    const DIR = { from: "◀ received from", to: "▶ sent to", both: "◆ both ways" };
+    for (const [w, dir, tok] of r.lkw) {
+      const li = el("div", "lm-lkw-i");
+      li.append(el("span", "d", DIR[dir] || dir), copyAddress(w), el("span", "t", fmtTok(tok)));
+      box.appendChild(li);
+    }
+    wrap.appendChild(box);
+  }
   return wrap;
 }
 
@@ -819,9 +830,11 @@ function wireLinks(list, links, rows) {
   /* Клик по точкам закрепляет стрелки этой фигуры; повторный клик или клик по фону списка снимает. */
   list.addEventListener("click", (e) => {
     const dots = e.target.closest(".lm-dots");
-    if (dots) { ST.pin = ST.pin === dots.dataset.w ? null : dots.dataset.w; if (ST.pin) mark(ST.pin); else clear(); } else if (!e.target.closest(".bay-fig")) { ST.pin = null; clear(); }
+    const showList = () => list.querySelectorAll(".lm-lkw").forEach((b) => { b.hidden = !ST.pin || b.dataset.w !== ST.pin; });
+    if (e.target.closest(".lm-lkw")) return;
+    if (dots) { ST.pin = ST.pin === dots.dataset.w ? null : dots.dataset.w; if (ST.pin) mark(ST.pin); else clear(); showList(); } else if (!e.target.closest(".bay-fig")) { ST.pin = null; clear(); showList(); }
   });
-  if (ST.pin) requestAnimationFrame(() => mark(ST.pin));
+  if (ST.pin) requestAnimationFrame(() => { mark(ST.pin); list.querySelectorAll(".lm-lkw").forEach((b) => { b.hidden = b.dataset.w !== ST.pin; }); });
 }
 
 function render() {

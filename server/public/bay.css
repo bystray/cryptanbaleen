@@ -63,7 +63,7 @@
   /* цен по рядам здесь нет, поэтому фигуры занимают всю ширину, подпись над ними */
   .pass .lm-bay-row { display:block; } .pass .lm-bay-sub { margin:0 0 4px; } .pass .lm-bay-fish { min-height:30px; }
   .legend { font-size:12px; color:var(--text-muted); }
-  .lm-bay-dw { display:flex; flex-direction:column; align-items:flex-start; gap:2px; }
+  .lm-bay-dw { position:relative; display:flex; flex-direction:column; align-items:flex-start; gap:2px; }
   .lm-dots { display:inline-flex; align-items:center; gap:3px; padding:2px 3px; border-radius:6px; cursor:pointer; min-height:12px; }
   .lm-dots:hover, .lm-dots:focus-visible { background:color-mix(in srgb, var(--accent) 12%, transparent); outline:none; }
   .dot { display:inline-block; width:8px; height:8px; flex:none; }
@@ -73,6 +73,11 @@
   .dot.hub { width:6px; height:6px; transform:rotate(45deg); background:transparent; border:1.2px solid #888780; margin:0 2px; }
   .lm-dots .grp { display:inline-flex; align-items:center; gap:2px; }
   .lm-dots .grp .num { font-size:10px; line-height:1; color:var(--text-secondary); font-variant-numeric:tabular-nums; }
+  .lm-lkw { position:absolute; z-index:5; top:100%; left:50%; transform:translateX(-50%); min-width:210px; padding:6px 8px; margin-top:2px; background:var(--surface,#fff); border:1px solid var(--border-strong); border-radius:8px; box-shadow:0 4px 14px rgba(0,0,0,.12); font-size:11px; line-height:1.5; text-align:left; cursor:default; }
+  .lm-lkw-i { display:flex; gap:6px; align-items:baseline; white-space:nowrap; }
+  .lm-lkw-i .d { color:var(--text-secondary); }
+  .lm-lkw-i .t { margin-left:auto; color:var(--text-secondary); font-variant-numeric:tabular-nums; }
+  .lm-lkw-i button.a { font:inherit; padding:0; border:0; background:none; color:var(--accent); cursor:pointer; text-decoration:underline dotted; }
   .lm-dots .sep { display:inline-block; width:1px; height:9px; background:var(--border-strong); margin:0 3px; }
   .lk-legend { display:inline-flex; flex-wrap:wrap; gap:4px 12px; font-size:12px; color:var(--text-muted); align-items:center; }
   .lk-legend span { display:inline-flex; align-items:center; gap:4px; }
