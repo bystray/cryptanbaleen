@@ -2,7 +2,7 @@
 import { createServer } from "node:http";
 import { readFileSync, existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { loadConfig, openDb, quoteUsd, refreshToken, tokenView, walletView, bayView, bubblesView, bayClustersView, walletsOtherTokensView, tradesView, walletTokensView, bayTradersView, candlesView, candleDealsView, baseTokens, REGISTRY_FILE } from "../src/service.mjs";
+import { loadConfig, openDb, quoteUsd, refreshToken, tokenView, walletView, bayView, bubblesView, bayClustersView, walletsOtherTokensView, tradesView, walletTokensView, bayTradersView, leadersView, candlesView, candleDealsView, baseTokens, REGISTRY_FILE } from "../src/service.mjs";
 import { oldRedirect } from "../src/redirects.mjs";
 import { seaView } from "../src/sea.mjs";
 import { adminList, handleAdmin, makeJobs, makeAdder } from "../src/admin.mjs";
@@ -172,6 +172,8 @@ createServer(async (req, res) => {
       const v = await walletView(u.searchParams.get("key"), u.searchParams.get("addr") || "", store);
       return v ? json(res, 200, v) : json(res, 404, { error: "no wallet" });
     }
+    /* прибыльные кошельки: топ по токену и общий список по сети; скрытые токены только администратору */
+    if (u.pathname === "/api/leaders") return json(res, 200, await leadersView(store, { hidden: gate.isAdmin(req) }));
     /* позиция своих кошельков по всем токенам: по ней страницы расставляют кнопки токенов */
     if (u.pathname === "/api/mine-all") {
       return json(res, 200, await mineSummary((u.searchParams.get("addrs") || "").split(",").filter(Boolean), tokens(), store, { hidden: gate.isAdmin(req) }));

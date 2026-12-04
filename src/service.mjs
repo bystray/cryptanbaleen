@@ -14,6 +14,7 @@ import { relayedSales, RELAY_MIN } from "./relay.mjs";
 import { candleDeals, actsOf, serviceKind } from "./candle.mjs";
 import { buildBubbles, BUBBLE_KEEP_MAX } from "./bubbles.mjs";
 import { totalOf, traderOf } from "./traders.mjs";
+import { tokenLeaders, crossLeaders, LEADERS_RULE } from "./leaders.mjs";
 import { findGroups, groupMarks, groupsInCandle } from "./groups.mjs";
 import { passerOf } from "./passers.mjs";
 import { readRegistry, mergeTokens, setPool } from "./registry.mjs";
@@ -503,4 +504,31 @@ export async function bayTradersView(key, store, { hidden = false, tokens = load
   const traders = {};
   for (const [w, list] of totals) { const x = traderOf(list); if (x) traders[w] = x; }
   return { traders };
+}
+
+/**
+ * Прибыльные кошельки: топ по каждому токену и общий список по сети (EVM вместе, Solana отдельно).
+ * В общий список входят кошельки, прошедшие порог минимум в двух токенах сети. Скрытые токены видит только администратор (hidden).
+ * Расчёт читает все позиции токенов, поэтому ответ держится в памяти LEADERS_TTL_MS отдельно для обычного и административного вида.
+ */
+export const LEADERS_TTL_MS = 5 * 60_000;
+const leadersCache = new Map();
+export async function leadersView(store, { hidden = false, tokens = loadConfig().tokens, rule = LEADERS_RULE, now = Date.now() } = {}) {
+  const hit = leadersCache.get(hidden);
+  if (hit && now - hit.at < LEADERS_TTL_MS) return hit.view;
+  const nets = { evm: { tokens: [], by: {} }, solana: { tokens: [], by: {} } };
+  for (const [key, t] of Object.entries(tokens)) {
+    if (!(t.public || hidden)) continue;
+    const rows = await store.loadPositions(t.address);
+    if (!rows.length) continue;
+    const px = (await store.getMeta(t.address, "last"))?.px;
+    const list = tokenLeaders(rows, px, { rule, skip: (w) => DEAD.has(w) || !!serviceKind(w, t.launchHook) });
+    const net = nets[t.chain === "solana" ? "solana" : "evm"];
+    net.by[key] = list;
+    net.tokens.push({ key, symbol: t.symbol, name: t.name, chain: t.chain ?? "robinhood", passed: list.length, top: list.slice(0, rule.top) });
+  }
+  const view = { rule, at: new Date(now).toISOString() };
+  for (const [name, net] of Object.entries(nets)) view[name] = { tokens: net.tokens, cross: crossLeaders(net.by, { rule }) };
+  leadersCache.set(hidden, { at: now, view });
+  return view;
 }

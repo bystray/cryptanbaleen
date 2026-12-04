@@ -283,7 +283,41 @@ function render() {
   const info2 = state.list.find((t) => t.key === state.key);
   $("#otherBox").hidden = !state.list.some((t) => t.key !== state.key && t.built && sameNet(t, info2));
   lastCards = [mineCard, labCard]; drawCards(mineCard, labCard);
-  draw(); table(); detail(); loadOther();
+  draw(); table(); detail(); loadOther(); loadLeaders();
+}
+
+/* Прибыльные кошельки: топ-10 этого токена и кошельки, прошедшие порог минимум в двух токенах сети (/api/leaders).
+   Метка «new» — у вошедшего нет своей метки на этом кошельке. */
+const lead = { data: null, busy: false, noLabel: false, all: false };
+async function loadLeaders() {
+  if (!lead.data && !lead.busy) {
+    lead.busy = true;
+    try { lead.data = await api("/api/leaders"); } catch { lead.data = null; }
+    lead.busy = false;
+  }
+  drawLeaders();
+}
+function drawLeaders() {
+  const box = $("#leaders"), info = state.list.find((t) => t.key === state.key), d = lead.data?.[info?.chain === "solana" ? "solana" : "evm"];
+  if (!d) { box.hidden = true; return; }
+  const here = d.tokens.find((t) => t.key === state.key), symOf = (k) => d.tokens.find((t) => t.key === k)?.symbol ?? k;
+  const signed = !!state.labels?.signedIn, rule = lead.data.rule;
+  const keep = (w) => !(lead.noLabel && signed && labelOf(w));
+  const who = (w) => `<a href="${ROUTE.bay(state.key)}?w=${esc(w)}" target="_blank" rel="noopener">${esc(short(w))}</a>${copyBtn(w)} ${youTag(w)}${labelTag(w) || (signed ? '<span class="tag" title="no label of yours on this wallet">new</span>' : "")}`;
+  const top = (here?.top ?? []).filter((x) => keep(x.wallet));
+  const cross = d.cross.filter((e) => keep(e.wallet)), shownCross = lead.all ? cross : cross.slice(0, 50);
+  const res = (x) => `<td class="up">${x.approx ? "≈ " : ""}+${esc(usd(x.total))}</td>`;
+  const topRows = top.map((x, i) => `<tr><td>${i + 1}</td><td>${who(x.wallet)}</td>${res(x)}<td>${esc(usd(x.turnover))}</td><td>${x.sells}</td><td>${x.held ? "holds" : "exited"}</td></tr>`).join("");
+  const chips = (e) => e.tokens.map((t) => `<a class="tk up" href="${ROUTE.bay(t.key)}?w=${esc(e.wallet)}" target="_blank" rel="noopener" title="result ${esc(usd(t.total))} · place ${t.rank}${t.top ? " (top " + rule.top + ")" : ""}">${esc(symOf(t.key))} +${esc(usd(t.total))}</a>`).join(" ");
+  const crossRows = shownCross.map((e) => `<tr><td>${e.tokens.length}</td><td>${who(e.wallet)}</td>${res(e)}<td>${esc(usd(e.turnover))}</td><td>${chips(e)}</td></tr>`).join("");
+  const none = (n) => `<tr><td colspan="${n}" class="mute">none</td></tr>`;
+  box.innerHTML = `<div class="lead-head"><h3>Profitable wallets</h3><span class="mute">in profit, turnover from ${esc(usd(rule.minTurnoverUsd))} in the pool</span>${signed ? `<label class="chk"><input type="checkbox" id="leadNoLabel"${lead.noLabel ? " checked" : ""}> not labeled yet</label>` : ""}</div>
+    <h4>Top ${rule.top} in ${esc(here?.symbol ?? state.key)} <span class="mute">${here ? nf(0).format(here.passed) + " passed the threshold" : "no data"}</span></h4>
+    <div class="tbl"><table><thead><tr><th>#</th><th>Wallet</th><th>Result</th><th>Turnover</th><th>Sells</th><th>Now</th></tr></thead><tbody>${topRows || none(6)}</tbody></table></div>
+    <h4>In ${rule.minTokens}+ tokens of this network <span class="mute">${nf(0).format(cross.length)} wallets · passed the threshold in each token, not only the top ${rule.top}</span></h4>
+    <div class="tbl"><table><thead><tr><th>Tokens</th><th>Wallet</th><th>Sum of results</th><th>Turnover</th><th>Where</th></tr></thead><tbody>${crossRows || none(5)}</tbody></table></div>
+    ${cross.length > 50 && !lead.all ? `<button class="chip" id="leadAll">Show all ${cross.length}</button>` : ""}`;
+  box.hidden = false;
 }
 
 async function load(key) {
@@ -315,6 +349,8 @@ async function init() {
   $("#onlyProfit").onchange = () => { draw(); table(); loadOther(); };
   $("#showSingles").onchange = () => { draw(); table(); loadOther(); };
   $("#onlyMine").onchange = () => { draw(); table(); };
+  $("#leaders").addEventListener("change", (e) => { if (e.target.id === "leadNoLabel") { lead.noLabel = e.target.checked; drawLeaders(); } });
+  $("#leaders").addEventListener("click", (e) => { if (e.target.id === "leadAll") { lead.all = true; drawLeaders(); } });
   $("#onlyLabeled").onchange = () => { draw(); table(); };
   $("#cats").addEventListener("click", (e) => { const b = e.target.closest(".chip"); if (!b) return; state.cat = state.cat === b.dataset.k ? null : b.dataset.k; document.querySelectorAll("#cats .chip").forEach((x) => x.setAttribute("aria-pressed", x.dataset.k === state.cat)); draw(); });
   window.addEventListener("labels:change", async () => { await loadLabelsState(); if (state.key) load(state.key); });
