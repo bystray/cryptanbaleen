@@ -73,7 +73,8 @@
   .dot.hub { width:6px; height:6px; transform:rotate(45deg); background:transparent; border:1.2px solid #888780; margin:0 2px; }
   .lm-dots .grp { display:inline-flex; align-items:center; gap:2px; }
   .lm-dots .grp .num { font-size:10px; line-height:1; color:var(--text-secondary); font-variant-numeric:tabular-nums; }
-  .lm-lkw { position:absolute; z-index:5; top:100%; left:50%; transform:translateX(-50%); min-width:210px; padding:6px 8px; margin-top:2px; background:var(--surface,#fff); border:1px solid var(--border-strong); border-radius:8px; box-shadow:0 4px 14px rgba(0,0,0,.12); font-size:11px; line-height:1.5; text-align:left; cursor:default; }
+  .lm-lkw { position:static; max-width:260px; padding:6px 8px; margin-top:2px; background:var(--surface,#fff); border:1px solid var(--border-strong); border-radius:8px; box-shadow:0 4px 14px rgba(0,0,0,.12); font-size:11px; line-height:1.5; text-align:left; cursor:default; }
+  .lm-bay-list .lm-lkw { position:absolute; z-index:5; top:100%; left:50%; transform:translateX(-50%); min-width:210px; max-width:none; }
   .lm-lkw-i { display:flex; gap:6px; align-items:baseline; white-space:nowrap; }
   .lm-lkw-i .d { color:var(--text-secondary); }
   .lm-lkw-i button.go { font:inherit; padding:0 4px; border:1px solid var(--border-strong); border-radius:4px; background:none; color:var(--text-secondary); cursor:pointer; }
