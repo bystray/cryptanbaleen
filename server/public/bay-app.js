@@ -769,6 +769,13 @@ function dotted(r, fig) {
     for (const [w, dir, tok] of r.lkw) {
       const li = el("div", "lm-lkw-i");
       li.append(el("span", "d", DIR[dir] || dir), copyAddress(w), el("span", "t", fmtTok(tok)));
+      const go = el("button", "go", "show"); go.type = "button"; go.title = "Scroll to this wallet's figure on the page";
+      go.onclick = () => {
+        const f = [...document.querySelectorAll(".bay-fig[data-wallet]")].find((x) => x.dataset.wallet === w);
+        if (!f) { go.textContent = "no figure"; go.disabled = true; return; }
+        f.scrollIntoView({ block: "center", behavior: "smooth" }); f.classList.add("lk-rel"); setTimeout(() => f.classList.remove("lk-rel"), 2500);
+      };
+      li.appendChild(go);
       box.appendChild(li);
     }
     wrap.appendChild(box);

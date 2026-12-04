@@ -76,6 +76,8 @@
   .lm-lkw { position:absolute; z-index:5; top:100%; left:50%; transform:translateX(-50%); min-width:210px; padding:6px 8px; margin-top:2px; background:var(--surface,#fff); border:1px solid var(--border-strong); border-radius:8px; box-shadow:0 4px 14px rgba(0,0,0,.12); font-size:11px; line-height:1.5; text-align:left; cursor:default; }
   .lm-lkw-i { display:flex; gap:6px; align-items:baseline; white-space:nowrap; }
   .lm-lkw-i .d { color:var(--text-secondary); }
+  .lm-lkw-i button.go { font:inherit; padding:0 4px; border:1px solid var(--border-strong); border-radius:4px; background:none; color:var(--text-secondary); cursor:pointer; }
+  .lm-lkw-i button.go:disabled { opacity:.5; cursor:default; }
   .lm-lkw-i .t { margin-left:auto; color:var(--text-secondary); font-variant-numeric:tabular-nums; }
   .lm-lkw-i button.a { font:inherit; padding:0; border:0; background:none; color:var(--accent); cursor:pointer; text-decoration:underline dotted; }
   .lm-dots .sep { display:inline-block; width:1px; height:9px; background:var(--border-strong); margin:0 3px; }

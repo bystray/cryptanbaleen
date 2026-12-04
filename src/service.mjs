@@ -294,11 +294,11 @@ export async function bayView(key, store, mineAddrs = []) {
   /* у ушедших за период тоже есть связные кошельки: кому передал остаток, от кого получал */
   for (const list of Object.values(ghosts)) for (const g of list) g.lk = lkOf(g.wallet);
   const set = new Set([...rows.map((r) => r.wallet), ...Object.values(ghosts).flatMap((l) => l.map((g) => g.wallet))]);
-  /* связные кошельки без своей фигуры на странице (посредник, продавший всё): стрелку к ним не нарисовать, поэтому отдаём списком [кошелёк, направление, токены] */
+  /* все связные кошельки списком [кошелёк, направление, токены]: у посредника, продавшего всё, фигуры нет, а если и есть, он может стоять в другом разделе страницы, где стрелка не рисуется */
   const lkwOf = (wallet) => {
     const o = outN.get(wallet) ?? new Set(), i = inN.get(wallet) ?? new Set(), out = [];
     for (const x of new Set([...o, ...i])) {
-      if (set.has(x) || isHub(x)) continue;
+      if (isHub(x)) continue;
       const sent = o.has(x) ? allLinks.get(wallet + "|" + x)?.[0] ?? 0 : 0, got = i.has(x) ? allLinks.get(x + "|" + wallet)?.[0] ?? 0 : 0;
       out.push([x, o.has(x) && i.has(x) ? "both" : i.has(x) ? "from" : "to", sent + got]);
     }
