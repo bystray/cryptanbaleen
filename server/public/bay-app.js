@@ -858,33 +858,41 @@ function wireLinks(list, links, rows) {
     }
     return d;
   };
-  const clear = () => { svg.replaceChildren(); list.querySelectorAll(".lk-self,.lk-rel").forEach((f) => f.classList.remove("lk-self", "lk-rel")); };
+  const clear = () => { svg.replaceChildren(); list.classList.remove("lk-dim"); list.querySelectorAll(".lk-self,.lk-rel,.hv-self,.hv-rel").forEach((f) => f.classList.remove("lk-self", "lk-rel", "hv-self", "hv-rel")); };
   const geom = (f, lr) => { const r = f.getBoundingClientRect(); return { x: r.left + r.width / 2 - lr.left, y: r.top + r.height / 2 - lr.top, rad: Math.min(r.width, r.height) / 2 + 4 }; };
   /* Отрезок от центра a к центру b, укороченный на радиусы фигур, со сдвигом вбок, чтобы встречные стрелки не сливались. */
   const seg = (a, b, shift) => {
     const dx = b.x - a.x, dy = b.y - a.y, len = Math.hypot(dx, dy) || 1, ux = dx / len, uy = dy / len, nx = -uy * shift, ny = ux * shift;
     return [a.x + ux * a.rad + nx, a.y + uy * a.rad + ny, b.x - ux * b.rad + nx, b.y - uy * b.rad + ny];
   };
-  const arrow = (a, b, color, marker, shift) => {
+  /* thin — линии при наведении: 1px и сумма перевода посередине; закреплённые кликом остаются толстыми и без подписей */
+  const arrow = (a, b, color, marker, shift, thin, tok) => {
     const [x1, y1, x2, y2] = seg(a, b, shift);
     const ln = document.createElementNS(NS, "line");
-    for (const [k, v] of Object.entries({ x1, y1, x2, y2, stroke: color, "stroke-width": 1.6, opacity: 0.9, "marker-end": "url(#" + marker + ")" })) ln.setAttribute(k, v);
+    for (const [k, v] of Object.entries({ x1, y1, x2, y2, stroke: color, "stroke-width": thin ? 1 : 1.6, opacity: thin ? 0.8 : 0.9, "marker-end": "url(#" + marker + ")" })) ln.setAttribute(k, v);
     svg.appendChild(ln);
+    if (thin && tok != null) {
+      const t = document.createElementNS(NS, "text");
+      for (const [k, v] of Object.entries({ x: (x1 + x2) / 2, y: (y1 + y2) / 2 - 3, "text-anchor": "middle", "class": "lk-amt", fill: color === "#378ADD" ? "#185FA5" : "#5F5E5A" })) t.setAttribute(k, v);
+      t.textContent = fmtTok(tok); svg.appendChild(t);
+    }
   };
-  const mark = (w) => {
+  const mark = (w, thin) => {
     clear();
     const me = figs.get(w), rel = adj.get(w);
     if (!me || !rel) return;
-    me.classList.add("lk-self");
+    const [cSelf, cRel] = thin ? ["hv-self", "hv-rel"] : ["lk-self", "lk-rel"];
+    me.classList.add(cSelf);
+    if (thin) list.classList.add("lk-dim");
     const lr = list.getBoundingClientRect(), a = geom(me, lr);
     svg.setAttribute("width", lr.width); svg.setAttribute("height", lr.height);
     svg.appendChild(defs());
     for (const o of rel) {
       const f = figs.get(o); if (!f) continue;
-      f.classList.add("lk-rel");
+      f.classList.add(cRel);
       const b = geom(f, lr), out = byPair.has(w + ">" + o), inn = byPair.has(o + ">" + w), both = out && inn;
-      if (out) arrow(a, b, "#888780", "ar-out", both ? 3 : 0);
-      if (inn) arrow(b, a, "#378ADD", "ar-in", both ? 3 : 0);
+      if (out) arrow(a, b, "#888780", "ar-out", both ? 3 : 0, thin, byPair.get(w + ">" + o).tok);
+      if (inn) arrow(b, a, "#378ADD", "ar-in", both ? 3 : 0, thin, byPair.get(o + ">" + w).tok);
     }
   };
   /* Клик по точкам закрепляет стрелки этой фигуры; повторный клик или клик по фону списка снимает. */
@@ -893,6 +901,20 @@ function wireLinks(list, links, rows) {
     const showList = () => list.querySelectorAll(".lm-lkw").forEach((b) => { b.hidden = !ST.pin || b.dataset.w !== ST.pin; });
     if (e.target.closest(".lm-lkw")) return;
     if (dots) { ST.pin = ST.pin === dots.dataset.w ? null : dots.dataset.w; if (ST.pin) mark(ST.pin); else clear(); showList(); } else if (!e.target.closest(".bay-fig")) { ST.pin = null; clear(); showList(); }
+  });
+  /* Наведение мышью на фигуру рисует её связи тонкими линиями, остальные фигуры бледнеют. Закреплённые кликом стрелки важнее: пока они есть, наведение их не трогает. */
+  let hov = null;
+  list.addEventListener("pointerover", (e) => {
+    if (e.pointerType !== "mouse" || ST.pin) return;
+    const w = e.target.closest?.(".bay-fig[data-wallet]")?.dataset.wallet;
+    if (!w || w === hov) return;
+    hov = w; if (adj.has(w)) mark(w, true); else clear();
+  });
+  list.addEventListener("pointerout", (e) => {
+    if (e.pointerType !== "mouse" || !hov || ST.pin) return;
+    const to = e.relatedTarget?.closest?.(".bay-fig[data-wallet]");
+    if (to && to.dataset.wallet === hov) return;
+    hov = null; clear();
   });
   if (ST.pin) requestAnimationFrame(() => { mark(ST.pin); list.querySelectorAll(".lm-lkw").forEach((b) => { b.hidden = b.dataset.w !== ST.pin; }); });
 }
