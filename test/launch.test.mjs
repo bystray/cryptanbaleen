@@ -1,7 +1,7 @@
 // Роли запуска: Dev по транзакции создания, Early по первой минуте торгов. Без сети и базы.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { findDev, earlyOf, launchRoles } from "../src/launch.mjs";
+import { findDev, devKnown, earlyOf, launchRoles } from "../src/launch.mjs";
 import { buildBubbles } from "../src/bubbles.mjs";
 
 const TRANSFER = "0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef", ZERO = "0x" + "0".repeat(64);
@@ -14,7 +14,7 @@ test("Dev: отправитель транзакции выпуска и его 
   const calls = [];
   const c = { async call(m, p) {
     calls.push(m);
-    if (m === "eth_getLogs") return [{ transactionHash: "0xaa" }];
+    if (m === "eth_getLogs") return [{ transactionHash: "0xbb", blockNumber: "0x66" }, { transactionHash: "0xaa", blockNumber: "0x64" }]; // берётся самый ранний
     if (m === "eth_getTransactionByHash") return { hash: "0xaa", from: DEV.toUpperCase().replace("0X", "0x") };
     return { logs: [
       { address: TOKEN, topics: [TRANSFER, ZERO, topic(POOL)], data: amt(970) },
@@ -22,11 +22,11 @@ test("Dev: отправитель транзакции выпуска и его 
       { address: "0x" + "22".repeat(20), topics: [TRANSFER, topic(POOL), topic(DEV)], data: amt(500) }, // чужой токен не считается
     ] };
   } };
-  assert.deepEqual(await findDev(c, t), { wallet: DEV, tx: "0xaa", block: 100, boughtPct: 2 });
+  assert.deepEqual(await findDev(c, t), { wallet: DEV, tx: "0xaa", block: 100, boughtPct: 2, v: 2 });
 });
 
 test("Dev: нет события выпуска в блоке — null, ошибка сети пробрасывается", async () => {
-  assert.deepEqual(await findDev({ async call() { return []; } }, t), { wallet: null });
+  assert.deepEqual(await findDev({ async call() { return []; } }, t), { wallet: null, v: 2 });
   await assert.rejects(findDev({ async call() { throw new Error("429"); } }, t), /429/);
 });
 
@@ -67,4 +67,20 @@ test("схема: pin оставляет мелкий кошелёк и его �
   const withPin = buildBubbles({ rows, links, supply, px: 1, pin: new Map([["tiny", "dev"], ["tiny2", "early"]]) });
   assert.deepEqual(withPin.clusters.map((c) => [c.id, c.launch, c.labeled]).sort(), [["big", null, 0], ["tiny", "dev", 0], ["tiny2", "early", 0]]);
   assert.equal(withPin.clusters.find((c) => c.id === "tiny").wallets[0].launch, "dev");
+});
+
+test("окно поиска: выпуск после округлённого startBlock находится, старая запись «не найден» ищется заново", async () => {
+  let range;
+  const c = { async call(m, p) {
+    if (m === "eth_getLogs") { range = [p[0].fromBlock, p[0].toBlock]; return [{ transactionHash: "0xaa", blockNumber: "0x13a0f6" }]; }
+    if (m === "eth_getTransactionByHash") return { hash: "0xaa", from: DEV };
+    return { logs: [] };
+  } };
+  const d = await findDev(c, { ...t, startBlock: 1_000_000 });
+  assert.equal(d.block, 1_286_390);                                   // 0x13a0f6, а не startBlock
+  assert.deepEqual(range, ["0xf4240", "0x" + (1_500_000).toString(16)]); // окно 500 000 блоков
+  assert.equal(devKnown(null), false);
+  assert.equal(devKnown({ wallet: null }), false);                    // запись старого поиска
+  assert.equal(devKnown({ wallet: null, v: 2 }), true);
+  assert.equal(devKnown({ wallet: DEV }), true);
 });
