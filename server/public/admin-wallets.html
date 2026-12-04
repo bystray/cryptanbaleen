@@ -168,11 +168,18 @@ function chainsOf(l) {
   return l.wallet.startsWith("0x") ? [] : ["solana"];
 }
 
-/** Люди: метки с одной ссылкой на профиль — одна карточка, без профиля — карточка на адрес. Порядок — по последней добавленной метке. */
+/**
+ * Люди: метки с одной ссылкой на профиль — одна карточка. Метка без ссылки присоединяется к человеку с таким же именем (без учёта регистра),
+ * у которого ссылка есть; метки без ссылки с одним именем тоже вместе. Остальные — карточка на адрес. Порядок — по последней добавленной.
+ */
+const profKey = (l) => "p:" + l.profile.toLowerCase().replace(/\/$/, "");
+const nameKey = (l) => l.name.trim().toLowerCase();
 function people(labels) {
+  const byName = new Map();
+  for (const l of labels) if (l.profile && !byName.has(nameKey(l))) byName.set(nameKey(l), profKey(l));
   const map = new Map();
   for (const l of labels) {
-    const key = l.profile ? "p:" + l.profile.toLowerCase().replace(/\/$/, "") : "w:" + l.wallet;
+    const key = l.profile ? profKey(l) : byName.get(nameKey(l)) ?? (nameKey(l) ? "n:" + nameKey(l) : "w:" + l.wallet);
     if (!map.has(key)) map.set(key, { key, labels: [] });
     map.get(key).labels.push(l);
   }
@@ -304,7 +311,10 @@ function walletRows(p, l, first) {
   c0.append(copy);
   const nm = el("td", "nm"), line = el("div", "nm-line");
   const dot = el("span", "dot"); dot.style.background = categoryColor(l.category);
-  line.append(dot, el("strong", null, l.name));
+  const same = !first && l.name.trim().toLowerCase() === p.labels[0].name.trim().toLowerCase();
+  /* имя человека показано один раз, у его первого кошелька; у остальных — адрес, а имя только если оно другое */
+  line.append(dot, same ? el("code", null, short(l.wallet)) : el("strong", null, l.name));
+  if (first && p.labels.length > 1) line.append(el("span", "muted", " · " + p.labels.length + " wallets"));
   nm.append(line);
   if (first) {
     const roles = [...new Set(p.labels.map((x) => x.category))];
