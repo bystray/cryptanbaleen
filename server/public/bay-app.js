@@ -1008,6 +1008,7 @@ function render() {
       g.pass && g.bought > 0 && "Bought " + fmtTok(g.bought) + (g.boughtUsd > 0 ? " for " + usdText(g.boughtUsd) : ""),
       g.sold > 0 && "Sold in the period: " + fmtTok(g.sold) + (g.soldPx ? " at an average of " + fmtE(g.soldPx) : ""),
       g.moved > 0 && "Transferred in the period: " + fmtTok(g.moved),
+      g.movedTo?.length && "Sent to: " + g.movedTo.map(([a, t]) => short(a) + " (" + fmtTok(t) + ")").join(", "),
       Math.abs(g.realized) >= 0.5 && "Realized over all history " + fmtMoney(g.realized) + (g.realizedPartial ? " (incomplete: some sales have no entry price)" : ""),
       ghostEntryNote(g),
     ].filter(Boolean).join("\n"));
@@ -1018,7 +1019,7 @@ function render() {
     holder.appendChild(tagged);
     if (g.why === "moved") { const a = el("span", "lm-bay-gh-mv", "→"); a.setAttribute("aria-hidden", "true"); holder.appendChild(a); }
     else if (g.full) holder.insertAdjacentHTML("beforeend", '<svg class="bay-x" viewBox="0 0 10 10" preserveAspectRatio="none" aria-hidden="true"><line x1="0" y1="0" x2="10" y2="10"/><line x1="10" y1="0" x2="0" y2="10"/></svg>'); // постоянная разметка, данных страницы в ней нет
-    return holder;
+    return dotted(g, holder);
   };
   /* Ныряющий кит повёрнут (до 65°), а поворот на раскладку не влияет: добавляем запас по высоте, чтобы фигура не залезала на соседние строки */
   const pitchRoom = (box) => {

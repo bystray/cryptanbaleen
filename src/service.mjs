@@ -266,16 +266,19 @@ export async function bayView(key, store, mineAddrs = []) {
   const degree = (w) => new Set([...(outN.get(w) ?? []), ...(inN.get(w) ?? [])]).size;
   const hubCache = new Map();
   const isHub = (w) => hubCache.get(w) ?? (hubCache.set(w, degree(w) > HUB), hubCache.get(w));
-  for (const r of rows) {
-    const o = outN.get(r.wallet) ?? new Set(), i = inN.get(r.wallet) ?? new Set();
+  const lkOf = (wallet) => {
+    const o = outN.get(wallet) ?? new Set(), i = inN.get(wallet) ?? new Set();
     const lk = { from: 0, to: 0, both: 0, hubs: 0 };
     for (const x of new Set([...o, ...i])) {
       if (isHub(x)) { lk.hubs++; continue; }
       if (o.has(x) && i.has(x)) lk.both++; else if (i.has(x)) lk.from++; else lk.to++;
     }
-    r.lk = lk;
-  }
-  const set = new Set(rows.map((r) => r.wallet));
+    return lk;
+  };
+  for (const r of rows) r.lk = lkOf(r.wallet);
+  /* у ушедших за период тоже есть связные кошельки: кому передал остаток, от кого получал */
+  for (const list of Object.values(ghosts)) for (const g of list) g.lk = lkOf(g.wallet);
+  const set = new Set([...rows.map((r) => r.wallet), ...Object.values(ghosts).flatMap((l) => l.map((g) => g.wallet))]);
   const links = [];
   /* из уже прочитанных связей, без запроса на каждый кошелёк */
   for (const w of set) for (const k of bySrc.get(w) ?? []) {
