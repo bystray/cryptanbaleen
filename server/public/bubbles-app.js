@@ -296,6 +296,7 @@ async function init() {
     if (!g) return;
     clearTimeout(tOut);
     if (g === hot) return;
+    if (!g.querySelector(":scope > .ee")) { clearTimeout(tIn); tOut = setTimeout(cool, 140); return; } /* одиночка раскрывать нечем: схема остаётся как есть */
     clearTimeout(tIn);
     tIn = setTimeout(() => { cool(); hot = g; if (g !== svgEl.lastElementChild) svgEl.appendChild(g); g.classList.add("hot"); svgEl.classList.add("has-hot"); }, hot ? 60 : 140);
   });
