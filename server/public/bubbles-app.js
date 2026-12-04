@@ -108,7 +108,7 @@ function layout(clusters) {
   const K = 14, items = clusters.map((c) => {
     const ws = c.wallets.map((w) => ({ w, r: Math.max(3, K * Math.sqrt(Math.max(w.peakPct, 0.02))) }));
     if (c.size === 1) return { c, r: ws[0].r, ws, single: true };
-    pack(ws, 1.5);
+    pack(ws, 24); /* зазор между кошельками кластера: в нём видны стрелки переводов */
     let sx = 0, sy = 0, sm = 0;
     for (const m of ws) { sx += m.x * m.r * m.r; sy += m.y * m.r * m.r; sm += m.r * m.r; }
     const cx = sx / sm, cy = sy / sm;
@@ -119,6 +119,35 @@ function layout(clusters) {
   return items;
 }
 
+/* Переводы между кошельками выбранного кластера: стрелка от отправителя к получателю, толщина — доля эмиссии; встречные переводы расходятся в стороны */
+function arrowsOf(c, i) {
+  const pos = new Map(i.ws.map((m) => [m.w.wallet, m])), sup = state.data.supply;
+  return '<g class="arrows">' + c.edges.slice(0, 12).map(([a, b, t]) => {
+    const A = pos.get(a), B = pos.get(b);
+    if (!A || !B) return "";
+    const dx = B.x - A.x, dy = B.y - A.y, len = Math.hypot(dx, dy) || 1, ux = dx / len, uy = dy / len, off = 3.5;
+    const x1 = i.x + A.x + ux * A.r - uy * off, y1 = i.y + A.y + uy * A.r + ux * off, x2 = i.x + B.x - ux * (B.r + 2) - uy * off, y2 = i.y + B.y - uy * (B.r + 2) + ux * off;
+    const share = (t / sup) * 100, wd = Math.min(5, 1 + 1.6 * Math.sqrt(share));
+    return `<line class="ar" x1="${x1.toFixed(1)}" y1="${y1.toFixed(1)}" x2="${x2.toFixed(1)}" y2="${y2.toFixed(1)}" stroke-width="${wd.toFixed(1)}" marker-end="url(#ah)"/><text class="at" x="${((x1 + x2) / 2).toFixed(1)}" y="${((y1 + y2) / 2 - 6).toFixed(1)}">${pc(share)}</text>`;
+  }).join("") + "</g>";
+}
+
+/* Плавное изменение области просмотра схемы: приближение к выбранному кластеру и возврат к общему виду */
+let zoomAnim = 0;
+function zoomTo(svg, to) {
+  cancelAnimationFrame(zoomAnim);
+  const cur = (svg.getAttribute("viewBox") || "").split(/\s+/).map(Number);
+  const set = (v) => svg.setAttribute("viewBox", v.map((x) => x.toFixed(1)).join(" "));
+  if (cur.length !== 4 || cur.some((x) => !Number.isFinite(x)) || matchMedia("(prefers-reduced-motion: reduce)").matches) { set(to); return; }
+  const t0 = performance.now(), D = 350;
+  const step = (now) => {
+    const k = Math.min(1, (now - t0) / D), e = 1 - (1 - k) ** 3;
+    set(cur.map((x, j) => x + (to[j] - x) * e));
+    if (k < 1) zoomAnim = requestAnimationFrame(step);
+  };
+  zoomAnim = requestAnimationFrame(step);
+}
+
 function draw() {
   const items = layout(visible()), svg = $("#map");
   const hidden = $("#onlyHold").checked ? state.data.clusters.filter((c) => !held(c) && (c.size > 1 || $("#showSingles").checked) && (!$("#onlyProfit").checked || c.pnl > 0) && !c.labeled).length : 0;
@@ -127,9 +156,17 @@ function draw() {
   let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
   for (const i of items) { x0 = Math.min(x0, i.x - i.r); y0 = Math.min(y0, i.y - i.r); x1 = Math.max(x1, i.x + i.r); y1 = Math.max(y1, i.y + i.r); }
   const W = Math.max(x1 - x0 + 30, 560), H = Math.max(y1 - y0 + 30, 300), mx = (x0 + x1) / 2, my = (y0 + y1) / 2;
-  svg.setAttribute("viewBox", `${(mx - W / 2).toFixed(1)} ${(my - H / 2).toFixed(1)} ${W.toFixed(1)} ${H.toFixed(1)}`);
+  let vb = [mx - W / 2, my - H / 2, W, H];
+  const si = state.sel ? items.find((i) => i.c.id === state.sel) : null;
+  if (si) { /* выбранный кластер приближается: кадр по его кругу с запасом, по пропорциям поля */
+    const ar = (svg.clientWidth || 640) / (svg.clientHeight || 400), d = si.r * 2 + 70;
+    const w = Math.max(d * Math.max(1, ar), 160), h = w / ar;
+    vb = [si.x - w / 2, si.y - h / 2, w, h];
+  }
+  zoomTo(svg, vb);
+  $("#zoomOut").hidden = !si;
   const inCat = (w) => !state.cat || catOf(w.wallet) === state.cat;
-  svg.innerHTML = items.map((i) => {
+  svg.innerHTML = '<defs><marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse"><path d="M0 0 10 5 0 10z" class="ah"/></marker></defs>' + items.map((i) => {
     const c = i.c, tip = `${short(c.id)} · ${c.size} wallet${c.size > 1 ? "s" : ""} · peak ${pc(c.peakPct)} of supply · result ${usd(c.pnl)}${c.approx ? " ≈" : ""}`;
     const mineC = clusterMine(c), rc = mineC ? null : ringColor(c);
     const ring = i.single ? "" : `<circle class="ring${mineC ? " mine" : ""}" cx="${i.x.toFixed(1)}" cy="${i.y.toFixed(1)}" r="${i.r.toFixed(1)}"${rc ? ` style="stroke:${rc};stroke-width:1.5"` : ""}/>`;
@@ -138,7 +175,8 @@ function draw() {
       const who = (me ? "You" + (state.mine.get(w.wallet) ? " (" + state.mine.get(w.wallet) + ")" : "") : "") + (lb ? (me ? " · " : "") + lb.name + " · " + state.L.categoryName(lb.category) + (lb.note ? " · " + lb.note.split("\n")[0].slice(0, 100) : "") : "");
       const bs = Math.max(6, Math.min(10, m.r * 0.8 + 4)), badge = cat ? `<rect class="bd" x="${(cx + m.r * 0.62 - 1).toFixed(1)}" y="${(cy - m.r * 0.62 - bs + 2).toFixed(1)}" width="${bs.toFixed(1)}" height="${bs.toFixed(1)}" rx="2" fill="${state.L.categoryColor(cat)}"/>` : "";
       /* название — у крупных пузырей с меткой и у своих; у мелких оно в подсказке */
-      const nm = me ? (lb?.name || state.mine.get(w.wallet) || "You") : lb && m.r >= 18 ? lb.name : "";
+      const zoomed = state.sel === c.id && !i.single;
+      const nm = me ? (lb?.name || state.mine.get(w.wallet) || "You") : lb && (m.r >= 18 || zoomed) ? lb.name : zoomed ? short(w.wallet) : "";
       const name = nm ? `<text class="${me ? "you" : "nm"}" x="${cx.toFixed(1)}" y="${(cy + m.r + 12).toFixed(1)}">${esc(nm.length > 14 ? nm.slice(0, 13) + "…" : nm)}</text>` : "";
       const hold = holding(w), ratio = w.peakPct > 0 ? Math.min(1, w.sharePct / w.peakPct) : 0, ri = hold ? Math.max(2.5, m.r * Math.sqrt(ratio)) : 0;
       const now = hold ? `<circle class="in ${w.role}" cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="${Math.min(ri, m.r).toFixed(1)}" fill="${f}" stroke="${s}" stroke-width="1.2"/>` : "";
@@ -147,8 +185,9 @@ function draw() {
     }).join("");
     const sum = i.single ? "" : catSummary(c), hs = held(c) || c.sharePct > DUST_PCT ? `holds ${pc(c.sharePct)} of ${pc(c.peakPct)}` : "exited";
     const label = !i.single ? `<text x="${i.x.toFixed(1)}" y="${(i.y - i.r - 4).toFixed(1)}">${usd(c.pnl)}${sum ? " · " + esc(sum) : ""}</text><text class="hs" x="${i.x.toFixed(1)}" y="${(i.y + i.r + 11).toFixed(1)}">${hs}</text>` : "";
-    const dim = state.cat && !c.wallets.some(inCat) ? " dim" : "";
-    return `<g class="cl${state.sel === c.id ? " sel" : ""}${dim}" data-id="${esc(c.id)}"><title>${esc(tip)}</title>${ring}${dots}${label}</g>`;
+    const dim = (state.cat && !c.wallets.some(inCat) ? " dim" : "") + (state.sel && state.sel !== c.id ? " oth" : "");
+    const arrows = !i.single && state.sel === c.id ? arrowsOf(c, i) : "";
+    return `<g class="cl${state.sel === c.id ? " sel" : ""}${dim}" data-id="${esc(c.id)}"><title>${esc(tip)}</title>${ring}${dots}${arrows}${label}</g>`;
   }).join("");
 }
 
@@ -188,7 +227,7 @@ function detail() {
 
 function select(id) {
   state.sel = state.sel === id ? null : id;
-  document.querySelectorAll("#map .cl").forEach((g) => g.classList.toggle("sel", g.dataset.id === state.sel));
+  draw(); /* приближение и стрелки переводов рисуются только у выбранного кластера */
   detail();
   if (state.sel) $("#detail").scrollIntoView({ behavior: "smooth", block: "nearest" });
 }
@@ -270,6 +309,8 @@ async function init() {
   window.addEventListener("labels:change", async () => { await loadLabelsState(); if (state.key) load(state.key); });
   /* двойной клик по кошельку — он в заливе, в новой вкладке, с подсветкой */
   $("#map").addEventListener("dblclick", (e) => { const g = e.target.closest(".wg"); if (g) window.open(ROUTE.bay(state.key) + "?w=" + encodeURIComponent(g.dataset.w), "_blank", "noopener"); });
+  $("#zoomOut").onclick = () => select(state.sel);
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape" && state.sel) select(state.sel); });
   $("#map").addEventListener("click", (e) => { const g = e.target.closest(".cl"); if (g) select(g.dataset.id); });
   document.addEventListener("click", copyHandler, true); /* до обработчиков строк: копирование не открывает кластер */
   $("#tbl tbody").addEventListener("click", (e) => { if (e.target.closest(".cp")) return; const r = e.target.closest("tr"); if (r) select(r.dataset.id); });
