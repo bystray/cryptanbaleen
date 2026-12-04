@@ -14,6 +14,7 @@ import { relayedSales, RELAY_MIN } from "./relay.mjs";
 import { candleDeals, actsOf, serviceKind } from "./candle.mjs";
 import { buildBubbles, BUBBLE_KEEP_MAX } from "./bubbles.mjs";
 import { totalOf, traderOf } from "./traders.mjs";
+import { findDev, launchRoles, EARLY_WINDOW_SEC } from "./launch.mjs";
 import { tokenLeaders, crossLeaders, LEADERS_RULE } from "./leaders.mjs";
 import { findGroups, groupMarks, groupsInCandle } from "./groups.mjs";
 import { passerOf } from "./passers.mjs";
@@ -112,6 +113,8 @@ export async function refreshToken(key, { store, log = () => {}, upTo = null, pr
     const rate = linearRate(series);
     const clock = await blockClock(c, { from: Math.max(1, t.startBlock - 100_000), to: head, step: 50_000, cachePath: anchorsFile(chain) });
     const cursor = await store.cursor(t.address);
+    /* создатель запуска ищется один раз и запоминается (в том числе «не найден»); ошибка сети не запоминается */
+    if (!(await store.getMeta(t.address, "dev"))) { try { await store.setMeta(t.address, "dev", await findDev(c, t)); } catch (e) { log("dev: " + (e.message || e)); } }
     const st = cursor ? stateFromRows(await store.loadPositions(t.address), cursor) : newState();
     st.last = (await store.getMeta(t.address, "last")) ?? undefined;
     for (const [h, o, hi, lo, c] of (await store.getMeta(t.address, "ohlc")) ?? []) st.ohlc.set(h, [o, hi, lo, c]);
@@ -330,10 +333,13 @@ export async function bubblesView(key, store, mineAddrs = []) {
   const rows = (await store.loadPositions(t.address)), links = await store.loadLinks(t.address);
   /* до 100 адресов: свои кошельки и помеченные; больше в строку запроса не помещается разумно */
   const keep = new Set(mineAddrs.slice(0, BUBBLE_KEEP_MAX).map(normAddr));
-  const { clusters, hubs, singlesTotal } = buildBubbles({ rows, links, supply: t.supply, px: last ? last.px : null, keep,
-    skip: (w) => DEAD.has(w) || !!serviceKind(w, t.launchHook) });
+  /* Dev и Early всегда попадают в ответ (pin), даже если их доля мала: клиент сам решает, показывать ли их */
+  const skip = (w) => DEAD.has(w) || !!serviceKind(w, t.launchHook), dev = await store.getMeta(t.address, "dev");
+  const pin = t.chain === "solana" ? new Map() : launchRoles(rows, dev, { skip });
+  const { clusters, hubs, singlesTotal } = buildBubbles({ rows, links, supply: t.supply, px: last ? last.px : null, keep, pin, skip });
   return { key, symbol: t.symbol, name: t.name, address: t.address, supply: t.supply, built: true, cursor, price: last ? last.px : null, priceAt: last ? last.at : null,
-    updatedAt: await store.cursorAt(t.address), hubs, singlesTotal, clusters };
+    updatedAt: await store.cursorAt(t.address), hubs, singlesTotal, clusters,
+    launch: t.chain === "solana" ? null : { dev: dev?.wallet ?? null, devBoughtPct: dev?.boughtPct ?? null, early: [...pin.values()].filter((r) => r === "early").length, windowSec: EARLY_WINDOW_SEC } };
 }
 
 /** Кластеры из двух и более кошельков для подсветки в Заливе: только состав, без цифр. Те же правила, что у «Пузырей». */
