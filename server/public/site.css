@@ -5,6 +5,8 @@
 .site-top nav { display: flex; flex-wrap: wrap; gap: 20px; flex: 1; }
 .site-top nav a { color: #4f6476; font: 14px "Inter", system-ui, sans-serif; text-decoration: none; padding: 4px 0; border-bottom: 2px solid transparent; }
 .site-top nav a:hover { color: #0c1b2a; }
+.site-top nav a { white-space: nowrap; }
+@media (max-width: 560px) { .site-top nav { gap: 14px; } }
 .site-top nav a.on { color: #0c1b2a; font-weight: 600; border-bottom-color: #2f6bff; }
 .site-top .gt-btn { margin-left: 0; }
 footer.site-foot { margin-top: 56px; border-top: 1px solid #d3dde4; }

@@ -27,6 +27,8 @@ header.sea-top { position: static; z-index: 30; display: flex; flex-wrap: wrap; 
 header.sea-top nav { display: flex; gap: 20px; flex: 1; }
 header.sea-top nav a { margin: 0; color: var(--muted); font-size: 14px; text-decoration: none; padding: 4px 0; border-bottom: 2px solid transparent; }
 header.sea-top nav a:hover { color: var(--fg); }
+header.sea-top nav a { white-space: nowrap; }
+@media (max-width: 560px) { header.sea-top nav { gap: 14px; } }
 header.sea-top nav a.on { color: var(--fg); font-weight: 600; border-bottom-color: var(--accent); }
 header.sea-top .tabs { flex: 1 0 100%; gap: 8px; }
 header.sea-top .tab { border-radius: 999px; padding: 5px 12px; background: var(--surface); border-color: var(--line); font-family: var(--font-body); }
