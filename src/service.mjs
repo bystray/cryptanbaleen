@@ -10,6 +10,7 @@ import { nullProgress } from "./jobs.mjs";
 import { refreshSolana } from "./solana-service.mjs";
 import { PERIOD_HOURS, DUST, FISH_MIN, walletPeriod, addToTotals, markOf, emptyChanges } from "./changes.mjs";
 import { ghostOf } from "./ghosts.mjs";
+import { relayedSales, RELAY_MIN } from "./relay.mjs";
 import { candleDeals, actsOf, serviceKind } from "./candle.mjs";
 import { totalOf, traderOf } from "./traders.mjs";
 import { findGroups, groupMarks, groupsInCandle } from "./groups.mjs";
@@ -242,6 +243,20 @@ export async function bayView(key, store, mineAddrs = []) {
       if (g) ghosts[h].push({ wallet: r.wallet, ...g, acts: actsOf(w.trades, asOf - h * 3_600_000), realized: r.realized_usd, realizedPartial: r.realized_unknown > 0.001 });
     }
   }
+  /* продажа через посредника: перевод на кошелёк, который сразу продал; такой выход считается продажей, а не переводом */
+  {
+    const peers = new Set();
+    for (const list of Object.values(ghosts)) for (const g of list) for (const [peer] of g.moves) peers.add(peer);
+    const peerRows = peers.size ? await store.positionsOf(t.address, [...peers]) : new Map(), cache = new Map();
+    const tradesOf = (w) => cache.get(w) ?? (cache.set(w, peerRows.get(w) ? JSON.parse(peerRows.get(w).trades) : null), cache.get(w));
+    for (const list of Object.values(ghosts)) for (const g of list) {
+      if (!g.moves.length) continue;
+      const rl = relayedSales(g.moves, tradesOf);
+      if (!rl.tokens) continue;
+      g.relay = rl;
+      if (g.why === "moved" && rl.tokens >= g.moved * RELAY_MIN) g.why = "relay";
+    }
+  }
   /* зашедшие и вышедшие внутри периода: их нет ни фигурой, ни среди ушедших */
   const passers = Object.fromEntries(PERIOD_HOURS.map((h) => [h, []]));
   for (const r of all) {
@@ -279,6 +294,19 @@ export async function bayView(key, store, mineAddrs = []) {
   /* у ушедших за период тоже есть связные кошельки: кому передал остаток, от кого получал */
   for (const list of Object.values(ghosts)) for (const g of list) g.lk = lkOf(g.wallet);
   const set = new Set([...rows.map((r) => r.wallet), ...Object.values(ghosts).flatMap((l) => l.map((g) => g.wallet))]);
+  /* все связные кошельки списком [кошелёк, направление, токены]: у посредника, продавшего всё, фигуры нет, а если и есть, он может стоять в другом разделе страницы, где стрелка не рисуется */
+  const lkwOf = (wallet) => {
+    const o = outN.get(wallet) ?? new Set(), i = inN.get(wallet) ?? new Set(), out = [];
+    for (const x of new Set([...o, ...i])) {
+      if (isHub(x)) continue;
+      const sent = o.has(x) ? allLinks.get(wallet + "|" + x)?.[0] ?? 0 : 0, got = i.has(x) ? allLinks.get(x + "|" + wallet)?.[0] ?? 0 : 0;
+      out.push([x, o.has(x) && i.has(x) ? "both" : i.has(x) ? "from" : "to", sent + got]);
+    }
+    const rank = { from: 0, both: 1, to: 2 }; // порядок как у точек под фигурой: приходы, оба, уходы
+    return out.sort((a, b) => rank[a[1]] - rank[b[1]] || b[2] - a[2]).slice(0, 6);
+  };
+  for (const r of rows) { const w = lkwOf(r.wallet); if (w.length) r.lkw = w; }
+  for (const list of Object.values(ghosts)) for (const g of list) { const w = lkwOf(g.wallet); if (w.length) g.lkw = w; }
   const links = [];
   /* из уже прочитанных связей, без запроса на каждый кошелёк */
   for (const w of set) for (const k of bySrc.get(w) ?? []) {

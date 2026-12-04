@@ -718,7 +718,7 @@ const HELP = [
   "Figure size is the share of supply. Whales from 1 %, mid-size " + FM() + "–1 %; placed by entry price.",
   "Color and liveliness show entry relative to the market, speed shows trades in the period, tilt and fountain show buying or selling.",
   "Bar under a figure: solid — realized by sales, hatched — open part.",
-  "Faded figure — left during the period (held " + FM() + " % or more, now less): with a cross — sold almost everything, without a cross — a balance remains, with an arrow → — left by transfer. Size and place are as of the start of the period; not included in medians and \"In row\".",
+  "Faded figure — left during the period (held " + FM() + " % or more, now less): with a cross — sold almost everything, without a cross — a balance remains, with an arrow → — left by transfer; a cross after \"sold via an intermediary\" means the tokens were sent to a wallet that sold them within hours. Size and place are as of the start of the period; not included in medians and \"In row\".",
   LINKS_HELP,
   "\"Entered and exited during the period\" under the table — below " + FM() + " % of supply at the start of the period and now, but above it within the period. Movement filters do not apply to this section.",
   "Mechanical predators at the bottom — tokens obtained without a purchase, no entry price.",
@@ -762,9 +762,40 @@ function dotted(r, fig) {
   if (lk.hubs) row.appendChild(el("i", "dot hub"));
   row.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); row.click(); } });
   wrap.appendChild(row);
+  /* кошельки без фигуры на странице (например, посредник): список с копированием адреса, раскрывается кликом по точкам */
+  if (r.lkw?.length) {
+    const box = el("div", "lm-lkw"); box.hidden = true; box.dataset.w = r.wallet;
+    const DIR = { from: "◀ received from", to: "▶ sent to", both: "◆ both ways" };
+    for (const [w, dir, tok] of r.lkw) {
+      const li = el("div", "lm-lkw-i");
+      li.append(el("span", "d", DIR[dir] || dir), copyAddress(w), el("span", "t", fmtTok(tok)));
+      const go = el("button", "go", "show"); go.type = "button"; go.title = "Scroll to this wallet's figure on the page";
+      go.onclick = () => { if (!goToFigure(w)) { go.textContent = "no figure"; go.disabled = true; } };
+      li.appendChild(go);
+      box.appendChild(li);
+    }
+    wrap.appendChild(box);
+    /* точек не больше пяти: каждая соответствует своему кошельку из списка (тот же порядок), клик по ней ведёт к его фигуре */
+    if (total <= DOTS_MAX) row.querySelectorAll("i.dot:not(.hub)").forEach((d, i) => { if (r.lkw[i]) d.dataset.peer = r.lkw[i][0]; });
+  }
   return wrap;
 }
 
+/* прокрутка к фигуре кошелька и краткая подсветка; false, если такой фигуры на странице нет */
+function goToFigure(w) {
+  const f = [...document.querySelectorAll(".bay-fig[data-wallet]")].find((x) => x.dataset.wallet === w);
+  if (!f) return false;
+  f.scrollIntoView({ block: "center", behavior: "smooth" }); f.classList.add("lk-rel"); setTimeout(() => f.classList.remove("lk-rel"), 2500);
+  return true;
+}
+/* Клик по точке связного кошелька ведёт к его фигуре. Слушатель на документе: фигуры вне основного списка (механические хищники и др.) в нём не лежат */
+document.addEventListener("click", (e) => {
+  const peer = e.target.closest?.("i.dot")?.dataset.peer;
+  if (peer) setTimeout(() => goToFigure(peer), 50);
+  /* вне основного списка стрелки не рисуются, но список кошельков открывается так же */
+  const dots = e.target.closest?.(".lm-dots");
+  if (dots && !dots.closest(".lm-bay-list")) { const box = dots.parentElement.querySelector(".lm-lkw"); if (box) box.hidden = !box.hidden; }
+});
 /* Связные кошельки: после клика по точкам под фигурой подсвечиваются те, с кем был обмен переводами вне пула, и рисуются стрелки
    от отправителя к получателю: синяя — приход к выбранной фигуре, серая — уход от неё. */
 function wireLinks(list, links, rows) {
@@ -819,9 +850,11 @@ function wireLinks(list, links, rows) {
   /* Клик по точкам закрепляет стрелки этой фигуры; повторный клик или клик по фону списка снимает. */
   list.addEventListener("click", (e) => {
     const dots = e.target.closest(".lm-dots");
-    if (dots) { ST.pin = ST.pin === dots.dataset.w ? null : dots.dataset.w; if (ST.pin) mark(ST.pin); else clear(); } else if (!e.target.closest(".bay-fig")) { ST.pin = null; clear(); }
+    const showList = () => list.querySelectorAll(".lm-lkw").forEach((b) => { b.hidden = !ST.pin || b.dataset.w !== ST.pin; });
+    if (e.target.closest(".lm-lkw")) return;
+    if (dots) { ST.pin = ST.pin === dots.dataset.w ? null : dots.dataset.w; if (ST.pin) mark(ST.pin); else clear(); showList(); } else if (!e.target.closest(".bay-fig")) { ST.pin = null; clear(); showList(); }
   });
-  if (ST.pin) requestAnimationFrame(() => mark(ST.pin));
+  if (ST.pin) requestAnimationFrame(() => { mark(ST.pin); list.querySelectorAll(".lm-lkw").forEach((b) => { b.hidden = b.dataset.w !== ST.pin; }); });
 }
 
 function render() {
@@ -987,7 +1020,7 @@ function render() {
     const tagged = tagWallet(r.wallet, fig);
     return dotted(r, mark ? markNew(tagged, r.wallet, mark) : tagged);
   };
-  const ghostName = (g) => (g.pass ? "Entered and exited" : g.why === "moved" ? "Left by transfer" : g.full ? "Exited" : "Left the Bay, balance remains");
+  const ghostName = (g) => (g.pass ? "Entered and exited" : g.why === "relay" ? "Sold via an intermediary" : g.why === "moved" ? "Left by transfer" : g.full ? "Exited" : "Left the Bay, balance remains");
   const ghostEntryNote = (g) => g.pass ? (g.e ? "≈ Entry is the average purchase price in the period" : "No entry price: no priced purchases in the period")
     : g.kind === "exact" ? "Place: entry at the start of the period by LIFO"
     : g.kind === "partial" ? "≈ Entry at the start of the period only for the bought part of the position (" + nf(0).format(g.known * 100) + " %)"
@@ -1009,6 +1042,7 @@ function render() {
       g.pass && g.bought > 0 && "Bought " + fmtTok(g.bought) + (g.boughtUsd > 0 ? " for " + usdText(g.boughtUsd) : ""),
       g.sold > 0 && "Sold in the period: " + fmtTok(g.sold) + (g.soldPx ? " at an average of " + fmtE(g.soldPx) : ""),
       g.moved > 0 && "Transferred in the period: " + fmtTok(g.moved),
+      g.relay && "Sold through " + g.relay.via.map((v) => short(v.wallet) + " " + fmtTok(v.sold) + " for " + usdText(v.usd) + ", " + (v.lagSec < 120 ? v.lagSec + " s" : Math.round(v.lagSec / 60) + " min") + " after the transfer").join("; "),
       g.movedTo?.length && "Sent to: " + g.movedTo.map(([a, t]) => short(a) + " (" + fmtTok(t) + ")").join(", "),
       Math.abs(g.realized) >= 0.5 && "Realized over all history " + fmtMoney(g.realized) + (g.realizedPartial ? " (incomplete: some sales have no entry price)" : ""),
       ghostEntryNote(g),
