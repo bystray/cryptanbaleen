@@ -770,19 +770,24 @@ function dotted(r, fig) {
       const li = el("div", "lm-lkw-i");
       li.append(el("span", "d", DIR[dir] || dir), copyAddress(w), el("span", "t", fmtTok(tok)));
       const go = el("button", "go", "show"); go.type = "button"; go.title = "Scroll to this wallet's figure on the page";
-      go.onclick = () => {
-        const f = [...document.querySelectorAll(".bay-fig[data-wallet]")].find((x) => x.dataset.wallet === w);
-        if (!f) { go.textContent = "no figure"; go.disabled = true; return; }
-        f.scrollIntoView({ block: "center", behavior: "smooth" }); f.classList.add("lk-rel"); setTimeout(() => f.classList.remove("lk-rel"), 2500);
-      };
+      go.onclick = () => { if (!goToFigure(w)) { go.textContent = "no figure"; go.disabled = true; } };
       li.appendChild(go);
       box.appendChild(li);
     }
     wrap.appendChild(box);
+    /* точек не больше пяти: каждая соответствует своему кошельку из списка (тот же порядок), клик по ней ведёт к его фигуре */
+    if (total <= DOTS_MAX) row.querySelectorAll("i.dot:not(.hub)").forEach((d, i) => { if (r.lkw[i]) d.dataset.peer = r.lkw[i][0]; });
   }
   return wrap;
 }
 
+/* прокрутка к фигуре кошелька и краткая подсветка; false, если такой фигуры на странице нет */
+function goToFigure(w) {
+  const f = [...document.querySelectorAll(".bay-fig[data-wallet]")].find((x) => x.dataset.wallet === w);
+  if (!f) return false;
+  f.scrollIntoView({ block: "center", behavior: "smooth" }); f.classList.add("lk-rel"); setTimeout(() => f.classList.remove("lk-rel"), 2500);
+  return true;
+}
 /* Связные кошельки: после клика по точкам под фигурой подсвечиваются те, с кем был обмен переводами вне пула, и рисуются стрелки
    от отправителя к получателю: синяя — приход к выбранной фигуре, серая — уход от неё. */
 function wireLinks(list, links, rows) {
@@ -839,6 +844,8 @@ function wireLinks(list, links, rows) {
     const dots = e.target.closest(".lm-dots");
     const showList = () => list.querySelectorAll(".lm-lkw").forEach((b) => { b.hidden = !ST.pin || b.dataset.w !== ST.pin; });
     if (e.target.closest(".lm-lkw")) return;
+    const peer = e.target.closest("i.dot")?.dataset.peer;
+    if (peer) setTimeout(() => goToFigure(peer), 50); // после перерисовки стрелок и открытия списка
     if (dots) { ST.pin = ST.pin === dots.dataset.w ? null : dots.dataset.w; if (ST.pin) mark(ST.pin); else clear(); showList(); } else if (!e.target.closest(".bay-fig")) { ST.pin = null; clear(); showList(); }
   });
   if (ST.pin) requestAnimationFrame(() => { mark(ST.pin); list.querySelectorAll(".lm-lkw").forEach((b) => { b.hidden = b.dataset.w !== ST.pin; }); });
