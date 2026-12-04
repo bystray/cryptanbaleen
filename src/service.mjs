@@ -12,7 +12,7 @@ import { PERIOD_HOURS, DUST, FISH_MIN, walletPeriod, addToTotals, markOf, emptyC
 import { ghostOf } from "./ghosts.mjs";
 import { relayedSales, RELAY_MIN } from "./relay.mjs";
 import { candleDeals, actsOf, serviceKind } from "./candle.mjs";
-import { buildBubbles } from "./bubbles.mjs";
+import { buildBubbles, BUBBLE_KEEP_MAX } from "./bubbles.mjs";
 import { totalOf, traderOf } from "./traders.mjs";
 import { findGroups, groupMarks, groupsInCandle } from "./groups.mjs";
 import { passerOf } from "./passers.mjs";
@@ -327,7 +327,8 @@ export async function bubblesView(key, store, mineAddrs = []) {
   if (!cursor) return { key, symbol: t.symbol, built: false };
   const last = await store.getMeta(t.address, "last");
   const rows = (await store.loadPositions(t.address)), links = await store.loadLinks(t.address);
-  const keep = new Set(mineAddrs.slice(0, 20).map(normAddr));
+  /* до 100 адресов: свои кошельки и помеченные; больше в строку запроса не помещается разумно */
+  const keep = new Set(mineAddrs.slice(0, BUBBLE_KEEP_MAX).map(normAddr));
   const { clusters, hubs, singlesTotal } = buildBubbles({ rows, links, supply: t.supply, px: last ? last.px : null, keep,
     skip: (w) => DEAD.has(w) || !!serviceKind(w, t.launchHook) });
   return { key, symbol: t.symbol, name: t.name, address: t.address, supply: t.supply, built: true, cursor, price: last ? last.px : null, priceAt: last ? last.at : null,
