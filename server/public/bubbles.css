@@ -69,3 +69,10 @@ tr.mine td { background: color-mix(in srgb, var(--accent) 8%, transparent); }
 .tk.down { color: var(--down); border-color: var(--down); background: color-mix(in srgb, var(--down) 8%, transparent); }
 .tk.out { opacity: .65; }
 .tk:hover { text-decoration: underline; }
+
+/* Прибыльные кошельки */
+#leaders h3 { margin: 0; font-size: 15px; }
+#leaders h4 { margin: 14px 0 6px; font-size: 13px; }
+#leaders .lead-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 12px; }
+#leaders .tbl { max-height: 640px; overflow: auto; }
+#leaders td.up { color: var(--up); white-space: nowrap; }
