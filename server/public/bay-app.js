@@ -379,15 +379,53 @@ async function load(key) {
   history.replaceState(null, "", ROUTE.url(key, ST.onlyMine));
   const navpos = $("#navpos"), navbay = $("#navbay"); if (navpos) navpos.href = ROUTE.positions(key); if (navbay) navbay.href = ROUTE.url(key);
   document.querySelectorAll(".tab").forEach((b) => b.setAttribute("aria-selected", b.dataset.k === key));
-  const circles = tradersOf(key), labels = loadLabels();
+  const circles = tradersOf(key), labels = loadLabels(), clusters = clustersOf(key);
   ST.data = await api(bayUrl(key));
-  ST.traders = await circles;
+  ST.traders = await circles; ST.cmap = await clusters;
   ST.labels = await labels;
   await loadMe(key);
   if (ST.chartOpen) { chartCandles = await api("/api/candles?key=" + key); chartKey = key; }
   render();
-  if (want) { const box = findBox(); box.querySelector("input").value = want; box.querySelector("form").requestSubmit(); }
+  if (want) {
+    const box = findBox(); box.querySelector("input").value = want; box.querySelector("form").requestSubmit();
+    if (clMark(want)) clTimer = setTimeout(clClear, 6000); /* переход с Bubbles: кластер кошелька обведён на несколько секунд */
+  }
 }
+
+/* ── Кластеры связных кошельков (те же, что на вкладке Bubbles): наведение на фигуру обводит её соседей ── */
+const clustersOf = (key) => api("/api/bay-clusters?key=" + key).then((x) => new Map(x.clusters.flatMap((c) => c.wallets.map((w) => [w, c]))), () => new Map());
+let clHover = null, clTip = null, clTimer = 0;
+const figOf = (w) => document.querySelector('.bay-fig[data-wallet="' + w + '"]');
+function clClear() {
+  clearTimeout(clTimer); clHover = null;
+  document.querySelectorAll(".bay-fig.lk-cl").forEach((f) => f.classList.remove("lk-cl"));
+  clTip?.remove(); clTip = null;
+}
+/* Обводит фигуры кластера кошелька w и показывает подсказку у фигуры fig; false, если кошелёк не в кластере */
+function clMark(w, fig) {
+  clClear();
+  const c = ST.cmap?.get(w);
+  if (!c) return false;
+  let shown = 0;
+  for (const x of c.wallets) { const f = figOf(x); if (f) { f.classList.add("lk-cl"); shown++; } }
+  fig ??= figOf(w);
+  if (!fig) return true;
+  clHover = fig;
+  const r = fig.getBoundingClientRect();
+  clTip = el("div", "lm-cl-tip", "Cluster of " + c.size + " wallets · " + shown + " on the chart" + (shown < c.size ? ", the rest are gone or hidden" : ""));
+  clTip.style.left = Math.max(8, Math.min(r.left, innerWidth - 280)) + "px"; clTip.style.top = Math.min(r.bottom + 6, innerHeight - 40) + "px";
+  document.body.appendChild(clTip);
+  return true;
+}
+document.addEventListener("mouseover", (e) => {
+  const fig = e.target.closest?.(".bay-fig[data-wallet]");
+  if (!fig || fig === clHover) return;
+  if (!clMark(fig.dataset.wallet, fig)) clClear();
+});
+document.addEventListener("mouseout", (e) => {
+  const fig = e.target.closest?.(".bay-fig[data-wallet]");
+  if (fig && fig === clHover && !fig.contains(e.relatedTarget)) clClear();
+});
 
 /* круги необязательны: без них схема строится как обычно */
 const tradersOf = (key) => api("/api/bay-traders?key=" + key).then((x) => x.traders, () => ({}));
