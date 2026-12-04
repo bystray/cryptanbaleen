@@ -14,7 +14,7 @@ import { relayedSales, RELAY_MIN } from "./relay.mjs";
 import { candleDeals, actsOf, serviceKind } from "./candle.mjs";
 import { buildBubbles, BUBBLE_KEEP_MAX } from "./bubbles.mjs";
 import { totalOf, traderOf } from "./traders.mjs";
-import { findDev, launchRoles, EARLY_WINDOW_SEC } from "./launch.mjs";
+import { findDev, devKnown, launchRoles, EARLY_WINDOW_SEC } from "./launch.mjs";
 import { tokenLeaders, crossLeaders, LEADERS_RULE } from "./leaders.mjs";
 import { findGroups, groupMarks, groupsInCandle } from "./groups.mjs";
 import { passerOf } from "./passers.mjs";
@@ -114,7 +114,7 @@ export async function refreshToken(key, { store, log = () => {}, upTo = null, pr
     const clock = await blockClock(c, { from: Math.max(1, t.startBlock - 100_000), to: head, step: 50_000, cachePath: anchorsFile(chain) });
     const cursor = await store.cursor(t.address);
     /* создатель запуска ищется один раз и запоминается (в том числе «не найден»); ошибка сети не запоминается */
-    if (!(await store.getMeta(t.address, "dev"))) { try { await store.setMeta(t.address, "dev", await findDev(c, t)); } catch (e) { log("dev: " + (e.message || e)); } }
+    if (!devKnown(await store.getMeta(t.address, "dev"))) { try { await store.setMeta(t.address, "dev", await findDev(c, t)); } catch (e) { log("dev: " + (e.message || e)); } }
     const st = cursor ? stateFromRows(await store.loadPositions(t.address), cursor) : newState();
     st.last = (await store.getMeta(t.address, "last")) ?? undefined;
     for (const [h, o, hi, lo, c] of (await store.getMeta(t.address, "ohlc")) ?? []) st.ohlc.set(h, [o, hi, lo, c]);

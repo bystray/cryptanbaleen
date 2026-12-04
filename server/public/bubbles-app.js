@@ -280,7 +280,7 @@ function launchCards() {
   if (!L) return [];
   const all = d.clusters.flatMap((c) => c.wallets), dev = all.find((w) => w.launch === "dev"), early = all.filter((w) => w.launch === "early");
   const out = [];
-  out.push(["Dev", dev ? `<span class="${cls(dev.pnl)}">${usd(dev.pnl)}</span>` : "—", dev ? `${esc(short(dev.wallet))} · holds ${pc(dev.sharePct)} · bought ${pc(dev.bought / d.supply * 100)} · sold ${pc(dev.sold / d.supply * 100)}` : L.dev ? "creator has no position in this token" : "creator of the launch not found"]);
+  out.push(["Dev", dev ? `<span class="${cls(dev.pnl)}">${usd(dev.pnl)}</span>` : "—", dev ? `${esc(short(dev.wallet))} · holds ${pc(dev.sharePct)} · bought ${pc(dev.bought / d.supply * 100)} · sold ${pc(dev.sold / d.supply * 100)}` : L.dev ? `${esc(short(L.dev))} · did not buy or hold this token` : "creator of the launch not found"]);
   const still = early.filter((w) => w.sharePct > DUST_PCT);
   out.push(["Early", nf(0).format(early.length), `first ${L.windowSec} s of trading · ${nf(0).format(still.length)} still hold ${pc(early.reduce((s, w) => s + w.sharePct, 0))} · result <span class="${cls(early.reduce((s, w) => s + w.pnl, 0))}">${usd(early.reduce((s, w) => s + w.pnl, 0))}</span>`]);
   return out;
