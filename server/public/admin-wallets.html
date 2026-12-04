@@ -54,6 +54,15 @@
   .tbl .num { text-align:right; white-space:nowrap; }
   .tbl .cp { text-align:center; padding-left:4px; padding-right:4px; }
   .tbl tbody.person:last-child tr:last-child td { border-bottom:0; }
+  /* границы между людьми сильнее, чем между кошельками одного человека; человек с несколькими кошельками — единая плашка с полосой слева */
+  .tbl tbody.person > tr:last-child > td { border-bottom:1px solid var(--border-strong); }
+  .tbl tbody.multi { background:color-mix(in srgb, var(--accent) 5%, transparent); }
+  .tbl tbody.multi > tr > td:first-child { box-shadow:inset 3px 0 0 var(--accent); }
+  .tbl tbody.multi > tr:not(:last-child) > td { border-bottom:1px dashed var(--border); }
+  .tbl tr.child td.nm { padding-left:26px; position:relative; }
+  .tbl tr.child td.nm::before { content:""; position:absolute; left:11px; top:0; height:50%; width:9px; border-left:1.5px solid var(--border-strong); border-bottom:1.5px solid var(--border-strong); border-radius:0 0 0 6px; }
+  .tbl tr.child .nm-line code { font-size:12px; color:var(--text-muted); }
+  .wcount { margin-left:8px; padding:1px 8px; border-radius:999px; font-size:11px; font-weight:500; color:var(--accent); background:color-mix(in srgb, var(--accent) 12%, transparent); white-space:nowrap; }
   .tbl a { color:var(--accent); text-decoration:none; font-size:13px; }
   .tbl a:hover { text-decoration:underline; }
   .sortb { all:unset; cursor:pointer; font:inherit; color:inherit; }
@@ -85,7 +94,7 @@
     <svg viewBox="0 0 32 32" fill="none" aria-hidden="true"><path d="M3 18c4-9 22-11 26-2-3 6-13 9-20 6" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/><path d="M9 20v4M13 21v4M17 21v4M21 20v4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
     Baleen
   </a>
-  <nav aria-label="Sections"><a href="/sea">Chart</a><a href="/sea#seas" data-nav="bay" id="navbay">Bay</a><a href="/sea#seas" data-nav="pos" id="navpos">Positions</a><a href="/me">My wallets</a></nav>
+  <nav aria-label="Sections"><a href="/sea">Chart</a><a href="/sea#seas" data-nav="bay" id="navbay">Bay</a><a href="/sea#seas" data-nav="pos" id="navpos">Positions</a><a href="/sea#seas" data-nav="bub" id="navbub">Bubbles</a><a href="/me">My wallets</a></nav>
 </header>
 <div class="adm-head"><h1>Admin</h1>
   <nav class="admin"><a href="/admin">Tokens</a><a href="/admin/jobs">Jobs</a><a href="/admin/wallets" aria-current="page">Wallets</a><a href="/admin/access">Access</a></nav>
@@ -168,11 +177,18 @@ function chainsOf(l) {
   return l.wallet.startsWith("0x") ? [] : ["solana"];
 }
 
-/** Люди: метки с одной ссылкой на профиль — одна карточка, без профиля — карточка на адрес. Порядок — по последней добавленной метке. */
+/**
+ * Люди: метки с одной ссылкой на профиль — одна карточка. Метка без ссылки присоединяется к человеку с таким же именем (без учёта регистра),
+ * у которого ссылка есть; метки без ссылки с одним именем тоже вместе. Остальные — карточка на адрес. Порядок — по последней добавленной.
+ */
+const profKey = (l) => "p:" + l.profile.toLowerCase().replace(/\/$/, "");
+const nameKey = (l) => l.name.trim().toLowerCase();
 function people(labels) {
+  const byName = new Map();
+  for (const l of labels) if (l.profile && !byName.has(nameKey(l))) byName.set(nameKey(l), profKey(l));
   const map = new Map();
   for (const l of labels) {
-    const key = l.profile ? "p:" + l.profile.toLowerCase().replace(/\/$/, "") : "w:" + l.wallet;
+    const key = l.profile ? profKey(l) : byName.get(nameKey(l)) ?? (nameKey(l) ? "n:" + nameKey(l) : "w:" + l.wallet);
     if (!map.has(key)) map.set(key, { key, labels: [] });
     map.get(key).labels.push(l);
   }
@@ -297,14 +313,17 @@ function winCell(l) {
 /** Строки одного кошелька: основная и, если раскрыта или правится, подробности. first — первая метка человека: у неё тип и профиль. */
 function walletRows(p, l, first) {
   const chains = chainsOf(l), shown = open.has(l.id) || editing === l.id;
-  const tr = el("tr", "wr");
+  const tr = el("tr", "wr" + (first ? "" : " child"));
   const c0 = el("td", "cp"), copy = el("button", "copy", "⧉");
   copy.type = "button"; copy.title = "Copy address " + short(l.wallet); copy.setAttribute("aria-label", "Copy address");
   copy.addEventListener("click", () => navigator.clipboard?.writeText(l.wallet).then(() => ($("#msg").textContent = "Address copied.")).catch(() => {}));
   c0.append(copy);
   const nm = el("td", "nm"), line = el("div", "nm-line");
   const dot = el("span", "dot"); dot.style.background = categoryColor(l.category);
-  line.append(dot, el("strong", null, l.name));
+  const same = !first && l.name.trim().toLowerCase() === p.labels[0].name.trim().toLowerCase();
+  /* имя человека показано один раз, у его первого кошелька; у остальных — адрес, а имя только если оно другое */
+  line.append(dot, same ? el("code", null, short(l.wallet)) : el("strong", null, l.name));
+  if (first && p.labels.length > 1) line.append(el("span", "wcount", p.labels.length + " wallets"));
   nm.append(line);
   if (first) {
     const roles = [...new Set(p.labels.map((x) => x.category))];
@@ -371,7 +390,7 @@ function render() {
   const thead = el("thead"); thead.append(head());
   table.append(cols, thead);
   for (const p of list) {
-    const tb = el("tbody", "person");
+    const tb = el("tbody", "person" + (p.labels.length > 1 ? " multi" : ""));
     p.labels.forEach((l, i) => tb.append(...walletRows(p, l, i === 0)));
     table.append(tb);
   }

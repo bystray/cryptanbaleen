@@ -2,7 +2,7 @@
 import { createServer } from "node:http";
 import { readFileSync, existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { loadConfig, openDb, quoteUsd, refreshToken, tokenView, walletView, bayView, tradesView, walletTokensView, bayTradersView, candlesView, candleDealsView, baseTokens, REGISTRY_FILE } from "../src/service.mjs";
+import { loadConfig, openDb, quoteUsd, refreshToken, tokenView, walletView, bayView, bubblesView, bayClustersView, walletsOtherTokensView, tradesView, walletTokensView, bayTradersView, candlesView, candleDealsView, baseTokens, REGISTRY_FILE } from "../src/service.mjs";
 import { oldRedirect } from "../src/redirects.mjs";
 import { seaView } from "../src/sea.mjs";
 import { adminList, handleAdmin, makeJobs, makeAdder } from "../src/admin.mjs";
@@ -15,6 +15,7 @@ import { makeRate, rateAt } from "../src/price.mjs";
 import { loadGateConfig, gateSecret, serviceKey, makeGate } from "../src/gate.mjs";
 import { makeLoginLog, makeMemoryLoginLog } from "../src/login-stats.mjs";
 import { makeWalletBook, makeMemoryBook, handleMyWallets, mineView, mineSummary } from "../src/my-wallets.mjs";
+import { makeFavoriteBook, makeMemoryFavoriteBook, handleFavorites } from "../src/favorites.mjs";
 import { makeLabelBook, makeMemoryLabelBook, handleLabels, handleLabelCounts, handleAdminWallets } from "../src/wallet-labels.mjs";
 
 const PORT = +(process.argv[2] || process.env.PORT || 8788);
@@ -53,6 +54,7 @@ async function access() {
 /* «Мои кошельки» вошедшего: в Postgres, без него — в памяти процесса */
 const pgSql = store.sql ?? store.pg?.sql;
 const walletBook = pgSql ? makeWalletBook(pgSql) : makeMemoryBook();
+const favoriteBook = pgSql ? makeFavoriteBook(pgSql) : makeMemoryFavoriteBook();
 const labelBook = pgSql ? makeLabelBook(pgSql) : makeMemoryLabelBook();
 const adminCtx = { gate, isAdmin: gate.isAdmin, tokens, base: baseTokens, registryFile: REGISTRY_FILE, store, jobs, adder, access };
 jobs.recover({ exists: (key) => !!findToken(key), resumeDiscover: (j) => { try { adder.start(j.address, adminCtx, { source: "resume", resumedFrom: j.id, attempt: j.attempt + 1 }); } catch { /* уже в списке */ } } })
@@ -61,7 +63,7 @@ jobs.recover({ exists: (key) => !!findToken(key), resumeDiscover: (j) => { try {
 /* страницы администратора: короткие адреса вместо имён файлов */
 const ADMIN_PAGES = { "/admin": "admin.html", "/admin/": "admin.html", "/admin/jobs": "admin-jobs.html", "/admin/access": "admin-access.html", "/admin/wallets": "admin-wallets.html", "/me": "me.html" };
 /* адреса, отдающие или меняющие данные одного токена из ?key= */
-const TOKEN_API = new Set(["/api/icon", "/api/token", "/api/bay", "/api/bay-traders", "/api/candles", "/api/candle", "/api/candle-wallets", "/api/trades", "/api/wallet-tokens", "/api/wallet", "/api/mine", "/api/refresh", "/api/walkback"]);
+const TOKEN_API = new Set(["/api/icon", "/api/token", "/api/bay", "/api/bay-traders", "/api/candles", "/api/candle", "/api/candle-wallets", "/api/trades", "/api/wallet-tokens", "/api/wallet", "/api/mine", "/api/refresh", "/api/walkback", "/api/bubbles", "/api/bay-clusters", "/api/wallets-tokens"]);
 
 const json = (res, code, body) => {
   res.writeHead(code, { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" });
@@ -95,6 +97,7 @@ createServer(async (req, res) => {
     if (await handleAdminWallets(req, res, u, { session: gate.session, isAdmin: gate.isAdmin, book: labelBook, tokens, store }, json)) return;
     if (await handleAdmin(req, res, u, adminCtx, json)) return;
     if (await handleMyWallets(req, res, u, { session: gate.session, book: walletBook }, json)) return;
+    if (await handleFavorites(req, res, u, { session: gate.session, book: favoriteBook }, json)) return;
     if (await handleLabels(req, res, u, { session: gate.session, isAdmin: gate.isAdmin, book: labelBook, tokens }, json)) return;
     if (await handleLabelCounts(req, res, u, { session: gate.session, isAdmin: gate.isAdmin, book: labelBook, tokens, store }, json)) return;
     const deny = await gate.check(req, u.pathname, u.searchParams.get("key"));
@@ -131,6 +134,14 @@ createServer(async (req, res) => {
       const v = await bayView(u.searchParams.get("key"), store, (u.searchParams.get("addrs") || "").split(",").filter(Boolean));
       return v ? json(res, 200, v) : json(res, 404, { error: "no token" });
     }
+    if (u.pathname === "/api/bay-clusters") {
+      const v = await bayClustersView(u.searchParams.get("key"), store);
+      return v ? json(res, 200, v) : json(res, 404, { error: "no token" });
+    }
+    if (u.pathname === "/api/bubbles") {
+      const v = await bubblesView(u.searchParams.get("key"), store, (u.searchParams.get("addrs") || "").split(",").filter(Boolean));
+      return v ? json(res, 200, v) : json(res, 404, { error: "no token" });
+    }
     if (u.pathname === "/api/candles") {
       const v = await candlesView(u.searchParams.get("key"), store);
       return v ? json(res, 200, v) : json(res, 404, { error: "no token" });
@@ -151,6 +162,10 @@ createServer(async (req, res) => {
     }
     if (u.pathname === "/api/wallet-tokens") {
       const v = await walletTokensView(u.searchParams.get("key"), u.searchParams.get("addr") || "", store, { hidden: gate.isAdmin(req) });
+      return v ? json(res, 200, v) : json(res, 404, { error: "no token" });
+    }
+    if (u.pathname === "/api/wallets-tokens") {
+      const v = await walletsOtherTokensView(u.searchParams.get("key"), (u.searchParams.get("addrs") || "").split(",").filter(Boolean), store, { hidden: gate.isAdmin(req) });
       return v ? json(res, 200, v) : json(res, 404, { error: "no token" });
     }
     if (u.pathname === "/api/wallet") {
@@ -184,9 +199,9 @@ createServer(async (req, res) => {
       return json(res, 200, await walkBack(u.searchParams.get("key"), u.searchParams.get("addr") || ""));
     }
     if (process.env.BALEEN_REDIRECT_OLD === "1") { const to = oldRedirect(u.pathname, u.search); if (to) { res.writeHead(301, { location: to }); return res.end(); } }
-    /* новые страницы: /sea — карта, /bay/<токен> — Залив, /bay/<токен>/positions — позиции, /me — мои кошельки, всё в новом дизайне (старая «Мои кошельки» осталась на /me.html) */
-    const posRoute = /^\/bay\/[\w-]+\/positions\/?$/.test(u.pathname), bayRoute = /^\/bay\/[\w-]+\/?$/.test(u.pathname);
-    const file = u.pathname === "/" ? "index.html" : posRoute ? "sea-positions.html" : bayRoute ? "sea-bay.html" : u.pathname === "/sea" ? "sea.html" : (u.pathname === "/me" ? "sea-me.html" : ADMIN_PAGES[u.pathname]) ?? u.pathname.slice(1);
+    /* новые страницы: /sea — карта, /bay/<токен> — Залив, /bay/<токен>/positions — позиции, /bay/<токен>/bubbles — пузыри, /me — мои кошельки, всё в новом дизайне (старая «Мои кошельки» осталась на /me.html) */
+    const posRoute = /^\/bay\/[\w-]+\/positions\/?$/.test(u.pathname), bayRoute = /^\/bay\/[\w-]+\/?$/.test(u.pathname), bubRoute = /^\/bay\/[\w-]+\/bubbles\/?$/.test(u.pathname);
+    const file = u.pathname === "/" ? "index.html" : posRoute ? "sea-positions.html" : bubRoute ? "sea-bubbles.html" : bayRoute ? "sea-bay.html" : u.pathname === "/sea" ? "sea.html" : (u.pathname === "/me" ? "sea-me.html" : ADMIN_PAGES[u.pathname]) ?? u.pathname.slice(1);
     if (!/^[\w.\-\/]+$/.test(file) || file.includes("..") || !existsSync(pub(file))) { res.writeHead(404); return res.end("not found"); }
     const MIME = { html: "text/html; charset=utf-8", js: "text/javascript; charset=utf-8", mjs: "text/javascript; charset=utf-8", css: "text/css; charset=utf-8", webp: "image/webp", md: "text/plain; charset=utf-8", txt: "text/plain; charset=utf-8", png: "image/png", svg: "image/svg+xml" };
     res.writeHead(200, { "content-type": MIME[file.split(".").pop()] || "application/octet-stream", "cache-control": "no-cache" });

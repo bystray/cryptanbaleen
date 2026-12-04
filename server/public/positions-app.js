@@ -39,12 +39,7 @@ async function init() {
   let mw = null;
   try { mw = await import("/my-wallets.js"); list = await mw.orderTokens(list, (await mw.loadMine()).wallets.map((w) => w.wallet)); } catch { /* порядок по умолчанию */ }
   state.list = list;
-  $("#tabs").innerHTML = list.map((t) => `<button class="tab" role="tab" data-k="${t.key}" ${t.built ? "" : "disabled title=\"data not built yet\""}>${t.symbol}</button>`).join("");
-  $("#tabs").querySelectorAll(".tab").forEach((b, i) => b.prepend(window.tokenTabIcon(list[i])));
-  window.tokenTabNets($("#tabs"), list); // подпись сети у одинаковых символов
-  import("/labels.js").then((m) => m.markTabs($("#tabs")), () => {});
-  if (mw?.lastSummary) mw.tintTabs($("#tabs"), mw.lastSummary.returns); // цвет вкладки по доходности своих кошельков
-  $("#tabs").onclick = (e) => { const b = e.target.closest(".tab"); if (b && !b.disabled) load(b.dataset.k); };
+  state.picker = (await import("/token-picker.js")).mountPicker($("#tabs"), { list, summary: mw?.lastSummary ?? null, onPick: load }); // свои позиции, поиск и все токены
   const first = list.find((t) => t.built);
   if (first) load(POS.key() || first.key); else $("#bar").innerHTML = '<span class="err">No data built. Run: npm run build</span>';
 }
@@ -53,7 +48,7 @@ async function load(key) {
   state.key = key; state.shown = 200;
   try { localStorage.setItem("baleen-last-token", key); } catch { /* без запоминания */ }
   history.replaceState(null, "", POS.url(key));
-  document.querySelectorAll(".tab").forEach((b) => b.setAttribute("aria-selected", b.dataset.k === key));
+  state.picker?.setCurrent(key);
   state.data = await api("/api/token?key=" + key);
   const navbay = $("#navbay"), navpos = $("#navpos"); if (navbay) navbay.href = POS.bay(key); if (navpos) navpos.href = POS.url(key);
   render();

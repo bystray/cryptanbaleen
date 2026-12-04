@@ -12,6 +12,7 @@ import { PERIOD_HOURS, DUST, FISH_MIN, walletPeriod, addToTotals, markOf, emptyC
 import { ghostOf } from "./ghosts.mjs";
 import { relayedSales, RELAY_MIN } from "./relay.mjs";
 import { candleDeals, actsOf, serviceKind } from "./candle.mjs";
+import { buildBubbles, BUBBLE_KEEP_MAX } from "./bubbles.mjs";
 import { totalOf, traderOf } from "./traders.mjs";
 import { findGroups, groupMarks, groupsInCandle } from "./groups.mjs";
 import { passerOf } from "./passers.mjs";
@@ -317,6 +318,37 @@ export async function bayView(key, store, mineAddrs = []) {
     asOf, changes, holders, passers, fishMinPct: FISH_MIN * 100, chain: t.chain ?? "robinhood", updatedAt: await store.cursorAt(t.address), burnedPct: (burned / t.supply) * 100, hiddenN, hiddenPct, rows, ghosts, links };
 }
 
+/** Данные вкладки «Пузыри»: кластеры связанных кошельков токена с долей эмиссии и прибылью. */
+export async function bubblesView(key, store, mineAddrs = []) {
+  const cfg = loadConfig();
+  const t = cfg.tokens[key];
+  if (!t) return null;
+  const cursor = await store.cursor(t.address);
+  if (!cursor) return { key, symbol: t.symbol, built: false };
+  const last = await store.getMeta(t.address, "last");
+  const rows = (await store.loadPositions(t.address)), links = await store.loadLinks(t.address);
+  /* до 100 адресов: свои кошельки и помеченные; больше в строку запроса не помещается разумно */
+  const keep = new Set(mineAddrs.slice(0, BUBBLE_KEEP_MAX).map(normAddr));
+  const { clusters, hubs, singlesTotal } = buildBubbles({ rows, links, supply: t.supply, px: last ? last.px : null, keep,
+    skip: (w) => DEAD.has(w) || !!serviceKind(w, t.launchHook) });
+  return { key, symbol: t.symbol, name: t.name, address: t.address, supply: t.supply, built: true, cursor, price: last ? last.px : null, priceAt: last ? last.at : null,
+    updatedAt: await store.cursorAt(t.address), hubs, singlesTotal, clusters };
+}
+
+/** Кластеры из двух и более кошельков для подсветки в Заливе: только состав, без цифр. Те же правила, что у «Пузырей». */
+export async function bayClustersView(key, store) {
+  const cfg = loadConfig();
+  const t = cfg.tokens[key];
+  if (!t) return null;
+  const cursor = await store.cursor(t.address);
+  if (!cursor) return { key, built: false, clusters: [] };
+  const last = await store.getMeta(t.address, "last");
+  const rows = await store.loadPositions(t.address), links = await store.loadLinks(t.address);
+  const { clusters } = buildBubbles({ rows, links, supply: t.supply, px: last ? last.px : null,
+    skip: (w) => DEAD.has(w) || !!serviceKind(w, t.launchHook) });
+  return { key, built: true, clusters: clusters.filter((c) => c.size > 1).map((c) => ({ id: c.id, size: c.size, wallets: c.wallets.map((w) => w.wallet) })) };
+}
+
 /** Связные кошельки: прямые контрагенты по переводам вне пула, с их текущей позицией. */
 async function linksFor(t, wallet, store) {
   const by = new Map();
@@ -415,6 +447,39 @@ export async function walletTokensView(key, addr, store, { hidden = false, token
   const mine = serviceKind(wallet, own.launchHook) ? null : await store.position(own.address, wallet);
   const trader = mine ? traderOf([totalOf(mine, (await store.getMeta(own.address, "last"))?.px), ...list.map((t) => t.total)]) : null;
   return { tokens: list, trader };
+}
+
+/** Сколько адресов за раз принимает запрос «кошельки в других токенах». */
+export const OTHER_TOKENS_MAX = 200;
+
+/**
+ * Для вкладки «Пузыри»: список кошельков → их позиции в других токенах той же сети и общий итог (круг, как у фигур Залива).
+ * Один запрос на пачку адресов; скрытые токены видит только администратор (hidden). Свой токен в список не входит.
+ */
+export async function walletsOtherTokensView(key, addrs, store, { hidden = false, tokens = loadConfig().tokens } = {}) {
+  const own = tokens[key];
+  if (!own) return null;
+  const solana = (t) => t.chain === "solana";
+  const wallets = [...new Set(addrs.slice(0, OTHER_TOKENS_MAX).map(normAddr))].filter((w) => w && !serviceKind(w, own.launchHook));
+  const totals = new Map(wallets.map((w) => [w, []])), out = {};
+  const ownRows = wallets.length ? await store.positionsOf(own.address, wallets) : new Map();
+  const ownPx = (await store.getMeta(own.address, "last"))?.px;
+  for (const [w, r] of ownRows) totals.get(w)?.push(totalOf(r, ownPx));
+  for (const [k, t] of Object.entries(tokens)) {
+    if (k === key || solana(t) !== solana(own) || !(t.public || hidden) || !wallets.length) continue;
+    const found = await store.positionsOf(t.address, wallets);
+    if (!found.size) continue;
+    const px = (await store.getMeta(t.address, "last"))?.px;
+    for (const [w, r] of found) {
+      const held = r.remaining > 0.001, total = totalOf(r, px);
+      totals.get(w).push(total);
+      (out[w] ??= []).push({ key: k, symbol: t.symbol, name: t.name, chain: t.chain ?? "robinhood", held, value: held && px > 0 ? r.remaining * px : null, total });
+    }
+  }
+  for (const list of Object.values(out)) list.sort((a, b) => b.held - a.held || (b.value ?? 0) - (a.value ?? 0) || a.symbol.localeCompare(b.symbol));
+  const traders = {};
+  for (const [w, list] of totals) { const x = traderOf(list); if (x) traders[w] = x; }
+  return { wallets: out, traders };
 }
 
 /**

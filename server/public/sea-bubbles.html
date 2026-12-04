@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="claude:viewport-fit-sides" content="cover">
+<title>Bubbles · Baleen</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500;700&family=Space+Grotesk:wght@500;600;700&display=swap">
+<link rel="stylesheet" href="/positions.css">
+<link rel="stylesheet" href="/sea-theme.css">
+<link rel="stylesheet" href="/bubbles.css">
+<link rel="stylesheet" href="/site.css">
+<script defer src="https://stats.baleen.fit/script.js" data-website-id="a442567a-f7a0-4e94-aed6-8eb7c16b5758"></script>
+</head>
+<body>
+<header class="sea-top">
+  <a class="brand" href="/sea" aria-label="Baleen sea chart">
+    <svg viewBox="0 0 32 32" fill="none" aria-hidden="true"><path d="M3 18c4-9 22-11 26-2-3 6-13 9-20 6" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/><path d="M9 20v4M13 21v4M17 21v4M21 20v4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+    Baleen
+  </a>
+  <nav aria-label="Sections"><a href="/sea">Chart</a><a href="/sea#seas" data-nav="bay" id="navbay">Bay</a><a href="/sea#seas" data-nav="pos" id="navpos">Positions</a><a href="/sea#seas" data-nav="bub" id="navbub" class="on" aria-current="page">Bubbles</a><a href="/me">My wallets</a></nav>
+  <div class="tabs" id="tabs"></div>
+</header>
+<script>
+/* высота шапки сайта для липких панелей под ней (sea-theme.css, --site-h) */
+(function () { var h = document.querySelector("header.sea-top"); function s() { document.documentElement.style.setProperty("--site-h", (getComputedStyle(h).position === "sticky" ? h.offsetHeight : 0) + "px"); } s(); window.addEventListener("resize", s); if (window.ResizeObserver) new ResizeObserver(s).observe(h); })();
+</script>
+<main>
+  <div class="bar" id="bar"></div>
+  <div class="cards" id="cards"></div>
+  <div class="tools">
+    <label class="chk"><input type="checkbox" id="onlyHold" checked> in position now</label>
+    <label class="chk"><input type="checkbox" id="onlyProfit" checked> profitable clusters only</label>
+    <label class="chk"><input type="checkbox" id="showSingles"> show single wallets</label>
+    <label class="chk" id="otherBox" hidden><input type="checkbox" id="otherTokens"> other tokens</label>
+    <label class="chk" id="labBox" hidden><input type="checkbox" id="onlyLabeled"> only labeled</label>
+    <label class="chk" id="mineBox" hidden><input type="checkbox" id="onlyMine"> only my wallets</label>
+    <span class="legend">ring: peak share, fill: held now · <i class="lg up"></i>profit <i class="lg down"></i>loss <i class="lg dash"></i>passes tokens on <i class="lg gone"></i>exited <i class="lg ring"></i>cluster <i class="lg me"></i>you</span>
+    <span class="mute" id="count"></span>
+  </div>
+  <div class="cats" id="cats"></div>
+  <div class="panel"><svg id="map" role="img" aria-label="Wallet clusters as bubbles: size is share of supply, color is profit"></svg></div>
+  <div class="panel" id="detail" hidden></div>
+  <div class="tbl"><table id="tbl"><thead></thead><tbody></tbody></table></div>
+  <p class="note">A cluster is a set of wallets linked by token transfers outside the pool (exchanges and launch contracts are left out). It is an observation about transfers, not proof of one owner. Bubble size is the wallet's peak share of supply; color is its result (realized plus open). Results marked ≈ are approximate: the stored history is truncated or part of the tokens came by transfer without a known entry price.</p>
+</main>
+<aside id="side"></aside>
+<script>
+/* адреса страницы: /bay/<токен>/bubbles; Positions ведёт на /bay/<токен>/positions, Bay на /bay/<токен> */
+window.BUB_ROUTE = {
+  key: function () { var m = location.pathname.match(/^\/bay\/([\w-]+)/); return m ? m[1] : new URLSearchParams(location.search).get("t"); },
+  url: function (key) { return "/bay/" + key + "/bubbles"; },
+  bay: function (key) { return "/bay/" + key; },
+  positions: function (key) { return "/bay/" + key + "/positions"; }
+};
+</script>
+<script src="/gate.js"></script>
+<script src="/token-id.js"></script>
+<script src="/bubbles-app.js"></script>
+<footer class="site-foot"><div><span>Baleen by Cryptan Club · baleen.fit</span><span>Public chain data · not financial advice</span></div></footer>
+<script src="/site-nav.js"></script>
+</body>
+</html>
