@@ -23,7 +23,7 @@ export function loadGateConfig(source) {
   g.token = g.token.toLowerCase();
   g.gated = new Set(g.gated || []);
   g.tokenPaths = new Set(g.tokenPaths || []);
-  g.needRaw = BigInt(Math.round(g.threshold)) * 10n ** BigInt(g.decimals);
+  g.needRaw = BigInt(Math.round(g.threshold * 1e6)) * 10n ** BigInt(g.decimals) / 1000000n;
   return g;
 }
 
@@ -69,7 +69,7 @@ export function rpcBalance(rpc, token) {
 
 const isAddr = (a) => typeof a === "string" && /^0x[0-9a-fA-F]{40}$/.test(a);
 const units = (raw, dec) => Number(raw / 10n ** BigInt(Math.max(dec - 6, 0))) / 10 ** Math.min(dec, 6);
-const ruAmount = (n) => n >= 1e6 ? (n / 1e6).toLocaleString("en-US", { maximumFractionDigits: 2 }) + "M" : n.toLocaleString("en-US", { maximumFractionDigits: 0 });
+const ruAmount = (n) => n >= 1e6 ? (n / 1e6).toLocaleString("en-US", { maximumFractionDigits: 2 }) + "M" : n.toLocaleString("en-US", { maximumFractionDigits: n < 1000 ? 3 : 0 });
 
 function cookies(req) {
   const out = {};

@@ -67,7 +67,7 @@ test("закрытые адреса: без входа 401, мало токен�
   const h0 = await harness({});
   const g = h0.g;
   h0.close();
-  const h = await harness({ [rich]: BigInt(g.threshold) * one(g), [poor]: BigInt(g.threshold - 1) * one(g) });
+  const h = await harness({ [rich]: g.needRaw, [poor]: g.needRaw - 1n });
   try {
     assert.equal((await h.call("/api/tokens")).code, 200, "открытый адрес");
     assert.equal((await h.call("/api/candle")).code, 200, "итоги свечи открыты");
@@ -152,7 +152,7 @@ test("журнал входов: успешный вход пишется, пр�
   const dRich = key(11), dPoor = key(12);
   const rich = addressOf(mul(G, dRich)), poor = addressOf(mul(G, dPoor));
   let broken = false;
-  const gate = makeGate(g, { secret: "test", balanceOf: async (a) => (a === rich ? BigInt(g.threshold) * one(g) : 0n), onLogin: (e) => { if (broken) throw new Error("база недоступна"); return log.record(e); } });
+  const gate = makeGate(g, { secret: "test", balanceOf: async (a) => (a === rich ? g.needRaw : 0n), onLogin: (e) => { if (broken) throw new Error("база недоступна"); return log.record(e); } });
   const srv = createServer(async (req, res) => { if (!(await gate.handle(req, res, new URL(req.url, "http://x")))) { res.writeHead(404); res.end(); } });
   await new Promise((r) => srv.listen(0, "127.0.0.1", r));
   const base = `http://127.0.0.1:${srv.address().port}`;

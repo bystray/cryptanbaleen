@@ -25,7 +25,7 @@
   st.textContent = css;
   document.head.appendChild(st);
 
-  const nf = (v) => v >= 1e6 ? (v / 1e6).toLocaleString("en-US", { maximumFractionDigits: 2 }) + "M" : v >= 1e3 ? (v / 1e3).toLocaleString("en-US", { maximumFractionDigits: 1 }) + "K" : v.toLocaleString("en-US", { maximumFractionDigits: 0 });
+  const nf = (v) => v >= 1e6 ? (v / 1e6).toLocaleString("en-US", { maximumFractionDigits: 2 }) + "M" : v >= 1e3 ? (v / 1e3).toLocaleString("en-US", { maximumFractionDigits: 1 }) + "K" : v.toLocaleString("en-US", { maximumFractionDigits: v < 1e3 ? 3 : 0 });
   const short = (a) => a.slice(0, 6) + "…" + a.slice(-4);
   const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
   const origFetch = window.fetch.bind(window);
