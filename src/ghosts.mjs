@@ -56,15 +56,15 @@ export function ghostOf(wallet, since, supply) {
   const p = walletPeriod(wallet, since);
   if (p.before == null || p.before < limit) return null;
   let sold = 0, moved = 0, at = null, after = balance;
-  const sales = [], to = new Map();
+  const sales = [], to = new Map(), moves = [];
   for (let i = trades.length - 1; i >= 0 && trades[i][0] * 1000 >= since; i--) {
     const [sec, code, tokens, px, peer] = trades[i];
     if (code === 2) { sold += tokens; sales.push([tokens, px]); }
-    if (code === 4) { moved += tokens; if (peer) to.set(peer, (to.get(peer) ?? 0) + tokens); }
+    if (code === 4) { moved += tokens; if (peer) { to.set(peer, (to.get(peer) ?? 0) + tokens); if (moves.length < 50) moves.push([peer, tokens, sec]); } }
     const prev = after + (code === 2 || code === 4 ? tokens : -tokens);
     if (at == null && prev >= limit && after < limit) at = sec * 1000;
     after = prev;
   }
   const s = weighted(sales);
-  return { before: p.before, left: balance, full: balance <= DUST, why: sold >= moved ? "sold" : "moved", sold, soldPx: s.px, moved, movedTo: [...to].sort((a, b) => b[1] - a[1]).slice(0, 3), at, ...entryAtStart(wallet, since) };
+  return { before: p.before, left: balance, full: balance <= DUST, why: sold >= moved ? "sold" : "moved", sold, soldPx: s.px, moved, movedTo: [...to].sort((a, b) => b[1] - a[1]).slice(0, 3), moves, at, ...entryAtStart(wallet, since) };
 }

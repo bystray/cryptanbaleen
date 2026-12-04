@@ -10,6 +10,7 @@ import { nullProgress } from "./jobs.mjs";
 import { refreshSolana } from "./solana-service.mjs";
 import { PERIOD_HOURS, DUST, FISH_MIN, walletPeriod, addToTotals, markOf, emptyChanges } from "./changes.mjs";
 import { ghostOf } from "./ghosts.mjs";
+import { relayedSales, RELAY_MIN } from "./relay.mjs";
 import { candleDeals, actsOf, serviceKind } from "./candle.mjs";
 import { totalOf, traderOf } from "./traders.mjs";
 import { findGroups, groupMarks, groupsInCandle } from "./groups.mjs";
@@ -240,6 +241,20 @@ export async function bayView(key, store, mineAddrs = []) {
       const g = ghostOf(w, asOf - h * 3_600_000, t.supply);
       /* все сделки ушедшего за период: по ним график находит его фигуру в свече */
       if (g) ghosts[h].push({ wallet: r.wallet, ...g, acts: actsOf(w.trades, asOf - h * 3_600_000), realized: r.realized_usd, realizedPartial: r.realized_unknown > 0.001 });
+    }
+  }
+  /* продажа через посредника: перевод на кошелёк, который сразу продал; такой выход считается продажей, а не переводом */
+  {
+    const peers = new Set();
+    for (const list of Object.values(ghosts)) for (const g of list) for (const [peer] of g.moves) peers.add(peer);
+    const peerRows = peers.size ? await store.positionsOf(t.address, [...peers]) : new Map(), cache = new Map();
+    const tradesOf = (w) => cache.get(w) ?? (cache.set(w, peerRows.get(w) ? JSON.parse(peerRows.get(w).trades) : null), cache.get(w));
+    for (const list of Object.values(ghosts)) for (const g of list) {
+      if (!g.moves.length) continue;
+      const rl = relayedSales(g.moves, tradesOf);
+      if (!rl.tokens) continue;
+      g.relay = rl;
+      if (g.why === "moved" && rl.tokens >= g.moved * RELAY_MIN) g.why = "relay";
     }
   }
   /* зашедшие и вышедшие внутри периода: их нет ни фигурой, ни среди ушедших */

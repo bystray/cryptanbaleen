@@ -718,7 +718,7 @@ const HELP = [
   "Figure size is the share of supply. Whales from 1 %, mid-size " + FM() + "–1 %; placed by entry price.",
   "Color and liveliness show entry relative to the market, speed shows trades in the period, tilt and fountain show buying or selling.",
   "Bar under a figure: solid — realized by sales, hatched — open part.",
-  "Faded figure — left during the period (held " + FM() + " % or more, now less): with a cross — sold almost everything, without a cross — a balance remains, with an arrow → — left by transfer. Size and place are as of the start of the period; not included in medians and \"In row\".",
+  "Faded figure — left during the period (held " + FM() + " % or more, now less): with a cross — sold almost everything, without a cross — a balance remains, with an arrow → — left by transfer; a cross after \"sold via an intermediary\" means the tokens were sent to a wallet that sold them within hours. Size and place are as of the start of the period; not included in medians and \"In row\".",
   LINKS_HELP,
   "\"Entered and exited during the period\" under the table — below " + FM() + " % of supply at the start of the period and now, but above it within the period. Movement filters do not apply to this section.",
   "Mechanical predators at the bottom — tokens obtained without a purchase, no entry price.",
@@ -987,7 +987,7 @@ function render() {
     const tagged = tagWallet(r.wallet, fig);
     return dotted(r, mark ? markNew(tagged, r.wallet, mark) : tagged);
   };
-  const ghostName = (g) => (g.pass ? "Entered and exited" : g.why === "moved" ? "Left by transfer" : g.full ? "Exited" : "Left the Bay, balance remains");
+  const ghostName = (g) => (g.pass ? "Entered and exited" : g.why === "relay" ? "Sold via an intermediary" : g.why === "moved" ? "Left by transfer" : g.full ? "Exited" : "Left the Bay, balance remains");
   const ghostEntryNote = (g) => g.pass ? (g.e ? "≈ Entry is the average purchase price in the period" : "No entry price: no priced purchases in the period")
     : g.kind === "exact" ? "Place: entry at the start of the period by LIFO"
     : g.kind === "partial" ? "≈ Entry at the start of the period only for the bought part of the position (" + nf(0).format(g.known * 100) + " %)"
@@ -1009,6 +1009,7 @@ function render() {
       g.pass && g.bought > 0 && "Bought " + fmtTok(g.bought) + (g.boughtUsd > 0 ? " for " + usdText(g.boughtUsd) : ""),
       g.sold > 0 && "Sold in the period: " + fmtTok(g.sold) + (g.soldPx ? " at an average of " + fmtE(g.soldPx) : ""),
       g.moved > 0 && "Transferred in the period: " + fmtTok(g.moved),
+      g.relay && "Sold through " + g.relay.via.map((v) => short(v.wallet) + " " + fmtTok(v.sold) + " for " + usdText(v.usd) + ", " + (v.lagSec < 120 ? v.lagSec + " s" : Math.round(v.lagSec / 60) + " min") + " after the transfer").join("; "),
       g.movedTo?.length && "Sent to: " + g.movedTo.map(([a, t]) => short(a) + " (" + fmtTok(t) + ")").join(", "),
       Math.abs(g.realized) >= 0.5 && "Realized over all history " + fmtMoney(g.realized) + (g.realizedPartial ? " (incomplete: some sales have no entry price)" : ""),
       ghostEntryNote(g),
