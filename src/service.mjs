@@ -335,6 +335,20 @@ export async function bubblesView(key, store, mineAddrs = []) {
     updatedAt: await store.cursorAt(t.address), hubs, singlesTotal, clusters };
 }
 
+/** Кластеры из двух и более кошельков для подсветки в Заливе: только состав, без цифр. Те же правила, что у «Пузырей». */
+export async function bayClustersView(key, store) {
+  const cfg = loadConfig();
+  const t = cfg.tokens[key];
+  if (!t) return null;
+  const cursor = await store.cursor(t.address);
+  if (!cursor) return { key, built: false, clusters: [] };
+  const last = await store.getMeta(t.address, "last");
+  const rows = await store.loadPositions(t.address), links = await store.loadLinks(t.address);
+  const { clusters } = buildBubbles({ rows, links, supply: t.supply, px: last ? last.px : null,
+    skip: (w) => DEAD.has(w) || !!serviceKind(w, t.launchHook) });
+  return { key, built: true, clusters: clusters.filter((c) => c.size > 1).map((c) => ({ id: c.id, size: c.size, wallets: c.wallets.map((w) => w.wallet) })) };
+}
+
 /** Связные кошельки: прямые контрагенты по переводам вне пула, с их текущей позицией. */
 async function linksFor(t, wallet, store) {
   const by = new Map();
