@@ -119,8 +119,8 @@ export async function mineView(key, addrs, store) {
 }
 
 /**
- * Позиция своих кошельков по токенам сайта одним ответом: { tokens: { ключ: { remaining, pct, value } }, returns: { ключ: { ret, approx, held } } } — tokens только с остатком,
- * returns (доходность в процентах от вложенного, src/return-pct.mjs) и по закрытым позициям.
+ * Позиция своих кошельков по токенам сайта одним ответом: { tokens: { ключ: { remaining, pct, value } }, returns: { ключ: { ret, approx, held, usd } } } — tokens только с остатком,
+ * returns (доходность в процентах от вложенного, src/return-pct.mjs; usd — результат в долларах: реализованная и открытая прибыль) и по закрытым позициям.
  * value — стоимость остатка по цене сейчас (null, если цены нет). Адрес EVM ищется в токенах EVM, адрес Solana — в токенах Solana.
  * Скрытые токены входят только для администратора (hidden). По этому порядку страницы расставляют кнопки токенов.
  */
@@ -135,7 +135,7 @@ export async function mineSummary(addrs, tokens, store, { hidden = false } = {})
     for (const r of rows) remaining += r.remaining;
     const px = (await store.getMeta(t.address, "last"))?.px;
     /* доходность считается и по закрытым позициям: результат у вышедшего из токена уже определён */
-    if (rows.length) { const { ret, approx } = sumResult(rows, px); if (ret != null) returns[key] = { ret, approx, held: remaining > 0.001 }; }
+    if (rows.length) { const { ret, approx, realized, open } = sumResult(rows, px); if (ret != null) returns[key] = { ret, approx, held: remaining > 0.001, usd: realized + open }; }
     if (!(remaining > 0.001)) continue;
     out[key] = { remaining, pct: (remaining / t.supply) * 100, value: px > 0 ? remaining * px : null };
   }

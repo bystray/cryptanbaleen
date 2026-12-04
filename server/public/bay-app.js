@@ -1,8 +1,9 @@
 import { bayFigure, bayW, bayMechW, setBayHintHead, setBayHintExtra, showBayHint, hideBayHint } from "/bay-fig.js";
 import { openWalletModal } from "/wallet-modal.js";
-import { loadMine, orderTokens, tintTabs, lastSummary } from "/my-wallets.js";
+import { loadMine, orderTokens, lastSummary } from "/my-wallets.js";
+import { mountPicker } from "/token-picker.js";
 import { wallOf, ladderRows, slotOf, levelsOf, wallTitle } from "/wall.js";
-import { loadLabels, markTabs, shownLabel, categoryName, categoryColor, labeledWallets, categoryCounts, categorySummary } from "/labels.js";
+import { loadLabels, shownLabel, categoryName, categoryColor, labeledWallets, categoryCounts, categorySummary } from "/labels.js";
 
 /* Адреса страницы. Боевая bay.html живёт на «?t=ключ»; новая страница (sea-bay.html) задаёт window.BAY_ROUTE и живёт на /bay/ключ. */
 const ROUTE = window.BAY_ROUTE || {
@@ -364,12 +365,7 @@ async function init() {
   try { ST.mine = new Map((await loadMine()).wallets.map((w) => [w.wallet, w.label])); } catch { /* без своих кошельков */ }
   const list = await orderTokens(await api("/api/tokens"), [...ST.mine.keys()]); // кнопки токенов по значимости позиции своих кошельков
   ST.list = list;
-  $("#tabs").innerHTML = list.map((t) => `<button class="tab" data-k="${t.key}" ${t.built ? "" : "disabled"}>${t.symbol}</button>`).join("");
-  $("#tabs").querySelectorAll(".tab").forEach((b, i) => b.prepend(window.tokenTabIcon(list[i])));
-  window.tokenTabNets($("#tabs"), list); // подпись сети у одинаковых символов
-  markTabs($("#tabs"));
-  tintTabs($("#tabs"), lastSummary?.returns); // цвет вкладки по доходности своих кошельков
-  $("#tabs").onclick = (e) => { const b = e.target.closest(".tab"); if (b && !b.disabled) load(b.dataset.k); };
+  ST.picker = mountPicker($("#tabs"), { list, summary: lastSummary, onPick: load }); // свои позиции, поиск и все токены по группам (token-picker.js)
   load(ST.key || (list.find((t) => t.built) || {}).key);
 }
 async function load(key) {
@@ -378,7 +374,7 @@ async function load(key) {
   ST.key = key; ST.lblCat = null; ST.lblAll = false; ST.open.clear(); ST.hours = loadHours(key); ST.chartBar = null; chartCandles = null; chartKey = null; hideHover(); tradesCache.clear(); candleCache.clear(); findNode = null;
   history.replaceState(null, "", ROUTE.url(key, ST.onlyMine));
   const navpos = $("#navpos"), navbay = $("#navbay"); if (navpos) navpos.href = ROUTE.positions(key); if (navbay) navbay.href = ROUTE.url(key);
-  document.querySelectorAll(".tab").forEach((b) => b.setAttribute("aria-selected", b.dataset.k === key));
+  ST.picker?.setCurrent(key);
   const circles = tradersOf(key), labels = loadLabels(), clusters = clustersOf(key);
   ST.data = await api(bayUrl(key));
   ST.traders = await circles; ST.cmap = await clusters;
