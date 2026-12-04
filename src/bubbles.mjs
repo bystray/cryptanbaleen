@@ -12,6 +12,9 @@ export const BUBBLE_RULE = {
   maxSingles: 100,     // одиночек без связей в ответ идёт не больше, самые прибыльные; кластеры из двух и более кошельков — все
 };
 
+/** Сколько адресов клиента (свои и помеченные кошельки) сервер принимает за раз. */
+export const BUBBLE_KEEP_MAX = 100;
+
 const num = (x) => (Number.isFinite(Number(x)) ? Number(x) : 0);
 const parse = (s) => { try { return typeof s === "string" ? JSON.parse(s || "[]") : s ?? []; } catch { return []; } };
 
@@ -61,7 +64,8 @@ function makeFind() {
 /**
  * rows — строки позиций токена; links — Map «src|dst» → [токены, n, first, last]; supply — эмиссия; px — курс сейчас или null.
  * skip(wallet) — служебные адреса (сжигание, контракт запуска): в кластеры не входят.
- * keep — адреса своих кошельков: их кластеры идут в ответ всегда (без порога доли и обрезки одиночек), кошельки помечены mine.
+ * keep — адреса, которые просил клиент (свои и помеченные кошельки): их кластеры идут в ответ всегда (без порога доли и обрезки одиночек),
+ * кошельки помечены labeled, у кластера labeled — сколько таких кошельков в нём. Кто из них свой, а кто с меткой, знает только клиент.
  * Возвращает { clusters, hubs, singlesTotal } — кластеры по убыванию прибыли; singlesTotal — сколько одиночек было до обрезки.
  */
 export function buildBubbles({ rows, links, supply, px, skip = () => false, keep = new Set(), rule = BUBBLE_RULE }) {
@@ -100,17 +104,17 @@ export function buildBubbles({ rows, links, supply, px, skip = () => false, keep
       const remaining = num(r.remaining), peak = Math.max(num(r.peak), remaining);
       return { wallet: w, sharePct: (remaining / supply) * 100, peakPct: (peak / supply) * 100, role: roleOf(flows, remaining, rule),
         invested: res.invested, realized: res.realized, open: res.open, pnl: res.realized + res.open, approx: res.approx,
-        mine: keep.has(w), bought: flows.bought, sold: flows.sold, recv: flows.recv, sent: flows.sent, firstBuy: flows.firstBuy, lastSell: flows.lastSell };
+        labeled: keep.has(w), bought: flows.bought, sold: flows.sold, recv: flows.recv, sent: flows.sent, firstBuy: flows.firstBuy, lastSell: flows.lastSell };
     }).sort((a, b) => b.peakPct - a.peakPct || (a.wallet < b.wallet ? -1 : 1));
     const sum = (f) => wallets.reduce((s, w) => s + f(w), 0);
     /* пик кластера — по бегущей сумме, а не по сумме пиков кошельков; операции могли быть усечены, поэтому не ниже нынешнего остатка */
     const peakPct = Math.max((clusterPeak(tradesList) / supply) * 100, sum((w) => w.sharePct));
-    const mine = wallets.filter((w) => w.mine).length;
-    if (!mine && peakPct < rule.minShare * 100) continue;
+    const labeled = wallets.filter((w) => w.labeled).length;
+    if (!labeled && peakPct < rule.minShare * 100) continue;
     const invested = sum((w) => w.invested), realized = sum((w) => w.realized), open = sum((w) => w.open);
     const buys = wallets.map((w) => w.firstBuy).filter((x) => x != null), sells = wallets.map((w) => w.lastSell).filter((x) => x != null);
     clusters.push({
-      id, mine, size: wallets.length, sharePct: sum((w) => w.sharePct), peakPct, invested, realized, open, pnl: realized + open,
+      id, labeled, size: wallets.length, sharePct: sum((w) => w.sharePct), peakPct, invested, realized, open, pnl: realized + open,
       ret: invested >= MIN_INVESTED_USD ? ((realized + open) / invested) * 100 : null, approx: wallets.some((w) => w.approx),
       firstBuy: buys.length ? Math.min(...buys) : null, lastSell: sells.length ? Math.max(...sells) : null,
       wallets, edges: (edgesOf.get(id) ?? []).sort((a, b) => b[2] - a[2]),
@@ -118,6 +122,6 @@ export function buildBubbles({ rows, links, supply, px, skip = () => false, keep
   }
   clusters.sort((a, b) => b.pnl - a.pnl || b.peakPct - a.peakPct || (a.id < b.id ? -1 : 1));
   let singles = 0;
-  const kept = clusters.filter((c) => c.size > 1 || c.mine || ++singles <= rule.maxSingles);
+  const kept = clusters.filter((c) => c.size > 1 || c.labeled || ++singles <= rule.maxSingles);
   return { clusters: kept, hubs: hubs.size, singlesTotal: singles };
 }

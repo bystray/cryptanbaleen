@@ -1,7 +1,7 @@
 // Пузыри: кластеры по переводам, отсев хабов и слабых связей, роли и прибыль. Сеть не нужна.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { buildBubbles, flowsOf, roleOf, BUBBLE_RULE } from "../src/bubbles.mjs";
+import { buildBubbles, flowsOf, roleOf, BUBBLE_RULE, BUBBLE_KEEP_MAX } from "../src/bubbles.mjs";
 
 const SUPPLY = 1_000_000_000;
 const T = 1_796_320_000;
@@ -92,15 +92,25 @@ test("порог связи по умолчанию — 0,05 % эмиссии", 
   assert.equal(BUBBLE_RULE.minEdge, 0.0005);
 });
 
-test("свои кошельки: их кластер идёт в ответ без порога доли и обрезки одиночек, кошелёк помечен mine", () => {
+test("запрошенные кошельки (свои и помеченные): их кластер идёт в ответ без порога доли и обрезки одиночек, кошелёк помечен labeled", () => {
   const dust = pos("mine1", { bought: 1000, remaining: 1000 });                       // ниже порога доли
   const rows = [dust, pos("b", { bought: 3 * M, remaining: 3 * M }), pos("s1", { bought: 2 * M, remaining: 2 * M }), pos("s2", { bought: M, remaining: M })];
   const rule = { ...BUBBLE_RULE, maxSingles: 1 };
   const none = buildBubbles({ rows, links: new Map(), supply: SUPPLY, px: 2e-6, rule });
   assert.ok(!none.clusters.some((c) => c.id === "mine1"));
   const r = buildBubbles({ rows, links: new Map(), supply: SUPPLY, px: 2e-6, rule, keep: new Set(["mine1", "s2"]) });
-  const mine = r.clusters.filter((c) => c.mine);
-  assert.deepEqual(mine.map((c) => c.id).sort(), ["mine1", "s2"]);
-  assert.ok(mine.every((c) => c.wallets.some((w) => w.mine)));
-  assert.equal(r.clusters.filter((c) => !c.mine).length, 1, "обычных одиночек по-прежнему не больше maxSingles");
+  const asked = r.clusters.filter((c) => c.labeled);
+  assert.deepEqual(asked.map((c) => c.id).sort(), ["mine1", "s2"]);
+  assert.ok(asked.every((c) => c.labeled === 1 && c.wallets.some((w) => w.labeled)));
+  assert.equal(r.clusters.filter((c) => !c.labeled).length, 1, "обычных одиночек по-прежнему не больше maxSingles");
+});
+
+test("метка labeled есть и у кластера из нескольких кошельков: считается, сколько запрошенных внутри", () => {
+  const rows = [pos("a", { bought: 3 * M, remaining: 3 * M }), pos("b", { bought: 2 * M, remaining: 2 * M }), pos("c", { bought: M, remaining: M })];
+  const links = new Map([link("a", "b", M), link("b", "c", M)]);
+  const c = buildBubbles({ rows, links, supply: SUPPLY, px: 1e-6, keep: new Set(["a", "c", "zzz"]) }).clusters[0];
+  assert.equal(c.size, 3);
+  assert.equal(c.labeled, 2, "запрошенный адрес без позиции в счёт не идёт");
+  assert.deepEqual(c.wallets.filter((w) => w.labeled).map((w) => w.wallet).sort(), ["a", "c"]);
+  assert.equal(BUBBLE_KEEP_MAX, 100);
 });

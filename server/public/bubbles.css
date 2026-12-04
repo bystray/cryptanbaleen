@@ -32,3 +32,13 @@
 .legend .lg.me { border: 2.5px solid var(--accent); }
 .tag.me { color: var(--accent); border-color: var(--accent); }
 tr.mine td { background: color-mix(in srgb, var(--accent) 8%, transparent); }
+#map .wg.dim, #map .cl.dim { opacity: .18; }
+#map text.nm { font-size: 10.5px; font-weight: 500; }
+#map .bd { stroke: var(--bg); stroke-width: 1.2px; pointer-events: none; }
+.cats { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; margin: 0 0 10px; font-size: 13px; }
+.cats:empty { display: none; }
+.cats .chip { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border: 1px solid var(--line); border-radius: 999px; background: var(--card); color: var(--mute); font-size: 12px; cursor: pointer; font-family: inherit; }
+.cats .chip i { display: inline-block; width: 9px; height: 9px; border-radius: 2px; }
+.cats .chip[aria-pressed="true"] { border-color: var(--accent); color: var(--ink); background: color-mix(in srgb, var(--accent) 8%, var(--card)); }
+.tag.lbl { display: inline-flex; align-items: center; gap: 5px; }
+.tag.lbl i { display: inline-block; width: 8px; height: 8px; border-radius: 2px; }
