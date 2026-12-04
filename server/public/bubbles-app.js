@@ -290,7 +290,7 @@ async function load(key) {
   state.key = key; state.sel = null;
   try { localStorage.setItem("baleen-last-token", key); } catch { /* без запоминания */ }
   history.replaceState(null, "", ROUTE.url(key));
-  document.querySelectorAll(".tab").forEach((b) => b.setAttribute("aria-selected", b.dataset.k === key));
+  state.picker?.setCurrent(key);
   const nb = $("#navbay"), np = $("#navpos"), nu = $("#navbub");
   if (nb) nb.href = ROUTE.bay(key); if (np) np.href = ROUTE.positions(key); if (nu) nu.href = ROUTE.url(key);
   $("#map").innerHTML = ""; $("#cards").innerHTML = "";
@@ -301,15 +301,14 @@ async function load(key) {
 }
 
 async function init() {
-  try { state.mine = new Map((await (await import("/my-wallets.js")).loadMine()).wallets.map((w) => [w.wallet, w.label])); } catch { /* без своих кошельков */ }
+  let mw = null;
+  try { mw = await import("/my-wallets.js"); state.mine = new Map((await mw.loadMine()).wallets.map((w) => [w.wallet, w.label])); } catch { /* без своих кошельков */ }
   await loadLabelsState();
-  const list = await api("/api/tokens");
+  let list = await api("/api/tokens");
+  try { if (mw && state.mine?.size) list = await mw.orderTokens(list, [...state.mine.keys()]); } catch { /* без сводки своих позиций */ }
   state.list = list;
   $("#onlyMine").checked = new URLSearchParams(location.search).get("mine") === "1";
-  $("#tabs").innerHTML = list.map((t) => `<button class="tab" role="tab" data-k="${t.key}" ${t.built ? "" : 'disabled title="data not built yet"'}>${t.symbol}</button>`).join("");
-  $("#tabs").querySelectorAll(".tab").forEach((b, i) => b.prepend(window.tokenTabIcon(list[i])));
-  window.tokenTabNets($("#tabs"), list);
-  $("#tabs").onclick = (e) => { const b = e.target.closest(".tab"); if (b && !b.disabled) load(b.dataset.k); };
+  state.picker = (await import("/token-picker.js")).mountPicker($("#tabs"), { list, summary: mw?.lastSummary ?? null, onPick: load }); // свои позиции, поиск и все токены
   $("#onlyHold").onchange = () => { drawCardsNow(); draw(); table(); loadOther(); };
   $("#otherTokens").checked = (() => { try { return localStorage.getItem("baleen-bub-other") === "1"; } catch { return false; } })();
   $("#otherTokens").onchange = () => { try { localStorage.setItem("baleen-bub-other", $("#otherTokens").checked ? "1" : "0"); } catch { /* без запоминания */ } draw(); table(); detail(); loadOther(); };
