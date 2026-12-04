@@ -449,6 +449,39 @@ export async function walletTokensView(key, addr, store, { hidden = false, token
   return { tokens: list, trader };
 }
 
+/** Сколько адресов за раз принимает запрос «кошельки в других токенах». */
+export const OTHER_TOKENS_MAX = 200;
+
+/**
+ * Для вкладки «Пузыри»: список кошельков → их позиции в других токенах той же сети и общий итог (круг, как у фигур Залива).
+ * Один запрос на пачку адресов; скрытые токены видит только администратор (hidden). Свой токен в список не входит.
+ */
+export async function walletsOtherTokensView(key, addrs, store, { hidden = false, tokens = loadConfig().tokens } = {}) {
+  const own = tokens[key];
+  if (!own) return null;
+  const solana = (t) => t.chain === "solana";
+  const wallets = [...new Set(addrs.slice(0, OTHER_TOKENS_MAX).map(normAddr))].filter((w) => w && !serviceKind(w, own.launchHook));
+  const totals = new Map(wallets.map((w) => [w, []])), out = {};
+  const ownRows = wallets.length ? await store.positionsOf(own.address, wallets) : new Map();
+  const ownPx = (await store.getMeta(own.address, "last"))?.px;
+  for (const [w, r] of ownRows) totals.get(w)?.push(totalOf(r, ownPx));
+  for (const [k, t] of Object.entries(tokens)) {
+    if (k === key || solana(t) !== solana(own) || !(t.public || hidden) || !wallets.length) continue;
+    const found = await store.positionsOf(t.address, wallets);
+    if (!found.size) continue;
+    const px = (await store.getMeta(t.address, "last"))?.px;
+    for (const [w, r] of found) {
+      const held = r.remaining > 0.001, total = totalOf(r, px);
+      totals.get(w).push(total);
+      (out[w] ??= []).push({ key: k, symbol: t.symbol, name: t.name, chain: t.chain ?? "robinhood", held, value: held && px > 0 ? r.remaining * px : null, total });
+    }
+  }
+  for (const list of Object.values(out)) list.sort((a, b) => b.held - a.held || (b.value ?? 0) - (a.value ?? 0) || a.symbol.localeCompare(b.symbol));
+  const traders = {};
+  for (const [w, list] of totals) { const x = traderOf(list); if (x) traders[w] = x; }
+  return { wallets: out, traders };
+}
+
 /**
  * Круги для фигур Залива: адрес → сводный результат в токенах базы. Считаются кошельки, которые могли попасть на схему
  * (остаток или пик от 0,1 % эмиссии); скрытые токены входят только для администратора (hidden).

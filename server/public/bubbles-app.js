@@ -1,6 +1,32 @@
 /* Вкладка Bubbles: кластеры связанных кошельков токена. Размер пузыря — доля эмиссии на пике, цвет — результат (реализованный плюс открытый). */
 const ROUTE = window.BUB_ROUTE;
 const $ = (s) => document.querySelector(s);
+/* «Другие токены»: позиции этих же кошельков в других токенах той же сети; грузятся по галочке, пачками, и копятся в кэше */
+const other = { wallets: new Map(), traders: new Map(), asked: new Set(), key: null, busy: false };
+const otherOn = () => $("#otherTokens")?.checked && !$("#otherBox").hidden;
+const sameNet = (a, b) => (a?.chain ?? "robinhood") === "solana" === ((b?.chain ?? "robinhood") === "solana");
+async function loadOther() {
+  if (!otherOn() || other.busy || !state.data) return;
+  if (other.key !== state.key) { other.key = state.key; other.wallets.clear(); other.traders.clear(); other.asked.clear(); }
+  const need = visible().flatMap((c) => c.wallets).sort((a, b) => b.peakPct - a.peakPct).map((w) => w.wallet).filter((w) => !other.asked.has(w)).slice(0, 200);
+  if (!need.length) return;
+  other.busy = true;
+  try {
+    const r = await api("/api/wallets-tokens?key=" + state.key + "&addrs=" + encodeURIComponent(need.join(",")));
+    need.forEach((w) => other.asked.add(w));
+    for (const [w, list] of Object.entries(r.wallets)) other.wallets.set(w, list);
+    for (const [w, t] of Object.entries(r.traders)) other.traders.set(w, t);
+  } catch { /* без данных: галочка просто ничего не добавит */ }
+  other.busy = false;
+  draw(); table(); detail();
+}
+const tokTotal = (v) => (v >= 0 ? "+" : "−") + usd(Math.abs(v));
+const otherChips = (w) => {
+  const list = other.wallets.get(w.wallet);
+  if (!list?.length) return '<span class="mute">—</span>';
+  return list.map((t) => `<a class="tk ${t.total > 0.005 ? "up" : t.total < -0.005 ? "down" : ""}${t.held ? "" : " out"}" href="${ROUTE.bay(t.key)}?w=${esc(w.wallet)}" target="_blank" rel="noopener" title="${esc(t.name)} · ${t.held ? "holds" : "exited"} · result ${esc(usd(t.total))}">${esc(t.symbol)} ${esc(tokTotal(t.total))}${t.held ? "" : " · out"}</a>`).join(" ");
+};
+
 const nf = (d = 0) => new Intl.NumberFormat("en-US", { maximumFractionDigits: d, minimumFractionDigits: d });
 const usd = (v) => v == null ? "—" : (v < 0 ? "−" : "") + "$" + (Math.abs(v) >= 1000 ? nf(0).format(Math.abs(v)) : nf(2).format(Math.abs(v)));
 const pc = (v, d = 2) => (v == null ? "—" : nf(d).format(v) + "%");
@@ -159,7 +185,10 @@ function draw() {
       const hold = holding(w), ratio = w.peakPct > 0 ? Math.min(1, w.sharePct / w.peakPct) : 0, ri = hold ? Math.max(2.5, m.r * Math.sqrt(ratio)) : 0;
       const now = hold ? `<circle class="in ${w.role}" cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="${Math.min(ri, m.r).toFixed(1)}" fill="${f}" stroke="${s}" stroke-width="1.2"/>` : "";
       const held$ = hold ? `holds ${pc(w.sharePct)} now (${nf(0).format(ratio * 100)}% of peak)` : "exited";
-      return `<g class="wg${inCat(w) ? "" : " dim"}" data-w="${esc(w.wallet)}"><circle class="w ${w.role}${hold ? "" : " gone"}${me ? " mine" : ""}" cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="${m.r.toFixed(1)}" fill="color-mix(in srgb, ${s} 12%, transparent)"><title>${esc(who ? who + " · " : "")}${esc(w.wallet)} · ${w.role} · peak ${pc(w.peakPct)} · ${held$} · ${usd(w.pnl)}${w.approx ? " ≈" : ""}</title></circle>${now}${badge}${name}</g>`;
+      const ol = otherOn() ? other.wallets.get(w.wallet) : null, tr = ol ? other.traders.get(w.wallet) : null;
+      const oc = !tr ? "var(--mute)" : tr.plus > tr.minus ? "var(--up)" : "var(--down)";
+      const otherMark = ol?.length ? `<circle class="ot" cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="${(m.r + 3).toFixed(1)}" stroke="${oc}"/><rect class="otb" x="${(cx - m.r - 4).toFixed(1)}" y="${(cy - m.r - 7).toFixed(1)}" width="${ol.length > 9 ? 22 : 18}" height="11" rx="5.5"/><text class="otn" x="${(cx - m.r - 4 + (ol.length > 9 ? 11 : 9)).toFixed(1)}" y="${(cy - m.r - 1.5).toFixed(1)}">+${ol.length}</text>` : "";
+      return `<g class="wg${inCat(w) ? "" : " dim"}" data-w="${esc(w.wallet)}"><circle class="w ${w.role}${hold ? "" : " gone"}${me ? " mine" : ""}" cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="${m.r.toFixed(1)}" fill="color-mix(in srgb, ${s} 12%, transparent)"><title>${esc(who ? who + " · " : "")}${esc(w.wallet)} · ${w.role} · peak ${pc(w.peakPct)} · ${held$} · ${usd(w.pnl)}${w.approx ? " ≈" : ""}</title></circle>${now}${otherMark}${badge}${name}</g>`;
     }).join("");
     const dots = dotsOf(i.ws, false);
     const sum = i.single ? "" : catSummary(c), hs = held(c) || c.sharePct > DUST_PCT ? `holds ${pc(c.sharePct)} of ${pc(c.peakPct)}` : "exited";
@@ -194,12 +223,12 @@ function detail() {
   const key = state.key, about = c.approx ? ' <span class="tag w" title="approximate">≈</span>' : "";
   const kv = [["Peak share", pc(c.peakPct)], ["Share now", pc(c.sharePct)], ["Invested", usd(c.invested)], ["Realized", `<span class="${cls(c.realized)}">${usd(c.realized)}</span>`],
     ["Open", `<span class="${cls(c.open)}">${usd(c.open)}</span>`], ["Result", `<span class="${cls(c.pnl)}">${usd(c.pnl)}</span>${about}`], ["Return", `<span class="${cls(c.ret)}">${ret(c.ret)}</span>`]];
-  const wl = c.wallets.map((w) => `<tr class="${isMine(w.wallet) ? "mine" : ""}"><td class="addr mono"><a href="${ROUTE.positions(key)}?w=${esc(w.wallet)}" title="${esc(w.wallet)}">${short(w.wallet)}</a>${copyBtn(w.wallet)}${youTag(w.wallet)}${labelTag(w.wallet)}</td><td><span class="role ${w.role}">${w.role}</span></td><td>${pc(w.peakPct)}</td><td>${pc(w.sharePct)}</td><td>${pc(w.bought / state.data.supply * 100)}</td><td>${pc(w.sold / state.data.supply * 100)}</td><td>${pc(w.recv / state.data.supply * 100)}</td><td>${pc(w.sent / state.data.supply * 100)}</td><td class="${cls(w.pnl)}">${usd(w.pnl)}${w.approx ? " ≈" : ""}</td></tr>`).join("");
+  const wl = c.wallets.map((w) => `<tr class="${isMine(w.wallet) ? "mine" : ""}"><td class="addr mono"><a href="${ROUTE.positions(key)}?w=${esc(w.wallet)}" title="${esc(w.wallet)}">${short(w.wallet)}</a>${copyBtn(w.wallet)}${youTag(w.wallet)}${labelTag(w.wallet)}</td><td><span class="role ${w.role}">${w.role}</span></td><td>${pc(w.peakPct)}</td><td>${pc(w.sharePct)}</td><td>${pc(w.bought / state.data.supply * 100)}</td><td>${pc(w.sold / state.data.supply * 100)}</td><td>${pc(w.recv / state.data.supply * 100)}</td><td>${pc(w.sent / state.data.supply * 100)}</td><td class="${cls(w.pnl)}">${usd(w.pnl)}${w.approx ? " ≈" : ""}</td>${otherOn() ? `<td class="tks">${otherChips(w)}</td>` : ""}</tr>`).join("");
   const edges = c.edges.slice(0, 8).map(([s, d, t]) => `${short(s)} → ${short(d)} ${pc(t / state.data.supply * 100)}`).join(" · ");
   el.innerHTML = `<button class="x" aria-label="Close" id="closeDetail">×</button><h2>Cluster ${short(c.id)} <span class="mute">${c.size} wallet${c.size > 1 ? "s" : ""}</span></h2>
     <p class="sub">${esc(pattern(c))}</p>
     <div class="kv">${kv.map(([k, v]) => `<div><div class="k">${k}</div><div class="v">${v}</div></div>`).join("")}</div>
-    <div class="tbl"><table><thead><tr><th>Wallet</th><th>Role</th><th>Peak</th><th>Now</th><th>Bought</th><th>Sold</th><th>Received</th><th>Sent</th><th>Result</th></tr></thead><tbody>${wl}</tbody></table></div>
+    <div class="tbl"><table><thead><tr><th>Wallet</th><th>Role</th><th>Peak</th><th>Now</th><th>Bought</th><th>Sold</th><th>Received</th><th>Sent</th><th>Result</th>${otherOn() ? "<th>Other tokens</th>" : ""}</tr></thead><tbody>${wl}</tbody></table></div>
     ${edges ? `<div class="edges">Transfers between wallets (share of supply): ${esc(edges)}</div>` : ""}`;
   el.hidden = false;
 }
@@ -251,8 +280,10 @@ function render() {
   $("#labBox").hidden = !lbW.length;
   renderCats(cats);
   const labCard = lbW.length ? [["Labeled", nf(0).format(lbW.length), esc(state.L.categorySummary(cats, 4))]] : [];
+  const info2 = state.list.find((t) => t.key === state.key);
+  $("#otherBox").hidden = !state.list.some((t) => t.key !== state.key && t.built && sameNet(t, info2));
   lastCards = [mineCard, labCard]; drawCards(mineCard, labCard);
-  draw(); table(); detail();
+  draw(); table(); detail(); loadOther();
 }
 
 async function load(key) {
@@ -279,9 +310,11 @@ async function init() {
   $("#tabs").querySelectorAll(".tab").forEach((b, i) => b.prepend(window.tokenTabIcon(list[i])));
   window.tokenTabNets($("#tabs"), list);
   $("#tabs").onclick = (e) => { const b = e.target.closest(".tab"); if (b && !b.disabled) load(b.dataset.k); };
-  $("#onlyHold").onchange = () => { drawCardsNow(); draw(); table(); };
-  $("#onlyProfit").onchange = () => { draw(); table(); };
-  $("#showSingles").onchange = () => { draw(); table(); };
+  $("#onlyHold").onchange = () => { drawCardsNow(); draw(); table(); loadOther(); };
+  $("#otherTokens").checked = (() => { try { return localStorage.getItem("baleen-bub-other") === "1"; } catch { return false; } })();
+  $("#otherTokens").onchange = () => { try { localStorage.setItem("baleen-bub-other", $("#otherTokens").checked ? "1" : "0"); } catch { /* без запоминания */ } draw(); table(); detail(); loadOther(); };
+  $("#onlyProfit").onchange = () => { draw(); table(); loadOther(); };
+  $("#showSingles").onchange = () => { draw(); table(); loadOther(); };
   $("#onlyMine").onchange = () => { draw(); table(); };
   $("#onlyLabeled").onchange = () => { draw(); table(); };
   $("#cats").addEventListener("click", (e) => { const b = e.target.closest(".chip"); if (!b) return; state.cat = state.cat === b.dataset.k ? null : b.dataset.k; document.querySelectorAll("#cats .chip").forEach((x) => x.setAttribute("aria-pressed", x.dataset.k === state.cat)); draw(); });
