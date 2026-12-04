@@ -77,3 +77,30 @@ test("одиночек в ответ не больше maxSingles, самые п
   assert.deepEqual(r.clusters.filter((c) => c.size === 1).map((c) => c.id), ["s3", "s2"]);
   assert.equal(r.clusters.filter((c) => c.size === 2).length, 1);
 });
+
+test("пик кластера не считает транзит дважды: a купил и передал b, b продал", () => {
+  const rows = [
+    pos("a", { bought: 5 * M, remaining: 0, extra: [[T + 5, 4, 5 * M, null, "b"]] }),
+    pos("b", { remaining: 0, extra: [[T + 5, 3, 5 * M, null, "a"], [T + 50, 2, 5 * M, 2e-6, null]] }),
+  ];
+  const c = buildBubbles({ rows, links: new Map([link("a", "b", 5 * M)]), supply: SUPPLY, px: 2e-6 }).clusters[0];
+  assert.equal(c.size, 2);
+  assert.ok(Math.abs(c.peakPct - 5) < 1e-9, "пик 5 %, а не 10 %: " + c.peakPct);
+});
+
+test("порог связи по умолчанию — 0,05 % эмиссии", () => {
+  assert.equal(BUBBLE_RULE.minEdge, 0.0005);
+});
+
+test("свои кошельки: их кластер идёт в ответ без порога доли и обрезки одиночек, кошелёк помечен mine", () => {
+  const dust = pos("mine1", { bought: 1000, remaining: 1000 });                       // ниже порога доли
+  const rows = [dust, pos("b", { bought: 3 * M, remaining: 3 * M }), pos("s1", { bought: 2 * M, remaining: 2 * M }), pos("s2", { bought: M, remaining: M })];
+  const rule = { ...BUBBLE_RULE, maxSingles: 1 };
+  const none = buildBubbles({ rows, links: new Map(), supply: SUPPLY, px: 2e-6, rule });
+  assert.ok(!none.clusters.some((c) => c.id === "mine1"));
+  const r = buildBubbles({ rows, links: new Map(), supply: SUPPLY, px: 2e-6, rule, keep: new Set(["mine1", "s2"]) });
+  const mine = r.clusters.filter((c) => c.mine);
+  assert.deepEqual(mine.map((c) => c.id).sort(), ["mine1", "s2"]);
+  assert.ok(mine.every((c) => c.wallets.some((w) => w.mine)));
+  assert.equal(r.clusters.filter((c) => !c.mine).length, 1, "обычных одиночек по-прежнему не больше maxSingles");
+});

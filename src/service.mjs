@@ -319,7 +319,7 @@ export async function bayView(key, store, mineAddrs = []) {
 }
 
 /** Данные вкладки «Пузыри»: кластеры связанных кошельков токена с долей эмиссии и прибылью. */
-export async function bubblesView(key, store) {
+export async function bubblesView(key, store, mineAddrs = []) {
   const cfg = loadConfig();
   const t = cfg.tokens[key];
   if (!t) return null;
@@ -327,7 +327,8 @@ export async function bubblesView(key, store) {
   if (!cursor) return { key, symbol: t.symbol, built: false };
   const last = await store.getMeta(t.address, "last");
   const rows = (await store.loadPositions(t.address)), links = await store.loadLinks(t.address);
-  const { clusters, hubs, singlesTotal } = buildBubbles({ rows, links, supply: t.supply, px: last ? last.px : null,
+  const keep = new Set(mineAddrs.slice(0, 20).map(normAddr));
+  const { clusters, hubs, singlesTotal } = buildBubbles({ rows, links, supply: t.supply, px: last ? last.px : null, keep,
     skip: (w) => DEAD.has(w) || !!serviceKind(w, t.launchHook) });
   return { key, symbol: t.symbol, name: t.name, address: t.address, supply: t.supply, built: true, cursor, price: last ? last.px : null, priceAt: last ? last.at : null,
     updatedAt: await store.cursorAt(t.address), hubs, singlesTotal, clusters };
