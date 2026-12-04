@@ -108,6 +108,9 @@ const CSS = [
   ".bay-hint-pos b.mut{font-weight:400;color:var(--text-muted,#8a93a6)}",
   ".bay-hint::after{content:\"\";position:absolute;left:var(--ax,50%);width:8px;height:8px;margin-left:-4px;background:inherit;border:inherit;transform:rotate(45deg);bottom:-5px;border-top:0;border-left:0}",
   ".bay-hint.is-below::after{bottom:auto;top:-5px;border:inherit;border-bottom:0;border-right:0}",
+  ".bay-hint.is-side-r::after,.bay-hint.is-side-l::after{left:auto;margin-left:0;bottom:auto;top:var(--ay,50%);margin-top:-4px;border:inherit}",
+  ".bay-hint.is-side-r::after{left:-5px;border-top:0;border-right:0}",
+  ".bay-hint.is-side-l::after{right:-5px;border-bottom:0;border-left:0}",
   ".bay-coin{position:fixed;z-index:59;left:0;top:0;width:11px;height:11px;margin:-5.5px 0 0 -5.5px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#ffe9a3,#f5b301 60%,#b07a00);border:1px solid #8a5f00;pointer-events:none}",
   ".bay-gone{opacity:.45;filter:grayscale(.7)}",
   /* Направление по сделкам периода (параметр dir): перекос в продажи опускает нос (--pitch, поворот вокруг центра), перекос в покупки даёт фонтан над дыхалом.
@@ -299,12 +302,24 @@ const showHint = (fig, fx, text, auto = false) => {
   const r = fig.getBoundingClientRect();
   const hw = hintEl.offsetWidth;
   const hh = hintEl.offsetHeight;
-  const cx = r.left + r.width / 2;
-  const x = Math.max(8, Math.min(innerWidth - hw - 8, cx - hw / 2));
-  const below = r.top - hh - 10 < 8;
-  hintEl.classList.toggle("is-below", below);
-  hintEl.style.setProperty("--ax", Math.max(14, Math.min(hw - 14, cx - x)) + "px");
-  hintEl.style.transform = "translate(" + Math.round(x) + "px," + Math.round(below ? r.bottom + 10 : r.top - hh - 10) + "px)";
+  /* сбоку от фигуры, а не над ней: сверху пузырь закрывал овалы сделок соседней строки. Справа, если влезает, иначе слева; узкий экран — как раньше, сверху/снизу */
+  const cy = r.top + r.height / 2;
+  const roomR = innerWidth - r.right - 8 >= hw + 10;
+  const roomL = r.left - 8 >= hw + 10;
+  hintEl.classList.remove("is-below", "is-side-r", "is-side-l");
+  if (roomR || roomL) {
+    const y = Math.max(8, Math.min(innerHeight - hh - 8, cy - hh / 2));
+    hintEl.classList.add(roomR ? "is-side-r" : "is-side-l");
+    hintEl.style.setProperty("--ay", Math.max(12, Math.min(hh - 12, cy - y)) + "px");
+    hintEl.style.transform = "translate(" + Math.round(roomR ? r.right + 10 : r.left - hw - 10) + "px," + Math.round(y) + "px)";
+  } else {
+    const cx = r.left + r.width / 2;
+    const x = Math.max(8, Math.min(innerWidth - hw - 8, cx - hw / 2));
+    const below = r.top - hh - 10 < 8;
+    hintEl.classList.toggle("is-below", below);
+    hintEl.style.setProperty("--ax", Math.max(14, Math.min(hw - 14, cx - x)) + "px");
+    hintEl.style.transform = "translate(" + Math.round(x) + "px," + Math.round(below ? r.bottom + 10 : r.top - hh - 10) + "px)";
+  }
   hintEl.classList.add("is-on");
   /* кит качается под неподвижной мышью, и браузер заново шлёт pointerenter: удар и монеты не чаще раза в несколько секунд на кита */
   if (fx && performance.now() - (spitAt.get(fig) || -1e9) > 3500) {
