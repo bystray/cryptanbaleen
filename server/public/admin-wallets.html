@@ -54,6 +54,15 @@
   .tbl .num { text-align:right; white-space:nowrap; }
   .tbl .cp { text-align:center; padding-left:4px; padding-right:4px; }
   .tbl tbody.person:last-child tr:last-child td { border-bottom:0; }
+  /* границы между людьми сильнее, чем между кошельками одного человека; человек с несколькими кошельками — единая плашка с полосой слева */
+  .tbl tbody.person > tr:last-child > td { border-bottom:1px solid var(--border-strong); }
+  .tbl tbody.multi { background:color-mix(in srgb, var(--accent) 5%, transparent); }
+  .tbl tbody.multi > tr > td:first-child { box-shadow:inset 3px 0 0 var(--accent); }
+  .tbl tbody.multi > tr:not(:last-child) > td { border-bottom:1px dashed var(--border); }
+  .tbl tr.child td.nm { padding-left:26px; position:relative; }
+  .tbl tr.child td.nm::before { content:""; position:absolute; left:11px; top:0; height:50%; width:9px; border-left:1.5px solid var(--border-strong); border-bottom:1.5px solid var(--border-strong); border-radius:0 0 0 6px; }
+  .tbl tr.child .nm-line code { font-size:12px; color:var(--text-muted); }
+  .wcount { margin-left:8px; padding:1px 8px; border-radius:999px; font-size:11px; font-weight:500; color:var(--accent); background:color-mix(in srgb, var(--accent) 12%, transparent); white-space:nowrap; }
   .tbl a { color:var(--accent); text-decoration:none; font-size:13px; }
   .tbl a:hover { text-decoration:underline; }
   .sortb { all:unset; cursor:pointer; font:inherit; color:inherit; }
@@ -304,7 +313,7 @@ function winCell(l) {
 /** Строки одного кошелька: основная и, если раскрыта или правится, подробности. first — первая метка человека: у неё тип и профиль. */
 function walletRows(p, l, first) {
   const chains = chainsOf(l), shown = open.has(l.id) || editing === l.id;
-  const tr = el("tr", "wr");
+  const tr = el("tr", "wr" + (first ? "" : " child"));
   const c0 = el("td", "cp"), copy = el("button", "copy", "⧉");
   copy.type = "button"; copy.title = "Copy address " + short(l.wallet); copy.setAttribute("aria-label", "Copy address");
   copy.addEventListener("click", () => navigator.clipboard?.writeText(l.wallet).then(() => ($("#msg").textContent = "Address copied.")).catch(() => {}));
@@ -314,7 +323,7 @@ function walletRows(p, l, first) {
   const same = !first && l.name.trim().toLowerCase() === p.labels[0].name.trim().toLowerCase();
   /* имя человека показано один раз, у его первого кошелька; у остальных — адрес, а имя только если оно другое */
   line.append(dot, same ? el("code", null, short(l.wallet)) : el("strong", null, l.name));
-  if (first && p.labels.length > 1) line.append(el("span", "muted", " · " + p.labels.length + " wallets"));
+  if (first && p.labels.length > 1) line.append(el("span", "wcount", p.labels.length + " wallets"));
   nm.append(line);
   if (first) {
     const roles = [...new Set(p.labels.map((x) => x.category))];
@@ -381,7 +390,7 @@ function render() {
   const thead = el("thead"); thead.append(head());
   table.append(cols, thead);
   for (const p of list) {
-    const tb = el("tbody", "person");
+    const tb = el("tbody", "person" + (p.labels.length > 1 ? " multi" : ""));
     p.labels.forEach((l, i) => tb.append(...walletRows(p, l, i === 0)));
     table.append(tb);
   }
