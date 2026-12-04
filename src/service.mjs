@@ -12,6 +12,7 @@ import { PERIOD_HOURS, DUST, FISH_MIN, walletPeriod, addToTotals, markOf, emptyC
 import { ghostOf } from "./ghosts.mjs";
 import { relayedSales, RELAY_MIN } from "./relay.mjs";
 import { candleDeals, actsOf, serviceKind } from "./candle.mjs";
+import { buildBubbles } from "./bubbles.mjs";
 import { totalOf, traderOf } from "./traders.mjs";
 import { findGroups, groupMarks, groupsInCandle } from "./groups.mjs";
 import { passerOf } from "./passers.mjs";
@@ -315,6 +316,22 @@ export async function bayView(key, store, mineAddrs = []) {
   }
   return { key, symbol: t.symbol, name: t.name, address: t.address, supply: t.supply, built: true, cursor, price: last ? last.px : null, priceAt: last ? last.at : null,
     asOf, changes, holders, passers, fishMinPct: FISH_MIN * 100, chain: t.chain ?? "robinhood", updatedAt: await store.cursorAt(t.address), burnedPct: (burned / t.supply) * 100, hiddenN, hiddenPct, rows, ghosts, links };
+}
+
+/** Данные вкладки «Пузыри»: кластеры связанных кошельков токена с долей эмиссии и прибылью. */
+export async function bubblesView(key, store, mineAddrs = []) {
+  const cfg = loadConfig();
+  const t = cfg.tokens[key];
+  if (!t) return null;
+  const cursor = await store.cursor(t.address);
+  if (!cursor) return { key, symbol: t.symbol, built: false };
+  const last = await store.getMeta(t.address, "last");
+  const rows = (await store.loadPositions(t.address)), links = await store.loadLinks(t.address);
+  const keep = new Set(mineAddrs.slice(0, 20).map(normAddr));
+  const { clusters, hubs, singlesTotal } = buildBubbles({ rows, links, supply: t.supply, px: last ? last.px : null, keep,
+    skip: (w) => DEAD.has(w) || !!serviceKind(w, t.launchHook) });
+  return { key, symbol: t.symbol, name: t.name, address: t.address, supply: t.supply, built: true, cursor, price: last ? last.px : null, priceAt: last ? last.at : null,
+    updatedAt: await store.cursorAt(t.address), hubs, singlesTotal, clusters };
 }
 
 /** Связные кошельки: прямые контрагенты по переводам вне пула, с их текущей позицией. */
