@@ -88,6 +88,8 @@
   .bay-fig.lk-self { outline:2px solid var(--accent); outline-offset:3px; border-radius:6px; }
   .bay-fig.lk-cl { outline:2px dashed var(--accent); outline-offset:3px; border-radius:6px; }
   .lm-cl-tip { position:fixed; z-index:30; max-width:270px; padding:6px 10px; border-radius:8px; background:var(--card,#fff); border:1px solid var(--accent); color:var(--ink,#111); font-size:12px; pointer-events:none; box-shadow:0 2px 8px rgba(0,0,0,.12); }
+  .lm-bay-list.lk-dim .bay-fig:not(.hv-self):not(.hv-rel) { filter:grayscale(.5) opacity(.35) !important; transition:filter .12s; }
+  .lm-links .lk-amt { font:500 10px var(--mono, ui-monospace, monospace); paint-order:stroke; stroke:var(--bg-surface, #fff); stroke-width:3px; stroke-linejoin:round; }
   .bay-fig.lk-rel { outline:2px dashed #e6b400; outline-offset:3px; border-radius:6px; }
   .upd { margin:6px 0; font-size:12px; color:var(--text-secondary); }
   /* плашка «Кошельков с остатком»: было → стало за период, по нажатию разбивка по группам */
