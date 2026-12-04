@@ -286,7 +286,7 @@ function renderChart(panel, raw, hours) {
       const p = ylo + (yhi - ylo) * i / 4, y = yOf(p);
       ctx.strokeStyle = C.grid; ctx.lineWidth = 0.5;
       ctx.beginPath(); ctx.moveTo(PAD.l, y); ctx.lineTo(W - PAD.r, y); ctx.stroke();
-      ctx.fillStyle = C.text; ctx.fillText(fmtP(p), PAD.l - 4, y);
+      ctx.fillStyle = C.text; ctx.fillText(fmtV(p), PAD.l - 4, y);
     }
 
     // метки X
@@ -324,6 +324,8 @@ function renderChart(panel, raw, hours) {
   };
 
   const select = (bar) => { ST.chartBar = bar; reapplyChartFilter(); redraw(); updateInfo(); };
+  /* шкала и подсказка в тех же единицах, что колонка входа: капитализация или цена */
+  const fmtV = (p) => (ST.unit === "cap" && ST.data.supply > 0 ? fmtCap(p * ST.data.supply) : fmtP(p));
   const updateInfo = () => {
     barInfo.textContent = ""; deals.textContent = "";
     if (!candles.length) { info.textContent = ""; return; }
@@ -332,7 +334,7 @@ function renderChart(panel, raw, hours) {
     if (!c) return;
     const reset = el("button", "lm-chart-reset", "Reset ×");
     reset.type = "button"; reset.onclick = () => select(null);
-    barInfo.append(el("span", null, fmtCT(c.h, stepMs) + " → " + fmtCT(c.h + stepMs, stepMs) + "  O: " + fmtP(c.o) + " H: " + fmtP(c.hi) + " L: " + fmtP(c.lo) + " C: " + fmtP(c.c)), reset);
+    barInfo.append(el("span", null, fmtCT(c.h, stepMs) + " → " + fmtCT(c.h + stepMs, stepMs) + "  O: " + fmtV(c.o) + " H: " + fmtV(c.hi) + " L: " + fmtV(c.lo) + " C: " + fmtV(c.c)), reset);
     fillCandle(deals, ST.chartBar);
   };
   canvas.title = "Click a candle to show the wallets that traded at that time";
@@ -982,7 +984,7 @@ function render() {
     chartBtn.setAttribute("aria-pressed", String(ST.chartOpen));
     chartBtn.setAttribute("aria-label", "Price chart");
     chartBtn.title = "Show / hide the price chart";
-    chartBtn.innerHTML = '<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="3" y1="1" x2="3" y2="3"/><rect x="1.5" y="3" width="3" height="5"/><line x1="3" y1="8" x2="3" y2="11"/><line x1="8" y1="2" x2="8" y2="4"/><rect x="6.5" y="4" width="3" height="6"/><line x1="8" y1="10" x2="8" y2="13"/><line x1="13" y1="0.5" x2="13" y2="2.5"/><rect x="11.5" y="2.5" width="3" height="7"/><line x1="13" y1="9.5" x2="13" y2="12"/></svg>';
+    chartBtn.innerHTML = '<svg width="16" height="16" viewBox="0 0 16 16" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><g class="up"><line x1="3" y1="1" x2="3" y2="3"/><rect x="1.5" y="3" width="3" height="5"/><line x1="3" y1="8" x2="3" y2="11"/></g><g class="dn"><line x1="8" y1="2" x2="8" y2="4"/><rect x="6.5" y="4" width="3" height="6"/><line x1="8" y1="10" x2="8" y2="13"/></g><g class="up"><line x1="13" y1="0.5" x2="13" y2="2.5"/><rect x="11.5" y="2.5" width="3" height="7"/><line x1="13" y1="9.5" x2="13" y2="12"/></g></svg>';
     chartBtn.onclick = async () => {
       ST.chartOpen = !ST.chartOpen;
       if (!ST.chartOpen) { ST.chartBar = null; render(); return; }
