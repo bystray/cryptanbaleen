@@ -138,6 +138,10 @@
   .lm-bay-find button { min-height:40px; }
   .lm-bay-find-m { margin-top:6px; font-size:12px; overflow-wrap:anywhere; } .lm-bay-find-m:empty { display:none; } .lm-bay-find-m.ok { color:var(--buy); } .lm-bay-find-m.err { color:var(--sell); } .lm-bay-find-m.hint { color:var(--text-secondary); }
   .bay-find-ring { position:absolute; inset:-5px; border:2px solid var(--accent); border-radius:10px; pointer-events:none; z-index:6; box-shadow:0 0 0 3px color-mix(in srgb,var(--accent) 35%,transparent); animation:lm-find .7s ease-in-out 5; }
+  .lm-finding .bay-fig:not(.bay-found) { opacity:.28 !important; transition:opacity .2s; }
+  .bay-found { z-index:7; transition:scale .3s ease-out; }
+  @media (prefers-reduced-motion:reduce) { .bay-found { transition:none; } }
+  .bay-find-tag { position:absolute; left:50%; top:calc(100% + 8px); translate:-50% 0; z-index:8; padding:2px 8px; border-radius:8px; background:var(--accent); color:#fff; font:600 11px/1.3 system-ui,sans-serif; white-space:nowrap; pointer-events:none; }
   @keyframes lm-find { 0%,100% { opacity:1; } 50% { opacity:.2; } }
   @media (prefers-reduced-motion:reduce) { .bay-find-ring { animation:none; } }
   /* пилюли сделок при наведении: давность показывает плашка (сплошная с заливкой → пунктир → точки), текст всегда непрозрачный */

@@ -481,11 +481,44 @@ function revealFigure(hit) {
   const fig = $(sel);
   if (!fig) return null;
   fig.closest(".lm-bay-still")?.classList.remove("lm-bay-still"); // скрытую фильтром на время показа открываем
-  const ring = el("span", "bay-find-ring"); fig.appendChild(ring);
+  ST.findAddr = hit.a; applyFind();
   fig.scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "center" });
-  clearTimeout(ringTimer); ringTimer = setTimeout(() => ring.remove(), 3700);
   return fig;
 }
+/* Подсветка найденной фигуры держится, пока не начнут новый поиск, не кликнут мимо или не нажмут Esc: остальные бледнеют, у искомой рамка и плашка с адресом.
+   После перестройки страницы (опрос данных) подсветка накладывается заново. */
+function unfind() {
+  document.querySelectorAll(".bay-find-ring,.bay-find-tag").forEach((r) => r.remove());
+  document.querySelectorAll(".bay-found").forEach((f) => {   // возвращаем размер: прежний scale (у убыточных он «1 -1») плавно восстанавливается
+    f.style.scale = f.dataset.scale0 || "";
+    delete f.dataset.scale0;
+    setTimeout(() => { if (f.dataset.scale0 === undefined) f.classList.remove("bay-found"); }, 320);   // класс держит transition, пока фигура уменьшается
+  });
+}
+function clearFind() {
+  ST.findAddr = null;
+  unfind();
+  $("#main")?.classList.remove("lm-finding");
+}
+function applyFind() {
+  unfind();
+  const fig = ST.findAddr && $('.bay-fig[data-wallet="' + ST.findAddr + '"]');
+  if (!fig) return $("#main")?.classList.remove("lm-finding");
+  const flip = /-1/.test(getComputedStyle(fig).scale || "") ? -1 : 1;   // перевёрнутая (убыточная) фигура остаётся перевёрнутой
+  const k = Math.max(1, Math.min(2, 120 / (fig.offsetWidth || 60)));   // вдвое, но не шире ~120 px
+  fig.dataset.scale0 = fig.style.scale;
+  fig.classList.add("bay-found");
+  requestAnimationFrame(() => { fig.style.scale = k + " " + k * flip; });   // кадр спустя, чтобы рост шёл плавно
+  fig.appendChild(el("span", "bay-find-ring"));
+  const tag = el("span", "bay-find-tag", (ST.mine.get(ST.findAddr) || short(ST.findAddr)));
+  tag.style.scale = 1 / k + " " + flip / k;   // подпись не растёт и не переворачивается вместе с фигурой
+  fig.appendChild(tag);
+  $("#main")?.classList.add("lm-finding");
+}
+document.addEventListener("keydown", (e) => { if (e.key === "Escape" && ST.findAddr) clearFind(); });
+document.addEventListener("click", (e) => {
+  if (ST.findAddr && !e.target.closest?.(".bay-found,.lm-bay-find")) clearFind();
+});
 function findBox() {
   if (findNode) return findNode;
   const box = el("div", "lm-bay-find"), form = el("form"), inp = el("input"), btn = el("button", "chip", "Find"), msg = el("div", "lm-bay-find-m");
@@ -495,7 +528,7 @@ function findBox() {
   form.onsubmit = (e) => {
     e.preventDefault();
     const q = inp.value.trim().toLowerCase();
-    document.querySelectorAll(".bay-find-ring").forEach((r) => r.remove());
+    clearFind();
     if (!q) return say("hint", "Full or shortened address, as first and last characters: 0xec9c…32ab");
     /* короткий запрос без 0x — название метки: находится самая крупная фигура с такой меткой */
     const byLabel = q.length >= 10 || q.startsWith("0x") || !ST.labels?.signedIn ? null
@@ -1338,6 +1371,7 @@ function render() {
   const mineRows = enriched.filter((r) => isMine(r.wallet) && r.priced > 0), mineCost = mineRows.reduce((a, r) => a + r.cost, 0), minePriced = mineRows.reduce((a, r) => a + r.priced, 0);
   wallChip(main, { whales: ws, rate, mine: minePriced > 0 ? mineCost / minePriced : null, medianW, medianM, fmtE });
   scrollTo({ top: y0, behavior: "instant" });
+  if (ST.findAddr) applyFind();
   /* «Только мои»: стаи, где свои кошельки спрятаны за «ещё N», раскрываются */
   if (ST.onlyMine && openMineFlocks()) render();
 }
