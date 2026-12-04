@@ -17,6 +17,24 @@ const youTag = (w) => (isMine(w) ? `<span class="tag me">You${state.mine.get(w) 
 /* свои адреса той сети, к которой относится токен */
 function mineIn(key) { const sol = state.list.find((t) => t.key === key)?.chain === "solana"; return [...state.mine.keys()].filter((w) => w.startsWith("0x") !== sol); }
 
+/* Кнопка «копировать адрес»: рядом с коротким адресом, копируется полный. Один обработчик на документ (copyHandler) ловит клики по .cp. */
+const COPY_SVG = '<svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="5.5" y="5.5" width="8" height="8" rx="1.8"/><path d="M10.5 3.5v-.2A1.8 1.8 0 0 0 8.7 1.5H3.8a1.8 1.8 0 0 0-1.8 1.8v4.9a1.8 1.8 0 0 0 1.8 1.8h.2"/></svg>';
+const copyBtn = (addr) => `<button type="button" class="cp" data-addr="${esc(addr)}" title="${esc(addr)} — click to copy" aria-label="Copy address ${esc(addr)}">${COPY_SVG}</button>`;
+function copyText(text) {
+  if (navigator.clipboard) return navigator.clipboard.writeText(text);
+  return new Promise((ok, fail) => { /* без Clipboard API (старый браузер, не https): через временное поле */
+    const t = document.createElement("textarea"); t.value = text; t.style.cssText = "position:fixed;opacity:0"; document.body.append(t); t.select();
+    try { document.execCommand("copy") ? ok() : fail(); } catch (e) { fail(e); } finally { t.remove(); }
+  });
+}
+function copyHandler(e) {
+  const b = e.target.closest(".cp");
+  if (!b) return;
+  e.stopPropagation();
+  copyText(b.dataset.addr).then(() => { b.classList.add("done"); b.textContent = "✓"; clearTimeout(b._t); b._t = setTimeout(() => { b.classList.remove("done"); b.innerHTML = COPY_SVG; }, 1500); },
+    () => { window.prompt("Copy the address", b.dataset.addr); });
+}
+
 /* Метки кошельков (только просмотр): свои и открытые администратором, видны вошедшим. Страница работает и без них. */
 const labelOf = (wallet) => (state.labels?.signedIn ? state.L.shownLabel(state.labels, wallet, state.key) : null);
 /* категория метки для квадратика и фильтра; метка «Мой» отдельным знаком не нужна: свои кошельки и так с синей обводкой */
@@ -126,7 +144,7 @@ function draw() {
 function table() {
   const rows = visible().slice(0, 60);
   $("#tbl thead").innerHTML = "<tr><th>Cluster</th><th>Wallets</th><th>Peak share</th><th>Now</th><th>Invested</th><th>Result</th><th>Return</th></tr>";
-  $("#tbl tbody").innerHTML = rows.map((c) => `<tr class="${clusterMine(c) ? "mine" : ""}" data-id="${esc(c.id)}"><td class="mono">${short(c.id)}${clusterMine(c) ? ' <span class="tag me">You</span>' : ""}${c.wallets.filter((w) => labelOf(w.wallet)).slice(0, 2).map((w) => labelTag(w.wallet)).join("")}${c.approx ? ' <span class="tag w" title="approximate">≈</span>' : ""}</td><td>${c.size}</td><td>${pc(c.peakPct)}</td><td>${pc(c.sharePct)}</td><td>${usd(c.invested)}</td><td class="${cls(c.pnl)}">${usd(c.pnl)}</td><td class="${cls(c.ret)}">${ret(c.ret)}</td></tr>`).join("");
+  $("#tbl tbody").innerHTML = rows.map((c) => `<tr class="${clusterMine(c) ? "mine" : ""}" data-id="${esc(c.id)}"><td class="mono">${short(c.id)}${copyBtn(c.id)}${clusterMine(c) ? ' <span class="tag me">You</span>' : ""}${c.wallets.filter((w) => labelOf(w.wallet)).slice(0, 2).map((w) => labelTag(w.wallet)).join("")}${c.approx ? ' <span class="tag w" title="approximate">≈</span>' : ""}</td><td>${c.size}</td><td>${pc(c.peakPct)}</td><td>${pc(c.sharePct)}</td><td>${usd(c.invested)}</td><td class="${cls(c.pnl)}">${usd(c.pnl)}</td><td class="${cls(c.ret)}">${ret(c.ret)}</td></tr>`).join("");
 }
 
 function pattern(c) {
@@ -147,7 +165,7 @@ function detail() {
   const key = state.key, about = c.approx ? ' <span class="tag w" title="approximate">≈</span>' : "";
   const kv = [["Peak share", pc(c.peakPct)], ["Share now", pc(c.sharePct)], ["Invested", usd(c.invested)], ["Realized", `<span class="${cls(c.realized)}">${usd(c.realized)}</span>`],
     ["Open", `<span class="${cls(c.open)}">${usd(c.open)}</span>`], ["Result", `<span class="${cls(c.pnl)}">${usd(c.pnl)}</span>${about}`], ["Return", `<span class="${cls(c.ret)}">${ret(c.ret)}</span>`]];
-  const wl = c.wallets.map((w) => `<tr class="${isMine(w.wallet) ? "mine" : ""}"><td class="addr mono"><a href="${ROUTE.positions(key)}?w=${esc(w.wallet)}" title="${esc(w.wallet)}">${short(w.wallet)}</a>${youTag(w.wallet)}${labelTag(w.wallet)}</td><td><span class="role ${w.role}">${w.role}</span></td><td>${pc(w.peakPct)}</td><td>${pc(w.sharePct)}</td><td>${pc(w.bought / state.data.supply * 100)}</td><td>${pc(w.sold / state.data.supply * 100)}</td><td>${pc(w.recv / state.data.supply * 100)}</td><td>${pc(w.sent / state.data.supply * 100)}</td><td class="${cls(w.pnl)}">${usd(w.pnl)}${w.approx ? " ≈" : ""}</td></tr>`).join("");
+  const wl = c.wallets.map((w) => `<tr class="${isMine(w.wallet) ? "mine" : ""}"><td class="addr mono"><a href="${ROUTE.positions(key)}?w=${esc(w.wallet)}" title="${esc(w.wallet)}">${short(w.wallet)}</a>${copyBtn(w.wallet)}${youTag(w.wallet)}${labelTag(w.wallet)}</td><td><span class="role ${w.role}">${w.role}</span></td><td>${pc(w.peakPct)}</td><td>${pc(w.sharePct)}</td><td>${pc(w.bought / state.data.supply * 100)}</td><td>${pc(w.sold / state.data.supply * 100)}</td><td>${pc(w.recv / state.data.supply * 100)}</td><td>${pc(w.sent / state.data.supply * 100)}</td><td class="${cls(w.pnl)}">${usd(w.pnl)}${w.approx ? " ≈" : ""}</td></tr>`).join("");
   const edges = c.edges.slice(0, 8).map(([s, d, t]) => `${short(s)} → ${short(d)} ${pc(t / state.data.supply * 100)}`).join(" · ");
   el.innerHTML = `<button class="x" aria-label="Close" id="closeDetail">×</button><h2>Cluster ${short(c.id)} <span class="mute">${c.size} wallet${c.size > 1 ? "s" : ""}</span></h2>
     <p class="sub">${esc(pattern(c))}</p>
@@ -227,7 +245,8 @@ async function init() {
   $("#cats").addEventListener("click", (e) => { const b = e.target.closest(".chip"); if (!b) return; state.cat = state.cat === b.dataset.k ? null : b.dataset.k; document.querySelectorAll("#cats .chip").forEach((x) => x.setAttribute("aria-pressed", x.dataset.k === state.cat)); draw(); });
   window.addEventListener("labels:change", async () => { await loadLabelsState(); if (state.key) load(state.key); });
   $("#map").addEventListener("click", (e) => { const g = e.target.closest(".cl"); if (g) select(g.dataset.id); });
-  $("#tbl tbody").addEventListener("click", (e) => { const r = e.target.closest("tr"); if (r) select(r.dataset.id); });
+  document.addEventListener("click", copyHandler, true); /* до обработчиков строк: копирование не открывает кластер */
+  $("#tbl tbody").addEventListener("click", (e) => { if (e.target.closest(".cp")) return; const r = e.target.closest("tr"); if (r) select(r.dataset.id); });
   $("#detail").addEventListener("click", (e) => { if (e.target.id === "closeDetail") select(state.sel); });
   const first = list.find((t) => t.built);
   if (first) load(ROUTE.key() || first.key); else $("#bar").innerHTML = '<span class="err">No data built. Run: npm run build</span>';
