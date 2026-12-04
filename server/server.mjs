@@ -15,7 +15,6 @@ import { makeRate, rateAt } from "../src/price.mjs";
 import { loadGateConfig, gateSecret, serviceKey, makeGate } from "../src/gate.mjs";
 import { makeLoginLog, makeMemoryLoginLog } from "../src/login-stats.mjs";
 import { makeWalletBook, makeMemoryBook, handleMyWallets, mineView, mineSummary } from "../src/my-wallets.mjs";
-import { makeFavoriteBook, makeMemoryFavorites, handleMyFavorites } from "../src/my-favorites.mjs";
 import { makeLabelBook, makeMemoryLabelBook, handleLabels, handleLabelCounts, handleAdminWallets } from "../src/wallet-labels.mjs";
 
 const PORT = +(process.argv[2] || process.env.PORT || 8788);
@@ -54,7 +53,6 @@ async function access() {
 /* «Мои кошельки» вошедшего: в Postgres, без него — в памяти процесса */
 const pgSql = store.sql ?? store.pg?.sql;
 const walletBook = pgSql ? makeWalletBook(pgSql) : makeMemoryBook();
-const favoriteBook = pgSql ? makeFavoriteBook(pgSql) : makeMemoryFavorites();
 const labelBook = pgSql ? makeLabelBook(pgSql) : makeMemoryLabelBook();
 const adminCtx = { gate, isAdmin: gate.isAdmin, tokens, base: baseTokens, registryFile: REGISTRY_FILE, store, jobs, adder, access };
 jobs.recover({ exists: (key) => !!findToken(key), resumeDiscover: (j) => { try { adder.start(j.address, adminCtx, { source: "resume", resumedFrom: j.id, attempt: j.attempt + 1 }); } catch { /* уже в списке */ } } })
@@ -97,7 +95,6 @@ createServer(async (req, res) => {
     if (await handleAdminWallets(req, res, u, { session: gate.session, isAdmin: gate.isAdmin, book: labelBook, tokens, store }, json)) return;
     if (await handleAdmin(req, res, u, adminCtx, json)) return;
     if (await handleMyWallets(req, res, u, { session: gate.session, book: walletBook }, json)) return;
-    if (await handleMyFavorites(req, res, u, { session: gate.session, book: favoriteBook }, json)) return;
     if (await handleLabels(req, res, u, { session: gate.session, isAdmin: gate.isAdmin, book: labelBook, tokens }, json)) return;
     if (await handleLabelCounts(req, res, u, { session: gate.session, isAdmin: gate.isAdmin, book: labelBook, tokens, store }, json)) return;
     const deny = await gate.check(req, u.pathname, u.searchParams.get("key"));
