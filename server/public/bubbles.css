@@ -5,13 +5,17 @@
 .legend .lg { display: inline-block; width: 12px; height: 12px; border-radius: 50%; margin-right: -6px; vertical-align: -2px; }
 .legend .lg.up { background: color-mix(in srgb, var(--up) 70%, transparent); border: 1px solid var(--up); }
 .legend .lg.down { background: color-mix(in srgb, var(--down) 70%, transparent); border: 1px solid var(--down); }
+.legend .lg.gone { border: 1px dashed var(--mute); }
 .legend .lg.dash { border: 1.5px dashed var(--mute); }
 .legend .lg.ring { border: 1px dashed var(--line); width: 16px; height: 16px; vertical-align: -4px; margin-right: -8px; }
 #map .ring { fill: color-mix(in srgb, var(--bg) 40%, transparent); stroke: var(--line); stroke-dasharray: 5 4; cursor: pointer; }
 #map .cl.sel .ring { stroke: var(--accent); stroke-width: 2; stroke-dasharray: none; }
 #map .cl.dim { opacity: .35; }
 #map .w { cursor: pointer; }
-#map .w.relay { stroke-dasharray: 3 2.5; }
+#map .w { stroke: var(--mute); stroke-width: 1.2; }
+#map .w.gone { stroke-dasharray: 4 3; stroke-width: .9; }
+#map .in { pointer-events: none; }
+#map .in.relay { stroke-dasharray: 3 2.5; }
 #map text { font: 600 11px var(--font-mono); fill: var(--ink); paint-order: stroke; stroke: var(--bg); stroke-width: 3px; pointer-events: none; text-anchor: middle; }
 #detail h2 { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 14px; font-size: 15px; margin: 0 0 4px; }
 #detail .sub { color: var(--mute); font-size: 12px; margin: 0 0 12px; }
@@ -46,3 +50,4 @@ tr.mine td { background: color-mix(in srgb, var(--accent) 8%, transparent); }
 .cp:hover { color: var(--accent); background: color-mix(in srgb, var(--accent) 10%, transparent); }
 .cp:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .cp.done { color: var(--up); }
+#map text.hs { font-size: 9.5px; font-weight: 400; fill: var(--mute); }

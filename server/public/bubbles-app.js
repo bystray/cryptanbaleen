@@ -92,10 +92,16 @@ function fillOf(pnl) {
   return [`color-mix(in srgb, ${col} ${Math.round(k * 100)}%, transparent)`, col];
 }
 
+/* «в позиции» — как в заливе: остаток от 0,05 % эмиссии; свой кошелёк считается при любом заметном остатке */
+const HOLD_MIN = 0.05, DUST_PCT = 0.0001;
+const holding = (w) => w.sharePct > DUST_PCT;
+const inPos = (w) => w.sharePct >= HOLD_MIN || (isMine(w.wallet) && holding(w));
+const held = (c) => c.wallets.some(inPos);
+
 function visible() {
-  const profitOnly = $("#onlyProfit").checked, singles = $("#showSingles").checked, onlyMine = $("#onlyMine").checked, onlyLabeled = $("#onlyLabeled").checked;
+  const onlyHold = $("#onlyHold").checked, profitOnly = $("#onlyProfit").checked, singles = $("#showSingles").checked, onlyMine = $("#onlyMine").checked, onlyLabeled = $("#onlyLabeled").checked;
   /* кластеры со своими и помеченными кошельками видны всегда: фильтры прибыли и одиночек их не прячут (сервер включает их в ответ сам) */
-  return state.data.clusters.filter((c) => (onlyMine ? clusterMine(c) : onlyLabeled ? c.labeled > 0 : c.labeled > 0 || ((singles || c.size > 1) && (!profitOnly || c.pnl > 0))));
+  return state.data.clusters.filter((c) => (onlyMine ? clusterMine(c) : onlyLabeled ? c.labeled > 0 : c.labeled > 0 || ((singles || c.size > 1) && (!profitOnly || c.pnl > 0) && (!onlyHold || held(c)))));
 }
 
 function layout(clusters) {
@@ -109,13 +115,14 @@ function layout(clusters) {
     for (const m of ws) { m.x -= cx; m.y -= cy; }
     return { c, r: Math.max(...ws.map((m) => Math.hypot(m.x, m.y) + m.r)) + 5, ws };
   });
-  pack(items, 6);
+  pack(items, 18);
   return items;
 }
 
 function draw() {
   const items = layout(visible()), svg = $("#map");
-  $("#count").textContent = items.length + " shown";
+  const hidden = $("#onlyHold").checked ? state.data.clusters.filter((c) => !held(c) && (c.size > 1 || $("#showSingles").checked) && (!$("#onlyProfit").checked || c.pnl > 0) && !c.labeled).length : 0;
+  $("#count").textContent = items.length + " shown" + (hidden ? ` · ${hidden} exited hidden` : "");
   if (!items.length) { svg.setAttribute("viewBox", "0 0 640 120"); svg.innerHTML = '<text x="320" y="62" style="font-weight:400">No clusters match the filters</text>'; return; }
   let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
   for (const i of items) { x0 = Math.min(x0, i.x - i.r); y0 = Math.min(y0, i.y - i.r); x1 = Math.max(x1, i.x + i.r); y1 = Math.max(y1, i.y + i.r); }
@@ -133,9 +140,13 @@ function draw() {
       /* название — у крупных пузырей с меткой и у своих; у мелких оно в подсказке */
       const nm = me ? (lb?.name || state.mine.get(w.wallet) || "You") : lb && m.r >= 18 ? lb.name : "";
       const name = nm ? `<text class="${me ? "you" : "nm"}" x="${cx.toFixed(1)}" y="${(cy + m.r + 12).toFixed(1)}">${esc(nm.length > 14 ? nm.slice(0, 13) + "…" : nm)}</text>` : "";
-      return `<g class="wg${inCat(w) ? "" : " dim"}"><circle class="w ${w.role}${me ? " mine" : ""}" cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="${m.r.toFixed(1)}" fill="${f}" stroke="${s}"${me ? "" : ` stroke-width="${w.role === "exited" ? 0.8 : 1.4}"`}><title>${esc(who ? who + " · " : "")}${esc(w.wallet)} · ${w.role} · peak ${pc(w.peakPct)} · ${usd(w.pnl)}${w.approx ? " ≈" : ""}</title></circle>${badge}${name}</g>`;
+      const hold = holding(w), ratio = w.peakPct > 0 ? Math.min(1, w.sharePct / w.peakPct) : 0, ri = hold ? Math.max(2.5, m.r * Math.sqrt(ratio)) : 0;
+      const now = hold ? `<circle class="in ${w.role}" cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="${Math.min(ri, m.r).toFixed(1)}" fill="${f}" stroke="${s}" stroke-width="1.2"/>` : "";
+      const held$ = hold ? `holds ${pc(w.sharePct)} now (${nf(0).format(ratio * 100)}% of peak)` : "exited";
+      return `<g class="wg${inCat(w) ? "" : " dim"}"><circle class="w ${w.role}${hold ? "" : " gone"}${me ? " mine" : ""}" cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="${m.r.toFixed(1)}" fill="color-mix(in srgb, ${s} 12%, transparent)"><title>${esc(who ? who + " · " : "")}${esc(w.wallet)} · ${w.role} · peak ${pc(w.peakPct)} · ${held$} · ${usd(w.pnl)}${w.approx ? " ≈" : ""}</title></circle>${now}${badge}${name}</g>`;
     }).join("");
-    const sum = i.single ? "" : catSummary(c), label = !i.single && (i.r > 26 || sum) ? `<text x="${i.x.toFixed(1)}" y="${(i.y - i.r - 4).toFixed(1)}">${usd(c.pnl)}${sum ? " · " + esc(sum) : ""}</text>` : "";
+    const sum = i.single ? "" : catSummary(c), hs = held(c) || c.sharePct > DUST_PCT ? `holds ${pc(c.sharePct)} of ${pc(c.peakPct)}` : "exited";
+    const label = !i.single ? `<text x="${i.x.toFixed(1)}" y="${(i.y - i.r - 4).toFixed(1)}">${usd(c.pnl)}${sum ? " · " + esc(sum) : ""}</text><text class="hs" x="${i.x.toFixed(1)}" y="${(i.y + i.r + 11).toFixed(1)}">${hs}</text>` : "";
     const dim = state.cat && !c.wallets.some(inCat) ? " dim" : "";
     return `<g class="cl${state.sel === c.id ? " sel" : ""}${dim}" data-id="${esc(c.id)}"><title>${esc(tip)}</title>${ring}${dots}${label}</g>`;
   }).join("");
@@ -190,27 +201,39 @@ function renderCats(cats) {
   el.innerHTML = cats.map(([k, n]) => `<button class="chip" data-k="${k}" aria-pressed="${state.cat === k}"><i style="background:${state.L.categoryColor(k)}"></i>${esc(state.L.categoryName(k))} ${n}</button>`).join("");
 }
 
+/* Карточки считаются по тем же кластерам, что и схема: «в позиции» фильтрует и их */
+function drawCards(mineCard, labCard) {
+  const d = state.data, cl = d.clusters, onlyHold = $("#onlyHold").checked;
+  const multi = cl.filter((c) => c.size > 1 && (!onlyHold || held(c))), profit = multi.filter((c) => c.pnl > 0), best = multi[0];
+  const holders = multi.flatMap((c) => c.wallets.filter(inPos));
+  const cards = [
+    ["Clusters", nf(0).format(multi.length), `of 2+ wallets${onlyHold ? " in position" : ""} · hubs left out: ${nf(0).format(d.hubs)}`],
+    ["In profit", multi.length ? nf(0).format(profit.length) : "—", multi.length ? `${nf(0).format(profit.length / multi.length * 100)}% of clusters` : ""],
+    ["Held by clusters", pc(multi.reduce((s, c) => s + c.sharePct, 0)), `${nf(0).format(holders.length)} wallet${holders.length === 1 ? "" : "s"} in position now`],
+    ["Total result", `<span class="${cls(multi.reduce((s, c) => s + c.pnl, 0))}">${usd(multi.reduce((s, c) => s + c.pnl, 0))}</span>`, "realized plus open, these clusters"],
+    ["Best cluster", best ? `<span class="${cls(best.pnl)}">${usd(best.pnl)}</span>` : "—", best ? `${best.size} wallets · holds ${pc(best.sharePct)} of ${pc(best.peakPct)}` : ""],
+    ["Single wallets", nf(0).format(d.singlesTotal ?? 0), "without links; the top 100 by result can be shown"],
+    ...mineCard,
+    ...labCard,
+  ];
+  $("#cards").innerHTML = cards.map(([k, v, s]) => `<div class="card"><div class="k">${k}</div><div class="v">${v}</div><div class="s">${s || "&nbsp;"}</div></div>`).join("");
+}
+
+let lastCards = [[], []];
+const drawCardsNow = () => drawCards(...lastCards);
 function render() {
-  const d = state.data, cl = d.clusters, multi = cl.filter((c) => c.size > 1), profit = multi.filter((c) => c.pnl > 0);
+  const d = state.data, cl = d.clusters;
   const info = state.list.find((t) => t.key === state.key);
   $("#bar").innerHTML = `<span>Block ${nf(0).format(d.cursor)} · recomputed ${ago(d.updatedAt)}</span>`;
   if (info) { const h = document.createElement("h2"); h.textContent = d.name; $("#bar").prepend(window.tokenId(info, h)); document.title = "Bubbles " + d.symbol + " — " + window.tokenChainName(info.chain); }
-  const best = multi[0], mineW = cl.flatMap((c) => c.wallets.filter((w) => isMine(w.wallet))), mineTotal = mineIn(state.key).length;
+  const mineW = cl.flatMap((c) => c.wallets.filter((w) => isMine(w.wallet))), mineTotal = mineIn(state.key).length;
   $("#mineBox").hidden = !mineTotal;
   const mineCard = mineTotal ? [["Your wallets", `${nf(0).format(mineW.length)} of ${nf(0).format(mineTotal)}`, mineW.length ? `result <span class="${cls(mineW.reduce((s, w) => s + w.pnl, 0))}">${usd(mineW.reduce((s, w) => s + w.pnl, 0))}</span> · ${pc(mineW.reduce((s, w) => s + w.sharePct, 0))} of supply · ${nf(0).format(cl.filter((c) => clusterMine(c) && c.size > 1).length)} in clusters` : "none of them has a position in this token"]] : [];
   const lbW = cl.flatMap((c) => c.wallets.filter((w) => catOf(w.wallet))), cats = state.L && lbW.length ? state.L.categoryCounts(lbW.map((w) => ({ label: { category: catOf(w.wallet) } }))) : [];
   $("#labBox").hidden = !lbW.length;
   renderCats(cats);
   const labCard = lbW.length ? [["Labeled", nf(0).format(lbW.length), esc(state.L.categorySummary(cats, 4))]] : [];
-  $("#cards").innerHTML = [
-    ["Clusters", nf(0).format(multi.length), `of 2+ wallets · hubs left out: ${nf(0).format(d.hubs)}`],
-    ["In profit", multi.length ? nf(0).format(profit.length) : "—", multi.length ? `${nf(0).format(profit.length / multi.length * 100)}% of clusters` : ""],
-    ["Total result", `<span class="${cls(multi.reduce((s, c) => s + c.pnl, 0))}">${usd(multi.reduce((s, c) => s + c.pnl, 0))}</span>`, "realized plus open, all clusters"],
-    ["Best cluster", best ? `<span class="${cls(best.pnl)}">${usd(best.pnl)}</span>` : "—", best ? `${best.size} wallets · peak ${pc(best.peakPct)} of supply` : ""],
-    ["Single wallets", nf(0).format(d.singlesTotal ?? 0), "without links; the top 100 by result can be shown"],
-    ...mineCard,
-    ...labCard,
-  ].map(([k, v, s]) => `<div class="card"><div class="k">${k}</div><div class="v">${v}</div><div class="s">${s || "&nbsp;"}</div></div>`).join("");
+  lastCards = [mineCard, labCard]; drawCards(mineCard, labCard);
   draw(); table(); detail();
 }
 
@@ -238,6 +261,7 @@ async function init() {
   $("#tabs").querySelectorAll(".tab").forEach((b, i) => b.prepend(window.tokenTabIcon(list[i])));
   window.tokenTabNets($("#tabs"), list);
   $("#tabs").onclick = (e) => { const b = e.target.closest(".tab"); if (b && !b.disabled) load(b.dataset.k); };
+  $("#onlyHold").onchange = () => { drawCardsNow(); draw(); table(); };
   $("#onlyProfit").onchange = () => { draw(); table(); };
   $("#showSingles").onchange = () => { draw(); table(); };
   $("#onlyMine").onchange = () => { draw(); table(); };
