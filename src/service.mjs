@@ -20,6 +20,7 @@ import { findGroups, groupMarks, groupsInCandle } from "./groups.mjs";
 import { passerOf } from "./passers.mjs";
 import { readRegistry, mergeTokens, setPool } from "./registry.mjs";
 import { findLaunchPool, findLaunchHolders } from "./discover.mjs";
+import { quoteTokenUsd } from "./quote-series.mjs";
 
 /** Адреса EVM нечувствительны к регистру, адреса Solana чувствительны. */
 export const normAddr = (a) => (String(a).startsWith("0x") ? String(a).toLowerCase() : String(a));
@@ -75,8 +76,10 @@ export async function adoptLaunchPool(t, c, { head, from, log = () => {}, file =
 }
 
 /** Курс нативной монеты сети к доллару по часам (ETH для Robinhood, HYPE для Elysium); кэш — свой файл у каждой сети. */
-export function quoteUsd(chain) {
+export function quoteUsd(chain, t = null) {
   const net = CHAINS[chain];
+  /* пул токена торгуется не к нативной монете, а к другому токену (t.quote): курс берётся из его пула к стейблу */
+  if (t?.quote) return quoteTokenUsd({ network: net.gecko, geckoPool: t.quote.geckoPool, fromMs: Date.parse(net.rateFrom), cachePath: root(`data/q-${chain}-${t.quote.address.slice(2, 10)}-usd.json`) });
   return ethUsdCoinbase(Date.parse(net.rateFrom), Date.now(), root(chain === "robinhood" ? "data/eth-usd.json" : `data/${net.quote.toLowerCase()}-usd.json`), net.rateProduct);
 }
 /** Якоря времени блоков у каждой сети свои: номера блоков разных цепей не сравнимы. */
@@ -109,7 +112,7 @@ export async function refreshToken(key, { store, log = () => {}, upTo = null, pr
     progress.plan(ROBINHOOD_STEPS);
     progress.start("prepare");
     const head = upTo ?? parseInt(await c.call("eth_blockNumber", []), 16) - 20; // upTo — остановиться на блоке, для сверок
-    const series = await quoteUsd(chain);
+    const series = await quoteUsd(chain, t);
     const rate = linearRate(series);
     const clock = await blockClock(c, { from: Math.max(1, t.startBlock - 100_000), to: head, step: 50_000, cachePath: anchorsFile(chain) });
     const cursor = await store.cursor(t.address);

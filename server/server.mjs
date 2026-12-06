@@ -76,7 +76,7 @@ async function walkBack(key, wallet) {
   if (t.chain === "solana") throw new Error("walk back is not implemented for Solana");
   if (!t.poolId) throw new Error("walk back is not implemented for a token on the curve");
   const chain = t.chain ?? "robinhood", c = makeClient(chain);
-  const series = await quoteUsd(chain);
+  const series = await quoteUsd(chain, t);
   const head = parseInt(await c.call("eth_blockNumber", []), 16) - 20;
   const ctx = makeCtx(c, {
     chain, token: t.address, decimals: t.decimals, minBlock: t.startBlock - 1000, pool: { manager: t.manager, poolId: t.poolId },
