@@ -147,7 +147,26 @@ export async function findLaunchPool(c, { manager, launchHook, token, curve, sup
   return pool ? { poolId: pool.topics[1], block: block(pool) } : null;
 }
 
-export async function discoverEvm(address, { chain = "robinhood", manager, launchHook, client = makeClient(chain) }) {
+/** Пулы токена с хуком площадки, где котировка не нативная монета, а другой токен (currency0 не нулевой). */
+const quotePools = async (c, manager, token, hook, from, to) =>
+  hook ? (await logs(c, { address: manager, topics: [INITIALIZE, null, null, pad(token)] }, from, to)).filter((l) => l.topics[2] !== ZERO_TOPIC && isLaunchPool(l, hook)) : [];
+
+/** Пул токена-котировки к стейблу на GeckoTerminal: самый ликвидный, по нему считается курс котировки к доллару. */
+async function stablePool(network, quote, fetchFn, wait = 8000) {
+  let j = null;
+  for (let i = 0; i < 4; i++) {
+    const r = await fetchFn(`https://api.geckoterminal.com/api/v2/networks/${network}/tokens/${quote}/pools?page=1`, { headers: { accept: "application/json" } });
+    j = await r.json().catch(() => null);
+    if (r.ok && !j?.status?.error_code) break;
+    if (i === 3) fail("GeckoTerminal is not responding (HTTP " + r.status + "), try again in a minute");
+    await new Promise((done) => setTimeout(done, wait * (i + 1))); // бесплатный доступ ограничен числом запросов в минуту
+  }
+  const list = (j?.data ?? []).filter((p) => /(USDC|USDT|USDG)/i.test(p.attributes.name));
+  list.sort((a, b) => Number(b.attributes.reserve_in_usd) - Number(a.attributes.reserve_in_usd));
+  return list[0]?.attributes.address ?? null;
+}
+
+export async function discoverEvm(address, { chain = "robinhood", manager, launchHook, client = makeClient(chain), fetchFn = fetch }) {
   const c = client, token = address.toLowerCase(), notes = [], net = CHAINS[chain], Q = net.quote;
   if (!manager) fail("no PoolManager set for network " + net.name + " (config/tokens.json)");
   const call = (data) => c.call("eth_call", [{ to: token, data }, "latest"]);
@@ -162,14 +181,28 @@ export async function discoverEvm(address, { chain = "robinhood", manager, launc
   const head = parseInt(await c.call("eth_blockNumber", []), 16) - 20;
 
   const pools = await poolLogs(c, manager, token, 0, head);
+  /* пул запуска может торговаться не к нативной монете, а к токену (у Elysium — к обёрнутой акции): тогда пул к нативной — посторонний */
+  const foreign = net.curve === false && !pools.some((l) => isLaunchPool(l, launchHook)) ? await quotePools(c, manager, token, launchHook, 0, head) : [];
   /* токен выпускается раньше своего первого пула; без пулов — читается вся история */
-  const mints = await logs(c, { address: token, topics: [TRANSFER, ZERO_TOPIC] }, 0, pools.length ? Math.min(...pools.map(block)) : head);
+  const firsts = [...pools, ...foreign].map(block);
+  const mints = await logs(c, { address: token, topics: [TRANSFER, ZERO_TOPIC] }, 0, firsts.length ? Math.min(...firsts) : head);
   if (!mints.length) fail("token mint not found: the start of history cannot be determined");
   const startBlock = block(mints[0]);
   const born = await c.call("eth_getBlockByNumber", [hex(startBlock), false]);
-  if (parseInt(born.timestamp, 16) * 1000 < Date.parse(net.rateFrom)) fail("token was minted before " + net.rateFrom.split("-").reverse().join(".") + ": there is no rate for that time for " + Q);
+  if (!foreign.length && parseInt(born.timestamp, 16) * 1000 < Date.parse(net.rateFrom)) fail("token was minted before " + net.rateFrom.split("-").reverse().join(".") + ": there is no rate for that time for " + Q);
 
   const common = { chain, ...cleanNames(symbol, name, token), address: token, decimals, supply: Math.round(supply) };
+  if (foreign.length) {
+    const pool = foreign[0], quote = "0x" + pool.topics[2].slice(26).toLowerCase();
+    let qName, qDec;
+    try { qName = abiString(await c.call("eth_call", [{ to: quote, data: "0x95d89b41" }, "latest"])).replace(/[^A-Za-z0-9$._-]/g, "").slice(0, 16) || quote.slice(2, 8); qDec = Number(BigInt(await c.call("eth_call", [{ to: quote, data: "0x313ce567" }, "latest"]))); }
+    catch { fail("the token's pool is quoted in " + quote + ", which is not an ERC-20 token"); }
+    if (qDec !== 18) fail("the token's pool is quoted in " + qName + " with " + qDec + " decimals: only 18 is supported");
+    const geckoPool = await stablePool(net.gecko, quote, fetchFn);
+    if (!geckoPool) fail("the token's pool is quoted in " + qName + ", and no pool of " + qName + " against a stablecoin was found to get its rate in dollars");
+    return { token: { ...common, poolId: pool.topics[1], startBlock, quote: { name: qName, address: quote, geckoPool } },
+      notes: ["pool against " + qName + " (not " + Q + "): the price is counted through " + qName + " and its rate in dollars" + (pools.length ? "; pools against " + Q + " are not counted: " + pools.length : "")] };
+  }
   /* у площадки сети нет кривой запуска: только пулы v4 к нативной монете */
   const curves = net.curve !== false;
   /* кривая запуска получает весь первый выпуск и сообщает о сделках своими событиями */

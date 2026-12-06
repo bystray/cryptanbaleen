@@ -70,6 +70,12 @@ export function parseToken(input) {
       extra.curveRange = range;
     }
   }
+  /* пул торгуется не к нативной монете, а к токену: его имя, адрес и пул к стейблу, по которому считается курс */
+  if (input.quote) {
+    const q = input.quote, quote = { name: s(q.name), address: s(q.address).toLowerCase(), geckoPool: s(q.geckoPool).toLowerCase() };
+    need(NAME.test(quote.name) && EVM.test(quote.address) && (POOL.test(quote.geckoPool) || EVM.test(quote.geckoPool)), "quote: name, token address and pool against a stablecoin");
+    extra.quote = quote;
+  }
   /* у Robinhood поле сети не пишется: так записаны токены, добавленные до других сетей */
   return { key, token: { ...(chain === "robinhood" ? {} : { chain }), ...t, ...extra } };
 }
