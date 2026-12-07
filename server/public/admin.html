@@ -39,7 +39,7 @@
     <svg viewBox="0 0 32 32" fill="none" aria-hidden="true"><path d="M3 18c4-9 22-11 26-2-3 6-13 9-20 6" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/><path d="M9 20v4M13 21v4M17 21v4M21 20v4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
     Baleen
   </a>
-  <nav aria-label="Sections"><a href="/sea">Chart</a><a href="/sea#seas" data-nav="bay" id="navbay">Bay</a><a href="/sea#seas" data-nav="pos" id="navpos">Positions</a><a href="/sea#seas" data-nav="bub" id="navbub">Bubbles</a><a href="/me">My wallets</a></nav>
+  <nav aria-label="Sections"><a href="/sea">Chart</a><a href="/sea#seas" data-nav="bay" id="navbay">Bay</a><a href="/sea#seas" data-nav="pos" id="navpos">Positions</a><a href="/sea#seas" data-nav="bub" id="navbub">Bubbles</a><a href="/sea#seas" data-nav="dev" id="navdev">Dev</a><a href="/me">My wallets</a></nav>
 </header>
 <div class="adm-head"><h1>Admin</h1>
   <nav class="admin"><a href="/admin" aria-current="page">Tokens</a><a href="/admin/jobs">Jobs</a><a href="/admin/wallets">Wallets</a><a href="/admin/access">Access</a></nav>
@@ -113,6 +113,7 @@ function card(t) {
   if (t.built) { const a = el("a", null, "Open Bay"); a.href = "/bay/" + t.key; actions.appendChild(a); }
   if (t.added) actions.appendChild(button("Delete", "danger", () => { removing = t.key; paint(); }));
   box.appendChild(actions);
+  if (t.dev && t.built) box.appendChild(devRow(t, note));
   if (t.added && t.chain === "solana") {
     /* окно истории: у токена с бурным запуском полная история с бесплатных узлов грузится сутками */
     const row = el("div", "row"), input = el("input");
@@ -134,13 +135,31 @@ function card(t) {
   return box;
 }
 
+/* Анализ создателя запуска (вкладка Dev): запускается только отсюда, на странице токена виден готовый результат */
+function devRow(t, note) {
+  const d = t.dev, box = el("div", "devbox"), lj = d.lastJob, running = !!d.job?.running || lj?.status === "running";
+  const head = el("div", "row");
+  const state = d.saved ? "Dev analysis from " + stamp(Date.parse(d.saved.at)) + (d.saved.dev ? " · creator " + d.saved.dev.slice(0, 6) + "…" + d.saved.dev.slice(-4) : " · creator not found") + (d.saved.caution ? " · caution" : "")
+    : "Dev analysis not run yet";
+  head.appendChild(el("span", "muted", state));
+  const go = button(running ? "Analysing…" : d.saved ? "Re-run dev analysis" : "Run dev analysis", null, () => act("dev-audit", { key: t.key }, note));
+  go.disabled = running;
+  head.appendChild(go);
+  if (d.saved) { const a = el("a", null, "Open Dev tab"); a.href = "/bay/" + t.key + "/dev"; head.appendChild(a); }
+  box.appendChild(head);
+  if (lj && (lj.status === "running" || lj.status === "queued")) box.appendChild(stageView(lj, "Dev analysis"));
+  else if (lj?.status === "failed") box.appendChild(el("div", "err", "Last dev analysis failed: " + (lj.error || "")));
+  else if (lj?.status === "interrupted" && !running) box.appendChild(el("div", "warn", "Dev analysis interrupted by a service restart " + stamp(Date.parse(lj.finished_at)) + "."));
+  return box;
+}
+
 /** Текущий этап расчёта из журнала задач: что делается и сколько из скольких. */
-function stageView(j) {
+function stageView(j, what = "Calculation") {
   const box = el("div", "stage");
   const s = (j.steps ?? []).find((x) => x.status === "running") ?? null;
   const n = (v) => Math.round(v).toLocaleString("en-US");
   const steps = j.steps ?? [], done = steps.filter((x) => x.status === "done" || x.status === "skipped").length;
-  const head = el("div", null, "Calculation running since " + stamp(j.started_at) + (steps.length ? " · stage " + Math.min(steps.length, done + 1) + " of " + steps.length : "") + (s ? ": " + s.label : ""));
+  const head = el("div", null, what + " running since " + stamp(j.started_at) + (steps.length ? " · stage " + Math.min(steps.length, done + 1) + " of " + steps.length : "") + (s ? ": " + s.label : ""));
   box.appendChild(head);
   if (s?.total > 0) { const bar = el("div", "bar"), f = el("i"); f.style.width = Math.min(100, 100 * (s.done ?? 0) / s.total).toFixed(1) + "%"; bar.appendChild(f); box.appendChild(bar); }
   const bits = [];
@@ -168,7 +187,7 @@ function paint() {
   $("#pending").replaceChildren(...pending.map(pendingCard));
   $("#list").replaceChildren(...tokens.map(card));
   clearTimeout(timer);
-  if (tokens.some((t) => t.job?.running || t.lastJob?.status === "running") || pending.some((p) => !p.error)) timer = setTimeout(load, 3000);
+  if (tokens.some((t) => t.job?.running || t.lastJob?.status === "running" || t.dev?.job?.running || t.dev?.lastJob?.status === "running") || pending.some((p) => !p.error)) timer = setTimeout(load, 3000);
 }
 
 async function load() {

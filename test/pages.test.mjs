@@ -55,18 +55,24 @@ test("на всех страницах для посетителей стоит 
   }
 });
 
-const SITE = ["sea.html", "sea-bay.html", "sea-positions.html", "sea-bubbles.html", "sea-me.html", "admin.html", "admin-jobs.html", "admin-wallets.html", "admin-access.html"];
+const SITE = ["sea.html", "sea-bay.html", "sea-positions.html", "sea-bubbles.html", "sea-dev.html", "sea-me.html", "admin.html", "admin-jobs.html", "admin-wallets.html", "admin-access.html"];
+
+test("sea-dev.html: все подключаемые файлы существуют, маршрут /bay/<токен>/dev", () => {
+  const html = readFileSync(pub("sea-dev.html"), "utf8");
+  for (const r of localRefs(html)) assert.ok(existsSync(pub(r.slice(1))), r);
+  assert.ok(html.includes("window.DEV_ROUTE") && html.includes('"/dev"'));
+});
 
 test("тёмной темы нет: ни одна страница и ни один общий стиль не переключаются по теме системы", () => {
   for (const f of [...SITE, "bay.css", "positions.css", "me.css", "admin.css", "sea-theme.css"])
     assert.ok(!readFileSync(pub(f), "utf8").includes("prefers-color-scheme: dark"), f);
 });
 
-test("одно меню на всех страницах: Chart · Bay · Positions · Bubbles · My wallets, карта по адресу /sea", () => {
+test("одно меню на всех страницах: Chart · Bay · Positions · Bubbles · Dev · My wallets, карта по адресу /sea", () => {
   for (const f of SITE) {
     const html = readFileSync(pub(f), "utf8"), nav = html.match(/<nav[^>]*aria-label="Sections">(.*?)<\/nav>/);
     assert.ok(nav, f);
-    assert.deepEqual([...nav[1].matchAll(/>([^<]+)<\/a>/g)].map((m) => m[1]), ["Chart", "Bay", "Positions", "Bubbles", "My wallets"], f);
+    assert.deepEqual([...nav[1].matchAll(/>([^<]+)<\/a>/g)].map((m) => m[1]), ["Chart", "Bay", "Positions", "Bubbles", "Dev", "My wallets"], f);
     assert.ok(!html.includes('href="/sea.html"') && !html.includes('href="/bay.html'), f + ": старые адреса");
     assert.ok(html.includes('<footer class="site-foot">') || f === "sea.html", f + ": подвал");
     assert.ok(html.includes('src="/site-nav.js"'), f + ": ссылки Bay, Positions и Bubbles на последний токен");

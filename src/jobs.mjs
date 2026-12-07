@@ -9,6 +9,8 @@ export class CancelledError extends Error {
 
 const now = () => new Date().toISOString();
 const ACTIVE = new Set(["queued", "running"]);
+/* задачи не расчёта токена: поиск настроек и анализ создателя (dev) — в «последний расчёт токена» не входят */
+const SIDE_KINDS = new Set(["discover", "dev"]);
 const JOB_COLS = ["kind", "token_key", "address", "status", "source", "requested_by", "started_at", "finished_at", "heartbeat_at", "stage", "resumed_from", "attempt", "result", "error"];
 const STEP_COLS = ["status", "done", "total", "unit", "note", "started_at", "finished_at", "updated_at"];
 
@@ -37,9 +39,9 @@ export function makeMemoryJournal() {
     async update(id, patch) { const j = jobs.get(id); if (j) Object.assign(j, patch); },
     async get(id) { return view(jobs.get(+id)); },
     async list({ limit = 50 } = {}) { return [...jobs.values()].sort((a, b) => b.id - a.id).slice(0, limit).map(view); },
-    async lastByToken() {
+    async lastByToken({ kind = null } = {}) {
       const out = {};
-      for (const j of [...jobs.values()].sort((a, b) => a.id - b.id)) if (j.token_key && j.kind !== "discover") out[j.token_key] = view(j);
+      for (const j of [...jobs.values()].sort((a, b) => a.id - b.id)) if (j.token_key && (kind ? j.kind === kind : !SIDE_KINDS.has(j.kind))) out[j.token_key] = view(j);
       return out;
     },
     async cancelRequested(id) { return !!jobs.get(id)?.cancel_requested_at; },
@@ -105,9 +107,10 @@ export function makePgJournal(sql) {
       return withSteps(await sql`select ${JOB_SELECT} from baleen.jobs order by id desc limit ${limit}`);
     },
     /** Последняя задача расчёта каждого токена: карточка показывает, идёт ли расчёт, на каком этапе, чем кончился. */
-    async lastByToken() {
-      const rows = await sql`select distinct on (token_key) ${JOB_SELECT} from baleen.jobs
-        where token_key is not null and kind <> 'discover' order by token_key, id desc`;
+    async lastByToken({ kind = null } = {}) {
+      const rows = kind
+        ? await sql`select distinct on (token_key) ${JOB_SELECT} from baleen.jobs where token_key is not null and kind = ${kind} order by token_key, id desc`
+        : await sql`select distinct on (token_key) ${JOB_SELECT} from baleen.jobs where token_key is not null and kind <> all(${[...SIDE_KINDS]}::text[]) order by token_key, id desc`;
       return Object.fromEntries((await withSteps(rows)).map((j) => [j.token_key, j]));
     },
     async cancelRequested(id) {
@@ -247,13 +250,15 @@ export function makeJobs(run, { journal = makeMemoryJournal(), kindOf = () => "r
    * При старте сервиса: задачи прежнего процесса — прерванные; расчёты токенов, которые ещё есть в списке,
    * ставятся заново (не больше трёх попыток подряд, чтобы падающий расчёт не крутился вечно).
    */
-  async function recover({ exists = () => true, resumeDiscover = null } = {}) {
+  async function recover({ exists = () => true, resumeDiscover = null, resumeDev = null } = {}) {
     const stale = await journal.interruptActive();
     await journal.prune?.().catch(() => 0);
     const resumed = [];
     for (const j of stale) {
       if (j.attempt >= 3) continue;
       if (j.kind === "discover") { if (resumeDiscover && j.address) { resumeDiscover(j); resumed.push(j.id); } continue; }
+      /* анализ создателя — не расчёт токена: заново его ставит только свой исполнитель */
+      if (j.kind === "dev") { if (resumeDev && j.token_key && exists(j.token_key)) { resumeDev(j); resumed.push(j.id); } continue; }
       if (!j.token_key || !exists(j.token_key) || j.source === "timer") continue; // дочитку таймер поставит сам через 10 минут
       start(j.token_key, { source: "resume", resumedFrom: j.id, attempt: j.attempt + 1 }).catch(() => {});
       resumed.push(j.id);

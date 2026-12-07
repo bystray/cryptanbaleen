@@ -9,6 +9,7 @@ import { adminList, handleAdmin, makeJobs, makeAdder } from "../src/admin.mjs";
 import { makeMemoryJournal } from "../src/jobs.mjs";
 import { discover } from "../src/discover.mjs";
 import { makeIcons } from "../src/icons.mjs";
+import { runDevAudit, devView } from "../src/dev-audit-run.mjs";
 import { makeClient } from "../src/resolver.mjs";
 import { position, makeCtx } from "../src/position.mjs";
 import { makeRate, rateAt } from "../src/price.mjs";
@@ -34,6 +35,10 @@ const jobs = makeJobs((key, { progress }) => refreshToken(key, { store, progress
   kindOf: async (key) => { const t = findToken(key); return t && (await store.cursor(t.address)) != null ? "refresh" : "build"; },
   addressOf: (key) => findToken(key)?.address ?? null,
 });
+/* анализ создателя запуска (вкладка Dev): отдельный исполнитель, запускает только администратор */
+const devJobs = makeJobs((key, { progress }) => runDevAudit(key, { store, progress, log: logJob }), {
+  journal, log: logJob, kindOf: async () => "dev", addressOf: (key) => findToken(key)?.address ?? null,
+});
 const adder = makeAdder((address, chain) => discover(address, { nets: loadConfig().nets, chain }), { journal, log: logJob });
 /* при чтении из Postgres настройки доступа берутся из базы (settings.gate и порог тарифа holder), иначе из config/gate.json */
 const gateRaw = (await store.gateConfig?.()) ?? root("config/gate.json");
@@ -56,14 +61,16 @@ const pgSql = store.sql ?? store.pg?.sql;
 const walletBook = pgSql ? makeWalletBook(pgSql) : makeMemoryBook();
 const favoriteBook = pgSql ? makeFavoriteBook(pgSql) : makeMemoryFavoriteBook();
 const labelBook = pgSql ? makeLabelBook(pgSql) : makeMemoryLabelBook();
-const adminCtx = { gate, isAdmin: gate.isAdmin, tokens, base: baseTokens, registryFile: REGISTRY_FILE, store, jobs, adder, access };
-jobs.recover({ exists: (key) => !!findToken(key), resumeDiscover: (j) => { try { adder.start(j.address, adminCtx, { source: "resume", resumedFrom: j.id, attempt: j.attempt + 1 }); } catch { /* уже в списке */ } } })
+const adminCtx = { gate, isAdmin: gate.isAdmin, tokens, base: baseTokens, registryFile: REGISTRY_FILE, store, jobs, devJobs, adder, access };
+jobs.recover({ exists: (key) => !!findToken(key),
+  resumeDev: (j) => devJobs.start(j.token_key, { source: "resume", resumedFrom: j.id, attempt: j.attempt + 1 }).catch(() => {}),
+  resumeDiscover: (j) => { try { adder.start(j.address, adminCtx, { source: "resume", resumedFrom: j.id, attempt: j.attempt + 1 }); } catch { /* уже в списке */ } } })
   .then((r) => r.interrupted && console.log(JSON.stringify({ recovered: r })))
   .catch((e) => console.error(JSON.stringify({ recover_error: String(e.message || e) })));
 /* страницы администратора: короткие адреса вместо имён файлов */
 const ADMIN_PAGES = { "/admin": "admin.html", "/admin/": "admin.html", "/admin/jobs": "admin-jobs.html", "/admin/access": "admin-access.html", "/admin/wallets": "admin-wallets.html", "/me": "me.html" };
 /* адреса, отдающие или меняющие данные одного токена из ?key= */
-const TOKEN_API = new Set(["/api/icon", "/api/token", "/api/bay", "/api/bay-traders", "/api/candles", "/api/candle", "/api/candle-wallets", "/api/trades", "/api/wallet-tokens", "/api/wallet", "/api/mine", "/api/refresh", "/api/walkback", "/api/bubbles", "/api/bay-clusters", "/api/wallets-tokens"]);
+const TOKEN_API = new Set(["/api/icon", "/api/token", "/api/bay", "/api/bay-traders", "/api/candles", "/api/candle", "/api/candle-wallets", "/api/trades", "/api/wallet-tokens", "/api/wallet", "/api/mine", "/api/refresh", "/api/walkback", "/api/bubbles", "/api/bay-clusters", "/api/wallets-tokens", "/api/dev"]);
 
 const json = (res, code, body) => {
   res.writeHead(code, { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" });
@@ -142,6 +149,11 @@ createServer(async (req, res) => {
       const v = await bubblesView(u.searchParams.get("key"), store, (u.searchParams.get("addrs") || "").split(",").filter(Boolean));
       return v ? json(res, 200, v) : json(res, 404, { error: "no token" });
     }
+    /* вкладка Dev: готовый результат анализа создателя; сам анализ запускает администратор */
+    if (u.pathname === "/api/dev") {
+      const v = await devView(u.searchParams.get("key"), store);
+      return v ? json(res, 200, v) : json(res, 404, { error: "no token" });
+    }
     if (u.pathname === "/api/candles") {
       const v = await candlesView(u.searchParams.get("key"), store);
       return v ? json(res, 200, v) : json(res, 404, { error: "no token" });
@@ -202,8 +214,8 @@ createServer(async (req, res) => {
     }
     if (process.env.BALEEN_REDIRECT_OLD === "1") { const to = oldRedirect(u.pathname, u.search); if (to) { res.writeHead(301, { location: to }); return res.end(); } }
     /* новые страницы: /sea — карта, /bay/<токен> — Залив, /bay/<токен>/positions — позиции, /bay/<токен>/bubbles — пузыри, /me — мои кошельки, всё в новом дизайне (старая «Мои кошельки» осталась на /me.html) */
-    const posRoute = /^\/bay\/[\w-]+\/positions\/?$/.test(u.pathname), bayRoute = /^\/bay\/[\w-]+\/?$/.test(u.pathname), bubRoute = /^\/bay\/[\w-]+\/bubbles\/?$/.test(u.pathname);
-    const file = u.pathname === "/" ? "index.html" : posRoute ? "sea-positions.html" : bubRoute ? "sea-bubbles.html" : bayRoute ? "sea-bay.html" : u.pathname === "/sea" ? "sea.html" : (u.pathname === "/me" ? "sea-me.html" : ADMIN_PAGES[u.pathname]) ?? u.pathname.slice(1);
+    const posRoute = /^\/bay\/[\w-]+\/positions\/?$/.test(u.pathname), bayRoute = /^\/bay\/[\w-]+\/?$/.test(u.pathname), bubRoute = /^\/bay\/[\w-]+\/bubbles\/?$/.test(u.pathname), devRoute = /^\/bay\/[\w-]+\/dev\/?$/.test(u.pathname);
+    const file = u.pathname === "/" ? "index.html" : posRoute ? "sea-positions.html" : bubRoute ? "sea-bubbles.html" : devRoute ? "sea-dev.html" : bayRoute ? "sea-bay.html" : u.pathname === "/sea" ? "sea.html" : (u.pathname === "/me" ? "sea-me.html" : ADMIN_PAGES[u.pathname]) ?? u.pathname.slice(1);
     if (!/^[\w.\-\/]+$/.test(file) || file.includes("..") || !existsSync(pub(file))) { res.writeHead(404); return res.end("not found"); }
     const MIME = { html: "text/html; charset=utf-8", js: "text/javascript; charset=utf-8", mjs: "text/javascript; charset=utf-8", css: "text/css; charset=utf-8", webp: "image/webp", md: "text/plain; charset=utf-8", txt: "text/plain; charset=utf-8", png: "image/png", svg: "image/svg+xml" };
     res.writeHead(200, { "content-type": MIME[file.split(".").pop()] || "application/octet-stream", "cache-control": "no-cache" });

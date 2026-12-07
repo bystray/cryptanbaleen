@@ -349,6 +349,7 @@ async function load(key) {
   state.picker?.setCurrent(key);
   const nb = $("#navbay"), np = $("#navpos"), nu = $("#navbub");
   if (nb) nb.href = ROUTE.bay(key); if (np) np.href = ROUTE.positions(key); if (nu) nu.href = ROUTE.url(key);
+  const nd = $("#navdev"); if (nd) nd.href = "/bay/" + key + "/dev";
   $("#map").innerHTML = ""; $("#cards").innerHTML = "";
   const addrs = addrsFor(key);
   try { state.data = await api("/api/bubbles?key=" + key + (addrs.length ? "&addrs=" + encodeURIComponent(addrs.join(",")) : "")); } catch (e) { $("#bar").innerHTML = `<span class="err">${esc(e.message)}</span>`; return; }

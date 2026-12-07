@@ -121,10 +121,18 @@ export async function handleAdmin(req, res, u, ctx, send) {
         if (!Object.hasOwn(readRegistry(ctx.registryFile).added, body.key ?? "") || body.confirm !== body.key) removeToken(ctx.registryFile, body.key, body.confirm); // бросит нужную ошибку
         if (!(await ctx.jobs.stop(body.key))) throw new RegistryError("the calculation is still stopping, retry in a minute");
       }
+      if (ctx.devJobs?.state(body.key)?.running && Object.hasOwn(readRegistry(ctx.registryFile).added, body.key ?? "") && body.confirm === body.key) await ctx.devJobs.stop(body.key);
       removeToken(ctx.registryFile, body.key, body.confirm);
     } else if (action === "refresh") {
       if (!Object.hasOwn(ctx.tokens(), body.key ?? "")) throw new RegistryError("no such token");
       ctx.jobs.start(body.key, { by: address }).catch(() => {}); // первый расчёт долгий: ошибка останется в журнале
+    } else if (action === "dev-audit") {
+      /* анализ создателя запуска: только администратор и только по кнопке; страница токена показывает готовый результат */
+      const t = Object.hasOwn(ctx.tokens(), body.key ?? "") ? ctx.tokens()[body.key] : null;
+      if (!t) throw new RegistryError("no such token");
+      if (!ctx.devJobs) throw new RegistryError("dev analysis is not available on this server");
+      if ((await ctx.store.cursor(t.address)) == null) throw new RegistryError("compute the token first: the analysis uses its trades");
+      ctx.devJobs.start(body.key, { by: address }).catch(() => {}); // ошибка останется в журнале
     } else if (action === "window") {
       if (ctx.jobs.state(body.key)?.running) throw new RegistryError("this token is being calculated: change the window after it finishes or cancel the job");
       setHistoryDays(ctx.registryFile, body.key, +body.days);
@@ -135,7 +143,10 @@ export async function handleAdmin(req, res, u, ctx, send) {
       if (!job) throw new RegistryError("no such job");
       if (["queued", "running"].includes(job.status)) throw new RegistryError("the job is still running");
       if (job.kind === "discover") ctx.adder.start(job.address, ctx, { by: address, resumedFrom: job.id });
-      else {
+      else if (job.kind === "dev") {
+        if (!Object.hasOwn(ctx.tokens(), job.token_key ?? "")) throw new RegistryError("the token is no longer in the list");
+        ctx.devJobs?.start(job.token_key, { by: address, resumedFrom: job.id }).catch(() => {});
+      } else {
         if (!Object.hasOwn(ctx.tokens(), job.token_key ?? "")) throw new RegistryError("the token is no longer in the list");
         ctx.jobs.start(job.token_key, { by: address, resumedFrom: job.id }).catch(() => {});
       }
@@ -147,9 +158,18 @@ export async function handleAdmin(req, res, u, ctx, send) {
   }
 }
 
-async function describe({ tokens, store, jobs, registryFile }) {
+/** Состояние анализа создателя для карточки: идёт ли, чем кончился последний, когда посчитан сохранённый результат. */
+async function devState(t, key, devJobs, lastDev, store, built) {
+  if (!devJobs) return null;
+  const saved = built ? await store.getMeta(t.address, "devAudit") : null;
+  return { job: devJobs.state(key), lastJob: lastDev[key] ?? null,
+    saved: saved ? { at: saved.at, dev: saved.dev?.wallet ?? null, caution: !!saved.flags?.caution, partial: saved.notes?.length ?? 0 } : null };
+}
+
+async function describe({ tokens, store, jobs, devJobs, registryFile }) {
   const { notes } = readRegistry(registryFile);
   const last = await jobs.journal.lastByToken().catch(() => ({}));
+  const lastDev = devJobs ? await jobs.journal.lastByToken({ kind: "dev" }).catch(() => ({})) : {};
   const out = [];
   for (const [key, t] of Object.entries(tokens())) {
     const built = (await store.cursor(t.address)) != null;
@@ -159,6 +179,7 @@ async function describe({ tokens, store, jobs, registryFile }) {
       onCurve: !!t.curve && !t.poolId, updatedAt, holders,
       verify: v ? { matched: v.matched, holders: v.holders } : null, job: jobs.state(key), lastJob: last[key] ?? null, notes: notes[key] ?? [],
       window: built ? await store.getMeta(t.address, "window") : null, historyDays: t.historyDays ?? null,
+      dev: await devState(t, key, devJobs, lastDev, store, built),
       settings: t.added ? { decimals: t.decimals, supply: t.supply, poolId: t.poolId, startBlock: t.startBlock, curve: t.curve, curveRange: t.curveRange, quotes: t.quotes, historyDays: t.historyDays } : null });
   }
   return out;
