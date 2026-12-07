@@ -376,6 +376,7 @@ async function load(key) {
   ST.key = key; ST.lblCat = null; ST.lblAll = false; ST.open.clear(); ST.hours = loadHours(key); ST.chartBar = null; chartCandles = null; chartKey = null; hideHover(); tradesCache.clear(); candleCache.clear(); findNode = null;
   history.replaceState(null, "", ROUTE.url(key, ST.onlyMine));
   const navpos = $("#navpos"), navbay = $("#navbay"); if (navpos) navpos.href = ROUTE.positions(key); if (navbay) navbay.href = ROUTE.url(key);
+  for (const [id, path] of [["#navbub", "/bubbles"], ["#navdev", "/dev"]]) { const a = $(id); if (a) a.href = "/bay/" + key + path; }
   ST.picker?.setCurrent(key);
   const circles = tradersOf(key), labels = loadLabels(), clusters = clustersOf(key);
   ST.data = await api(bayUrl(key));

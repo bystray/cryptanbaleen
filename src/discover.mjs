@@ -73,7 +73,7 @@ export function abiString(data) {
 }
 
 /** Все события за диапазон: окнами, при переполнении окно делится пополам. */
-async function logs(c, filter, from, to) {
+export async function logs(c, filter, from, to) {
   const windows = [];
   for (let lo = from; lo <= to; lo += SPAN) windows.push([lo, Math.min(to, lo + SPAN - 1)]);
   const read = async (lo, hi) => {

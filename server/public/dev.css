@@ -1,0 +1,23 @@
+/* Вкладка Dev: вывод, разделы и таблицы поверх стилей «Пузырей» (bubbles.css) */
+.dv { margin-top: 14px; }
+.dv h3 { margin: 0 0 8px; font-size: 16px; }
+.dv h3 .mute { font-weight: 400; font-size: 13px; margin-left: 6px; }
+.dv h4 { margin: 14px 0 6px; font-size: 14px; }
+.dv td.num { text-align: right; font-variant-numeric: tabular-nums; }
+.dv tr.self td { background: color-mix(in srgb, currentColor 6%, transparent); }
+.dv .cards { margin: 6px 0 0; }
+.dv-empty { margin: 14px 0; padding: 14px 16px; border: 1px dashed color-mix(in srgb, currentColor 30%, transparent); border-radius: 10px; opacity: .85; }
+.dv-verdict { margin: 12px 0; padding: 12px 16px; border-radius: 10px; border: 1px solid; }
+.dv-verdict.ok { border-color: #1D9E75; background: color-mix(in srgb, #1D9E75 8%, transparent); }
+.dv-verdict.mid { border-color: #d89b1d; background: color-mix(in srgb, #d89b1d 9%, transparent); }
+.dv-verdict.bad { border-color: #d6453d; background: color-mix(in srgb, #d6453d 9%, transparent); }
+.dv-verdict ul { margin: 8px 0 0; padding-left: 18px; }
+.dv-verdict li.info { opacity: .75; }
+.dv-verdict p { margin: 8px 0 0; }
+.role.holds { color: #1D9E75; }
+.role.sold { color: #d6453d; }
+.role.passed { color: #d89b1d; }
+.tag.dev { background: #7a5cff; color: #fff; }
+.cp { all: unset; cursor: pointer; display: inline-flex; vertical-align: middle; margin-left: 4px; opacity: .55; }
+.cp:hover, .cp.done { opacity: 1; }
+.cp:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }

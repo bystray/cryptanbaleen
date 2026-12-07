@@ -7,6 +7,6 @@
   if (!key || !/^[\w-]+$/.test(key)) return;
   document.querySelectorAll('a[data-nav][href="/sea#seas"]').forEach(function (a) {
     var k = a.getAttribute("data-nav");
-    a.href = k === "pos" ? "/bay/" + key + "/positions" : k === "bub" ? "/bay/" + key + "/bubbles" : "/bay/" + key;
+    a.href = k === "pos" ? "/bay/" + key + "/positions" : k === "bub" ? "/bay/" + key + "/bubbles" : k === "dev" ? "/bay/" + key + "/dev" : "/bay/" + key;
   });
 })();

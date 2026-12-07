@@ -72,7 +72,9 @@ test("/api/admin: без входа 401, чужой кошелёк 403, адми
   writeFileSync(adminFile, JSON.stringify({ admins: [addressOf(mul(G, dAdmin))] }));
   const store = openStore(join(dir, "db.sqlite"));
   const gate = makeGate(loadGateConfig(fileURLToPath(new URL("../config/gate.json", import.meta.url))), { secret: "t", admins: adminList(adminFile), balanceOf: async () => 0n });
+  const devRuns = [];
   const ctx = { gate, isAdmin: gate.isAdmin, tokens: () => mergeTokens(base, readRegistry(registryFile)), base: () => base, registryFile, store, jobs: makeJobs(async () => ({})),
+    devJobs: makeJobs(async (key) => { devRuns.push(key); return {}; }, { kindOf: async () => "dev" }),
     adder: makeAdder(async (address) => { const { key, ...token } = good; return { token: { ...token, address }, notes: [] }; }) };
   const send = (res, code, body) => { res.writeHead(code, { "content-type": "application/json" }); res.end(JSON.stringify(body)); };
   const srv = createServer(async (req, res) => {
@@ -116,6 +118,16 @@ test("/api/admin: без входа 401, чужой кошелёк 403, адми
     assert.equal(early.code, 400, "непосчитанный токен на главную не выводится");
     assert.equal((await call("/api/refresh", { cookie: admin })).code, 200, "администратору порог по токену не нужен");
     assert.equal((await call("/api/refresh", { cookie: user })).code, 403);
+    /* анализ создателя: только администратор и только у посчитанного токена */
+    const origin = { origin: "http://127.0.0.1:" + port };
+    assert.equal((await call("/api/admin/dev-audit", { cookie: user, body: { key: "new" }, headers: origin })).code, 403);
+    const notBuilt = await call("/api/admin/dev-audit", { cookie: admin, body: { key: "new" }, headers: origin });
+    assert.equal(notBuilt.code, 400);
+    assert.match(notBuilt.body.error, /compute the token first/);
+    assert.equal((await call("/api/admin/dev-audit", { cookie: admin, body: { key: "nope" }, headers: origin })).code, 400);
+    assert.deepEqual(devRuns, []);
+    const st = await call("/api/admin/state", { cookie: admin });
+    assert.ok(st.body.tokens.every((t) => t.dev && "saved" in t.dev), "в карточке токена есть состояние анализа dev");
     writeFileSync(adminFile, JSON.stringify({ admins: [] }));
     assert.equal((await call("/api/admin/state", { cookie: admin })).code, 403, "отозванный администратор теряет доступ сразу");
   } finally { srv.close(); store.db.close(); }

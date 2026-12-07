@@ -51,6 +51,7 @@ async function load(key) {
   state.picker?.setCurrent(key);
   state.data = await api("/api/token?key=" + key);
   const navbay = $("#navbay"), navpos = $("#navpos"); if (navbay) navbay.href = POS.bay(key); if (navpos) navpos.href = POS.url(key);
+  for (const [id, path] of [["#navbub", "/bubbles"], ["#navdev", "/dev"]]) { const a = $(id); if (a) a.href = "/bay/" + key + path; }
   render();
   const w = new URLSearchParams(location.search).get("w");
   if (w) openWallet(w);
