@@ -6,6 +6,7 @@
 import { CHAINS } from "./resolver.mjs";
 import { logs, abiString } from "./discover.mjs";
 import { nullProgress } from "./jobs.mjs";
+import { keccak256 } from "./evm-sig.mjs";
 
 const TRANSFER = "0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef", ZERO_TOPIC = "0x" + "0".repeat(64);
 const ZERO = "0x" + "0".repeat(40);
@@ -19,6 +20,7 @@ export const EVM_DEV_LIMITS = {
   funderTxs: 120,       // исходящих транзакций первого спонсора
   serviceNonce: 3000,   // у отправителя больше исходящих — биржа, мост или раздатчик: общей связью не считается
   parallel: 6,          // одновременных запросов к узлу
+  detailLaunches: 25,   // последних запусков, у которых читаются фаза и ликвидность пула
 };
 
 /** Ограничитель одновременных запросов. */
@@ -57,6 +59,81 @@ async function launchesBy(c, ev, who, head) {
   return out;
 }
 
+/**
+ * События за весь диапазон бережно: окна по очереди с паузой, при переполнении окно делится пополам, при отказе узла (429, 5xx) —
+ * повтор с растущей паузой. Нужно для запросов без адреса контракта (переводы кошелька во всех токенах): публичный узел Robinhood
+ * отвечает 429 на частые тяжёлые запросы.
+ */
+export async function gentleLogs(c, filter, from, to, { span = 10_000_000, pause = 250, tries = 8, sleep = (ms) => new Promise((r) => setTimeout(r, ms)), progress = nullProgress() } = {}) {
+  const get = async (a, b) => {
+    for (let k = 0; ; k++) {
+      progress.checkpoint();
+      try { return await c.call("eth_getLogs", [{ ...filter, fromBlock: hex(a), toBlock: hex(b) }], 1); }
+      catch (e) {
+        if (b > a && /exceed|too many|limit|range|size/i.test(String(e.message))) { const m = (a + b) >> 1; const x = await get(a, m); await sleep(pause); return x.concat(await get(m + 1, b)); }
+        if (k + 1 >= tries) throw e;
+        await sleep(pause * 8 * (k + 1));
+      }
+    }
+  };
+  const out = [];
+  for (let a = from; a <= to; a += span) { out.push(...await get(a, Math.min(to, a + span - 1))); if (a + span <= to) await sleep(pause); }
+  return out;
+}
+
+/*
+ * Площадка Pons V2 (Robinhood). Фабрика пишет событие запуска и отдаёт getLaunchedToken(token): слова ответа
+ * 0 токен, 1 кривая, 2 deployer, 3 creatorFeeRecipient, 10 phase (0 — ещё на кривой, 2 — ликвидность перенесена в пул Uniswap v4
+ * с хуком площадки). Комиссии создателя копятся в FeeEscrow; вывод — событие Claimed(address indexed recipient, uint256 amount).
+ */
+export const PONS = {
+  robinhood: { factory: "0x7ed598bcef8bd9edd8c97a195c6d13f40801ec7e", escrow: "0xd3afeb2a57f70ef218aa82451c51b2fb0416ac9e" },
+};
+const GET_LAUNCHED = "0x3cf28b5a", CLAIMED = "0xd8138f8a3f377c5259ca548e70e4c2de94f129f5a11036a15b69513cba2b426a";
+const INITIALIZE = "0xdd466e674ea557f56295e2d0218a125ea4b4f0f6f3307b95f85e6110838d6438";
+const word = (r, i) => (r || "0x").slice(2 + i * 64, 2 + (i + 1) * 64);
+const addrWord = (r, i) => "0x" + word(r, i).slice(24);
+
+/** Запуск площадки Pons по токену: создатель, получатель комиссий, фаза. Токен не с этой фабрики — null. */
+export async function launchedToken(c, factory, token) {
+  let r;
+  try { r = await c.call("eth_call", [{ to: factory, data: GET_LAUNCHED + pad(token).slice(2) }, "latest"], 3); } catch { return null; }
+  if (!r || r.length < 2 + 11 * 64 || addrWord(r, 0) !== lo(token)) return null;
+  return { curve: addrWord(r, 1), deployer: addrWord(r, 2), feeRecipient: addrWord(r, 3), phase: Number(BigInt("0x" + word(r, 10))) };
+}
+
+/** Выведенные комиссии создателя: события Claimed эскроу с этим получателем. Сумма в нативной монете, выводы по датам. */
+export async function claimedFees(c, escrow, wallet, head, opts = {}) {
+  const L = await gentleLogs(c, { address: escrow, topics: [CLAIMED, pad(wallet)] }, 0, head, opts);
+  const claims = [];
+  for (const l of L) {
+    const b = parseInt(l.blockNumber, 16);
+    claims.push({ block: b, at: (await c.blockTime(b)).getTime(), value: wei("0x" + word(l.data, 0)), tx: l.transactionHash });
+  }
+  return { total: claims.reduce((s, x) => s + x.value, 0), claims };
+}
+
+/** Слот состояния пула в PoolManager (v4-core: mapping _pools в слоте 6): sqrtPriceX96 в слоте 0, ликвидность — в слоте +3. */
+const poolSlot = (id) => BigInt("0x" + keccak256(Buffer.from(id.slice(2) + "6".padStart(64, "0"), "hex")).toString("hex"));
+const extsload = async (c, manager, slot) => BigInt(await c.call("eth_call", [{ to: manager, data: "0x1e2eaeaf" + slot.toString(16).padStart(64, "0") }, "latest"], 3));
+
+/**
+ * Ликвидность запуска в нативной монете. На кривой — баланс кривой. После перехода — пул v4 с хуком площадки:
+ * сторона нативной монеты из ликвидности и цены (L·2⁹⁶/√P, как у позиции во весь диапазон), вся ликвидность ≈ вдвое больше.
+ * Посторонние пулы того же токена без хука площадки не считаются: их ликвидность ничтожна и показывала бы «нет торгов».
+ */
+export async function launchLiquidity(c, { manager, launchHook, token, launch, head, from = 0 }) {
+  if (!launch) return null;
+  if (launch.phase === 0) return { where: "curve", quote: wei(await c.call("eth_getBalance", [launch.curve, "latest"], 3)) };
+  if (!manager || !launchHook) return null;
+  const pools = await gentleLogs(c, { address: manager, topics: [INITIALIZE, null, ZERO_TOPIC, pad(token)] }, from, head);
+  const p = pools.find((l) => "0x" + l.data.slice(2 + 2 * 64 + 24, 2 + 3 * 64).toLowerCase() === lo(launchHook));
+  if (!p) return { where: "pool", quote: null, pool: null };
+  const s = poolSlot(p.topics[1]);
+  const sqrtP = (await extsload(c, manager, s)) & ((1n << 160n) - 1n), liq = (await extsload(c, manager, s + 3n)) & ((1n << 128n) - 1n);
+  return { where: "pool", pool: p.topics[1], quote: sqrtP > 0n ? 2 * (Number((liq << 96n) / sqrtP) / 1e18) : 0 };
+}
+
 /** Сведения GeckoTerminal о токенах пачками по 30: цена, оценка, ликвидность, объём за сутки. Нет ответа — пустая карта. */
 export async function geckoTokens(network, addrs, fetchFn = fetch) {
   const out = new Map();
@@ -83,27 +160,61 @@ export const deadLaunch = (g) => !g || !(g.reserveUsd >= 100);
  * Запуски создателя на той же площадке. tokens — известные сайту токены (адрес → ключ).
  * isCreator(адрес) — запускал ли адрес токены на этой площадке: нужно проверке «тот же спонсор у других создателей».
  */
-export async function evmLaunches(c, { chain, token, dev, launchTx, head, tokens = new Map(), progress = nullProgress() }) {
+export async function evmLaunches(c, { chain, token, dev, launchTx, head, tokens = new Map(), progress = nullProgress(), manager = null, launchHook = null, quoteUsd = null, also = [] }) {
   const ev = await launchEvent(c, { token, launchTx, dev });
   if (!ev) return { available: false, reason: "the launch transaction has no platform event with the token and its creator", isCreator: async () => false };
   progress.set("launches", { note: "launch events of the creator" });
   const mine = await launchesBy(c, ev, dev, head);
-  if (!mine.has(lo(token))) mine.set(lo(token), [null, launchTx]);
+  for (const v of mine.values()) v[2] = dev;
+  /* запуски связанных кошельков (получатель комиссий другой, чем создатель): в таблице — с колонкой «кошелёк» */
+  for (const w of also) {
+    if (w === dev) continue;
+    for (const [tok, v] of await launchesBy(c, ev, w, head)) if (!mine.has(tok)) mine.set(tok, [...v, w]);
+  }
+  if (!mine.has(lo(token))) mine.set(lo(token), [null, launchTx, dev]);
   const addrs = [...mine.keys()];
   const info = await geckoTokens(CHAINS[chain].gecko, addrs);
+  const pons = PONS[chain]?.factory === ev.address ? PONS[chain] : null;
+  /* подробности (фаза, ликвидность) — у этого токена и у последних запусков: у серийного создателя их сотни */
+  const ordered = [...mine].sort((x, y) => (x[1][0] ?? 0) - (y[1][0] ?? 0));
+  const detailed = new Set([lo(token), ...ordered.slice(-EVM_DEV_LIMITS.detailLaunches).map(([t]) => t)]);
   const list = [];
-  for (const [tok, [b, tx]] of [...mine].sort((x, y) => (x[1][0] ?? 0) - (y[1][0] ?? 0))) {
+  for (const [tok, [b, tx, by]] of ordered) {
     progress.checkpoint();
     const g = info.get(tok);
     let symbol = g?.symbol ?? null;
-    if (!symbol) { try { symbol = abiString(await c.call("eth_call", [{ to: tok, data: "0x95d89b41" }, "latest"], 3)).slice(0, 24) || null; } catch { /* без символа */ } }
+    if (!symbol && detailed.has(tok)) { try { symbol = abiString(await c.call("eth_call", [{ to: tok, data: "0x95d89b41" }, "latest"], 3)).slice(0, 24) || null; } catch { /* без символа */ } }
     const at = b != null ? (await c.blockTime(b)).getTime() : null;
-    list.push({ token: tok, symbol, block: b, at, tx, self: tok === lo(token), key: tokens.get(tok) ?? null,
-      fdvUsd: g?.fdvUsd ?? null, reserveUsd: g?.reserveUsd ?? null, volume24h: g?.volume24h ?? null, dead: deadLaunch(g) });
+    const item = { token: tok, symbol, block: b, at, tx, wallet: by, self: tok === lo(token), key: tokens.get(tok) ?? null,
+      fdvUsd: g?.fdvUsd ?? null, reserveUsd: g?.reserveUsd ?? null, volume24h: g?.volume24h ?? null, dead: deadLaunch(g) };
+    if (pons && detailed.has(tok)) {
+      try {
+        const lt = await launchedToken(c, pons.factory, tok);
+        if (lt) {
+          item.phase = lt.phase; item.feeRecipient = lt.feeRecipient;
+          const liq = await launchLiquidity(c, { manager, launchHook, token: tok, launch: lt, head, from: b ?? 0 });
+          if (liq) Object.assign(item, liquidityView(liq, quoteUsd, g));
+        }
+      } catch (e) { if (e.cancelled) throw e; /* без подробностей о пуле */ }
+    }
+    list.push(item);
   }
   const cache = new Map();
   const isCreator = async (w) => { if (!cache.has(w)) cache.set(w, (await launchesBy(c, ev, w, head)).size > 0); return cache.get(w); };
-  return { available: true, platform: ev.address, list, isCreator };
+  return { available: true, platform: ev.address, pons: !!pons, list, isCreator, wallets: [dev, ...also.filter((w) => w !== dev)] };
+}
+
+/**
+ * Ликвидность запуска для таблицы: в нативной монете и в долларах. Посчитанная по блокчейну заменяет сумму GeckoTerminal
+ * (та складывает и посторонние пулы, а пул площадки иногда не знает). Ликвидность меньше 1 % оценки — оценка не настоящая.
+ */
+export function liquidityView(liq, quoteUsd, g = null) {
+  const usd = liq.quote != null && quoteUsd > 0 ? liq.quote * quoteUsd : null;
+  const out = { liqWhere: liq.where, liqQuote: liq.quote };
+  if (usd != null) { out.reserveUsd = usd; out.dead = !(usd >= 100); }
+  const fdv = g?.fdvUsd ?? null;
+  out.thinLiquidity = usd != null && fdv > 0 && usd < fdv * 0.01;
+  return out;
 }
 
 /** Узел хранит старое состояние? Без него исходящие и первое пополнение не найти. */

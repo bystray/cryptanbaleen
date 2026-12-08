@@ -21,3 +21,4 @@
 .cp { all: unset; cursor: pointer; display: inline-flex; vertical-align: middle; margin-left: 4px; opacity: .55; }
 .cp:hover, .cp.done { opacity: 1; }
 .cp:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
+.warn-mark { color: #d89b1d; }
