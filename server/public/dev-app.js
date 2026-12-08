@@ -17,6 +17,7 @@ async function api(path) { const r = await fetch(path); const j = await r.json()
 const COPY_SVG = '<svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="5.5" y="5.5" width="8" height="8" rx="1.8"/><path d="M10.5 3.5v-.2A1.8 1.8 0 0 0 8.7 1.5H3.8a1.8 1.8 0 0 0-1.8 1.8v4.9a1.8 1.8 0 0 0 1.8 1.8h.2"/></svg>';
 const copyBtn = (a) => `<button type="button" class="cp" data-addr="${esc(a)}" title="${esc(a)} — click to copy" aria-label="Copy address ${esc(a)}">${COPY_SVG}</button>`;
 const ext = (a) => window.tokenExplorer(state.data.chain, a);
+const txLink = (h, text) => (h ? `<a class="mono" href="${ext("0x").replace(/(address|account)\/0x$/, "tx/")}${esc(h)}" target="_blank" rel="noopener" title="${esc(h)}">${esc(text ?? short(h))}</a>` : "—");
 const addr = (a, { bay = false } = {}) => (a ? `<a class="mono" href="${bay ? ROUTE.bay(state.key) + "?w=" + encodeURIComponent(a) : ext(a)}" target="_blank" rel="noopener" title="${esc(a)}">${esc(short(a))}</a>${copyBtn(a)}` : '<span class="mute">unknown</span>');
 document.addEventListener("click", (e) => {
   const b = e.target.closest(".cp");
@@ -35,33 +36,41 @@ function render() {
   const d = state.data, a = d.audit, info = state.list.find((t) => t.key === state.key);
   $("#bar").innerHTML = a ? `<span>Analysis from ${esc(when(Date.parse(a.at)))} (${esc(ago(a.at))})</span>` : "";
   if (info) { const h = document.createElement("h2"); h.textContent = d.name; $("#bar").prepend(window.tokenId(info, h)); document.title = "Dev " + d.symbol + " — " + window.tokenChainName(info.chain); }
-  for (const id of ["share", "recipients", "cluster", "launches", "money"]) section(id, "");
+  for (const id of ["share", "recipients", "cluster", "launches", "fees", "money"]) section(id, "");
   $("#cards").innerHTML = "";
   if (!d.built) { $("#verdict").innerHTML = '<div class="dv-empty">No data built for this token yet.</div>'; return; }
   if (!a) { $("#verdict").innerHTML = '<div class="dv-empty">The creator analysis has not been run for this token yet.</div>'; return; }
   if (!a.dev) { $("#verdict").innerHTML = `<div class="dv-empty">The creator of the launch was not found.${a.notes?.length ? " " + esc(a.notes.join("; ")) : ""}</div>`; return; }
   const f = a.flags ?? { flags: [], caution: false };
   const warn = f.flags.filter((x) => x.level === "warn"), info2 = f.flags.filter((x) => x.level !== "warn");
+  /* что проверено: без истории переводов ETH связи кошельков не видны — «нет признаков» не значит «кластера нет» */
+  const SCOPE = { creator: "Only the creator's own wallet was checked: links to other wallets through ETH transfers are not available on this network.",
+    "fee-recipient": "The creator and the wallet receiving its fees were checked; links through ETH transfers are not available on this network." };
+  const scope = a.scope && SCOPE[a.scope] ? `<p class="mute">${esc(SCOPE[a.scope])}</p>` : "";
   $("#verdict").innerHTML = `<div class="dv-verdict ${f.caution ? "bad" : warn.length ? "mid" : "ok"}">
     <b>${f.caution ? "Caution: signs from " + f.groups.length + " independent groups agree" : warn.length ? "One group of warning signs" : "No warning signs found"}</b>
     ${f.flags.length ? `<ul>${[...warn, ...info2].map((x) => `<li class="${x.level}">${esc(x.text)}</li>`).join("")}</ul>` : ""}
-    ${a.notes?.length ? `<p class="mute">Not everything was computed: ${esc(a.notes.join("; "))}</p>` : ""}</div>`;
-  const s = a.share, r = a.recipients;
+    ${scope}${a.notes?.length ? `<p class="mute">Not everything was computed: ${esc(a.notes.join("; "))}</p>` : ""}</div>`;
+  const s = a.share, r = a.recipients, F = a.fees?.available ? a.fees : null, q0 = a.quote;
+  const total = s.inData || F ? (s.inData ? s.pnl : 0) + (F?.usd ?? 0) : null;
   $("#cards").innerHTML = [
     card("Creator", addr(a.dev.wallet), a.dev.at ? "launched " + esc(when(a.dev.at)) : a.dev.block ? "block " + nf(0).format(a.dev.block) : ""),
     card("Took at launch", a.dev.boughtPct != null ? pc(a.dev.boughtPct) : "—", "of supply, in the launch transaction"),
     card("Holds now", s.inData ? pc(s.remainingPct) : "—", s.inData ? "peak " + pc(s.peakPct) : "no position in this token"),
-    card("Result", s.inData ? `<span class="${cls(s.pnl)}">${s.approx ? "≈ " : ""}${usd(s.pnl)}</span>` : "—", s.inData ? "realized " + usd(s.realized) + " · open " + usd(s.open) : ""),
-    card("Passed to wallets", nf(0).format(r.count), r.count ? pc(r.gotPct) + " of supply · " + nf(0).format(r.soldShare * 100) + "% of it sold" : "no transfers out"),
+    card("Trading result", s.inData ? `<span class="${cls(s.pnl)}">${s.approx ? "≈ " : ""}${usd(s.pnl)}</span>` : "—", s.inData ? "realized " + usd(s.realized) + " · open " + usd(s.open) : ""),
+    ...(F ? [card("Creator fees", coin(F.total, F.quote), (F.usd != null ? "≈ " + usd(F.usd) + " · " : "") + nf(0).format(F.wallets.reduce((n, w) => n + w.claims.length, 0)) + " claims"),
+      card("Result with fees", total != null ? `<span class="${cls(total)}">≈ ${usd(total)}</span>` : "—", "trading + fees at today's rate")] : []),
+    card("Passed tokens to wallets", nf(0).format(r.count), r.count ? pc(r.gotPct) + " of supply · " + nf(0).format(r.soldShare * 100) + "% of it sold" : "no token transfers out"),
     card("Launches", a.launches?.available ? nf(0).format(a.launches.list.length) : "—", a.launches?.available ? "by this creator" + (a.launches.platformLaunches ? " · " + nf(0).format(a.launches.platformLaunches) + " on the platform" : "") : "not available"),
   ].join("");
 
   /* 1. куда ушла доля */
-  const rows = [["Bought in the pool", s.boughtPct], ["Received by transfer", s.recvPct], ["Sold in the pool", s.soldPct], ["Sold through other wallets", s.relaySoldPct], ["Passed to other wallets", s.sentPct], ["Burned", s.burnedPct], ["Holds now", s.remainingPct]];
+  const rows = [["Bought in the pool", s.boughtPct], ["Received by transfer", s.recvPct], ["Sold in the pool", s.soldPct], ["Sold through other wallets", s.relaySoldPct], ["Passed to other wallets", s.sentPct], ...(s.locks?.list?.length ? [["Locked in contracts", s.locks.lockedPct], ["Taken back from locks", s.locks.returnedPct], ["Sold within an hour of taking back", s.locks.soldAfterUnlockPct]] : []), ["Burned", s.burnedPct], ["Holds now", s.remainingPct]];
   section("share", `<h3>Creator's share</h3>
     ${s.inData ? "" : '<p class="mute">The creator has no position in the computed history of this token: it neither bought nor received it (or the history window starts later).</p>'}
     <div class="tbl"><table><tbody>${rows.map(([k, v]) => `<tr><td>${k}</td><td class="num">${pc(v)}</td></tr>`).join("")}</tbody></table></div>
     ${s.relayVia?.length ? `<h4>Sold through</h4><div class="tbl"><table><thead><tr><th>Wallet</th><th>Sold</th><th>USD</th><th>After transfer</th></tr></thead><tbody>${s.relayVia.map((v) => `<tr><td>${addr(v.wallet, { bay: true })}</td><td>${pc(v.soldPct)}</td><td>${usd(v.usd)}</td><td>${v.lagSec < 3600 ? nf(0).format(v.lagSec / 60) + " min" : nf(1).format(v.lagSec / 3600) + " h"}</td></tr>`).join("")}</tbody></table></div>` : ""}
+    ${s.locks?.list?.length ? `<h4>Locks</h4><div class="tbl"><table><thead><tr><th>Contract</th><th>Locked</th><th>When</th><th>Taken back</th><th>When</th><th>Sold after</th></tr></thead><tbody>${s.locks.list.map((k) => `<tr><td>${addr(k.contract)}</td><td>${pc(k.lockedPct)}</td><td>${esc(when(k.lockedAt != null ? k.lockedAt * 1000 : null))}</td><td>${pc(k.returnedPct)}</td><td>${esc(when(k.returnedAt != null ? k.returnedAt * 1000 : null))}</td><td class="${k.soldAfterPct > 0 ? "down" : ""}">${pc(k.soldAfterPct)}${k.lagSec != null ? ` <span class="mute">after ${nf(0).format(k.lagSec / 60)} min</span>` : ""}</td></tr>`).join("")}</tbody></table></div>` : ""}
     ${s.senders?.length ? `<h4>Who sent tokens to the creator</h4><div class="tbl"><table><thead><tr><th>Wallet</th><th>Share</th><th>Transfers</th></tr></thead><tbody>${s.senders.map((x) => `<tr><td>${addr(x.wallet, { bay: true })}</td><td>${pc(x.pct)}</td><td>${x.n}</td></tr>`).join("")}</tbody></table></div>` : ""}`);
 
   /* 2. получатели */
@@ -80,10 +89,19 @@ function render() {
 
   /* 4. запуски */
   const L = a.launches;
-  section("launches", `<h3>Launches by this creator</h3>${!L?.available ? unavailable(L) : `
-    <div class="tbl"><table><thead><tr><th>Token</th><th>Launched</th><th>Liquidity</th><th>Valuation</th><th>Volume 24h</th><th>State</th></tr></thead><tbody>
-    ${L.list.map((x) => `<tr class="${x.self ? "self" : ""}"><td>${x.key ? `<a href="${ROUTE.url(x.key)}">${esc(x.symbol ?? short(x.token))}</a>` : `<a href="${ext(x.token)}" target="_blank" rel="noopener">${esc(x.symbol ?? short(x.token))}</a>`}${copyBtn(x.token)}${x.self ? ' <span class="tag">this token</span>' : ""}</td><td>${esc(when(x.at))}</td><td>${usd(x.reserveUsd)}</td><td>${usd(x.fdvUsd)}</td><td>${usd(x.volume24h)}</td><td>${x.dead ? '<span class="mute">no trading</span>' : '<span class="up">trading</span>'}</td></tr>`).join("")}
-    </tbody></table></div>${L.truncated ? '<p class="mute">The creator\'s history is long: only its earlier part was read.</p>' : ""}`}`);
+  const many = L?.available && new Set(L.list.map((x) => x.wallet).filter(Boolean)).size > 1;
+  const liq = (x) => (x.liqQuote != null ? coin(x.liqQuote, q0) + (x.reserveUsd != null ? ` <span class="mute">${usd(x.reserveUsd)}</span>` : "") : usd(x.reserveUsd));
+  const PHASE = { 0: "on the curve", 2: "pool" };
+  section("launches", `<h3>Launches by this creator${many ? " and linked wallets" : ""}</h3>${!L?.available ? unavailable(L) : `
+    ${L.linked?.length ? `<p class="mute">Linked: ${L.linked.map((x) => addr(x.wallet) + " — " + esc(x.why)).join("; ")}.</p>` : ""}
+    <div class="tbl"><table><thead><tr><th>Token</th>${many ? "<th>Wallet</th>" : ""}<th>Launched</th><th>Liquidity</th><th>Valuation</th><th>Volume 24h</th><th>State</th></tr></thead><tbody>
+    ${L.list.map((x) => `<tr class="${x.self ? "self" : ""}"><td>${x.key ? `<a href="${ROUTE.url(x.key)}">${esc(x.symbol ?? short(x.token))}</a>` : `<a href="${ext(x.token)}" target="_blank" rel="noopener">${esc(x.symbol ?? short(x.token))}</a>`}${copyBtn(x.token)}${x.self ? ' <span class="tag">this token</span>' : ""}</td>${many ? `<td>${addr(x.wallet)}</td>` : ""}<td>${esc(when(x.at))}</td><td>${liq(x)}${x.thinLiquidity ? ' <span class="warn-mark" title="Liquidity is below 1% of the valuation">⚠</span>' : ""}</td><td class="${x.thinLiquidity ? "mute" : ""}">${usd(x.fdvUsd)}</td><td>${usd(x.volume24h)}</td><td>${x.dead ? '<span class="mute">no trading</span>' : '<span class="up">trading</span>'}${PHASE[x.phase] ? ` <span class="mute">· ${PHASE[x.phase]}</span>` : ""}</td></tr>`).join("")}
+    </tbody></table></div>${L.list.some((x) => x.liqQuote != null) ? `<p class="mute">Liquidity is read from the chain: the launch curve's balance, or the platform's pool (≈ twice its ${esc(q0)} side). Other pools of the token are not counted.</p>` : ""}${L.truncated ? '<p class="mute">The creator\'s history is long: only its earlier part was read.</p>' : ""}`}`);
+
+  /* комиссии создателя */
+  section("fees", F ? `<h3>Creator fees <span class="mute">${coin(F.total, F.quote)}${F.usd != null ? " · ≈ " + usd(F.usd) : ""}</span></h3>
+    ${F.wallets.map((w) => `<h4>${addr(w.wallet)} <span class="mute">${esc(w.role)} · ${coin(w.total, F.quote)}</span></h4>${w.claims.length ? `<div class="tbl"><table><thead><tr><th>Date</th><th>Amount</th><th>Transaction</th></tr></thead><tbody>${w.claims.map((k) => `<tr><td>${esc(when(k.at))}</td><td>${coin(k.value, F.quote)}</td><td>${txLink(k.tx)}</td></tr>`).join("")}</tbody></table></div>` : '<p class="mute">No fees claimed.</p>'}`).join("")}
+    <p class="mute">Claims from the platform's fee escrow; fees not yet claimed are not counted.</p>` : a.fees && !a.fees.available ? `<h3>Creator fees</h3>${unavailable(a.fees)}` : "");
 
   /* 3. деньги */
   const M = a.money, q = M?.quote ?? a.quote;
