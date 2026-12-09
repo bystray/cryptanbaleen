@@ -38,7 +38,7 @@ try {
     console.log(key.padEnd(9), "ставка " + (f * 100).toFixed(2) + "%", "кошельков", stats.total, "точно", stats.exact, "оценка", stats.estimated,
       "| стоимость " + usd(sum(old, "cost_usd")) + " → " + usd(sum(rows, "cost_usd")), "| реализовано " + usd(sum(old, "realized_usd")) + " → " + usd(sum(rows, "realized_usd")));
     if (!apply) continue;
-    const at = (await store.cursorAt(t.address)) ?? new Date().toISOString();
+    const was = await store.cursorAt(t.address), at = was ? new Date(was).toISOString() : new Date().toISOString(); // cursorAt: мс или дата, в базе нужна строка ISO
     await store.saveState(t, { rows, block: cursor, links: new Map(), meta: { feeApplied: f }, at });
     console.log(key.padEnd(9), "записано");
   }
