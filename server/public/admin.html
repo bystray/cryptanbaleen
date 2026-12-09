@@ -111,7 +111,7 @@ function card(t) {
   calc.disabled = !!t.job?.running;
   actions.append(calc, button(t.public ? "Hide from main page" : "Show on main page", null, () => act("visible", { key: t.key, visible: !t.public }, note)));
   if (t.built) { const a = el("a", null, "Open Bay"); a.href = "/bay/" + t.key; actions.appendChild(a); }
-  if (t.added) actions.appendChild(button("Delete", "danger", () => { removing = t.key; paint(); }));
+  actions.appendChild(button("Delete", "danger", () => { removing = t.key; paint(); }));
   box.appendChild(actions);
   if (t.dev && t.built) box.appendChild(devRow(t, note));
   if (t.added && t.chain === "solana") {

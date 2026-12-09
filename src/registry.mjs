@@ -1,6 +1,6 @@
 // Список токенов, которым управляет администратор. Основа — config/tokens.json из git; изменения с сайта лежат в
 // data/tokens-admin.json: { added: { ключ: описание }, visible: { ключ: true|false }, removed: { ключ: описание },
-// notes: { ключ: [что стоит проверить после автоматического поиска настроек] } }.
+// notes: { ключ: [что стоит проверить после автоматического поиска настроек] }, deleted: { ключ токена из git: true } }.
 // Виден на главной и открыт всем только токен с visible; скрытый доступен одному администратору.
 import { readFileSync, writeFileSync, renameSync, existsSync, mkdirSync } from "node:fs";
 import { dirname } from "node:path";
@@ -15,7 +15,7 @@ const need = (ok, text) => { if (!ok) throw new RegistryError(text); };
 
 export function readRegistry(file) {
   const r = existsSync(file) ? JSON.parse(readFileSync(file, "utf8")) : {};
-  return { added: r.added ?? {}, visible: r.visible ?? {}, removed: r.removed ?? {}, notes: r.notes ?? {} };
+  return { added: r.added ?? {}, visible: r.visible ?? {}, removed: r.removed ?? {}, notes: r.notes ?? {}, deleted: r.deleted ?? {} };
 }
 function writeRegistry(file, r) {
   mkdirSync(dirname(file), { recursive: true });
@@ -26,7 +26,7 @@ function writeRegistry(file, r) {
 /** Токены из git и добавленные с сайта; у каждого public (виден всем) и added. */
 export function mergeTokens(base, registry) {
   const out = {};
-  for (const [key, t] of Object.entries(base)) out[key] = { ...t, added: false };
+  for (const [key, t] of Object.entries(base)) if (registry.deleted?.[key] !== true) out[key] = { ...t, added: false };
   for (const [key, t] of Object.entries(registry.added)) if (!Object.hasOwn(out, key)) out[key] = { ...t, added: true };
   for (const [key, t] of Object.entries(out)) t.public = Object.hasOwn(registry.visible, key) ? registry.visible[key] === true : t.public === true;
   return out;
@@ -127,13 +127,14 @@ export function setHistoryDays(file, key, days) {
   writeRegistry(file, r);
 }
 
-/** Убирает из списка только добавленный с сайта; расчёт в базе остаётся. confirm должен повторять ключ. */
-export function removeToken(file, key, confirm) {
-  const r = readRegistry(file);
-  need(Object.hasOwn(r.added, key), "only tokens added from the site can be deleted; the others can be hidden");
+/** Убирает токен из списка; расчёт в базе остаётся. Токен из git (config/tokens.json) помечается удалённым в реестре, сам файл не трогается.
+ *  confirm должен повторять ключ. */
+export function removeToken(file, key, confirm, base = {}) {
+  const r = readRegistry(file), fromSite = Object.hasOwn(r.added, key), fromGit = !fromSite && Object.hasOwn(base, key) && r.deleted[key] !== true;
+  need(fromSite || fromGit, "no such token");
   need(confirm === key, "enter the token key to delete");
-  r.removed[key] = r.added[key];
-  delete r.added[key];
+  if (fromSite) { r.removed[key] = r.added[key]; delete r.added[key]; }
+  else { r.removed[key] = { ...base[key] }; r.deleted[key] = true; }
   delete r.visible[key];
   delete r.notes[key];
   writeRegistry(file, r);

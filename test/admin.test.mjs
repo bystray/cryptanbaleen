@@ -36,13 +36,28 @@ test("добавленный токен скрыт; удаляется толь�
   setVisible(file, base, "newone", true);
   all = mergeTokens(base, readRegistry(file));
   assert.deepEqual([all.main.public, all.newone.public], [false, true]);
-  assert.throws(() => removeToken(file, "main", "main"), /only tokens added/);
+  assert.throws(() => removeToken(file, "nope", "nope", base), /no such token/);
+  assert.throws(() => removeToken(file, "main", "да", base), /enter the token key/);
   assert.throws(() => removeToken(file, "newone", "да"), /enter the token key/);
   removeToken(file, "newone", "newone");
   assert.ok(!Object.hasOwn(mergeTokens(base, readRegistry(file)), "newone"));
   /* в базе остался расчёт: вернуть можно только с теми же настройками */
   assert.throws(() => addToken(file, base, { ...good, startBlock: 200 }, () => true), /other settings/);
   addToken(file, base, good, () => true);
+});
+
+test("токен из config/tokens.json удаляется пометкой в реестре, файл конфига не меняется", () => {
+  const file = join(tmp(), "tokens-admin.json"), before = JSON.stringify(base);
+  setVisible(file, base, "main", true);
+  removeToken(file, "main", "main", base);
+  const r = readRegistry(file);
+  assert.ok(!Object.hasOwn(mergeTokens(base, r), "main"));
+  assert.deepEqual([r.deleted.main, r.removed.main.address, Object.hasOwn(r.visible, "main")], [true, base.main.address, false]);
+  assert.throws(() => removeToken(file, "main", "main", base), /no such token/);
+  assert.equal(JSON.stringify(base), before);
+  /* тот же адрес можно добавить заново: ключ свободен */
+  addToken(file, base, { ...good, key: "main", address: base.main.address });
+  assert.equal(mergeTokens(base, readRegistry(file)).main.added, true);
 });
 
 test("адреса администраторов: нет файла или он испорчен — администраторов нет", () => {
