@@ -1021,7 +1021,11 @@ function render() {
   /* период отсчитывается от последней сделки в данных, а не от часов компьютера */
   const dataLine = el("div", "upd", dataText()); dataLine.id = "upd"; dataLine.setAttribute("role", "status");
   main.appendChild(dataLine);
-  const enriched = d.rows.map((r) => ({ ...r, pct: r.remaining / sup * 100, peakPct: r.peak / sup * 100, e: r.entry > 0 ? r.entry : null }));
+  const allRows = d.rows.map((r) => ({ ...r, pct: r.remaining / sup * 100, peakPct: r.peak / sup * 100, e: r.entry > 0 ? r.entry : null }));
+  /* контракты (хранилища запуска, пулы) и адреса с вашей меткой «Exchange or service» не трейдеры: фигурами не рисуются, в медианы и счётчики не входят, видны отдельной строкой */
+  const isSvc = (r) => !isMine(r.wallet) && (r.svc || (ST.labels?.signedIn && shownLabel(ST.labels, r.wallet, ST.key)?.category === "service"));
+  const svcRows = allRows.filter(isSvc).sort((a, b) => b.pct - a.pct);
+  const enriched = allRows.filter((r) => !isSvc(r));
   const ws = enriched.filter((r) => r.pct >= 1 && r.e).sort((a, b) => b.e - a.e);
   /* extra — свой кошелёк меньше 0,1 %: рыбка или дрон, в медианы и счётчик «без цены входа» не входит */
   const fish = enriched.filter((r) => r.pct < 1 && (r.pct >= FMIN || r.extra) && r.e);
@@ -1332,6 +1336,21 @@ function render() {
   wireLinks(list, d.links || [], enriched);
 
   main.appendChild(el("p", "legend", "Below " + FM() + " % of supply not shown: wallets " + nf(0).format(d.hiddenN) + ", " + nf(1).format(d.hiddenPct) + " % of supply" + (d.burnedPct > 0.01 ? " · burned " + nf(1).format(d.burnedPct) + " %" : "")));
+
+  /* контракты и сервисные адреса: отдельной строкой под лесенкой */
+  if (svcRows.length) {
+    const box = el("div", "svc");
+    box.appendChild(el("div", "svc-h", "Held by contracts and services: " + svcRows.length + " · " + nf(1).format(svcRows.reduce((a, r) => a + r.pct, 0)) + " % of supply. Not traders: no figure, not counted in medians and in the whale count."));
+    for (const r of svcRows) {
+      const l = ST.labels?.signedIn ? shownLabel(ST.labels, r.wallet, ST.key) : null;
+      findReg.push({ a: r.wallet, pct: r.pct, key: "svc", type: "contract or service" });
+      const b = el("button", "svc-i"); b.type = "button"; b.title = r.wallet + " · click to copy";
+      b.append(el("span", "svc-n", l ? l.name : r.svc ? "launch contract" : "service"), el("span", "svc-a", short(r.wallet)), el("b", null, pct2(r.pct) + " of supply"));
+      b.onclick = () => navigator.clipboard?.writeText(r.wallet).catch(() => {});
+      box.appendChild(b);
+    }
+    main.appendChild(box);
+  }
 
   // механические хищники: цены входа нет, поэтому в лесенку не встают
   if (mechs.length) {
