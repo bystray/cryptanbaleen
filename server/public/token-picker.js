@@ -162,6 +162,7 @@ const CSS = `
 .tp-foot { margin:8px 16px 0; font-size:12px; color:var(--muted, #6a7280); } .tp-foot a { color:var(--accent, #2f6bff); }
 @media (max-width:640px) { .tp-tools { width:100%; margin-left:0; } .tp-search { flex:1; } .tp-search input { width:100%; max-width:none; } .tp-panel { left:0; right:auto; } }`;
 
+const SUMMARY_POLL_MS = 60_000;
 const SEARCH_IC = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><circle cx="7" cy="7" r="4.6"/><path d="m10.5 10.5 3.5 3.5" stroke-linecap="round"/></svg>';
 
 /**
@@ -304,5 +305,27 @@ export function mountPicker(box, { list, summary = null, onPick, current = null 
     if (S.open) renderPanel();
   }
   renderRow();
-  return { setCurrent };
+
+  /* Сводка позиций (стоимость, результат, порядок кнопок) берётся при открытии страницы; сервер дочитывает «мои» токены каждую минуту,
+     поэтому кнопки раз в минуту обновляются сами. Открытая панель «All tokens» не перерисовывается под рукой: она обновится при следующем открытии. */
+  let addrs = null, polling = false;
+  async function pollSummary() {
+    if (polling || document.hidden || !summary) return; // без своих позиций на странице обновлять нечего
+    polling = true;
+    try {
+      const mw = await import("/my-wallets.js");
+      addrs ??= (await mw.loadMine()).wallets.map((w) => w.wallet).slice(0, 20);
+      if (!addrs.length) return;
+      const r = await fetch("/api/mine-all?addrs=" + encodeURIComponent(addrs.join(",")), { credentials: "same-origin", headers: { "x-gate-quiet": "1" } });
+      if (!r.ok) return;
+      const next = await r.json();
+      if (JSON.stringify(next) === JSON.stringify(summary)) return;
+      summary = next;
+      renderRow();
+    } catch { /* нет связи: остаются прежние значения */ }
+    finally { polling = false; }
+  }
+  setInterval(pollSummary, SUMMARY_POLL_MS);
+  document.addEventListener("visibilitychange", pollSummary);
+  return { setCurrent, pollSummary };
 }
