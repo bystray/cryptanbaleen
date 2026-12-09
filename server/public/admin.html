@@ -57,6 +57,7 @@
     </form>
     <div id="pending"></div>
     <h2>Tokens</h2>
+    <div class="row" id="all"><button class="main" type="button" id="allBtn">Update all</button><span class="muted" id="allMsg" role="status">The token with your biggest position goes first, then your favourites, then the rest. Only computed tokens are updated.</span></div>
     <div id="list"></div>
   </div>
 </main>
@@ -65,7 +66,7 @@
 const $ = (s) => document.querySelector(s);
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
 const stamp = (ms) => new Date(ms).toLocaleString("en-US", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
-let tokens = [], pending = [], removing = null, timer = 0;
+let tokens = [], pending = [], refreshAll = null, removing = null, timer = 0;
 const opened = new Set(); // раскрытые настройки переживают перерисовку списка
 
 async function api(action, body) {
@@ -75,7 +76,7 @@ async function api(action, body) {
   return j;
 }
 async function act(action, body, note) {
-  try { ({ tokens, pending } = await api(action, body)); note.textContent = ""; paint(); return true; }
+  try { ({ tokens, pending, refreshAll } = await api(action, body)); note.textContent = ""; paint(); return true; }
   catch (e) { note.className = "err"; note.textContent = e.message; return false; }
 }
 const button = (text, cls, onclick) => { const b = el("button", cls, text); b.type = "button"; b.onclick = onclick; return b; };
@@ -183,11 +184,22 @@ function pendingCard(p) {
   return box;
 }
 
+function paintAll() {
+  const r = refreshAll, b = $("#allBtn"), m = $("#allMsg");
+  b.disabled = !!r?.running;
+  b.textContent = r?.running ? "Updating " + Math.min(r.done + 1, r.total) + " of " + r.total + "…" : "Update all";
+  if (!r) return;
+  const bad = r.failed.length ? " · failed: " + r.failed.map((f) => f.key).join(", ") : "";
+  if (r.running) { m.className = "muted"; m.textContent = "Now: " + r.current + bad; }
+  else { m.className = r.failed.length ? "err" : "muted"; m.textContent = "Last run " + stamp(r.startedAt) + ": " + r.done + " of " + r.total + " updated" + bad; }
+}
+
 function paint() {
+  paintAll();
   $("#pending").replaceChildren(...pending.map(pendingCard));
   $("#list").replaceChildren(...tokens.map(card));
   clearTimeout(timer);
-  if (tokens.some((t) => t.job?.running || t.lastJob?.status === "running" || t.dev?.job?.running || t.dev?.lastJob?.status === "running") || pending.some((p) => !p.error)) timer = setTimeout(load, 3000);
+  if (tokens.some((t) => t.job?.running || t.lastJob?.status === "running" || t.dev?.job?.running || t.dev?.lastJob?.status === "running") || refreshAll?.running || pending.some((p) => !p.error)) timer = setTimeout(load, 3000);
 }
 
 async function load() {
@@ -195,7 +207,7 @@ async function load() {
     const s = await api("state");
     $("#msg").className = "muted"; $("#msg").textContent = "Signed in: " + s.address;
     $("#panel").hidden = false;
-    ({ tokens, pending } = s);
+    ({ tokens, pending, refreshAll } = s);
     /* пока вводят подтверждение удаления, список не перерисовывается */
     if (removing) timer = setTimeout(load, 3000); else paint();
   } catch (e) {
@@ -205,6 +217,7 @@ async function load() {
   }
 }
 
+$("#allBtn").onclick = () => act("refresh-all", {}, $("#allMsg"));
 $("#add").onsubmit = async (e) => {
   e.preventDefault();
   const form = e.target, note = $("#addmsg");
