@@ -207,6 +207,8 @@ export async function bayView(key, store, mineAddrs = []) {
   let burned = 0, hiddenPct = 0, hiddenN = 0;
   const rows = [];
   const all = await store.loadPositions(t.address);
+  /* служебные адреса токена (хранилища запуска, хук площадки, менеджер пулов, кривая): не трейдеры, Залив показывает их отдельной строкой */
+  const svc = new Set([...((await store.getMeta(t.address, "lockers")) ?? []), t.launchHook, t.manager, t.curve].filter(Boolean).map((a) => a.toLowerCase()));
   /* периоды отсчитываются от последней сделки в данных (расписания обновления нет) */
   let asOf = last ? last.at : 0;
   for (const r of all) { const a = JSON.parse(r.acts); if (a.length && a[a.length - 1][0] > asOf) asOf = a[a.length - 1][0]; }
@@ -236,7 +238,7 @@ export async function bayView(key, store, mineAddrs = []) {
     /* свои кошельки с остатком рисуются всегда, как бы мал он ни был; extra — строка только ради этого (в счёт «скрытых» и медианы не входит) */
     const extra = pct < FISH_MIN * 100 && !(r.entry_usd == null && r.buys === 0 && peakPct >= 1) && r.remaining > 0.001 && mine.has(r.wallet);
     if (pct < FISH_MIN * 100 && !(r.entry_usd == null && r.buys === 0 && peakPct >= 1) && !extra) { if (r.remaining > 0.001) { hiddenPct += pct; hiddenN++; } continue; }
-    rows.push({ extra, wallet: r.wallet, remaining: r.remaining, peak: Math.max(r.peak, r.remaining), buys: r.buys, entry: r.entry_usd, cost: r.cost_usd, priced: r.priced_amount,
+    rows.push({ extra, svc: svc.has(r.wallet), wallet: r.wallet, remaining: r.remaining, peak: Math.max(r.peak, r.remaining), buys: r.buys, entry: r.entry_usd, cost: r.cost_usd, priced: r.priced_amount,
       realized: r.realized_usd, entryAt: r.entry_at, acts: JSON.parse(r.acts), xferAt: lastTransfer(r.trades), marks: marks.get(r.wallet) ?? null });
   }
   /* ушедшие за каждый период: только те, кого сейчас нет на Заливе ни фигурой, ни среди механических хищников */
