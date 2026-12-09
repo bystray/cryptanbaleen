@@ -1,0 +1,45 @@
+/* Longs: сводка по токенам поверх positions.css и sea-theme.css. Светлая тема, один расчёт — LIFO. */
+.lg-h { font-size: 22px; margin: 6px 0 4px; }
+.lg-sub { margin: 0 0 14px; max-width: 70ch; }
+.lg-top { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; margin-bottom: 10px; }
+.seg { display: inline-flex; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; background: var(--card); }
+.seg button { padding: 7px 16px; border: 0; border-right: 1px solid var(--line); background: none; color: var(--mute); font: inherit; cursor: pointer; }
+.seg button:last-child { border-right: 0; }
+.seg button[aria-selected="true"] { background: color-mix(in srgb, var(--accent) 10%, var(--card)); color: var(--accent); font-weight: 600; }
+.chips { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
+.chip { padding: 5px 14px; border: 1px solid var(--line); border-radius: 999px; background: var(--card); color: var(--mute); font: inherit; font-size: 13px; cursor: pointer; }
+.chip[aria-pressed="true"] { color: var(--ink); border-color: var(--mute); background: color-mix(in srgb, var(--mute) 10%, var(--card)); font-weight: 600; }
+#tbl td, #tbl th, #tblStale td { white-space: nowrap; }
+#tbl th:nth-child(2), #tbl td:nth-child(2), #tblStale td:nth-child(2) { text-align: left; }
+#tbl th:nth-child(3), #tbl td:nth-child(3), #tblStale td:nth-child(3) { text-align: right; }
+#tbl th.sorted::after { content: attr(data-dir); margin-left: 4px; color: var(--accent); }
+#tbl th.nosort { cursor: default; }
+tbody tr.lg-row { cursor: pointer; }
+.sym-cell { display: flex; align-items: center; gap: 8px; }
+.sym-cell .sym { font-weight: 600; color: var(--ink); text-decoration: none; }
+.sym-cell .sym:hover { color: var(--accent); }
+.sym-cell .age { display: block; font-size: 11px; color: var(--mute); font-weight: 400; }
+.star { border: 0; background: none; padding: 2px; cursor: pointer; font-size: 17px; line-height: 1; color: var(--line); }
+.star:hover { color: var(--mute); }
+.star[aria-pressed="true"] { color: #e0a500; }
+.sub { display: block; font-size: 11px; color: var(--mute); }
+.legend { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 16px; color: var(--mute); font-size: 12px; margin: 12px 0 4px; }
+.legend .lgd { display: inline-block; vertical-align: middle; margin-right: 6px; }
+.legend .wh { width: 14px; height: 1.5px; background: var(--text-muted); opacity: .6; }
+.legend .med { width: 14px; height: 2px; background: #F2B705; }
+.legend .mid { width: 14px; height: 2px; background: #8B5CF6; }
+.legend .px { width: 8px; height: 8px; border-radius: 50%; background: #378ADD; }
+.legend .me { width: 14px; height: 2px; background: #378ADD; }
+details.stale { margin-top: 12px; }
+details.stale summary { cursor: pointer; color: var(--mute); padding: 6px 2px; }
+details.stale .tbl { margin-top: 6px; opacity: .8; }
+.empty a, .empty button { color: var(--accent); background: none; border: 0; font: inherit; cursor: pointer; padding: 0; text-decoration: underline; }
+@media (max-width: 760px) { #tbl th, #tbl td, #tblStale td { padding-left: 6px; padding-right: 6px; } .sym-cell { gap: 4px; } }
+.wall-cell { display: flex; align-items: center; gap: 8px; min-height: 30px; }
+/* обе таблицы (свежие и устаревшие) с одинаковыми колонками, а стены китов выровнены: стороны с числами одной ширины */
+#tbl, #tblStale { table-layout: fixed; }
+#tbl th:nth-child(1), #tbl td:nth-child(1), #tblStale td:nth-child(1) { width: 30%; }
+#tbl th:nth-child(3), #tbl td:nth-child(3), #tblStale td:nth-child(3) { width: 24%; }
+.wall-cell .lm-wl-side { width: 76px; }
+.wall-cell .lm-wl { width: 64px; }
+@media (max-width: 560px) { .wall-cell .lm-wl-side { width: 54px; } #tbl th:nth-child(1), #tbl td:nth-child(1), #tblStale td:nth-child(1) { width: 34%; } }

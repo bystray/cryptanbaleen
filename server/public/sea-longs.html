@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="claude:viewport-fit-sides" content="cover">
+<title>Longs · Baleen</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500;700&family=Space+Grotesk:wght@500;600;700&display=swap">
+<link rel="stylesheet" href="/positions.css">
+<link rel="stylesheet" href="/sea-theme.css">
+<link rel="stylesheet" href="/wall.css">
+<link rel="stylesheet" href="/longs.css">
+<link rel="stylesheet" href="/site.css">
+<script defer src="https://stats.baleen.fit/script.js" data-website-id="a442567a-f7a0-4e94-aed6-8eb7c16b5758"></script>
+</head>
+<body>
+<header class="sea-top">
+  <a class="brand" href="/sea" aria-label="Baleen sea chart">
+    <svg viewBox="0 0 32 32" fill="none" aria-hidden="true"><path d="M3 18c4-9 22-11 26-2-3 6-13 9-20 6" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/><path d="M9 20v4M13 21v4M17 21v4M21 20v4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+    Baleen
+  </a>
+  <nav aria-label="Sections"><a href="/sea">Chart</a><a href="/sea#seas" data-nav="bay" id="navbay">Bay</a><a href="/sea#seas" data-nav="pos" id="navpos">Positions</a><a href="/sea#seas" data-nav="bub" id="navbub">Bubbles</a><a href="/sea#seas" data-nav="dev" id="navdev">Dev</a><a href="/longs" class="on" aria-current="page">Longs</a><a href="/me">My wallets</a></nav>
+</header>
+<main>
+  <h1 class="lg-h">Longs</h1>
+  <p class="mute lg-sub">Your entry against the whales (wallets holding 1 % of supply or more), token by token: where the price is below their median entry, and where it is not. View only.</p>
+  <div class="lg-top">
+    <div class="seg" id="tabs" role="tablist" aria-label="Show">
+      <button type="button" role="tab" data-t="all">All</button><button type="button" role="tab" data-t="pos">In position</button><button type="button" role="tab" data-t="fav">Favourites</button>
+    </div>
+    <span class="mute" id="count"></span>
+  </div>
+  <div class="chips" id="chips" role="group" aria-label="Price against whales"></div>
+  <div class="tbl"><table id="tbl"><thead></thead><tbody></tbody></table></div>
+  <details class="stale" id="stale" hidden><summary id="staleSum"></summary><div class="tbl"><table id="tblStale"><tbody></tbody></table></div></details>
+  <p class="legend">
+    <span><i class="lgd wh"></i>entry of each whale</span>
+    <span><i class="lgd med"></i>whale median</span>
+    <span><i class="lgd mid"></i>mid-size median</span>
+    <span><i class="lgd px"></i>market now</span>
+    <span><i class="lgd me"></i>your entry</span>
+    <span class="mute" id="upd"></span>
+  </p>
+  <p class="note" id="mineNote" hidden>Add your wallets in <a href="/me">My wallets</a> to see your entry and open result here.</p>
+  <p class="note">A whale is a wallet holding at least 1 % of supply with a known entry price (the wall needs at least three); the launch creator, burn and service addresses are left out. A wallet's entry is its average LIFO cost: a sale closes the most recently bought lot first. The wall on the left is the same one as at the top of the Bay: a grey line per whale (higher means entered at a higher price), the market price on the left and the whale median on the right. The order is by how far the price is below the median whale entry (hover a wall for the exact figure); the column header re-sorts it. A token whose data is older than a day is listed under "Stale".</p>
+</main>
+<script src="/gate.js"></script>
+<script type="module" src="/longs-app.js"></script>
+<footer class="site-foot"><div><span>Baleen by Cryptan Club · baleen.fit</span><span>Public chain data · not financial advice</span></div></footer>
+<script src="/site-nav.js"></script>
+</body>
+</html>

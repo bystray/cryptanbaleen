@@ -103,7 +103,7 @@ export function loadFavs() {
   })();
   return favCache;
 }
-async function saveFavs(state) {
+export async function saveFavs(state) {
   if (state.where === "server") { try { const s = await favServer("PUT", state.keys); if (s) { state.keys = s; return; } } catch { /* ниже — в браузер */ } state.where = "local"; }
   writeLs(FAV_LS, state.keys);
 }
