@@ -144,7 +144,7 @@ export async function handleAdmin(req, res, u, ctx, send) {
   if (!ctx.isAdmin(req)) return send(res, 403, { error: "wallet " + address + " is not an admin" }), true;
   const action = u.pathname.slice("/api/admin/".length);
   try {
-    if (action === "state" && req.method === "GET") return send(res, 200, { address, tokens: await describe(ctx), pending: ctx.adder.list(), refreshAll: ctx.refreshAll?.state() ?? null }), true;
+    if (action === "state" && req.method === "GET") return send(res, 200, { address, tokens: await describe(ctx), pending: ctx.adder.list(), refreshAll: ctx.refreshAll?.state() ?? null, held: ctx.held?.state() ?? null }), true;
     /* журнал задач: последние задачи с этапами; одна задача — по id */
     if (action === "jobs" && req.method === "GET") return send(res, 200, { address, now: new Date().toISOString(), jobs: await ctx.jobs.journal.list({ limit: Math.min(200, +u.searchParams.get("limit") || 60) }) }), true;
     if (action === "access" && req.method === "GET") return send(res, 200, { address, ...(await ctx.access?.() ?? {}) }), true;
@@ -199,7 +199,7 @@ export async function handleAdmin(req, res, u, ctx, send) {
       }
     } else return send(res, 404, { error: "no such action" }), true;
     await ctx.store.syncTokens?.(ctx.tokens()); // каталог в Postgres следует за списком администратора
-    return send(res, 200, { ok: true, tokens: await describe(ctx), pending: ctx.adder.list(), refreshAll: ctx.refreshAll?.state() ?? null }), true;
+    return send(res, 200, { ok: true, tokens: await describe(ctx), pending: ctx.adder.list(), refreshAll: ctx.refreshAll?.state() ?? null, held: ctx.held?.state() ?? null }), true;
   } catch (e) {
     return send(res, e instanceof RegistryError ? 400 : 500, { error: String(e.message || e) }), true;
   }

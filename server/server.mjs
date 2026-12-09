@@ -8,6 +8,7 @@ import { seaView } from "../src/sea.mjs";
 import { longsView } from "../src/longs.mjs";
 import { adminList, handleAdmin, makeJobs, makeAdder, makeRefreshAll } from "../src/admin.mjs";
 import { makeMemoryJournal } from "../src/jobs.mjs";
+import { makeHeldRefresh } from "../src/held-refresh.mjs";
 import { discover } from "../src/discover.mjs";
 import { makeIcons } from "../src/icons.mjs";
 import { runDevAudit, devView } from "../src/dev-audit-run.mjs";
@@ -64,7 +65,11 @@ const favoriteBook = pgSql ? makeFavoriteBook(pgSql) : makeMemoryFavoriteBook();
 const labelBook = pgSql ? makeLabelBook(pgSql) : makeMemoryLabelBook();
 const refreshAll = makeRefreshAll({ jobs, tokens, store, log: (l) => console.log(l),
   lists: async (owner) => ({ addrs: (await walletBook.list(owner)).map((w) => w.wallet), favs: await favoriteBook.list(owner) }) });
-const adminCtx = { gate, isAdmin: gate.isAdmin, tokens, base: baseTokens, registryFile: REGISTRY_FILE, store, jobs, devJobs, adder, access, refreshAll };
+/* частый цикл для токенов с позицией администратора (BALEEN_HELD_REFRESH_SEC, 0 — выключен); остальных дочитывает таймер раз в 10 минут */
+const heldSec = process.env.BALEEN_HELD_REFRESH_SEC == null ? 60 : +process.env.BALEEN_HELD_REFRESH_SEC;
+const held = makeHeldRefresh({ jobs, tokens, store, owners: () => [...admins()], lists: (owner) => walletBook.list(owner),
+  busy: () => !!refreshAll.state()?.running, everyMs: Math.max(10, heldSec) * 1000, log: (l) => console.log(l) });
+const adminCtx = { gate, isAdmin: gate.isAdmin, tokens, base: baseTokens, registryFile: REGISTRY_FILE, store, jobs, devJobs, adder, access, refreshAll, held };
 jobs.recover({ exists: (key) => !!findToken(key),
   resumeDev: (j) => devJobs.start(j.token_key, { source: "resume", resumedFrom: j.id, attempt: j.attempt + 1 }).catch(() => {}),
   resumeDiscover: (j) => { try { adder.start(j.address, adminCtx, { source: "resume", resumedFrom: j.id, attempt: j.attempt + 1 }); } catch { /* уже в списке */ } } })
@@ -240,4 +245,4 @@ createServer(async (req, res) => {
   } catch (e) {
     json(res, 500, { error: String(e.message || e) });
   }
-}).listen(PORT, "127.0.0.1", () => console.log(`http://127.0.0.1:${PORT}`));
+}).listen(PORT, "127.0.0.1", () => { console.log(`http://127.0.0.1:${PORT}`); if (heldSec > 0) held.start(); });
