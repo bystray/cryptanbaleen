@@ -3,6 +3,7 @@
 import { loadFavs, saveFavs } from "/token-picker.js";
 import { loadMine } from "/my-wallets.js";
 import { wallFace } from "/wall-view.js";
+import { MIN_WHALES } from "/wall.js";
 
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -18,6 +19,8 @@ const CHIPS = [["all", "All"], ["below", "Below median"], ["above", "Above media
 const S = { data: null, favs: { keys: [], where: "local" }, tab: "fav", chip: "all", sort: { k: "toMedian", dir: 1 }, mine: false };
 try { const t = localStorage.getItem(TAB_LS); if (TABS.includes(t)) S.tab = t; } catch { /* без запоминания */ }
 
+/* стена строится от трёх китов с известным входом; токены с меньшим числом уходят в свёрнутый блок */
+const hasWall = (r) => r.whales.list.length >= MIN_WHALES;
 const inTab = (r) => S.tab === "all" || (S.tab === "pos" ? r.me?.held : S.favs.keys.includes(r.key));
 const chipOf = {
   all: () => true,
@@ -46,7 +49,7 @@ function fillWalls(root) {
     if (!r) continue;
     const face = wallFace({ whales: r.whales.list, rate: r.price, mine: r.me?.held ? r.me.entry : null, medianW: r.whales.median, medianM: r.whales.medianM,
       fmtE: (p) => fmtCap(p * r.supply), pctFmt: pct2, fishMin: "0.05" });
-    if (!face) { cell.innerHTML = '<span class="mute" title="Fewer than 3 whales with a known entry price">—</span>'; continue; }
+    if (!face) { const n = r.whales.list.length; cell.innerHTML = '<span class="mute" title="The wall needs at least 3 whales with a known entry price">' + (n ? n + " whale" + (n === 1 ? "" : "s") + " with a known entry" : "no whales with a known entry") + "</span>"; continue; }
     cell.title = face.text + String.fromCharCode(10) + "Price against the median whale entry: " + pct(r.toMedian); cell.setAttribute("aria-label", face.text.replace(/\n/g, ". "));
     cell.replaceChildren(...face.parts);
   }
@@ -66,18 +69,22 @@ function render() {
   if (!d) return;
   for (const b of document.querySelectorAll("#tabs button")) b.setAttribute("aria-selected", String(b.dataset.t === S.tab));
   const fresh = d.tokens.filter((r) => !r.stale), stale = d.tokens.filter((r) => r.stale);
-  const base = fresh.filter(inTab), baseStale = stale.filter(inTab);
+  const freshTab = fresh.filter(inTab), base = freshTab.filter(hasWall), baseFew = freshTab.filter((r) => !hasWall(r)), baseStale = stale.filter(inTab);
   $("#chips").innerHTML = CHIPS.map(([id, label]) => `<button type="button" class="chip" data-c="${id}" aria-pressed="${S.chip === id}">${label} · ${base.filter(chipOf[id]).length}</button>`).join("");
-  const shown = sorted(base.filter(chipOf[S.chip])), shownStale = sorted(baseStale.filter(chipOf[S.chip]));
+  const shown = sorted(base.filter(chipOf[S.chip])), shownFew = sorted(baseFew.filter(chipOf[S.chip])), shownStale = sorted(baseStale.filter(chipOf[S.chip]));
   const th = (k, label, sortable = true) => `<th ${sortable ? `data-s="${k}"` : 'class="nosort"'}${S.sort.k === k ? ` class="sorted" data-dir="${S.sort.dir > 0 ? "↑" : "↓"}"` : ""}>${label}</th>`;
   $("#tbl thead").innerHTML = `<tr>${th("sym", "Token")}${th("toMedian", "Whales · you · market")}${th("pl", "Your open result")}</tr>`;
   const empty = S.tab === "fav" && !S.favs.keys.length
     ? `<tr><td colspan="3" class="empty">No favourites yet. Star a token to watch it here, or <button type="button" data-all>show all tokens</button>.</td></tr>`
     : S.tab === "pos" && !S.mine ? `<tr><td colspan="3" class="empty">Add your wallets in <a href="/me">My wallets</a> to see the tokens you hold.</td></tr>`
-    : shownStale.length ? `<tr><td colspan="3" class="empty">No tokens with fresh data here. The ones below are stale.</td></tr>`
+    : shownStale.length || shownFew.length ? `<tr><td colspan="3" class="empty">No tokens with fresh data and a wall here. See the groups below.</td></tr>`
     : `<tr><td colspan="3" class="empty">Nothing matches.</td></tr>`;
   $("#tbl tbody").innerHTML = shown.length ? shown.map(rowHtml).join("") : empty;
-  $("#count").textContent = `${shown.length} of ${base.length} token${base.length === 1 ? "" : "s"}` + (baseStale.length ? ` · ${baseStale.length} stale` : "");
+  $("#count").textContent = `${shown.length} of ${base.length} token${base.length === 1 ? "" : "s"}` + (baseFew.length ? ` · ${baseFew.length} with few whales` : "") + (baseStale.length ? ` · ${baseStale.length} stale` : "");
+  $("#few").hidden = !baseFew.length;
+  if (!shown.length && shownFew.length) $("#few").open = true;
+  $("#fewSum").textContent = `Few whales · ${baseFew.length} (fewer than ${MIN_WHALES} with a known entry price)`;
+  $("#tblFew tbody").innerHTML = shownFew.map(rowHtml).join("");
   $("#stale").hidden = !baseStale.length;
   if (!shown.length && shownStale.length) $("#stale").open = true;
   $("#staleSum").textContent = `Stale · ${baseStale.length} (data older than a day)`;
