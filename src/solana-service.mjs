@@ -3,6 +3,7 @@ import { fileURLToPath } from "node:url";
 import { loadHistory, makeSolana, repairHistory } from "./solana-load.mjs";
 import { runSolana, findVenues, onCurve, USDC, WSOL } from "./solana-stream.mjs";
 import { linearRate, exportRows, newState, stateFromRows, MINUTE_KEEP_MS } from "./stream.mjs";
+import { changedRows } from "./store.mjs";
 import { nullProgress } from "./jobs.mjs";
 import { ethUsdCoinbase } from "./price.mjs";
 
@@ -141,7 +142,8 @@ export async function refreshSolana(t, store, { log = () => {}, progress = nullP
   const lastSig = newVenue || repair.added || winChanged ? null : await store.getMeta(t.address, "lastSig");
   const start = lastSig ? order.indexOf(lastSig) + 1 : 0;
   const full = start <= 0;
-  const st = full ? newState() : stateFromRows(await store.loadPositions(t.address), await store.cursor(t.address));
+  const stored = full ? [] : await store.loadPositions(t.address);
+  const st = full ? newState() : stateFromRows(stored, await store.cursor(t.address));
   if (!full) {
     st.last = (await store.getMeta(t.address, "last")) ?? undefined;
     for (const [hh, o, hi, lo, c] of (await store.getMeta(t.address, "ohlc")) ?? []) st.ohlc.set(hh, [o, hi, lo, c]);
@@ -166,7 +168,7 @@ export async function refreshSolana(t, store, { log = () => {}, progress = nullP
   const stats = await runSolana(st, todo, { mint: t.address, venues, usdOf, progress });
   progress.done("compute", `positions ${st.stacks?.size ?? ""}`.trim());
   progress.start("save");
-  const rows = exportRows(st, t);
+  const all = exportRows(st, t), rows = changedRows(all, stored); // пишутся только изменившиеся позиции
   const slot = records[records.length - 1].slot;
   // сверка восстановленных балансов с цепью по всем владельцам: и держателям, и вышедшим, и площадкам
   const total = new Map();
@@ -186,9 +188,9 @@ export async function refreshSolana(t, store, { log = () => {}, progress = nullP
     verify,
     window: winMeta,
   } });
-  progress.done("save", "rows " + rows.length);
-  const res = { mode: full ? "full" : "incremental", ...(win ? { window: winMeta } : {}), transactions: todo.length, sec: +((Date.now() - t0) / 1000).toFixed(1), venues: [...venues], ...stats, rows: rows.length,
-    holders_positive: rows.filter((r) => r.remaining > 0.001).length, programHolders: rows.filter((r) => r.remaining > 0.001 && !onCurve(r.wallet)).length, verify };
+  progress.done("save", "rows " + all.length + ", written " + rows.length);
+  const res = { mode: full ? "full" : "incremental", ...(win ? { window: winMeta } : {}), transactions: todo.length, sec: +((Date.now() - t0) / 1000).toFixed(1), venues: [...venues], ...stats, rows: all.length, written: rows.length,
+    holders_positive: all.filter((r) => r.remaining > 0.001).length, programHolders: all.filter((r) => r.remaining > 0.001 && !onCurve(r.wallet)).length, verify };
   log(JSON.stringify(res));
   return res;
 }
