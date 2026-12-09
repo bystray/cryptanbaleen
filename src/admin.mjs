@@ -1,6 +1,7 @@
 // Администратор: адреса кошельков из файла на сервере (data/admin.json: { "admins": ["0x…"] }). Через сайт этот файл
 // не меняется. Вход тот же, что у посетителей: подпись сообщения; порог по остатку токена на администратора не действует.
 import { readFileSync, existsSync } from "node:fs";
+import { mineSummary } from "./my-wallets.mjs";
 import { addToken, setVisible, removeToken, setHistoryDays, readRegistry, RegistryError } from "./registry.mjs";
 import { makeJobs, makeMemoryJournal, makeProgress } from "./jobs.mjs";
 
@@ -90,6 +91,51 @@ export function makeAdder(discover, { journal = makeMemoryJournal(), log = () =>
   return { start, list, dismiss };
 }
 
+/** Порядок «Обновить все»: сначала токен с самой дорогой позицией своих кошельков, потом избранные (в их порядке), потом остальные (как в списке). */
+export function refreshOrder(keys, values, favs) {
+  const has = new Set(keys), out = [];
+  let top = null;
+  for (const k of keys) if (values[k] > 0 && (top == null || values[k] > values[top])) top = k;
+  if (top != null) out.push(top);
+  for (const k of favs) if (has.has(k) && !out.includes(k)) out.push(k);
+  for (const k of keys) if (!out.includes(k)) out.push(k);
+  return out;
+}
+
+/**
+ * «Обновить все»: уже посчитанные токены по одному, в порядке refreshOrder. Идёт в фоне, одна очередь за раз.
+ * lists(owner) → { addrs, favs } — кошельки и избранное того, кто нажал; расчёты идут через jobs, поэтому видны в журнале.
+ */
+export function makeRefreshAll({ jobs, tokens, store, lists, log = () => {} }) {
+  let st = null;
+  const state = () => st && { running: st.running, startedAt: st.startedAt, total: st.order.length, done: st.done, current: st.current, failed: st.failed };
+  async function start(owner) {
+    if (st?.running) throw new RegistryError("the refresh of all tokens is already running");
+    const all = tokens(), keys = [];
+    for (const [key, t] of Object.entries(all)) if ((await store.cursor(t.address)) != null) keys.push(key);
+    if (!keys.length) throw new RegistryError("no computed tokens to update");
+    let addrs = [], favs = [];
+    try { ({ addrs, favs } = await lists(owner)); } catch (e) { log(JSON.stringify({ refresh_all_lists_error: String(e.message || e) })); }
+    let values = {};
+    if (addrs.length) values = Object.fromEntries(Object.entries((await mineSummary(addrs, all, store, { hidden: true })).tokens).map(([k, v]) => [k, v.value ?? 0]));
+    const order = refreshOrder(keys, values, favs);
+    st = { running: true, startedAt: Date.now(), order, done: 0, current: null, failed: [] };
+    const run = st;
+    (async () => {
+      for (const key of order) {
+        run.current = key;
+        try { await jobs.start(key, { source: "admin", by: owner }); }
+        catch (e) { run.failed.push({ key, error: String(e.message || e).slice(0, 200) }); }
+        run.done++;
+      }
+      run.current = null;
+      run.running = false;
+    })();
+    return state();
+  }
+  return { start, state };
+}
+
 /** Отвечает на /api/admin/*. ctx: gate, isAdmin(req), tokens() — актуальный список, base(), registryFile, store, jobs, adder. */
 export async function handleAdmin(req, res, u, ctx, send) {
   if (!u.pathname.startsWith("/api/admin/")) return false;
@@ -98,7 +144,7 @@ export async function handleAdmin(req, res, u, ctx, send) {
   if (!ctx.isAdmin(req)) return send(res, 403, { error: "wallet " + address + " is not an admin" }), true;
   const action = u.pathname.slice("/api/admin/".length);
   try {
-    if (action === "state" && req.method === "GET") return send(res, 200, { address, tokens: await describe(ctx), pending: ctx.adder.list() }), true;
+    if (action === "state" && req.method === "GET") return send(res, 200, { address, tokens: await describe(ctx), pending: ctx.adder.list(), refreshAll: ctx.refreshAll?.state() ?? null }), true;
     /* журнал задач: последние задачи с этапами; одна задача — по id */
     if (action === "jobs" && req.method === "GET") return send(res, 200, { address, now: new Date().toISOString(), jobs: await ctx.jobs.journal.list({ limit: Math.min(200, +u.searchParams.get("limit") || 60) }) }), true;
     if (action === "access" && req.method === "GET") return send(res, 200, { address, ...(await ctx.access?.() ?? {}) }), true;
@@ -111,6 +157,7 @@ export async function handleAdmin(req, res, u, ctx, send) {
     const body = await readBody(req);
     if (action === "add") ctx.adder.start(String(body.address ?? "").trim(), ctx, { by: address, chain: typeof body.chain === "string" && body.chain !== "auto" ? body.chain : null });
     else if (action === "dismiss") ctx.adder.dismiss(body.address);
+    else if (action === "refresh-all") await ctx.refreshAll.start(address);
     else if (action === "visible") {
       const t = Object.hasOwn(ctx.tokens(), body.key ?? "") ? ctx.tokens()[body.key] : null;
       if (body.visible === true && t && (await ctx.store.cursor(t.address)) == null) throw new RegistryError("compute the token first: there is no data yet");
@@ -152,7 +199,7 @@ export async function handleAdmin(req, res, u, ctx, send) {
       }
     } else return send(res, 404, { error: "no such action" }), true;
     await ctx.store.syncTokens?.(ctx.tokens()); // каталог в Postgres следует за списком администратора
-    return send(res, 200, { ok: true, tokens: await describe(ctx), pending: ctx.adder.list() }), true;
+    return send(res, 200, { ok: true, tokens: await describe(ctx), pending: ctx.adder.list(), refreshAll: ctx.refreshAll?.state() ?? null }), true;
   } catch (e) {
     return send(res, e instanceof RegistryError ? 400 : 500, { error: String(e.message || e) }), true;
   }

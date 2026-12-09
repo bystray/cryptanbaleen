@@ -6,7 +6,7 @@ import { loadConfig, openDb, quoteUsd, refreshToken, tokenView, walletView, bayV
 import { oldRedirect } from "../src/redirects.mjs";
 import { seaView } from "../src/sea.mjs";
 import { longsView } from "../src/longs.mjs";
-import { adminList, handleAdmin, makeJobs, makeAdder } from "../src/admin.mjs";
+import { adminList, handleAdmin, makeJobs, makeAdder, makeRefreshAll } from "../src/admin.mjs";
 import { makeMemoryJournal } from "../src/jobs.mjs";
 import { discover } from "../src/discover.mjs";
 import { makeIcons } from "../src/icons.mjs";
@@ -62,7 +62,9 @@ const pgSql = store.sql ?? store.pg?.sql;
 const walletBook = pgSql ? makeWalletBook(pgSql) : makeMemoryBook();
 const favoriteBook = pgSql ? makeFavoriteBook(pgSql) : makeMemoryFavoriteBook();
 const labelBook = pgSql ? makeLabelBook(pgSql) : makeMemoryLabelBook();
-const adminCtx = { gate, isAdmin: gate.isAdmin, tokens, base: baseTokens, registryFile: REGISTRY_FILE, store, jobs, devJobs, adder, access };
+const refreshAll = makeRefreshAll({ jobs, tokens, store, log: (l) => console.log(l),
+  lists: async (owner) => ({ addrs: (await walletBook.list(owner)).map((w) => w.wallet), favs: await favoriteBook.list(owner) }) });
+const adminCtx = { gate, isAdmin: gate.isAdmin, tokens, base: baseTokens, registryFile: REGISTRY_FILE, store, jobs, devJobs, adder, access, refreshAll };
 jobs.recover({ exists: (key) => !!findToken(key),
   resumeDev: (j) => devJobs.start(j.token_key, { source: "resume", resumedFrom: j.id, attempt: j.attempt + 1 }).catch(() => {}),
   resumeDiscover: (j) => { try { adder.start(j.address, adminCtx, { source: "resume", resumedFrom: j.id, attempt: j.attempt + 1 }); } catch { /* уже в списке */ } } })

@@ -7,7 +7,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { readRegistry, mergeTokens, parseToken, addToken, setVisible, removeToken } from "../src/registry.mjs";
-import { adminList, handleAdmin, makeJobs, makeAdder } from "../src/admin.mjs";
+import { adminList, handleAdmin, makeJobs, makeAdder, makeRefreshAll, refreshOrder } from "../src/admin.mjs";
 import { loadGateConfig, makeGate } from "../src/gate.mjs";
 import { openStore } from "../src/store.mjs";
 import { signHash, personalHash, addressOf, mul, G } from "../src/evm-sig.mjs";
@@ -58,6 +58,30 @@ test("токен из config/tokens.json удаляется пометкой в 
   /* тот же адрес можно добавить заново: ключ свободен */
   addToken(file, base, { ...good, key: "main", address: base.main.address });
   assert.equal(mergeTokens(base, readRegistry(file)).main.added, true);
+});
+
+test("«Обновить все»: порядок — крупнейшая позиция, избранные, остальные", () => {
+  const keys = ["a", "b", "c", "d", "e"];
+  assert.deepEqual(refreshOrder(keys, { c: 50, d: 700, a: 0 }, ["e", "zzz", "d", "b"]), ["d", "e", "b", "a", "c"]);
+  assert.deepEqual(refreshOrder(keys, {}, []), keys, "без позиций и избранного — как в списке");
+  assert.deepEqual(refreshOrder(["x"], { x: 5 }, ["x"]), ["x"]);
+});
+
+test("«Обновить все»: по одному в этом порядке, непосчитанные пропускаются, ошибка не останавливает, повторный запуск отклонён", async () => {
+  const addr = (c) => "0x" + c.repeat(40), toks = { a: { address: addr("a") }, b: { address: addr("b") }, c: { address: addr("c") }, n: { address: addr("d") } };
+  const ran = [];
+  let release;
+  const gate = new Promise((r) => { release = r; });
+  const jobs = { start: async (k) => { ran.push(k); if (k === "a") await gate; if (k === "b") throw new Error("boom"); } };
+  const store = { cursor: async (a) => (a === addr("d") ? null : 1) };
+  const ra = makeRefreshAll({ jobs, tokens: () => toks, store, lists: async () => ({ addrs: [], favs: ["c"] }) });
+  const st = await ra.start("0xadmin");
+  assert.deepEqual([st.running, st.total], [true, 3]);
+  await assert.rejects(ra.start("0xadmin"), /already running/);
+  release();
+  for (let i = 0; i < 50 && ra.state().running; i++) await new Promise((r) => setTimeout(r, 5));
+  assert.deepEqual(ran, ["c", "a", "b"]);
+  assert.deepEqual([ra.state().running, ra.state().done, ra.state().failed.map((f) => f.key)], [false, 3, ["b"]]);
 });
 
 test("адреса администраторов: нет файла или он испорчен — администраторов нет", () => {
