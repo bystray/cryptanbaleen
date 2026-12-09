@@ -218,7 +218,7 @@ export function mountPicker(box, { list, summary = null, onPick, current = null 
       const chips = watch.map((t) => { const b = chip(t); b.classList.add("tp-watch"); return b; });
       if (!chips.length) { const h = document.createElement("span"); h.className = "tp-hint"; h.textContent = "Star a token (☆ in All tokens) to watch it here."; rowBox.replaceChildren(h); }
       else rowBox.replaceChildren(...chips);
-    } else rowBox.replaceChildren(...row.map(chip));
+    } else rowBox.replaceChildren(...row.filter((t) => !hasPos || held()[t.key]).map(chip)) /* «Positions» — только открытые позиции; закрытый текущий токен сюда не добавляется */;
     /* оформление вкладок, как раньше: цвет по доходности и число помеченных кошельков */
     import("/my-wallets.js").then((m) => m.tintTabs(box, summary?.returns), () => {});
     import("/labels.js").then((m) => m.markTabs(box), () => {});
