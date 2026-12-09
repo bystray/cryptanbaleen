@@ -1083,6 +1083,9 @@ function render() {
     node.dataset.fw = r.wallet;
     if (isMine(r.wallet)) node.classList.add("lm-mine-w");
     if (baseHidden || !activeInBar(r.wallet)) node.classList.add("lm-bay-still");
+    /* рябь вокруг фигуры, пока кнопка фильтра её считает (bay.css, data-rip): цвет по направлению, размер круга от размера фигуры */
+    const fig = node.classList.contains("bay-fig") ? node : node.querySelector(".bay-fig"), st = states.get(r.wallet);
+    if (fig && st) { fig.dataset.rip = st; fig.style.setProperty("--rd", Math.round(Math.min(120, Math.max(30, Math.max(parseFloat(fig.style.width) || 0, parseFloat(fig.style.height) || 0) * 1.1))) + "px"); }
     return node;
   };
 
