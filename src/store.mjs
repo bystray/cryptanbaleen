@@ -13,6 +13,23 @@ export function positionRecord(p, block, at) {
   };
 }
 
+/**
+ * Строки, которые отличаются от записанных в базе: при дочитке меняется горстка кошельков, остальные писать незачем.
+ * rows — выгрузка exportRows, old — строки хранилища (loadPositions). Любое сомнение в равенстве — строка считается изменившейся.
+ */
+const SAME_COLS = ["balance", "remaining", "priced_amount", "unpriced_amount", "cost_usd", "entry_usd", "entry_at", "realized_usd", "realized_unknown", "peak", "buys", "ntr", "status"];
+const SAME_JSON = ["acts", "trades", "lots"];
+export function changedRows(rows, old) {
+  const prev = new Map(old.map((r) => [r.wallet, r]));
+  return rows.filter((p) => {
+    const o = prev.get(p.wallet);
+    if (!o) return true;
+    const r = positionRecord(p, 0, "");
+    if (SAME_COLS.some((c) => (r[c] ?? null) !== (o[c] ?? null))) return true;
+    try { return SAME_JSON.some((c) => JSON.stringify(r[c]) !== JSON.stringify(JSON.parse(o[c] || "[]"))); } catch { return true; }
+  });
+}
+
 /** Служебные значения токена, которые расчёт пишет вместе с позициями; пустые пропускаются. */
 export const metaEntries = (meta) => Object.entries(meta ?? {}).filter(([, v]) => v !== undefined && v !== null);
 

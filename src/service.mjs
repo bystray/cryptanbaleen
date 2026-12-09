@@ -4,7 +4,7 @@ import { fileURLToPath } from "node:url";
 import { makeClient, CHAINS } from "./resolver.mjs";
 import { ethUsdCoinbase } from "./price.mjs";
 import { blockClock, linearRate, runStream, exportRows, newState, stateFromRows, MINUTE_KEEP_MS } from "./stream.mjs";
-import { openStore } from "./store.mjs";
+import { openStore, changedRows } from "./store.mjs";
 import { openPgStore, dualStore } from "./pg-store.mjs";
 import { nullProgress } from "./jobs.mjs";
 import { refreshSolana } from "./solana-service.mjs";
@@ -118,7 +118,8 @@ export async function refreshToken(key, { store, log = () => {}, upTo = null, pr
     const cursor = await store.cursor(t.address);
     /* создатель запуска ищется один раз и запоминается (в том числе «не найден»); ошибка сети не запоминается */
     if (!devKnown(await store.getMeta(t.address, "dev"))) { try { await store.setMeta(t.address, "dev", await findDev(c, t)); } catch (e) { log("dev: " + (e.message || e)); } }
-    const st = cursor ? stateFromRows(await store.loadPositions(t.address), cursor) : newState();
+    const stored = cursor ? await store.loadPositions(t.address) : [];
+    const st = cursor ? stateFromRows(stored, cursor) : newState();
     st.last = (await store.getMeta(t.address, "last")) ?? undefined;
     for (const [h, o, hi, lo, c] of (await store.getMeta(t.address, "ohlc")) ?? []) st.ohlc.set(h, [o, hi, lo, c]);
     st.links = cursor ? await store.loadLinks(t.address) : new Map();
@@ -149,7 +150,7 @@ export async function refreshToken(key, { store, log = () => {}, upTo = null, pr
     } });
     progress.done("blocks");
     progress.start("save");
-    const rows = exportRows(st, t);
+    const all = exportRows(st, t), rows = changedRows(all, stored); // пишутся только изменившиеся позиции
     const ethUsd = rate(Date.now() - 60_000);
     // позиции, отметка о прочитанном блоке и служебные данные пишутся вместе: иначе после обрыва пропущенный участок не дочитался бы
     await store.saveState(t, { rows, block: head, links: st.links, meta: {
@@ -161,8 +162,8 @@ export async function refreshToken(key, { store, log = () => {}, upTo = null, pr
       ethusd: ethUsd,
     } });
     const res = { mode: cursor ? "incremental" : "full", from, head, blocks: head - from + 1, sec: +((Date.now() - t0) / 1000).toFixed(1), calls: stats.calls, transfers: stats.transfers,
-      swaps: stats.swaps, rows: rows.length, holders: rows.filter((r) => r.remaining > 0.001).length };
-    progress.done("save", "rows " + rows.length);
+      swaps: stats.swaps, rows: all.length, written: rows.length, holders: all.filter((r) => r.remaining > 0.001).length };
+    progress.done("save", "rows " + all.length + ", written " + rows.length);
     log(JSON.stringify(res));
     if (own) await store.close();
     return res;
@@ -186,7 +187,7 @@ export async function tokenView(key, store) {
     computedAt: r.computed_at,
   }));
   return { key, symbol: t.symbol, name: t.name, address: t.address, supply: t.supply, built: true, burned, cursor, price: last ? last.px : null, priceAt: last ? last.at : null,
-    ethUsd: await store.getMeta(t.address, "ethusd"), updatedAt: rows[0]?.computedAt ?? null, rows };
+    ethUsd: await store.getMeta(t.address, "ethusd"), updatedAt: await store.cursorAt(t.address), rows };
 }
 
 /** Время последнего прихода или ухода переводом (коды 3 и 4), мс; нужно фильтрам движения. */
