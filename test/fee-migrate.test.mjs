@@ -60,3 +60,23 @@ test("офлайн-часы блоков интерполируют по яко�
   const clock = offlineClock([[0, 1000], [100, 2000]]);
   assert.equal(clock(50), 1_500_000);
 });
+
+test("автоперенос токена: нулевая ставка → замеренная одной записью, повторный запуск и чужие случаи не трогают", async () => {
+  const { migrateTokenToFee } = await import("../src/fee-migrate.mjs");
+  const { openStore } = await import("../src/store.mjs");
+  const store = openStore(":memory:");
+  const t = { key: "x", address: "0x" + "aa".repeat(20) };
+  const rows = await history(0);
+  store.saveState(t, { rows, block: 100, links: new Map(), meta: { feeApplied: 0 } });
+  const clock = () => 0;
+  assert.equal(await migrateTokenToFee(store, t, { f: 0, cursor: 100, clockMs: clock }), null, "ставка неизвестна: переносить нечего");
+  const stats = await migrateTokenToFee(store, t, { f: 0.04, cursor: 100, clockMs: clock });
+  assert.equal(stats.total, rows.length);
+  assert.equal(store.getMeta(t.address, "feeApplied"), 0.04);
+  const want = new Map((await history(0.04)).map((p) => [p.wallet, p]));
+  for (const r of store.loadPositions(t.address)) assert.ok(near(r.realized_usd, want.get(r.wallet).realized_usd), r.wallet + " результат совпал с расчётом по комиссии");
+  assert.equal(await migrateTokenToFee(store, t, { f: 0.04, cursor: 100, clockMs: clock }), null, "уже учтена: второй раз не переносится");
+  const t2 = { key: "y", address: "0x" + "bb".repeat(20), curve: "0x" + "cc".repeat(20) };
+  store.saveState(t2, { rows, block: 100, links: new Map(), meta: {} });
+  assert.equal(await migrateTokenToFee(store, t2, { f: 0.04, cursor: 100, clockMs: clock }), null, "кривая без границы: не переносить, сделки кривой получили бы комиссию");
+});

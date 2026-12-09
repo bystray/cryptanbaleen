@@ -22,6 +22,7 @@ import { readRegistry, mergeTokens, setPool } from "./registry.mjs";
 import { findLaunchPool, findLaunchHolders } from "./discover.mjs";
 import { quoteTokenUsd } from "./quote-series.mjs";
 import { measureSellFee } from "./fee.mjs";
+import { migrateTokenToFee } from "./fee-migrate.mjs";
 
 /** Адреса EVM нечувствительны к регистру, адреса Solana чувствительны. */
 export const normAddr = (a) => (String(a).startsWith("0x") ? String(a).toLowerCase() : String(a));
@@ -95,7 +96,7 @@ export const ROBINHOOD_STEPS = [
 ];
 
 /** Ставка комиссии токена: явная из настроек, сохранённый замер или новый замер по продажам (Robinhood); иначе 0. */
-export async function resolveFee(t, store, c, { head, chain, log = () => {}, retryMs = 6 * 3_600_000 } = {}) {
+export async function resolveFee(t, store, c, { head, chain, log = () => {}, retryMs = 3_600_000 } = {}) {
   if (typeof t.fee === "number") return t.fee;
   const saved = await store.getMeta(t.address, "fee");
   if (saved && typeof saved.rate === "number") return saved.rate;
@@ -133,10 +134,12 @@ export async function refreshToken(key, { store, log = () => {}, upTo = null, pr
     const rate = linearRate(series);
     const clock = await blockClock(c, { from: Math.max(1, t.startBlock - 100_000), to: head, step: 50_000, cachePath: anchorsFile(chain) });
     const cursor0 = await store.cursor(t.address);
-    /* комиссия хука: явная t.fee, иначе замер по продажам (раз в 6 ч, пока не получится). Ставка в ценах уже посчитанных позиций — feeApplied;
+    /* комиссия хука: явная t.fee, иначе замер по продажам (раз в час, пока не получится). Ставка в ценах уже посчитанных позиций — feeApplied;
        пока токен не перенесён на новую ставку (scripts/migrate-fee.mjs), новые сделки считаются по ней же, чтобы цены не смешивались */
     const measured = await resolveFee(t, store, c, { head, chain, log });
-    const feeUsed = (await store.getMeta(t.address, "feeApplied")) ?? 0;
+    let feeUsed = (await store.getMeta(t.address, "feeApplied")) ?? 0;
+    /* токен посчитан без комиссии (был на кривой или ставку не удавалось замерить), а теперь ставка известна: позиции переносятся на неё по базе */
+    if (cursor0 != null && measured > 0 && feeUsed === 0 && await migrateTokenToFee(store, t, { f: measured, cursor: cursor0, clockMs: clock, log })) feeUsed = measured;
     t.fee = cursor0 != null ? feeUsed : measured;
     const cursor = cursor0;
     /* создатель запуска ищется один раз и запоминается (в том числе «не найден»); ошибка сети не запоминается */

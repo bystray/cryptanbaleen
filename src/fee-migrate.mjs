@@ -68,3 +68,20 @@ export function offlineClock(anchors) {
     return (t0 + ((t1 - t0) * (block - b0)) / (b1 - b0)) * 1000;
   };
 }
+
+/**
+ * Переносит токен с нулевой ставки на замеренную одной транзакцией (строки и feeApplied). Не трогает токен, у которого уже учтена какая-то
+ * ставка, и токен с кривой без границы кривой: без неё сделки кривой получили бы комиссию. clockMs(block) — время блока в мс.
+ * Возвращает stats или null, если переносить не стали.
+ */
+export async function migrateTokenToFee(store, t, { f, cursor, clockMs, log = () => {} }) {
+  if (!(f > 0) || cursor == null) return null;
+  if ((await store.getMeta(t.address, "feeApplied")) ?? 0) return null;
+  const hasCurve = !!t.curve;
+  if (hasCurve && !Array.isArray(t.curveRange)) return null;
+  const { rows, stats } = migratePositions(await store.loadPositions(t.address), { f, curveEndMs: hasCurve ? clockMs(t.curveRange[1]) : 0, hasCurve });
+  const was = await store.cursorAt(t.address), at = was ? new Date(was).toISOString() : new Date().toISOString();
+  await store.saveState(t, { rows, block: cursor, links: new Map(), meta: { feeApplied: f }, at });
+  log(JSON.stringify({ feeMigrated: t.key, fee: f, ...stats }));
+  return stats;
+}
