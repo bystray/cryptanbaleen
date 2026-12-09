@@ -21,20 +21,41 @@ const EPS = 0.001; // допуск пыли, как в wallet_lifo_compute (db/2
 const pad = (a) => "0x" + "0".repeat(24) + a.toLowerCase().slice(2);
 const hex = (n) => "0x" + n.toString(16);
 
-export function makeClient(chain) {
+/** Пауза перед повтором: при 429 растёт вдвое от 2 с до минуты (или сколько просит сервер в Retry-After), иначе 1,5 с · номер попытки. */
+export function retryDelay(error, attempt, retryAfterSec = null) {
+  if (error?.message === "HTTP 429") {
+    const asked = Number.isFinite(retryAfterSec) && retryAfterSec > 0 ? retryAfterSec * 1000 : 0;
+    return Math.min(60_000, Math.max(asked, 2000 * 2 ** attempt));
+  }
+  return 1500 * (attempt + 1);
+}
+
+/* Общая пауза на узел: один 429 останавливает все запросы к нему (у каждого токена свой клиент, а узел ограничивает всех вместе),
+   иначе соседние расчёты продолжают бить в закрытую дверь и продлевают отказ. */
+const cooldown = new Map();
+
+/**
+ * Клиент JSON-RPC сети. 429 и 5xx повторяются: при 429 до шести попыток с паузой 2, 4, 8, 16, 32 с (всего до минуты),
+ * остальные сбои — четыре попытки. opts.fetchFn и opts.sleep подменяются в тестах.
+ */
+export function makeClient(chain, { fetchFn = fetch, sleep = (ms) => new Promise((r) => setTimeout(r, ms)), now = () => Date.now() } = {}) {
   if (!CHAINS[chain]) throw new Error("unknown network " + chain);
   const url = process.env["BALEEN_RPC_" + chain.toUpperCase()] || CHAINS[chain].rpc;
-  const stats = { calls: 0 };
+  const stats = { calls: 0, limited: 0 };
   const blockTimes = new Map();
   async function call(method, params, tries = 4) {
-    for (let i = 0; i < tries; i++) {
+    let limit = tries, retryAfter = null;
+    for (let i = 0; i < limit; i++) {
+      const wait = (cooldown.get(url) ?? 0) - now();
+      if (wait > 0) await sleep(wait);
       stats.calls++;
       try {
-        const r = await fetch(url, {
+        const r = await fetchFn(url, {
           method: "POST",
           headers: { "content-type": "application/json" },
           body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }),
         });
+        if (r.status === 429) retryAfter = parseInt(r.headers?.get?.("retry-after"), 10);
         if (r.status === 429 || r.status >= 500) throw new Error("HTTP " + r.status);
         const j = await r.json();
         if (j.error) {
@@ -44,8 +65,12 @@ export function makeClient(chain) {
         }
         return j.result;
       } catch (e) {
-        if (e.rpc || i === tries - 1) throw e;
-        await new Promise((r) => setTimeout(r, e.message === "HTTP 429" ? Math.min(20000, 1500 * 2 ** i) : 1500 * (i + 1)));
+        if (e.rpc) throw e;
+        if (e.message === "HTTP 429") limit = Math.max(limit, 6);
+        if (i === limit - 1) throw e;
+        const ms = retryDelay(e, i, retryAfter);
+        if (e.message === "HTTP 429") { stats.limited++; cooldown.set(url, Math.max(cooldown.get(url) ?? 0, now() + ms)); }
+        else await sleep(ms);
       }
     }
   }

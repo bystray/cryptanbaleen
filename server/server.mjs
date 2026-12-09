@@ -223,13 +223,24 @@ createServer(async (req, res) => {
     /* для таймера: все уже посчитанные токены по очереди; первый расчёт запускает администратор */
     if (u.pathname === "/api/refresh-all" && req.method === "POST") {
       const results = {};
-      let failed = false;
+      const once = async (t) => {
+        try { const r = await jobs.start(t.key, { source: "timer" }); results[t.key] = { mode: r.mode, sec: r.sec }; return true; }
+        catch (e) { results[t.key] = { error: String(e.message || e) }; return false; }
+      };
+      let failed = [];
       for (const t of Object.values(tokens())) {
         if ((await store.cursor(t.address)) == null) continue;
-        try { const r = await jobs.start(t.key, { source: "timer" }); results[t.key] = { mode: r.mode, sec: r.sec }; }
-        catch (e) { failed = true; results[t.key] = { error: String(e.message || e) }; }
+        if (!(await once(t))) failed.push(t);
       }
-      return json(res, failed ? 500 : 200, results);
+      /* узел ответил «слишком часто» (429): отказавшие токены повторяются в конце, пока остальные уже посчитаны, до двух раз с паузой */
+      for (let round = 0; round < 2; round++) {
+        const again = failed.filter((t) => /429/.test(results[t.key]?.error ?? ""));
+        if (!again.length) break;
+        await new Promise((done) => setTimeout(done, 30_000));
+        failed = failed.filter((t) => !again.includes(t));
+        for (const t of again) if (!(await once(t))) failed.push(t);
+      }
+      return json(res, failed.length ? 500 : 200, results);
     }
     if (u.pathname === "/api/walkback") {
       return json(res, 200, await walkBack(u.searchParams.get("key"), u.searchParams.get("addr") || ""));
