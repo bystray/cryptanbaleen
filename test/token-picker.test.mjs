@@ -6,7 +6,7 @@ import { fileURLToPath } from "node:url";
 import { signHash, personalHash, addressOf, mul, G } from "../src/evm-sig.mjs";
 import { loadGateConfig, makeGate } from "../src/gate.mjs";
 import { cleanFavorites, makeMemoryFavoriteBook, handleFavorites, MAX_FAVORITES } from "../src/favorites.mjs";
-import { pickerGroups, rowTokens, money, retText } from "../server/public/token-picker.js";
+import { pickerGroups, rowTokens, watchTokens, money, retText } from "../server/public/token-picker.js";
 
 const T = (key, symbol, chain = "robinhood", extra = {}) => ({ key, symbol, name: symbol + " token", chain, address: "0x" + key.padEnd(40, "0"), built: true, ...extra });
 const list = [
@@ -54,6 +54,12 @@ test("строка: свои позиции по стоимости, без ни
   assert.equal(guest.lead, "Recent");
   assert.deepEqual(guest.row.map((t) => t.key), ["fuel", "bell", "pacc"]);
   assert.deepEqual(rowTokens(list, {}).row.map((t) => t.key), ["offrouter", "pacc", "bell", "bellsol", "gh0st"], "первое посещение: первые готовые токены");
+});
+
+test("строка «Watching»: избранное в порядке добавления, неизвестные ключи пропущены", () => {
+  assert.deepEqual(watchTokens(list, { favs: ["bell", "gone-key", "offrouter"] }).map((t) => t.key), ["bell", "offrouter"]);
+  assert.deepEqual(watchTokens(list, {}), []);
+  assert.equal(watchTokens(list, { favs: ["bell", "offrouter", "pacc"], max: 2 }).length, 2);
 });
 
 test("короткие деньги и доходность", () => {

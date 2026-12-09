@@ -4,7 +4,7 @@
 // Без своих кошельков строка показывает недавние токены. Избранное вошедшего хранит сервер (/api/me/favorites), без входа — браузер.
 // Кнопки строки — .tab[data-k]: их по-прежнему красят tintTabs (доходность) и markTabs (помеченные кошельки).
 
-const FAV_LS = "bln-fav-tokens", RECENT_LS = "bln-recent-tokens", RECENT_MAX = 5;
+const FAV_LS = "bln-fav-tokens", RECENT_LS = "bln-recent-tokens", MODE_LS = "bln-row-mode", RECENT_MAX = 5;
 const SEAS = [["robinhood", "Robinhood"], ["solana", "Solana"], ["elysium", "Elysium"]];
 
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -77,6 +77,12 @@ export function rowTokens(list, { summary = null, recent = [], current = null, m
   return { row, lead: mine.length ? "My positions" : "Recent" };
 }
 
+/** Строка в режиме «Watching»: избранное в порядке добавления; ключи, которых нет в списке токенов, пропускаются. */
+export function watchTokens(list, { favs = [], max = 12 } = {}) {
+  const byKey = new Map(list.map((t) => [t.key, t]));
+  return favs.map((k) => byKey.get(k)).filter(Boolean).slice(0, max);
+}
+
 /* ── избранное: сервер для вошедшего, браузер без входа; при первом входе браузерное переносится на сервер ── */
 async function favServer(method, keys) {
   const r = await fetch("/api/me/favorites", { method, credentials: "same-origin", headers: { "content-type": "application/json", "x-gate-quiet": "1" }, body: keys && JSON.stringify({ keys }) });
@@ -111,6 +117,14 @@ export function pushRecent(key) {
 const CSS = `
 .tp { position:relative; display:flex; flex-wrap:wrap; align-items:center; gap:8px; width:100%; }
 .tp-lead { font:500 11px var(--font-mono, ui-monospace, monospace); letter-spacing:.06em; text-transform:uppercase; color:var(--muted, var(--text-muted, #6a7280)); margin-right:2px; }
+.tp .tp-lead { text-transform:none; letter-spacing:0; margin:0; }
+.tp-seg { display:inline-flex; border:1px solid var(--line, var(--border, #d3dde4)); border-radius:999px; overflow:hidden; background:var(--surface, var(--bg-surface, #fff)); }
+.tp-seg button { all:unset; box-sizing:border-box; cursor:pointer; padding:5px 12px; font:500 12.5px var(--font-sans, inherit); color:var(--muted, var(--text-muted, #6a7280)); white-space:nowrap; }
+.tp-seg button:hover { color:var(--fg, var(--text-primary, #0c1b2a)); }
+.tp-seg button[aria-pressed="true"] { background:color-mix(in srgb, var(--accent, #2f6bff) 12%, transparent); color:var(--accent, #2f6bff); }
+.tp-seg button:focus-visible { outline:2px solid var(--accent, #2f6bff); outline-offset:-2px; }
+.tp .tab.tp-watch { border-style:dashed; }
+.tp-hint { font-size:12.5px; color:var(--muted, var(--text-muted, #6a7280)); }
 .tp .tab .tp-v { font-size:11.5px; font-weight:400; font-variant-numeric:tabular-nums; color:var(--muted, var(--text-muted, #6a7280)); margin-left:-2px; }
 .tp .tab .tp-v.up { color:var(--up, #12865a); } .tp .tab .tp-v.down { color:var(--down, #c43c3c); }
 .tp-tools { display:flex; gap:8px; margin-left:auto; align-items:center; }
@@ -156,7 +170,7 @@ const SEARCH_IC = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" st
  */
 export function mountPicker(box, { list, summary = null, onPick, current = null }) {
   if (!document.getElementById("tp-css")) { const st = document.createElement("style"); st.id = "tp-css"; st.textContent = CSS; document.head.appendChild(st); }
-  const S = { cur: current, recent: readLs(RECENT_LS), rowRecent: readLs(RECENT_LS), favs: { keys: readLs(FAV_LS), where: "local" }, open: false, q: "", hot: 0 };
+  const S = { cur: current, recent: readLs(RECENT_LS), rowRecent: readLs(RECENT_LS), favs: { keys: readLs(FAV_LS), where: "local" }, mode: ["pos", "watch"].find((m) => m === readLs(MODE_LS)[0]) || "", open: false, q: "", hot: 0 };
   const byKey = new Map(list.map((t) => [t.key, t]));
   const held = () => summary?.tokens ?? {}, rets = () => summary?.returns ?? {};
   const symCount = {}; list.forEach((t) => { symCount[t.symbol] = (symCount[t.symbol] || 0) + 1; });
@@ -195,8 +209,16 @@ export function mountPicker(box, { list, summary = null, onPick, current = null 
   }
   function renderRow() {
     const { row, lead: l } = rowTokens(list, { summary, recent: S.rowRecent, current: S.cur }) /* недавние строки — на момент открытия страницы, чтобы кнопки не прыгали при выборе */;
-    lead.textContent = l;
-    rowBox.replaceChildren(...row.map(chip));
+    const watch = watchTokens(list, { favs: S.favs.keys });
+    const hasPos = Object.keys(held()).length > 0;
+    const mode = S.mode || (hasPos || !watch.length ? "pos" : "watch");
+    const seg = (m, text, n) => `<button type="button" data-m="${m}" aria-pressed="${mode === m}">${text}${n == null ? "" : " · " + n}</button>`;
+    lead.innerHTML = `<span class="tp-seg" role="group" aria-label="Token row">${seg("pos", l === "Recent" ? "Recent" : "Positions", hasPos ? Object.keys(held()).length : null)}${seg("watch", "Watching", watch.length)}</span>`;
+    if (mode === "watch") {
+      const chips = watch.map((t) => { const b = chip(t); b.classList.add("tp-watch"); return b; });
+      if (!chips.length) { const h = document.createElement("span"); h.className = "tp-hint"; h.textContent = "Star a token (☆ in All tokens) to watch it here."; rowBox.replaceChildren(h); }
+      else rowBox.replaceChildren(...chips);
+    } else rowBox.replaceChildren(...row.map(chip));
     /* оформление вкладок, как раньше: цвет по доходности и число помеченных кошельков */
     import("/my-wallets.js").then((m) => m.tintTabs(box, summary?.returns), () => {});
     import("/labels.js").then((m) => m.markTabs(box), () => {});
@@ -240,6 +262,7 @@ export function mountPicker(box, { list, summary = null, onPick, current = null 
     onPick(key);
   }
 
+  lead.addEventListener("click", (e) => { const b = e.target.closest("button[data-m]"); if (!b) return; S.mode = b.dataset.m; writeLs(MODE_LS, [S.mode]); renderRow(); });
   rowBox.addEventListener("click", (e) => { const b = e.target.closest(".tab"); if (b && !b.disabled) choose(b.dataset.k); });
   allBtn.onclick = () => { S.q = input.value = ""; S.hot = 0; setOpen(!S.open); };
   input.addEventListener("input", () => { S.q = input.value; S.hot = 0; setOpen(true); });
@@ -257,7 +280,7 @@ export function mountPicker(box, { list, summary = null, onPick, current = null 
       e.stopPropagation();
       const k = star.dataset.fav, keys = S.favs.keys;
       S.favs.keys = keys.includes(k) ? keys.filter((x) => x !== k) : [...keys, k];
-      renderPanel();
+      renderPanel(); renderRow();
       await saveFavs(S.favs);
       return;
     }
@@ -272,7 +295,7 @@ export function mountPicker(box, { list, summary = null, onPick, current = null 
     e.preventDefault(); input.focus();
   });
 
-  loadFavs().then((f) => { S.favs = { keys: [...f.keys], where: f.where }; if (S.open) renderPanel(); });
+  loadFavs().then((f) => { S.favs = { keys: [...f.keys], where: f.where }; renderRow(); if (S.open) renderPanel(); });
 
   function setCurrent(key) {
     if (!byKey.has(key)) return;
