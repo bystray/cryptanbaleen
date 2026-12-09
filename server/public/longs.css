@@ -9,9 +9,9 @@
 .chips { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
 .chip { padding: 5px 14px; border: 1px solid var(--line); border-radius: 999px; background: var(--card); color: var(--mute); font: inherit; font-size: 13px; cursor: pointer; }
 .chip[aria-pressed="true"] { color: var(--ink); border-color: var(--mute); background: color-mix(in srgb, var(--mute) 10%, var(--card)); font-weight: 600; }
-#tbl td, #tbl th, #tblStale td { white-space: nowrap; }
-#tbl th:nth-child(2), #tbl td:nth-child(2), #tblStale td:nth-child(2) { text-align: left; }
-#tbl th:nth-child(3), #tbl td:nth-child(3), #tblStale td:nth-child(3) { text-align: right; }
+#tbl td, #tbl th, #tblStale td, #tblFew td { white-space: nowrap; }
+#tbl th:nth-child(2), #tbl td:nth-child(2), #tblStale td:nth-child(2), #tblFew td:nth-child(2) { text-align: left; }
+#tbl th:nth-child(3), #tbl td:nth-child(3), #tblStale td:nth-child(3), #tblFew td:nth-child(3) { text-align: right; }
 #tbl th.sorted::after { content: attr(data-dir); margin-left: 4px; color: var(--accent); }
 #tbl th.nosort { cursor: default; }
 tbody tr.lg-row { cursor: pointer; }
@@ -34,12 +34,12 @@ details.stale { margin-top: 12px; }
 details.stale summary { cursor: pointer; color: var(--mute); padding: 6px 2px; }
 details.stale .tbl { margin-top: 6px; opacity: .8; }
 .empty a, .empty button { color: var(--accent); background: none; border: 0; font: inherit; cursor: pointer; padding: 0; text-decoration: underline; }
-@media (max-width: 760px) { #tbl th, #tbl td, #tblStale td { padding-left: 6px; padding-right: 6px; } .sym-cell { gap: 4px; } }
+@media (max-width: 760px) { #tbl th, #tbl td, #tblStale td, #tblFew td { padding-left: 6px; padding-right: 6px; } .sym-cell { gap: 4px; } }
 .wall-cell { display: flex; align-items: center; gap: 8px; min-height: 30px; }
 /* обе таблицы (свежие и устаревшие) с одинаковыми колонками, а стены китов выровнены: стороны с числами одной ширины */
-#tbl, #tblStale { table-layout: fixed; }
-#tbl th:nth-child(1), #tbl td:nth-child(1), #tblStale td:nth-child(1) { width: 30%; }
-#tbl th:nth-child(3), #tbl td:nth-child(3), #tblStale td:nth-child(3) { width: 24%; }
+#tbl, #tblStale, #tblFew { table-layout: fixed; }
+#tbl th:nth-child(1), #tbl td:nth-child(1), #tblStale td:nth-child(1), #tblFew td:nth-child(1) { width: 30%; }
+#tbl th:nth-child(3), #tbl td:nth-child(3), #tblStale td:nth-child(3), #tblFew td:nth-child(3) { width: 24%; }
 .wall-cell .lm-wl-side { width: 76px; }
 .wall-cell .lm-wl { width: 64px; }
-@media (max-width: 560px) { .wall-cell .lm-wl-side { width: 54px; } #tbl th:nth-child(1), #tbl td:nth-child(1), #tblStale td:nth-child(1) { width: 34%; } }
+@media (max-width: 560px) { .wall-cell .lm-wl-side { width: 54px; } #tbl th:nth-child(1), #tbl td:nth-child(1), #tblStale td:nth-child(1), #tblFew td:nth-child(1) { width: 34%; } }
