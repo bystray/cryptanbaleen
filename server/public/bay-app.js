@@ -1337,6 +1337,21 @@ function render() {
 
   main.appendChild(el("p", "legend", "Below " + FM() + " % of supply not shown: wallets " + nf(0).format(d.hiddenN) + ", " + nf(1).format(d.hiddenPct) + " % of supply" + (d.burnedPct > 0.01 ? " · burned " + nf(1).format(d.burnedPct) + " %" : "")));
 
+  /* создатель запуска: всегда строкой, даже если вышел и фигуры нет; найти его можно и поиском */
+  if (d.dev?.wallet) {
+    const v = d.dev, drawn = !!allRows.find((r) => r.wallet === v.wallet && !isSvc(r)), now = v.remaining / sup * 100, peak = v.peak / sup * 100;
+    findReg.push({ a: v.wallet, pct: now, type: "token creator" });
+    const box = el("div", "svc dev");
+    box.appendChild(el("div", "svc-h", "Creator of the launch" + (drawn ? ": drawn in the Bay above." : ": no figure, he holds less than " + FM() + " % of supply now.")));
+    const b = el("button", "svc-i"); b.type = "button"; b.title = v.wallet + " · click to copy";
+    b.append(el("span", "svc-n", "Dev"), el("span", "svc-a", short(v.wallet)),
+      el("span", "svc-a", v.known ? (now >= 0.005 ? "holds " + pct2(now) : "exited") + " · peak " + pct2(peak) + (v.realized != null && Math.abs(v.realized) >= 0.5 ? " · sold for " + fmtMoney(v.realized) : "") : "no trades in the data"),
+      el("b", null, pct2(now) + " of supply"));
+    b.onclick = () => navigator.clipboard?.writeText(v.wallet).catch(() => {});
+    box.appendChild(b);
+    main.appendChild(box);
+  }
+
   /* контракты и сервисные адреса: отдельной строкой под лесенкой */
   if (svcRows.length) {
     const box = el("div", "svc");
