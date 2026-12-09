@@ -808,21 +808,15 @@ const HELP = [
   "Chart: clicking a candle shows below it the buys and sells of all wallets, even those not in the Bay, with a list of those wallets, and the chart keeps the ones that traded at that time. Tilt and fountain of figures refer to the whole period, not to the candle.",
   "Periods are counted back from the current time: if nobody traded in the period, no figure moves — pick a longer period. \"updated\" is when the server last caught up with the chain. The page loads new data by itself.",
 ];
-const fmtFee = (r) => (r * 100).toFixed(2).replace(/.?0+$/, "") + "%";
-/* Панель комиссии: как она входит в цену входа и выхода. Свёрнута, пока не нажат чип */
+const fmtFee = (r) => +(r * 100).toFixed(2) + "%";
+/* Панель комиссии: пример на $100 вместо формул. Свёрнута, пока не нажат чип */
 function feePanel(fee) {
-  const box = el("div", "lm-help lm-fee"), p = fmtFee(fee.rate);
+  const box = el("div", "lm-help lm-fee"), left = "$" + (100 * (1 - fee.rate)).toFixed(2);
   box.id = "fee"; box.hidden = !ST.feeOpen;
-  const rows = [
-    ["Trading fee", p + " on buys and sells, taken by the launch hook" + (fee.source === "measured" ? " (measured from on-chain trades)" : "")],
-    ["Entry price", "price from the pool ÷ (1 − " + p + "): the fee you paid is inside the entry"],
-    ["Exit price", "price from the pool × (1 − " + p + "): what you received after the fee"],
-    ["Not included", "gas and router fees; the launch curve before listing"],
-  ];
-  if (!fee.applied) rows.push(["Status", "not yet applied to the positions of this token; entry prices and results are still without the fee"]);
-  const ul = el("ul");
-  for (const [k, v] of rows) { const li = el("li"); li.append(el("b", null, k + ": "), v); ul.appendChild(li); }
-  box.appendChild(ul);
+  const ex = el("div", "lm-fee-ex");
+  for (const [deal, got] of [["Buy $100", left + " in tokens"], ["Sell $100", left + " to you"]]) ex.append(el("span", null, deal), el("span", null, "→"), el("span", null, got));
+  box.append(el("b", null, "Fee " + fmtFee(fee.rate) + " on every trade"), ex,
+    el("div", "lm-fee-note", (fee.applied ? "Counted in entry and exit." : "Not yet counted in entry and exit of this token.") + " Gas not included."));
   return box;
 }
 
