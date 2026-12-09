@@ -1346,7 +1346,7 @@ function render() {
     const b = el("button", "svc-i"); b.type = "button"; b.title = v.wallet + " · click to open the wallet's trades";
     b.append(el("span", "svc-n", "Dev"), el("span", "svc-a", short(v.wallet)),
       el("span", "svc-a", v.known ? (now >= 0.005 ? "holds " + pct2(now) : "exited") + " · peak " + pct2(peak) + (v.realized != null && Math.abs(v.realized) >= 0.5 ? " · sold for " + fmtMoney(v.realized) : "") : "no trades in the data"),
-      el("b", null, pct2(now) + " of supply"));
+      el("b", now >= 0.005 ? "dev-up" : "dev-down", pct2(now) + " of supply"));
     b.onclick = () => { hideHover(); openWalletModal({ key: ST.key, address: v.wallet, opener: b, unit: ST.unit }); };
     box.appendChild(b);
     main.appendChild(box);

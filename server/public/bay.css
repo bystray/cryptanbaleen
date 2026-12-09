@@ -64,6 +64,8 @@
   .svc-i { display:flex; flex-wrap:wrap; gap:4px 10px; align-items:baseline; width:100%; padding:6px 10px; border:0; border-top:1px solid var(--border); background:none; color:inherit; font:inherit; font-size:13px; text-align:left; cursor:pointer; }
   .svc-i .svc-a { font-size:12px; color:var(--text-muted); }
   .svc-i b { margin-left:auto; font-weight:600; }
+  .svc-i b.dev-up { color:var(--up); }
+  .svc-i b.dev-down { color:var(--down); }
   .pass { border-style:solid; }
   /* цен по рядам здесь нет, поэтому фигуры занимают всю ширину, подпись над ними */
   .pass .lm-bay-row { display:block; } .pass .lm-bay-sub { margin:0 0 4px; } .pass .lm-bay-fish { min-height:30px; }
