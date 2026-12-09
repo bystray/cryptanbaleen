@@ -10,6 +10,7 @@
 //  - курс ETH/USD: часовая свеча, линейно между открытиями часов (в потоке запрос курса из цепи на каждую сделку слишком дорог).
 import { readFileSync, writeFileSync, existsSync } from "node:fs";
 import { V4_SWAP, CURVE_BUY, CURVE_SELL } from "./price.mjs";
+import { buyPriceWithFee, sellPriceWithFee } from "./fee.mjs";
 
 const TRANSFER = "0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef";
 const EPS = 0.001;
@@ -233,10 +234,14 @@ export async function applyWindow(st, cfg, clock, rate, T, S, K, stats) {
       const k = curves.get(tx);
       if (k.eth > 0n && k.tok > 0n) deal = { side: k.side, ethPerTok: Number(k.eth) / 1e18 / (Number(k.tok) / 10 ** cfg.decimals), src: "curve" };
     }
-    const px = deal ? deal.ethPerTok * rate(ms) : null;
+    const px = deal ? deal.ethPerTok * rate(ms) : null; // рыночная цена: свечи и «последняя цена»
+    /* цены партий — с комиссией хука (cfg.fee); на кривой запуска комиссия не учитывается */
+    const f = deal?.src === "v4" ? (cfg.fee || 0) : 0;
     if (deal) stats[deal.src] = (stats[deal.src] || 0) + 1;
     if (both) stats.both = (stats.both || 0) + 1;
-    await applyTx(st, { nets, ms, side: deal ? deal.side : null, px, ...(both ? { buyPx: both.ethPerBuy * rate(ms), sellPx: both.ethPerSell * rate(ms) } : {}), src: deal ? deal.src : null, isContract: cfg.isContract, stats });
+    const feePx = both ? { buyPx: buyPriceWithFee(both.ethPerBuy * rate(ms), f), sellPx: sellPriceWithFee(both.ethPerSell * rate(ms), f) }
+      : f && deal ? { buyPx: buyPriceWithFee(px, f), sellPx: sellPriceWithFee(px, f) } : {};
+    await applyTx(st, { nets, ms, side: deal ? deal.side : null, px, ...feePx, src: deal ? deal.src : null, isContract: cfg.isContract, stats });
   }
 }
 
