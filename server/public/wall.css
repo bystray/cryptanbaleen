@@ -1,6 +1,6 @@
 /* Плашка «стена китов»: лесенка входов китов, медианы, рынок и ваш вход. Общая для Залива (bay-app.js) и Longs (longs-app.js), строится в wall-view.js. */
   .lm-wl { position:relative; flex:none; width:64px; } .lm-wl i { position:absolute; left:0; width:100%; border-radius:1px; background:var(--text-muted); opacity:.6; }
-  .lm-wl i.med { background:#F2B705; opacity:1; } .lm-wl i.mid { background:#8B5CF6; opacity:1; } .lm-wl i.me { background:#378ADD; opacity:1; }
+  .lm-wl i.med { background:#F2B705; opacity:1; } .lm-wl i.mid { background:#8B5CF6; opacity:1; } .lm-wl i.me { background:#378ADD; opacity:1; left:-6px; width:calc(100% + 12px); }
   .lm-wl-side { flex:none; display:flex; flex-direction:column; white-space:nowrap; font-variant-numeric:tabular-nums; line-height:1; } .lm-wl-side.l { align-items:flex-end; } .lm-wl-side.r { align-items:flex-start; }
   .lm-wl-side > span { display:flex; flex-direction:column; } .lm-wl-side.l > span { align-items:flex-end; } .lm-wl-side.r > span { align-items:flex-start; } .lm-wl-side .n { font-size:17px; font-weight:500; } .lm-wl-side .sub { margin-top:2px; font-size:10px; } .lm-wl-side .d, .lm-wl-side .u { font-size:10px; color:var(--text-primary); } .lm-wl-side .u { margin-left:3px; }
   .lm-wl-side.l .n { color:#2F6FD0; } .lm-wl-side.r .n { color:var(--gold,#a87400); } 
