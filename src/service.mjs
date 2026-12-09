@@ -234,7 +234,7 @@ export async function feeInfo(t, store) {
 }
 
 /** Данные Залива: кошельки от 0,05 % эмиссии (по остатку или по пику), с недавними сделками. */
-export async function bayView(key, store, mineAddrs = []) {
+export async function bayView(key, store, mineAddrs = [], { now = Date.now() } = {}) {
   const cfg = loadConfig();
   const t = cfg.tokens[key];
   if (!t) return null;
@@ -246,10 +246,12 @@ export async function bayView(key, store, mineAddrs = []) {
   const all = await store.loadPositions(t.address);
   /* служебные адреса токена (хранилища запуска, хук площадки, менеджер пулов, кривая): не трейдеры, Залив показывает их отдельной строкой */
   const svc = new Set([...((await store.getMeta(t.address, "lockers")) ?? []), t.launchHook, t.manager, t.curve].filter(Boolean).map((a) => a.toLowerCase()));
-  /* периоды отсчитываются от последней сделки в данных (расписания обновления нет) */
-  let asOf = last ? last.at : 0;
-  for (const r of all) { const a = JSON.parse(r.acts); if (a.length && a[a.length - 1][0] > asOf) asOf = a[a.length - 1][0]; }
-  if (!asOf) asOf = Date.now();
+  /* периоды отсчитываются от текущего времени: «15 мин» — это последние 15 минут, даже если в них не торговали.
+     lastTradeAt нужен только для подписи «Last trade»; давность самих данных страница видит по updatedAt */
+  let lastTradeAt = last ? last.at : 0;
+  for (const r of all) { const a = JSON.parse(r.acts); if (a.length && a[a.length - 1][0] > lastTradeAt) lastTradeAt = a[a.length - 1][0]; }
+  /* время блока может чуть опережать часы сервера: такая сделка не должна выпасть из периода */
+  const asOf = Math.max(now, lastTradeAt);
   const changes = emptyChanges(), marks = new Map();
   /* кто держал токен на начало каждого периода и кто держит сейчас (остаток больше пыли, как в changes): адреса один раз, периоды — номерами.
      Нужен странице, чтобы посчитать «меток было → стало»: метки у каждого свои и сервер их не знает. */
@@ -364,7 +366,7 @@ export async function bayView(key, store, mineAddrs = []) {
   const devMeta = await store.getMeta(t.address, "dev"), devW = devMeta?.wallet ? String(devMeta.wallet).toLowerCase() : null, devPos = devW ? all.find((r) => r.wallet === devW) : null;
   const dev = devW ? { wallet: devW, remaining: devPos?.remaining ?? 0, peak: Math.max(devPos?.peak ?? 0, devPos?.remaining ?? 0), realized: devPos?.realized_usd ?? null, known: !!devPos } : null;
   return { key, symbol: t.symbol, name: t.name, address: t.address, supply: t.supply, built: true, cursor, price: last ? last.px : null, priceAt: last ? last.at : null,
-    dev, asOf, changes, holders, passers, fishMinPct: FISH_MIN * 100, chain: t.chain ?? "robinhood", updatedAt: await store.cursorAt(t.address), burnedPct: (burned / t.supply) * 100, hiddenN, hiddenPct, rows, ghosts, links, fee: await feeInfo(t, store) };
+    dev, asOf, lastTradeAt: lastTradeAt || null, changes, holders, passers, fishMinPct: FISH_MIN * 100, chain: t.chain ?? "robinhood", updatedAt: await store.cursorAt(t.address), burnedPct: (burned / t.supply) * 100, hiddenN, hiddenPct, rows, ghosts, links, fee: await feeInfo(t, store) };
 }
 
 /** Данные вкладки «Пузыри»: кластеры связанных кошельков токена с долей эмиссии и прибылью. */
