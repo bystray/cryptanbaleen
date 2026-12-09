@@ -125,12 +125,12 @@
   .lm-bay-nw-in .lm-bay-ne { animation:lm-bay-emerge .9s .55s cubic-bezier(.2,.8,.2,1) both; } .lm-bay-nw-in .lm-bay-nb { animation:lm-bay-tag 1.1s ease-in-out both; }
   @keyframes lm-bay-emerge { 0% { opacity:0; transform:translateY(10px) scale(.55); } 60% { opacity:1; } 100% { opacity:1; transform:none; } }
   @keyframes lm-bay-tag { 0%,45% { left:50%; top:50%; transform:translate(-50%,-50%) scale(1.15); } 100% { left:7px; top:2px; transform:none; } }
-  /* рябь: у фигуры, которую считает кнопка фильтра (покупают, продают, в движении, без изменений), расходятся круги, пока кошелёк
+  /* рябь: у фигуры, которую считает кнопка фильтра (покупают, продают, в движении; у «без изменений» ряби нет), расходятся круги, пока кошелёк
      в этой группе; цвет по направлению (data-rip ставит filtered). Два кольца со сдвигом на полпериода — волна не прерывается.
      Кольца — ::before и ::after самой фигуры: прячутся вместе с ней (lm-bay-still) и тускнеют при подсветке связей. Метка новичка — только рамка. */
   .bay-fig[data-rip]::before, .bay-fig[data-rip]::after { content:""; position:absolute; left:50%; top:50%; width:var(--rd,36px); height:var(--rd,36px); margin:calc(var(--rd,36px) / -2) 0 0 calc(var(--rd,36px) / -2); box-sizing:border-box; border:2px solid var(--rc); border-radius:50%; pointer-events:none; opacity:0; animation:lm-bay-ripple 2.6s ease-out infinite; }
   .bay-fig[data-rip]::after { animation-delay:1.3s; }
-  .bay-fig[data-rip="buy"] { --rc:var(--buy); } .bay-fig[data-rip="sell"] { --rc:var(--sell); } .bay-fig[data-rip="move"] { --rc:var(--accent); } .bay-fig[data-rip="same"] { --rc:var(--text-muted); }
+  .bay-fig[data-rip="buy"] { --rc:var(--buy); } .bay-fig[data-rip="sell"] { --rc:var(--sell); } .bay-fig[data-rip="move"] { --rc:var(--accent); }
   @keyframes lm-bay-ripple { 0% { transform:scale(.45); opacity:.95; } 100% { transform:scale(1.35); opacity:0; } }
   @media (prefers-reduced-motion:reduce) { .bay-fig[data-rip]::before { animation:none; opacity:.4; transform:scale(1); } .bay-fig[data-rip]::after { display:none; } }
   .lm-bay-flt { position:sticky; top:calc(var(--hd-h,0px) + var(--bar-h,0px)); z-index:12; display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:6px; margin:0 0 4px; padding:2px 0 6px; background:var(--bg-page); }
