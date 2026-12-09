@@ -323,8 +323,11 @@ export async function bayView(key, store, mineAddrs = []) {
     const d = k.slice(w.length + 1), [tokens, n] = allLinks.get(k);
     if (set.has(d)) links.push([w, d, tokens, n]);
   }
+  /* создатель запуска: рисуется фигурой только пока держит от порога; строка «Creator» показывает его всегда, в том числе давно вышедшего */
+  const devMeta = await store.getMeta(t.address, "dev"), devW = devMeta?.wallet ? String(devMeta.wallet).toLowerCase() : null, devPos = devW ? all.find((r) => r.wallet === devW) : null;
+  const dev = devW ? { wallet: devW, remaining: devPos?.remaining ?? 0, peak: Math.max(devPos?.peak ?? 0, devPos?.remaining ?? 0), realized: devPos?.realized_usd ?? null, known: !!devPos } : null;
   return { key, symbol: t.symbol, name: t.name, address: t.address, supply: t.supply, built: true, cursor, price: last ? last.px : null, priceAt: last ? last.at : null,
-    asOf, changes, holders, passers, fishMinPct: FISH_MIN * 100, chain: t.chain ?? "robinhood", updatedAt: await store.cursorAt(t.address), burnedPct: (burned / t.supply) * 100, hiddenN, hiddenPct, rows, ghosts, links };
+    dev, asOf, changes, holders, passers, fishMinPct: FISH_MIN * 100, chain: t.chain ?? "robinhood", updatedAt: await store.cursorAt(t.address), burnedPct: (burned / t.supply) * 100, hiddenN, hiddenPct, rows, ghosts, links };
 }
 
 /** Данные вкладки «Пузыри»: кластеры связанных кошельков токена с долей эмиссии и прибылью. */
