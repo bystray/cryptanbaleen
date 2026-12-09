@@ -118,11 +118,11 @@ export async function handleAdmin(req, res, u, ctx, send) {
     } else if (action === "remove") {
       /* идущий расчёт снимается сам: сначала проверяем, что удаление вообще допустимо, чтобы не снять расчёт зря */
       if (ctx.jobs.state(body.key)?.running) {
-        if (!Object.hasOwn(readRegistry(ctx.registryFile).added, body.key ?? "") || body.confirm !== body.key) removeToken(ctx.registryFile, body.key, body.confirm); // бросит нужную ошибку
+        if (!Object.hasOwn(ctx.tokens(), body.key ?? "") || body.confirm !== body.key) removeToken(ctx.registryFile, body.key, body.confirm, ctx.base()); // бросит нужную ошибку
         if (!(await ctx.jobs.stop(body.key))) throw new RegistryError("the calculation is still stopping, retry in a minute");
       }
-      if (ctx.devJobs?.state(body.key)?.running && Object.hasOwn(readRegistry(ctx.registryFile).added, body.key ?? "") && body.confirm === body.key) await ctx.devJobs.stop(body.key);
-      removeToken(ctx.registryFile, body.key, body.confirm);
+      if (ctx.devJobs?.state(body.key)?.running && Object.hasOwn(ctx.tokens(), body.key ?? "") && body.confirm === body.key) await ctx.devJobs.stop(body.key);
+      removeToken(ctx.registryFile, body.key, body.confirm, ctx.base());
     } else if (action === "refresh") {
       if (!Object.hasOwn(ctx.tokens(), body.key ?? "")) throw new RegistryError("no such token");
       ctx.jobs.start(body.key, { by: address }).catch(() => {}); // первый расчёт долгий: ошибка останется в журнале
