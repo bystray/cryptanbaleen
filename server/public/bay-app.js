@@ -810,7 +810,7 @@ function feePanel(fee) {
     ["Exit price", "price from the pool × (1 − " + p + "): what you received after the fee"],
     ["Not included", "gas and router fees; the launch curve before listing"],
   ];
-  if (!fee.applied) rows.push(["Status", "positions are being recalculated with the fee; figures may change shortly"]);
+  if (!fee.applied) rows.push(["Status", "not yet applied to the positions of this token; entry prices and results are still without the fee"]);
   const ul = el("ul");
   for (const [k, v] of rows) { const li = el("li"); li.append(el("b", null, k + ": "), v); ul.appendChild(li); }
   box.appendChild(ul);

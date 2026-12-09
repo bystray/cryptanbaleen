@@ -133,13 +133,12 @@ export async function refreshToken(key, { store, log = () => {}, upTo = null, pr
     const rate = linearRate(series);
     const clock = await blockClock(c, { from: Math.max(1, t.startBlock - 100_000), to: head, step: 50_000, cachePath: anchorsFile(chain) });
     const cursor0 = await store.cursor(t.address);
-    /* комиссия хука: явная t.fee, иначе замер по продажам (раз в 6 ч, пока не получится). Цены партий зависят от неё, поэтому при смене
-       ставки токен пересчитывается с начала одним атомарным заменяющим сохранением */
-    t.fee = await resolveFee(t, store, c, { head, chain, log });
+    /* комиссия хука: явная t.fee, иначе замер по продажам (раз в 6 ч, пока не получится). Ставка в ценах уже посчитанных позиций — feeApplied;
+       пока токен не перенесён на новую ставку (scripts/migrate-fee.mjs), новые сделки считаются по ней же, чтобы цены не смешивались */
+    const measured = await resolveFee(t, store, c, { head, chain, log });
     const feeUsed = (await store.getMeta(t.address, "feeApplied")) ?? 0;
-    const rebuild = cursor0 != null && feeUsed !== t.fee;
-    if (rebuild) log(JSON.stringify({ rebuild: key, fee: t.fee, was: feeUsed }));
-    const cursor = rebuild ? null : cursor0;
+    t.fee = cursor0 != null ? feeUsed : measured;
+    const cursor = cursor0;
     /* создатель запуска ищется один раз и запоминается (в том числе «не найден»); ошибка сети не запоминается */
     if (!devKnown(await store.getMeta(t.address, "dev"))) { try { await store.setMeta(t.address, "dev", await findDev(c, t)); } catch (e) { log("dev: " + (e.message || e)); } }
     const stored = cursor ? await store.loadPositions(t.address) : [];
@@ -177,7 +176,7 @@ export async function refreshToken(key, { store, log = () => {}, upTo = null, pr
     const all = exportRows(st, t), rows = changedRows(all, stored); // пишутся только изменившиеся позиции
     const ethUsd = rate(Date.now() - 60_000);
     // позиции, отметка о прочитанном блоке и служебные данные пишутся вместе: иначе после обрыва пропущенный участок не дочитался бы
-    await store.saveState(t, { rows, block: head, links: st.links, replace: rebuild, meta: {
+    await store.saveState(t, { rows, block: head, links: st.links, meta: {
       feeApplied: t.fee,
       codes: [...st.codes.entries()].map(([a, v]) => [a, v ? 1 : 0]),
       lockers,
