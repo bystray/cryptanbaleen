@@ -67,25 +67,38 @@ export function rateAt(series, ms) {
   return Math.abs(series[lo][0] - ms) <= Math.abs(series[hi][0] - ms) ? series[lo][1] : series[hi][1];
 }
 
-/** Курс ETH/USD по часам из свечей Coinbase Exchange (публично, 300 свечей на запрос). Точка = открытие часа. */
-export async function ethUsdCoinbase(fromMs, toMs, cachePath, product = "ETH-USD") {
+/**
+ * Курс ETH/USD по часам из свечей Coinbase Exchange (публично, 300 свечей на запрос). Точка = открытие часа.
+ * Кэш в файле: пока в нём есть текущий час, сеть не нужна; иначе докачиваются только последние сутки с запасом,
+ * а не весь ряд (раньше каждое обновление любого токена тянуло всю историю заново). Нет связи с Coinbase, а ряд
+ * в кэше есть, — отдаётся кэш: курс отстаёт на часы, это лучше сорванного обновления.
+ */
+export async function ethUsdCoinbase(fromMs, toMs, cachePath, product = "ETH-USD", fetchFn = fetch) {
+  const HOUR = 3600_000;
+  let cached = null;
   if (cachePath && existsSync(cachePath)) {
-    const c = JSON.parse(readFileSync(cachePath, "utf8"));
-    if (c.from <= fromMs && c.to >= toMs) return c.series;
+    try { cached = JSON.parse(readFileSync(cachePath, "utf8")); } catch { cached = null; }
+    if (cached && !(cached.from <= fromMs)) cached = null; // кэш начинается позже нужного: ряд читается целиком
   }
-  const step = 3600_000;
-  const byTime = new Map();
-  for (let s = fromMs; s < toMs; s += 299 * step) {
-    const e = Math.min(toMs, s + 299 * step);
-    const r = await fetch(
-      `https://api.exchange.coinbase.com/products/${product}/candles?granularity=3600&start=${new Date(s).toISOString()}&end=${new Date(e).toISOString()}`,
-      { headers: { "user-agent": "research", accept: "application/json" } },
-    );
-    if (!r.ok) throw new Error("Coinbase HTTP " + r.status);
-    for (const [t, , , open] of await r.json()) byTime.set(t * 1000, open); // [time, low, high, open, close, volume]
+  if (cached && Math.floor(cached.to / HOUR) >= Math.floor(toMs / HOUR)) return cached.series;
+  const since = cached ? Math.max(fromMs, cached.to - 24 * HOUR) : fromMs;
+  const byTime = new Map(cached ? cached.series.filter((p) => p[0] < since) : []);
+  try {
+    for (let s = since; s < toMs; s += 299 * HOUR) {
+      const e = Math.min(toMs, s + 299 * HOUR);
+      const r = await fetchFn(
+        `https://api.exchange.coinbase.com/products/${product}/candles?granularity=3600&start=${new Date(s).toISOString()}&end=${new Date(e).toISOString()}`,
+        { headers: { "user-agent": "research", accept: "application/json" } },
+      );
+      if (!r.ok) throw new Error("Coinbase HTTP " + r.status);
+      for (const [t, , , open] of await r.json()) byTime.set(t * 1000, open); // [time, low, high, open, close, volume]
+    }
+  } catch (e) {
+    if (cached) return cached.series;
+    throw e;
   }
   const series = [...byTime.entries()].sort((a, b) => a[0] - b[0]);
-  if (cachePath) writeFileSync(cachePath, JSON.stringify({ from: fromMs, to: toMs, series }));
+  if (cachePath) writeFileSync(cachePath, JSON.stringify({ from: cached ? cached.from : fromMs, to: toMs, series }));
   return series;
 }
 
