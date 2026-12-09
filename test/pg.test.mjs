@@ -62,7 +62,8 @@ test("двойная запись: обе базы получают одно и 
 test("страницы из Postgres отдают то же, что из SQLite", { skip }, async () => {
   const same = async (name, f) => assert.deepEqual(await f(pg), await f(lite), name);
   await same("token", (s) => tokenView("offrouter", s));
-  await same("bay", (s) => bayView("offrouter", s));
+  const now = Date.now(); // периоды считаются от часов: обоим хранилищам один и тот же момент
+  await same("bay", (s) => bayView("offrouter", s, [], { now }));
   await same("candles", (s) => candlesView("offrouter", s));
   const top = (await lite.loadPositions(T.address)).sort((a, b) => b.remaining - a.remaining).slice(0, 5).map((r) => r.wallet);
   for (const w of [...top, Object.keys(Object.fromEntries(st.links))[0].split("|")[0]]) {

@@ -64,7 +64,7 @@ function groupOhlc(raw, ms) {
   return [...m.values()].sort((a, b) => a.h - b.h);
 }
 
-/* Правый край и начало периода те же, что у фигур: от последней сделки в данных. Крайние свечи берутся целиком, как в терминале.
+/* Правый край и начало периода те же, что у фигур: от текущего времени. Крайние свечи берутся целиком, как в терминале.
    Интервал без сделок рисуется чертой на цене прошлого закрытия, чтобы ось времени оставалась равномерной.
    Свеча открывается ценой закрытия предыдущей: иначе при редких сделках падение между свечами выглядело бы зелёным.
    Пока минутных свечей нет (токен не обновлялся после их появления), используются часовые. */
@@ -607,7 +607,7 @@ async function showHover(wallet, fig) {
   for (let i = 1; i < ys.length; i++) if (ys[i].y - ys[i - 1].y < STEP) ys[i].y = ys[i - 1].y + STEP;
   const ov = el("div", "lm-bay-ov"); ov.setAttribute("aria-hidden", "true");
   const items = ys.map(({ tr, y }) => {
-    /* возраст подписан от настоящего времени, а насыщенность плашки считается по периоду от последних данных */
+    /* возраст подписан от настоящего времени, насыщенность плашки — по периоду от asOf (момент ответа сервера) */
     const text = (tr.kind === "buy" ? "+ " : "− ") + fmtE(tr.px) + " · " + fmtTok(tr.tokens) + " · " + hoverAge(Date.now() - tr.t);
     const pill = el("div", "lm-bay-tr", text), f = (now - tr.t) / span;
     pill.dataset.lv = String(f < 1 / 72 ? 0 : f < 1 / 3 ? 1 : f < 1 ? 2 : 3);
@@ -744,11 +744,20 @@ function smallTags(box) {
 const POLL_MS = 60_000;
 const stamp = (ms) => new Date(ms).toLocaleString("en-US", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
 let polling = false, pollFailed = false;
-/* asOf — время последней сделки в данных, от него считаются периоды; updatedAt — когда сервер последний раз дочитал сеть */
+/* asOf — текущее время, от него считаются периоды; lastTradeAt — последняя сделка; updatedAt — когда сервер последний раз дочитал сеть */
 const hhmm = (ms) => new Date(ms).toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit" });
+/* дольше этого без обновления — пустой период уже не значит «никто не торговал» */
+const STALE_MS = 15 * 60_000;
+/* открытая страница пересчитывает периоды и без новых данных, когда они отстали от часов на столько */
+const REDRAW_MS = 5 * 60_000;
 const dataText = () => {
-  const { asOf, updatedAt } = ST.data, sameDay = updatedAt && new Date(updatedAt).toDateString() === new Date(asOf).toDateString();
-  return "Last trade " + stamp(asOf) + (updatedAt ? " · updated " + (sameDay ? hhmm(updatedAt) : stamp(updatedAt)) : "") + (pollFailed ? " · no connection to the server, new data is not loading" : "");
+  const { lastTradeAt, updatedAt } = ST.data, sameDay = updatedAt && lastTradeAt && new Date(updatedAt).toDateString() === new Date(lastTradeAt).toDateString();
+  const parts = [];
+  if (lastTradeAt) parts.push("Last trade " + stamp(lastTradeAt));
+  if (updatedAt) parts.push("updated " + (sameDay ? hhmm(updatedAt) : stamp(updatedAt)));
+  if (updatedAt && Date.now() - updatedAt > STALE_MS) parts.push("data is out of date: recent trades may be missing");
+  if (pollFailed) parts.push("no connection to the server, new data is not loading");
+  return parts.join(" · ");
 };
 async function pollData() {
   const key = ST.key, shown = ST.data;
@@ -759,7 +768,7 @@ async function pollData() {
     pollFailed = false;
     /* пока набирают адрес в поиске, страницу не перестраиваем: данные заберёт следующий опрос */
     const typing = document.activeElement?.closest(".lm-bay-find");
-    if (data.updatedAt !== shown.updatedAt && !typing) {
+    if ((data.updatedAt !== shown.updatedAt || data.asOf - shown.asOf >= REDRAW_MS) && !typing) {
       const fresh = ST.chartOpen ? await api("/api/candles?key=" + key) : null;
       const traders = await tradersOf(key);
       if (ST.key === key && ST.data === shown) {
@@ -797,7 +806,7 @@ const HELP = [
   "Under a candle the burn address and the venue contract are not counted as buyers or sellers: their volumes are named separately. An address is copied on click.",
   "A diamond above a candle is a group of similar trades: at least 4 different wallets within 60 seconds, in one direction, for amounts within ±2 %. This is a coincidence in trades, not proof of a single owner.",
   "Chart: clicking a candle shows below it the buys and sells of all wallets, even those not in the Bay, with a list of those wallets, and the chart keeps the ones that traded at that time. Tilt and fountain of figures refer to the whole period, not to the candle.",
-  "Periods are counted from the time of the last trade in the data (the \"Last trade…\" line), not from the clock; \"updated\" is when the server last caught up with the chain. The page loads new data by itself.",
+  "Periods are counted back from the current time: if nobody traded in the period, no figure moves — pick a longer period. \"updated\" is when the server last caught up with the chain. The page loads new data by itself.",
 ];
 const fmtFee = (r) => (r * 100).toFixed(2).replace(/.?0+$/, "") + "%";
 /* Панель комиссии: как она входит в цену входа и выхода. Свёрнута, пока не нажат чип */
@@ -1047,7 +1056,7 @@ function render() {
   const sup = d.supply, rate = d.price;
   const now = d.asOf;
   const act = activity(d.rows, ST.hours, now);
-  /* период отсчитывается от последней сделки в данных, а не от часов компьютера */
+  /* период отсчитывается от времени сервера (asOf), а не от часов компьютера */
   const dataLine = el("div", "upd", dataText()); dataLine.id = "upd"; dataLine.setAttribute("role", "status");
   main.appendChild(dataLine);
   const allRows = d.rows.map((r) => ({ ...r, pct: r.remaining / sup * 100, peakPct: r.peak / sup * 100, e: r.entry > 0 ? r.entry : null }));
