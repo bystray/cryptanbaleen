@@ -799,6 +799,24 @@ const HELP = [
   "Chart: clicking a candle shows below it the buys and sells of all wallets, even those not in the Bay, with a list of those wallets, and the chart keeps the ones that traded at that time. Tilt and fountain of figures refer to the whole period, not to the candle.",
   "Periods are counted from the time of the last trade in the data (the \"Last trade…\" line), not from the clock; \"updated\" is when the server last caught up with the chain. The page loads new data by itself.",
 ];
+const fmtFee = (r) => (r * 100).toFixed(2).replace(/.?0+$/, "") + "%";
+/* Панель комиссии: как она входит в цену входа и выхода. Свёрнута, пока не нажат чип */
+function feePanel(fee) {
+  const box = el("div", "lm-help lm-fee"), p = fmtFee(fee.rate);
+  box.id = "fee"; box.hidden = !ST.feeOpen;
+  const rows = [
+    ["Trading fee", p + " on buys and sells, taken by the launch hook" + (fee.source === "measured" ? " (measured from on-chain trades)" : "")],
+    ["Entry price", "price from the pool ÷ (1 − " + p + "): the fee you paid is inside the entry"],
+    ["Exit price", "price from the pool × (1 − " + p + "): what you received after the fee"],
+    ["Not included", "gas and router fees; the launch curve before listing"],
+  ];
+  if (!fee.applied) rows.push(["Status", "not yet applied to the positions of this token; entry prices and results are still without the fee"]);
+  const ul = el("ul");
+  for (const [k, v] of rows) { const li = el("li"); li.append(el("b", null, k + ": "), v); ul.appendChild(li); }
+  box.appendChild(ul);
+  return box;
+}
+
 function helpPanel() {
   const box = el("div", "lm-help"), ul = el("ul");
   box.id = "help"; box.hidden = !ST.helpOpen;
@@ -1003,12 +1021,23 @@ function render() {
     pressed();
     helpBtn.onclick = () => { ST.helpOpen = !ST.helpOpen; $("#help").hidden = !ST.helpOpen; pressed(); };
     const tools = el("span", "lm-hd-tools");
+    /* комиссия хука: чип со ставкой, по клику раскрывается панель с пояснением; у токена без комиссии чипа нет */
+    if (d.fee) {
+      const fb = el("button", "lm-chart-btn lm-fee-btn", fmtFee(d.fee.rate));
+      fb.type = "button"; fb.title = "Trading fee of this token";
+      fb.setAttribute("aria-label", "Trading fee " + fmtFee(d.fee.rate)); fb.setAttribute("aria-controls", "fee");
+      const fp = () => { fb.setAttribute("aria-expanded", String(ST.feeOpen)); fb.setAttribute("aria-pressed", String(ST.feeOpen)); };
+      fp();
+      fb.onclick = () => { ST.feeOpen = !ST.feeOpen; $("#fee").hidden = !ST.feeOpen; fp(); };
+      tools.appendChild(fb);
+    }
     tools.append(chartBtn, helpBtn);
     hd.appendChild(tools);
   }
   main.appendChild(hd);
   { const setH = () => main.style.setProperty("--hd-h", hd.offsetHeight + "px"); setH(); new ResizeObserver(setH).observe(hd); }
   if (d.built) main.appendChild(helpPanel());
+  if (d.built && d.fee) main.appendChild(feePanel(d.fee));
   if (ST.chartOpen && chartCandles) {
     const panel = el("div", "lm-chart-panel");
     main.appendChild(panel);

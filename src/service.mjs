@@ -21,6 +21,7 @@ import { passerOf } from "./passers.mjs";
 import { readRegistry, mergeTokens, setPool } from "./registry.mjs";
 import { findLaunchPool, findLaunchHolders } from "./discover.mjs";
 import { quoteTokenUsd } from "./quote-series.mjs";
+import { measureSellFee } from "./fee.mjs";
 
 /** Адреса EVM нечувствительны к регистру, адреса Solana чувствительны. */
 export const normAddr = (a) => (String(a).startsWith("0x") ? String(a).toLowerCase() : String(a));
@@ -93,6 +94,22 @@ export const ROBINHOOD_STEPS = [
   ["save", "Saving to the database"],
 ];
 
+/** Ставка комиссии токена: явная из настроек, сохранённый замер или новый замер по продажам (Robinhood); иначе 0. */
+export async function resolveFee(t, store, c, { head, chain, log = () => {}, retryMs = 6 * 3_600_000 } = {}) {
+  if (typeof t.fee === "number") return t.fee;
+  const saved = await store.getMeta(t.address, "fee");
+  if (saved && typeof saved.rate === "number") return saved.rate;
+  if (chain !== "robinhood" || !t.poolId) return 0;
+  const tried = await store.getMeta(t.address, "feeTry");
+  if (tried && Date.now() - tried < retryMs) return 0;
+  try {
+    const m = await measureSellFee(c, t, { head });
+    if (m) { await store.setMeta(t.address, "fee", { ...m, at: Date.now() }); log(JSON.stringify({ fee: t.key, ...m })); return m.rate; }
+  } catch (e) { log("fee: " + (e.message || e)); }
+  await store.setMeta(t.address, "feeTry", Date.now());
+  return 0;
+}
+
 export async function refreshToken(key, { store, log = () => {}, upTo = null, progress = nullProgress() } = {}) {
   const cfg = loadConfig();
   const t = cfg.tokens[key];
@@ -115,7 +132,13 @@ export async function refreshToken(key, { store, log = () => {}, upTo = null, pr
     const series = await quoteUsd(chain, t);
     const rate = linearRate(series);
     const clock = await blockClock(c, { from: Math.max(1, t.startBlock - 100_000), to: head, step: 50_000, cachePath: anchorsFile(chain) });
-    const cursor = await store.cursor(t.address);
+    const cursor0 = await store.cursor(t.address);
+    /* комиссия хука: явная t.fee, иначе замер по продажам (раз в 6 ч, пока не получится). Ставка в ценах уже посчитанных позиций — feeApplied;
+       пока токен не перенесён на новую ставку (scripts/migrate-fee.mjs), новые сделки считаются по ней же, чтобы цены не смешивались */
+    const measured = await resolveFee(t, store, c, { head, chain, log });
+    const feeUsed = (await store.getMeta(t.address, "feeApplied")) ?? 0;
+    t.fee = cursor0 != null ? feeUsed : measured;
+    const cursor = cursor0;
     /* создатель запуска ищется один раз и запоминается (в том числе «не найден»); ошибка сети не запоминается */
     if (!devKnown(await store.getMeta(t.address, "dev"))) { try { await store.setMeta(t.address, "dev", await findDev(c, t)); } catch (e) { log("dev: " + (e.message || e)); } }
     const stored = cursor ? await store.loadPositions(t.address) : [];
@@ -154,6 +177,7 @@ export async function refreshToken(key, { store, log = () => {}, upTo = null, pr
     const ethUsd = rate(Date.now() - 60_000);
     // позиции, отметка о прочитанном блоке и служебные данные пишутся вместе: иначе после обрыва пропущенный участок не дочитался бы
     await store.saveState(t, { rows, block: head, links: st.links, meta: {
+      feeApplied: t.fee,
       codes: [...st.codes.entries()].map(([a, v]) => [a, v ? 1 : 0]),
       lockers,
       last: st.last,
@@ -195,6 +219,15 @@ function lastTransfer(json) {
   const list = JSON.parse(json || "[]");
   for (let i = list.length - 1; i >= 0; i--) if (list[i][1] === 3 || list[i][1] === 4) return list[i][0] * 1000;
   return null;
+}
+
+/** Комиссия токена для страницы: ставка, откуда она (задана или замерена) и учтена ли уже в ценах позиций; null, если комиссии нет. */
+export async function feeInfo(t, store) {
+  const set = typeof t.fee === "number", saved = set ? null : await store.getMeta(t.address, "fee");
+  const rate = set ? t.fee : saved?.rate;
+  if (!(rate > 0)) return null;
+  const applied = (await store.getMeta(t.address, "feeApplied")) ?? 0;
+  return { rate, source: set ? "set" : "measured", n: saved?.n ?? null, applied: applied === rate };
 }
 
 /** Данные Залива: кошельки от 0,05 % эмиссии (по остатку или по пику), с недавними сделками. */
@@ -328,7 +361,7 @@ export async function bayView(key, store, mineAddrs = []) {
   const devMeta = await store.getMeta(t.address, "dev"), devW = devMeta?.wallet ? String(devMeta.wallet).toLowerCase() : null, devPos = devW ? all.find((r) => r.wallet === devW) : null;
   const dev = devW ? { wallet: devW, remaining: devPos?.remaining ?? 0, peak: Math.max(devPos?.peak ?? 0, devPos?.remaining ?? 0), realized: devPos?.realized_usd ?? null, known: !!devPos } : null;
   return { key, symbol: t.symbol, name: t.name, address: t.address, supply: t.supply, built: true, cursor, price: last ? last.px : null, priceAt: last ? last.at : null,
-    dev, asOf, changes, holders, passers, fishMinPct: FISH_MIN * 100, chain: t.chain ?? "robinhood", updatedAt: await store.cursorAt(t.address), burnedPct: (burned / t.supply) * 100, hiddenN, hiddenPct, rows, ghosts, links };
+    dev, asOf, changes, holders, passers, fishMinPct: FISH_MIN * 100, chain: t.chain ?? "robinhood", updatedAt: await store.cursorAt(t.address), burnedPct: (burned / t.supply) * 100, hiddenN, hiddenPct, rows, ghosts, links, fee: await feeInfo(t, store) };
 }
 
 /** Данные вкладки «Пузыри»: кластеры связанных кошельков токена с долей эмиссии и прибылью. */
