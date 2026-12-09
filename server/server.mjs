@@ -5,6 +5,7 @@ import { fileURLToPath } from "node:url";
 import { loadConfig, openDb, quoteUsd, refreshToken, tokenView, walletView, bayView, bubblesView, bayClustersView, walletsOtherTokensView, tradesView, walletTokensView, bayTradersView, leadersView, candlesView, candleDealsView, baseTokens, REGISTRY_FILE } from "../src/service.mjs";
 import { oldRedirect } from "../src/redirects.mjs";
 import { seaView } from "../src/sea.mjs";
+import { longsView } from "../src/longs.mjs";
 import { adminList, handleAdmin, makeJobs, makeAdder } from "../src/admin.mjs";
 import { makeMemoryJournal } from "../src/jobs.mjs";
 import { discover } from "../src/discover.mjs";
@@ -96,6 +97,8 @@ async function walkBack(key, wallet) {
 }
 
 const seaCache = {};
+/* монитор лонгов читает позиции всех токенов, поэтому ответ держится минуту; кэш свой для администратора и для всех и для каждого набора своих кошельков */
+const longsCache = new Map(), LONGS_TTL_MS = 60_000, LONGS_CACHE_MAX = 50;
 
 createServer(async (req, res) => {
   const u = new URL(req.url, "http://x");
@@ -126,6 +129,18 @@ createServer(async (req, res) => {
       const admin = gate.isAdmin(req), slot = admin ? "admin" : "public", hit = seaCache[slot];
       if (!hit || Date.now() - hit.at > 30_000) seaCache[slot] = { at: Date.now(), list: await seaView(store, tokens(), { hidden: admin }) };
       return json(res, 200, seaCache[slot].list);
+    }
+    /* монитор лонгов: киты и их вход по токенам, цена, позиция своих кошельков (?addrs=, через запятую) */
+    if (u.pathname === "/api/longs") {
+      const admin = gate.isAdmin(req), addrs = (u.searchParams.get("addrs") || "").split(",").filter(Boolean).slice(0, 20), slot = (admin ? "admin:" : "public:") + addrs.join(",");
+      const now = Date.now(), hit = longsCache.get(slot);
+      if (!hit || now - hit.at > LONGS_TTL_MS) {
+        for (const [k, v] of longsCache) if (now - v.at > LONGS_TTL_MS) longsCache.delete(k);
+        if (longsCache.size >= LONGS_CACHE_MAX) longsCache.delete(longsCache.keys().next().value);
+        longsCache.set(slot, { at: now, list: await longsView(store, tokens(), { hidden: admin, addrs, now }) });
+      }
+      const got = longsCache.get(slot);
+      return json(res, 200, { at: got.at, tokens: got.list });
     }
     if (u.pathname === "/api/icon") {
       const icon = await icons(findToken(u.searchParams.get("key")));
@@ -215,7 +230,7 @@ createServer(async (req, res) => {
     if (process.env.BALEEN_REDIRECT_OLD === "1") { const to = oldRedirect(u.pathname, u.search); if (to) { res.writeHead(301, { location: to }); return res.end(); } }
     /* новые страницы: /sea — карта, /bay/<токен> — Залив, /bay/<токен>/positions — позиции, /bay/<токен>/bubbles — пузыри, /me — мои кошельки, всё в новом дизайне (старая «Мои кошельки» осталась на /me.html) */
     const posRoute = /^\/bay\/[\w-]+\/positions\/?$/.test(u.pathname), bayRoute = /^\/bay\/[\w-]+\/?$/.test(u.pathname), bubRoute = /^\/bay\/[\w-]+\/bubbles\/?$/.test(u.pathname), devRoute = /^\/bay\/[\w-]+\/dev\/?$/.test(u.pathname);
-    const file = u.pathname === "/" ? "index.html" : posRoute ? "sea-positions.html" : bubRoute ? "sea-bubbles.html" : devRoute ? "sea-dev.html" : bayRoute ? "sea-bay.html" : u.pathname === "/sea" ? "sea.html" : (u.pathname === "/me" ? "sea-me.html" : ADMIN_PAGES[u.pathname]) ?? u.pathname.slice(1);
+    const file = u.pathname === "/" ? "index.html" : posRoute ? "sea-positions.html" : bubRoute ? "sea-bubbles.html" : devRoute ? "sea-dev.html" : bayRoute ? "sea-bay.html" : u.pathname === "/sea" ? "sea.html" : u.pathname === "/longs" ? "sea-longs.html" : (u.pathname === "/me" ? "sea-me.html" : ADMIN_PAGES[u.pathname]) ?? u.pathname.slice(1);
     if (!/^[\w.\-\/]+$/.test(file) || file.includes("..") || !existsSync(pub(file))) { res.writeHead(404); return res.end("not found"); }
     const MIME = { html: "text/html; charset=utf-8", js: "text/javascript; charset=utf-8", mjs: "text/javascript; charset=utf-8", css: "text/css; charset=utf-8", webp: "image/webp", md: "text/plain; charset=utf-8", txt: "text/plain; charset=utf-8", png: "image/png", svg: "image/svg+xml" };
     res.writeHead(200, { "content-type": MIME[file.split(".").pop()] || "application/octet-stream", "cache-control": "no-cache" });
