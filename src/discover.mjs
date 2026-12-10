@@ -306,7 +306,8 @@ export async function discoverSolana(address, { gecko = geckoTerminal, rpc = nul
   }
   if (others.length && !Object.keys(quotes).length && !pools.some((p) => [p.base, p.quote].some((m) => m === WSOL || m === USDC))) fail("the token has no pair whose price can be converted to dollars");
 
-  return { token: { chain: "solana", ...cleanNames(meta?.symbol ?? onChain?.symbol, meta?.name ?? onChain?.name, address), address, decimals, supply, ...(Object.keys(quotes).length ? { quotes } : {}) }, notes };
+  return { token: { chain: "solana", ...cleanNames(meta?.symbol ?? onChain?.symbol, meta?.name ?? onChain?.name, address), address, decimals, supply, ...(Object.keys(quotes).length ? { quotes } : {}) }, notes,
+    info: { pools: pools.length, liquidity: Math.round(pools.reduce((s, p) => s + p.liquidity, 0)) } };
 }
 
 /** { token (без ключа), notes } по адресу в любой из двух сетей. */

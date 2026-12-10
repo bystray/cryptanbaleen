@@ -8,6 +8,7 @@ import { seaView } from "../src/sea.mjs";
 import { longsView } from "../src/longs.mjs";
 import { adminList, handleAdmin, makeJobs, makeAdder, makeRefreshAll } from "../src/admin.mjs";
 import { makeMemoryJournal } from "../src/jobs.mjs";
+import { estimateSolana } from "../src/estimate.mjs";
 import { makeHeldRefresh } from "../src/held-refresh.mjs";
 import { discover } from "../src/discover.mjs";
 import { makeIcons } from "../src/icons.mjs";
@@ -41,7 +42,7 @@ const jobs = makeJobs((key, { progress }) => refreshToken(key, { store, progress
 const devJobs = makeJobs((key, { progress }) => runDevAudit(key, { store, progress, log: logJob }), {
   journal, log: logJob, kindOf: async () => "dev", addressOf: (key) => findToken(key)?.address ?? null,
 });
-const adder = makeAdder((address, chain) => discover(address, { nets: loadConfig().nets, chain }), { journal, log: logJob });
+const adder = makeAdder((address, chain) => discover(address, { nets: loadConfig().nets, chain }), { journal, log: logJob, estimate: estimateSolana });
 /* при чтении из Postgres настройки доступа берутся из базы (settings.gate и порог тарифа holder), иначе из config/gate.json */
 const gateRaw = (await store.gateConfig?.()) ?? root("config/gate.json");
 /* журнал входов: в Postgres, без него — в памяти; сводка в разделе «Доступ» */
