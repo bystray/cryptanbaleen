@@ -1,6 +1,6 @@
 // Администратор: стена китов в прошлом. Токен, график с медианами и тот же элемент, что в Заливе, на выбранный момент.
 import { wallFace } from "/wall-view.js";
-import { loadLabels, shownLabel, categoryName } from "/labels.js";
+import { loadLabels, shownLabel, categoryName, categoryColor } from "/labels.js";
 import { statesAt, wallInputs, bucketCandles, holdersAt, encodeMarks, decodeMarks } from "/history-core.js";
 
 const $ = (s) => document.querySelector(s);
@@ -18,16 +18,32 @@ const HOUR = 3_600_000, MIN = 60_000;
 const SCALES = { 60: { tf: HOUR, span: null }, 15: { tf: 15 * MIN, span: 24 * HOUR }, 5: { tf: 5 * MIN, span: 10 * HOUR }, 1: { tf: MIN, span: 2 * HOUR } };
 const COLORS = { med: "#F2B705", mid: "#8B5CF6", mkt: "#378ADD", me: "#378ADD" };
 const KINDS = { b: { name: "Buy", color: "#1D9E75" }, s: { name: "Sell", color: "#E24B4A" } };
-const S = { data: null, excluded: new Set(), scale: 60, cursor: 0, first: 0, last: 0, view: null, mode: "", marks: [], offer: [], at: 0, labels: null, open: null };
+const S = { data: null, excluded: new Set(), scale: 60, cursor: 0, first: 0, last: 0, view: null, mode: "", marks: [], offer: [], at: 0, labels: null, open: null, range: null };
 
 const clampT = (t) => Math.min(S.last, Math.max(S.first, t));
 const msg = (text) => { $("#msg").textContent = text; };
 
+const MAX_CANDLES = 3000, MIN_RANGE = HOUR / 2;
+/** Самые мелкие свечи, при которых на куске их не больше нескольких сотен. */
+const scaleFor = (length) => [1, 5, 15].find((m) => length / (m * MIN) <= 600) ?? 60;
+
 /** Свечи и медианы видимого куска; пересчитываются при смене масштаба и сдвиге окна. */
 function buildView() {
-  const { tf, span } = SCALES[S.scale], d = S.data;
+  const { span } = SCALES[S.scale], d = S.data;
+  let { tf } = SCALES[S.scale];
   let a = S.first, b = S.last;
-  if (span && S.last - S.first > span) {
+  if (S.range) {
+    /* выбранный кусок: курсор вышел за край — кусок той же длины переезжает за ним */
+    const length = S.range.b - S.range.a;
+    if (S.cursor < S.range.a || S.cursor > S.range.b) {
+      /* сдвиг ровно настолько, чтобы курсор остался внутри: стрелками кусок листается по свече */
+      const from = Math.min(Math.max(S.cursor < S.range.a ? S.cursor : S.cursor - length, S.first), S.last - length);
+      S.range = { a: from, b: from + length };
+    }
+    ({ a, b } = S.range);
+    /* на длинном куске мелкие свечи укрупняются: больше этого числа график и медианы не тянут */
+    while ((b - a) / tf > MAX_CANDLES && tf < HOUR) tf = tf === MIN ? 5 * MIN : tf === 5 * MIN ? 15 * MIN : HOUR;
+  } else if (span && S.last - S.first > span) {
     a = Math.min(Math.max(S.cursor - span / 2, S.first), S.last - span);
     b = a + span;
   }
@@ -121,8 +137,14 @@ function drawOverview() {
   g.strokeStyle = "#9aa3b2"; g.beginPath();
   d.hours.forEach((c, i) => g[i ? "lineTo" : "moveTo"](x(c[0]), h - 4 - ((logs[i] - lo) / (hi - lo || 1)) * (h - 8)));
   g.stroke();
+  const left = Math.max(1, x(S.view.a)), width = Math.max(3, Math.min(w - AXIS, x(S.view.b)) - left);
   g.strokeStyle = "#2f6bff"; g.lineWidth = 1.5;
-  g.strokeRect(Math.max(1, x(S.view.a)), 1, Math.max(3, Math.min(w - AXIS, x(S.view.b)) - Math.max(1, x(S.view.a))), h - 2);
+  if (S.range) { g.fillStyle = "rgba(47,107,255,.12)"; g.fillRect(left, 1, width, h - 2); }
+  g.strokeRect(left, 1, width, h - 2);
+  /* ручки на краях выбранного куска */
+  if (S.range) { g.fillStyle = "#2f6bff"; for (const px of [left, left + width]) g.fillRect(px - 3, h / 2 - 10, 6, 20); }
+  $("#allhistory").hidden = !S.range;
+  $("#range").textContent = S.range ? when(S.range.a) + " — " + when(S.range.b) + (S.view.tf !== SCALES[S.scale].tf ? " · candles " + S.view.tf / MIN + " min (range is too long for shorter ones)" : "") : "Drag on the strip below to show a part of the history";
 }
 
 /** Последняя свеча видимого куска не позже t. */
@@ -166,13 +188,13 @@ const ICONS = {
   labels: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7.5 7.5h.01"/><path d="M3 6v5.172a2 2 0 0 0 .586 1.414l7.71 7.71a2.41 2.41 0 0 0 3.408 0l5.592-5.592a2.41 2.41 0 0 0 0-3.408l-7.71-7.71A2 2 0 0 0 11.172 3H6a3 3 0 0 0-3 3z"/></svg>',
 };
 function drawChips(ms) {
-  const d = S.data, groups = holdersAt(d, ms), count = [0, 0, 0, 0], byCategory = new Map();
+  const d = S.data, groups = holdersAt(d, ms), count = [0, 0, 0, 0], byCategory = new Map(), tagged = [];
   let labeled = 0;
   groups.forEach((g, i) => {
     if (!g) return;
     count[g]++;
     const label = S.labels?.signedIn ? shownLabel(S.labels, d.holders.w[i], d.key) : null;
-    if (label) { labeled++; byCategory.set(label.category, (byCategory.get(label.category) ?? 0) + 1); }
+    if (label) { labeled++; byCategory.set(label.category, (byCategory.get(label.category) ?? 0) + 1); tagged.push({ wallet: d.holders.w[i], group: g, label }); }
   });
   const rows = {
     wallets: [["Whales", "from 1 %", count[3]], ["Mid-size", d.fishMinPct + "–1 %", count[2]], ["Small", "under " + d.fishMinPct + " %", count[1]]],
@@ -189,12 +211,30 @@ function drawChips(ms) {
   const panel = $("#chip-panel");
   panel.hidden = !S.open; panel.textContent = "";
   if (!S.open) return;
+  panel.classList.toggle("wide", S.open === "labels");
   if (!rows[S.open].length) panel.appendChild(el("div", "muted", "No labeled wallets at this moment"));
   for (const [name, range, n] of rows[S.open]) {
     const line = el("div", "row"), left = el("span", null, name);
     if (range) left.appendChild(el("span", "muted", " " + range));
     line.append(left, el("b", null, String(n)));
     panel.appendChild(line);
+  }
+  if (S.open === "labels") listLabeled(panel, tagged, ms);
+}
+
+/** Подписанные кошельки на момент: метка, доля эмиссии тогда, категория и адрес. Долю знаем у тех, кто доходил до fishMin. */
+function listLabeled(panel, tagged, ms) {
+  const d = S.data, states = statesAt(d, ms), at = new Map(d.wallets.map((a, i) => [a, states[i]]));
+  const share = (x) => at.get(x.wallet)?.[0] ?? null;
+  tagged.sort((a, b) => b.group - a.group || (share(b) ?? 0) - (share(a) ?? 0));
+  for (const x of tagged) {
+    const row = el("div", "lbl"), mark = el("i"), pct = share(x);
+    mark.style.background = categoryColor(x.label.category);
+    const size = x.group === 1 ? "under " + d.fishMinPct + " %" : pct != null ? pct2(pct) : x.group === 3 ? "from 1 %" : d.fishMinPct + "–1 %";
+    row.append(mark, el("span", "n", x.label.name || "no name"), el("b", null, size),
+      el("span", "muted", categoryName(x.label.category) + " · " + x.wallet.slice(0, 6) + "…" + x.wallet.slice(-4)));
+    if (x.label.note) row.title = x.label.note.split("\n")[0].slice(0, 160);
+    panel.appendChild(row);
   }
 }
 
@@ -326,7 +366,48 @@ function pointer(canvas, handler, tap) {
   canvas.addEventListener("pointerup", () => { if (from && tap) tap(); from = null; });
 }
 pointer($("#chart"), (f) => moveTo(S.view.a + f * (S.view.b - S.view.a)), () => { if (S.mode) toggleMark(); });
-pointer($("#over"), (f) => { S.cursor = clampT(S.first + f * (S.last - S.first)); rebuild(); });
+/* Полоса всей истории: протяжка по пустому месту выделяет кусок, края меняют его длину, середина сдвигает;
+   клик без протяжки только переносит момент. */
+let drag = null, queued = false;
+const overAt = (e) => {
+  const r = $("#over").getBoundingClientRect(), plot = r.width - AXIS, px = e.clientX - r.left;
+  return { px, t: clampT(S.first + (px / plot) * (S.last - S.first)), x: (t) => ((t - S.first) / (S.last - S.first || 1)) * plot };
+};
+/** Перерисовка не чаще кадра: на длинной истории она не мгновенная. */
+const schedule = () => { if (queued) return; queued = true; requestAnimationFrame(() => { queued = false; rebuild(); }); };
+function select(a, b) {
+  const shortest = Math.min(MIN_RANGE, S.last - S.first);
+  if (b - a < shortest) { b = Math.min(S.last, a + shortest); a = b - shortest; }
+  S.range = a <= S.first && b >= S.last ? null : { a, b };
+  S.scale = S.range ? scaleFor(b - a) : 60;
+  S.cursor = Math.min(b, Math.max(a, S.cursor));
+}
+$("#over").addEventListener("pointerdown", (e) => {
+  $("#over").setPointerCapture(e.pointerId);
+  const { px, t, x } = overAt(e), r = S.range, near = 10;
+  const mode = r && Math.abs(px - x(r.a)) <= near ? "a" : r && Math.abs(px - x(r.b)) <= near ? "b" : r && t > r.a && t < r.b ? "move" : "new";
+  drag = { mode, px, t, from: r?.a, length: r ? r.b - r.a : 0, moved: false };
+});
+$("#over").addEventListener("pointermove", (e) => {
+  if (!drag) return;
+  const { px, t } = overAt(e);
+  if (!drag.moved && Math.abs(px - drag.px) < 5) return;
+  drag.moved = true;
+  if (drag.mode === "a") select(Math.min(t, S.range.b - MIN_RANGE), S.range.b);
+  else if (drag.mode === "b") select(S.range.a, Math.max(t, S.range.a + MIN_RANGE));
+  else if (drag.mode === "move") {
+    const a = Math.min(Math.max(drag.from + t - drag.t, S.first), S.last - drag.length);
+    S.range = { a, b: a + drag.length };
+    S.cursor = Math.min(S.range.b, Math.max(a, S.cursor));
+  } else select(Math.min(drag.t, t), Math.max(drag.t, t));
+  schedule();
+});
+$("#over").addEventListener("pointerup", () => {
+  if (drag && !drag.moved) { S.cursor = drag.t; rebuild(); }
+  drag = null;
+});
+$("#over").addEventListener("pointercancel", () => { drag = null; });
+$("#allhistory").onclick = () => { S.range = null; S.scale = 60; rebuild(); };
 for (const key of ["wallets", "labels"]) $("#chip-" + key).onclick = () => { S.open = S.open === key ? null : key; drawWall(); };
 $("#slider").addEventListener("input", (e) => moveTo(+e.target.value));
 $("#prev").onclick = () => moveTo(Math.floor(S.cursor / S.view.tf) * S.view.tf - S.view.tf);
@@ -371,6 +452,7 @@ async function load(key) {
     S.first = d.hours[0][0];
     S.last = Math.max(d.priceAt ?? 0, d.hours.at(-1)[0]);
     S.cursor = S.last;
+    S.range = null;
     /* метки из ссылки главнее сохранённых в браузере, и только для своего токена; ссылка с одними
        предложенными точками (p без m) свои метки не заменяет */
     const own = new URLSearchParams(location.search).get("t") === key;

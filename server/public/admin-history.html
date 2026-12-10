@@ -45,7 +45,8 @@
     <section class="card">
       <canvas id="chart" role="img" aria-label="Price with whale and mid-size medians"></canvas>
       <input type="range" id="slider" aria-label="Moment">
-      <canvas id="over" role="img" aria-label="Whole history"></canvas>
+      <div class="rangebar"><span class="muted" id="range"></span><button type="button" id="allhistory" hidden>All history</button></div>
+      <canvas id="over" role="img" aria-label="Whole history: drag to show a part of it"></canvas>
     </section>
     <section class="card" id="offer" hidden>
       <div class="bar-top"><b id="offercount"></b><div class="group"><button type="button" id="prevpoint">‹ Point</button><button type="button" id="nextpoint">Point ›</button><button type="button" id="hideoffer">Hide</button></div></div>
