@@ -29,6 +29,9 @@
     <div class="group" id="scales" role="group" aria-label="Candle length">
       <button type="button" data-s="60">1 h</button><button type="button" data-s="15">15 min</button><button type="button" data-s="5">5 min</button><button type="button" data-s="1">1 min</button>
     </div>
+    <div class="group" id="modes" role="group" aria-label="Click on the chart">
+      <button type="button" data-m="" aria-pressed="true">Look</button><button type="button" data-m="b" aria-pressed="false">▲ Buy</button><button type="button" data-m="s" aria-pressed="false">▼ Sell</button>
+    </div>
     <div class="group"><button type="button" id="prev" aria-label="Previous candle">←</button><button type="button" id="next" aria-label="Next candle">→</button></div>
   </div>
   <p id="msg" role="status">Loading…</p>
@@ -41,6 +44,12 @@
       <canvas id="chart" role="img" aria-label="Price with whale and mid-size medians"></canvas>
       <input type="range" id="slider" aria-label="Moment">
       <canvas id="over" role="img" aria-label="Whole history"></canvas>
+    </section>
+    <section class="card">
+      <div class="bar-top"><b id="count"></b><div class="group"><button type="button" id="copy">Copy link</button><button type="button" id="clear">Clear</button></div></div>
+      <p class="muted">Choose Buy or Sell and click the chart; click the same candle again to remove the point. The link keeps the token, the points and the notes.</p>
+      <p id="link"></p>
+      <div id="marks"></div>
     </section>
     <p class="muted" id="notes"></p>
   </div>

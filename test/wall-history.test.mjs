@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { buildHistory, minuteCandles } from "../src/wall-history.mjs";
-import { stateAt, statesAt, wallInputs, bucketCandles } from "../server/public/history-core.js";
+import { stateAt, statesAt, wallInputs, bucketCandles, encodeMarks, decodeMarks } from "../server/public/history-core.js";
 
 const SUPPLY = 1000;
 const row = (wallet, trades, balance, remaining, entry) => ({ wallet, trades: JSON.stringify(trades), ntr: trades.length, balance, remaining, entry_usd: entry });
@@ -54,4 +54,12 @@ test("свечи по корзинам: пустая стоит на прошл�
   const src = [[0, 1, 3, 1, 2], [120000, 5, 6, 4, 5]];
   assert.deepEqual(bucketCandles(src, 60000, 0, 120000), [[0, 1, 3, 1, 2], [60000, 2, 2, 2, 2], [120000, 2, 6, 2, 5]]);
   assert.deepEqual(bucketCandles(src, 60000, 60000, 60000), [[60000, 2, 2, 2, 2]]);
+});
+
+test("метки в ссылке: туда и обратно, заметка с запятыми и знаками, мусор отбрасывается", () => {
+  const marks = [{ t: 1791216000000, k: "b", n: "дёшево, киты ~держат & не продают" }, { t: 1791219600000, k: "s", n: "" }];
+  const text = encodeMarks(marks);
+  assert.ok(!/[& #]/.test(text), "строка годится в адрес");
+  assert.deepEqual(decodeMarks(text), marks);
+  assert.deepEqual(decodeMarks("zz,,12x,"), []);
 });

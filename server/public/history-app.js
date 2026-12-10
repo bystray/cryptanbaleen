@@ -1,7 +1,7 @@
 // Администратор: стена китов в прошлом. Токен, график с медианами и тот же элемент, что в Заливе, на выбранный момент.
 import { wallFace } from "/wall-view.js";
 import { loadLabels, shownLabel } from "/labels.js";
-import { statesAt, wallInputs, bucketCandles } from "/history-core.js";
+import { statesAt, wallInputs, bucketCandles, encodeMarks, decodeMarks } from "/history-core.js";
 
 const $ = (s) => document.querySelector(s);
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
@@ -17,7 +17,8 @@ const HOUR = 3_600_000, MIN = 60_000;
 /* масштаб: длина свечи и сколько времени помещается на графике (час — вся история) */
 const SCALES = { 60: { tf: HOUR, span: null }, 15: { tf: 15 * MIN, span: 24 * HOUR }, 5: { tf: 5 * MIN, span: 10 * HOUR }, 1: { tf: MIN, span: 2 * HOUR } };
 const COLORS = { med: "#F2B705", mid: "#8B5CF6", mkt: "#378ADD", me: "#378ADD" };
-const S = { data: null, excluded: new Set(), scale: 60, cursor: 0, first: 0, last: 0, view: null };
+const KINDS = { b: { name: "Buy", color: "#1D9E75" }, s: { name: "Sell", color: "#E24B4A" } };
+const S = { data: null, excluded: new Set(), scale: 60, cursor: 0, first: 0, last: 0, view: null, mode: "", marks: [] };
 
 const clampT = (t) => Math.min(S.last, Math.max(S.first, t));
 const msg = (text) => { $("#msg").textContent = text; };
@@ -87,6 +88,15 @@ function drawChart() {
     g.stroke();
   }
   const cx = x(Math.floor(S.cursor / v.tf) * v.tf) + step / 2;
+  for (const m of S.marks) {
+    const t = m.t - 1;
+    if (t < v.a || t >= v.b) continue;
+    const candle = candleAt(t);
+    if (!candle) continue;
+    const mx = x(candle[0]) + step / 2, my = y(candle[4]), d = m.k === "b" ? 1 : -1;
+    g.fillStyle = KINDS[m.k].color; g.strokeStyle = "#fff"; g.lineWidth = 1.5;
+    g.beginPath(); g.moveTo(mx, my + 4 * d); g.lineTo(mx - 7, my + 17 * d); g.lineTo(mx + 7, my + 17 * d); g.closePath(); g.stroke(); g.fill();
+  }
   g.strokeStyle = "#2f6bff"; g.lineWidth = 1; g.setLineDash([4, 3]); g.beginPath(); g.moveTo(cx, 0); g.lineTo(cx, h - 18); g.stroke(); g.setLineDash([]);
 }
 
@@ -102,14 +112,23 @@ function drawOverview() {
   g.strokeRect(Math.max(1, x(S.view.a)), 1, Math.max(3, Math.min(w - AXIS, x(S.view.b)) - Math.max(1, x(S.view.a))), h - 2);
 }
 
+/** Последняя свеча видимого куска не позже t. */
+const candleAt = (t) => {
+  const list = S.view.candles;
+  let lo = 0, hi = list.length;
+  while (lo < hi) { const m = (lo + hi) >> 1; if (list[m][0] <= t) lo = m + 1; else hi = m; }
+  return list[lo - 1] ?? null;
+};
+const fmtE = (p) => fmtCap(p * S.data.supply);
+const vsMedian = (rate, medianW) => (rate > 0 && medianW > 0 ? (rate >= medianW ? "+" : "−") + nf(1).format(Math.abs(rate / medianW - 1) * 100) + " %" : null);
+
 /** Элемент на конец свечи под курсором. */
 function drawWall() {
   const d = S.data, v = S.view, t = Math.floor(S.cursor / v.tf) * v.tf, end = Math.min(t + v.tf - 1, S.last);
   const latest = d.priceAt != null && end >= d.priceAt;
-  const candle = v.candles.filter((c) => c[0] <= t).at(-1);
+  const candle = candleAt(t);
   const rate = latest ? d.price : candle?.[4];
   const w = wallInputs(statesAt(d, latest ? d.priceAt : end), { excluded: S.excluded, fishMin: d.fishMinPct });
-  const fmtE = (p) => fmtCap(p * d.supply);
   const face = wallFace({ whales: w.whales, rate, mine: null, medianW: w.medianW, medianM: w.medianM, fmtE, pctFmt: pct2, fishMin: String(d.fishMinPct) });
   const box = $("#wall"), info = $("#levels");
   box.textContent = ""; info.textContent = "";
@@ -123,7 +142,54 @@ function drawWall() {
     row.append(sw, el("span", null, l.label), el("b", null, l.value), el("span", "muted", l.note));
     info.appendChild(row);
   }
-  if (rate > 0 && w.medianW > 0) info.appendChild(el("div", "t", "Market vs whale median: " + (rate >= w.medianW ? "+" : "−") + nf(1).format(Math.abs(rate / w.medianW - 1) * 100) + " %"));
+  const vs = vsMedian(rate, w.medianW);
+  if (vs) info.appendChild(el("div", "t", "Market vs whale median: " + vs));
+}
+
+/* ── Метки: сохраняются в браузере и в адресе страницы, ссылкой их можно передать ── */
+const storeKey = (key) => "baleen-history-marks:" + key;
+const pageUrl = () => location.origin + location.pathname + "?t=" + encodeURIComponent(S.data.key) + (S.marks.length ? "&m=" + encodeMarks(S.marks) : "");
+function saveMarks() {
+  S.marks.sort((a, b) => a.t - b.t);
+  history.replaceState(null, "", pageUrl());
+  try { localStorage.setItem(storeKey(S.data.key), encodeMarks(S.marks)); } catch { /* без запоминания */ }
+  $("#link").textContent = "";
+}
+/** Момент, на который элемент показывает стену под курсором, мс (целые секунды). */
+const momentOf = (t) => Math.floor(Math.min(Math.floor(t / S.view.tf) * S.view.tf + S.view.tf, S.last) / 1000) * 1000;
+/** Клик в режиме Buy или Sell: метка на свече под курсором ставится; повторный клик той же кнопкой снимает. */
+function toggleMark() {
+  const t = Math.floor(S.cursor / S.view.tf) * S.view.tf;
+  const same = S.marks.findIndex((m) => m.k === S.mode && m.t > t && m.t <= t + S.view.tf);
+  if (same >= 0) S.marks.splice(same, 1); else S.marks.push({ t: momentOf(S.cursor), k: S.mode, n: "" });
+  saveMarks(); draw(); drawMarks();
+}
+function drawMarks() {
+  const d = S.data, box = $("#marks");
+  box.textContent = "";
+  $("#count").textContent = "Points: " + S.marks.length;
+  for (const m of S.marks) {
+    const latest = d.priceAt != null && m.t >= d.priceAt - 999, rate = latest ? d.price : priceBefore(m.t);
+    const w = wallInputs(statesAt(d, latest ? d.priceAt : m.t), { excluded: S.excluded, fishMin: d.fishMinPct });
+    const row = el("div", "mk"), go = el("button", "go", (m.k === "b" ? "▲ " : "▼ ") + KINDS[m.k].name + " · " + when(m.t));
+    go.type = "button"; go.style.color = KINDS[m.k].color; go.onclick = () => moveTo(m.t - 1);
+    const vs = w.whales.length >= 3 ? vsMedian(rate, w.medianW) : null;
+    const note = el("input"); note.type = "text"; note.value = m.n; note.maxLength = 120; note.placeholder = "Why? (optional)"; note.setAttribute("aria-label", "Note");
+    note.onchange = () => { m.n = note.value.trim(); saveMarks(); };
+    const del = el("button", null, "✕"); del.type = "button"; del.setAttribute("aria-label", "Delete point");
+    del.onclick = () => { S.marks.splice(S.marks.indexOf(m), 1); saveMarks(); draw(); drawMarks(); };
+    row.append(go, el("span", "muted", (rate > 0 ? fmtE(rate) : "") + (vs ? " · " + vs + " to median" : "")), note, del);
+    box.appendChild(row);
+  }
+}
+/** Цена на момент метки: на границе часа — закрытие часовой свечи, как на элементе; внутри часа — последней минутной. */
+function priceBefore(t) {
+  const lastBefore = (list) => {
+    let lo = 0, hi = list.length;
+    while (lo < hi) { const m = (lo + hi) >> 1; if (list[m][0] < t) lo = m + 1; else hi = m; }
+    return list[lo - 1]?.[4];
+  };
+  return (t % HOUR ? lastBefore(S.data.minutes) : null) ?? lastBefore(S.data.hours);
 }
 
 function draw() {
@@ -140,18 +206,32 @@ function moveTo(t) {
   if (S.cursor < S.view.a || S.cursor >= S.view.b) rebuild(); else draw();
 }
 
-function pointer(canvas, handler) {
+function pointer(canvas, handler, tap) {
   const at = (e) => { const r = canvas.getBoundingClientRect(); handler(Math.min(0.999, Math.max(0, (e.clientX - r.left) / (r.width - AXIS)))); };
-  canvas.addEventListener("pointerdown", (e) => { canvas.setPointerCapture(e.pointerId); at(e); });
-  canvas.addEventListener("pointermove", (e) => { if (e.buttons) at(e); });
+  /* клик без протяжки: протяжка только двигает момент и меток не ставит */
+  let from = null;
+  canvas.addEventListener("pointerdown", (e) => { canvas.setPointerCapture(e.pointerId); from = [e.clientX, e.clientY]; at(e); });
+  canvas.addEventListener("pointermove", (e) => { if (e.buttons) { at(e); if (from && Math.hypot(e.clientX - from[0], e.clientY - from[1]) > 6) from = null; } });
+  canvas.addEventListener("pointerup", () => { if (from && tap) tap(); from = null; });
 }
-pointer($("#chart"), (f) => moveTo(S.view.a + f * (S.view.b - S.view.a)));
+pointer($("#chart"), (f) => moveTo(S.view.a + f * (S.view.b - S.view.a)), () => { if (S.mode) toggleMark(); });
 pointer($("#over"), (f) => { S.cursor = clampT(S.first + f * (S.last - S.first)); rebuild(); });
 $("#slider").addEventListener("input", (e) => moveTo(+e.target.value));
 $("#prev").onclick = () => moveTo(Math.floor(S.cursor / S.view.tf) * S.view.tf - S.view.tf);
 $("#next").onclick = () => moveTo(Math.floor(S.cursor / S.view.tf) * S.view.tf + S.view.tf);
 for (const b of document.querySelectorAll("#scales button")) b.onclick = () => { S.scale = +b.dataset.s; rebuild(); };
 window.addEventListener("resize", () => { if (S.view) draw(); });
+for (const b of document.querySelectorAll("#modes button")) b.onclick = () => {
+  S.mode = b.dataset.m;
+  for (const x of document.querySelectorAll("#modes button")) x.setAttribute("aria-pressed", String(x === b));
+};
+$("#copy").onclick = async () => {
+  const url = pageUrl();
+  $("#link").textContent = url;
+  try { await navigator.clipboard.writeText(url); $("#copy").textContent = "Copied"; setTimeout(() => { $("#copy").textContent = "Copy link"; }, 1500); }
+  catch { /* буфер недоступен: ссылка показана строкой ниже */ }
+};
+$("#clear").onclick = () => { if (S.marks.length && confirm("Delete all points on this token?")) { S.marks = []; saveMarks(); draw(); drawMarks(); } };
 
 async function api(url) {
   const r = await fetch(url), j = await r.json().catch(() => ({}));
@@ -170,14 +250,19 @@ async function load(key) {
     S.first = d.hours[0][0];
     S.last = Math.max(d.priceAt ?? 0, d.hours.at(-1)[0]);
     S.cursor = S.last;
-    history.replaceState(null, "", "?t=" + encodeURIComponent(key));
+    /* метки из ссылки главнее сохранённых в браузере, и только для своего токена */
+    const q = new URLSearchParams(location.search), shared = q.get("t") === key ? /[?&]m=([^&]*)/.exec(location.search)?.[1] : null;
+    let saved = "";
+    try { saved = localStorage.getItem(storeKey(key)) || ""; } catch { /* без запоминания */ }
+    S.marks = decodeMarks(shared ?? saved);
+    saveMarks();
     const notes = ["Past moments are rebuilt from wallet trades; the latest one is the stored positions. Check: " + d.check.matched + " of " + d.check.whales + " whales rebuilt exactly."];
     if (d.partial) notes.push(d.partial + " wallets have an incomplete trade history: early moments are less exact.");
     if (d.window) notes.push("This token was calculated over a limited window, not from launch.");
     notes.push("Minute candles older than a day are built from wallet trades and may miss some deals. Labels are today's.");
     $("#notes").textContent = notes.join(" ");
     $("#view").hidden = false; msg("");
-    rebuild();
+    rebuild(); drawMarks();
   } catch (e) {
     msg(e.status === 401 || e.status === 403 ? "Sign in with the admin wallet on the “Tokens” page." : "Failed to load: " + e.message);
   }
