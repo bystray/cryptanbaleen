@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Wall history — Baleen</title>
+<link rel="stylesheet" href="/admin.css">
+<link rel="stylesheet" href="/wall.css">
+<link rel="stylesheet" href="/history.css">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500;700&family=Space+Grotesk:wght@500;600;700&display=swap">
+<link rel="stylesheet" href="/site.css">
+</head>
+<body>
+<header class="site-top">
+  <a class="brand" href="/sea" aria-label="Baleen sea chart">
+    <svg viewBox="0 0 32 32" fill="none" aria-hidden="true"><path d="M3 18c4-9 22-11 26-2-3 6-13 9-20 6" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/><path d="M9 20v4M13 21v4M17 21v4M21 20v4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+    Baleen
+  </a>
+  <nav aria-label="Sections"><a href="/sea">Chart</a><a href="/sea#seas" data-nav="bay" id="navbay">Bay</a><a href="/sea#seas" data-nav="pos" id="navpos">Positions</a><a href="/sea#seas" data-nav="bub" id="navbub">Bubbles</a><a href="/sea#seas" data-nav="dev" id="navdev">Dev</a><a href="/longs">Longs</a><a href="/me">My wallets</a></nav>
+</header>
+<div class="adm-head"><h1>Admin</h1>
+  <nav class="admin"><a href="/admin">Tokens</a><a href="/admin/jobs">Jobs</a><a href="/admin/wallets">Wallets</a><a href="/admin/access">Access</a><a href="/admin/history" aria-current="page">History</a></nav>
+</div>
+<main>
+  <div class="bar-top">
+    <label>Token <select id="token"></select></label>
+    <div class="group" id="scales" role="group" aria-label="Candle length">
+      <button type="button" data-s="60">1 h</button><button type="button" data-s="15">15 min</button><button type="button" data-s="5">5 min</button><button type="button" data-s="1">1 min</button>
+    </div>
+    <div class="group"><button type="button" id="prev" aria-label="Previous candle">←</button><button type="button" id="next" aria-label="Next candle">→</button></div>
+  </div>
+  <p id="msg" role="status">Loading…</p>
+  <div id="view" hidden>
+    <section class="card">
+      <p class="muted" id="moment"></p>
+      <div class="element"><div id="wall"></div><div id="levels"></div></div>
+    </section>
+    <section class="card">
+      <canvas id="chart" role="img" aria-label="Price with whale and mid-size medians"></canvas>
+      <input type="range" id="slider" aria-label="Moment">
+      <canvas id="over" role="img" aria-label="Whole history"></canvas>
+    </section>
+    <p class="muted" id="notes"></p>
+  </div>
+</main>
+<script type="module" src="/history-app.js"></script>
+<footer class="site-foot"><div><span>Baleen by Cryptan Club · baleen.fit</span><span>Public chain data · not financial advice</span></div></footer>
+<script src="/site-nav.js"></script>
+</body>
+</html>

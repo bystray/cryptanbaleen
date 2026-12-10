@@ -1,0 +1,59 @@
+// Страница истории стены китов: вычисления без DOM (проверяются тестами). Данные — /api/admin/history.
+
+export const median = (a) => {
+  if (!a.length) return null;
+  const s = [...a].sort((x, y) => x - y), m = s.length >> 1;
+  return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2;
+};
+
+/** Состояние кошелька на момент sec: [доля %, вход|0] после последнего изменения не позже sec. */
+export function stateAt(points, sec) {
+  let lo = 0, hi = points.length;
+  while (lo < hi) { const m = (lo + hi) >> 1; if (points[m][0] <= sec) lo = m + 1; else hi = m; }
+  return lo ? [points[lo - 1][1], points[lo - 1][2]] : null;
+}
+
+/**
+ * Что получает элемент из состояний кошельков: киты (от 1 % эмиссии, с ценой входа), медиана китов и средних (от fishMin до 1 %).
+ * excluded — номера кошельков, помеченных «Exchange or service».
+ */
+export function wallInputs(states, { excluded = new Set(), fishMin = 0.05 } = {}) {
+  const whales = [], mids = [];
+  states.forEach((s, i) => {
+    if (!s || excluded.has(i)) return;
+    const [pct, e] = s;
+    if (!(e > 0)) return;
+    if (pct >= 1) whales.push({ e, pct });
+    else if (pct >= fishMin) mids.push(e);
+  });
+  return { whales, medianW: median(whales.map((w) => w.e)), medianM: median(mids) };
+}
+
+/** Состояния всех кошельков на момент ms; с priceAt и позже — сохранённые позиции, то есть ровно то, что показывает Залив. */
+export function statesAt(data, ms) {
+  if (data.priceAt != null && ms >= data.priceAt) return data.current;
+  const sec = Math.floor(ms / 1000);
+  return data.points.map((p) => stateAt(p, sec));
+}
+
+/**
+ * Свечи [мс, o, h, l, c] по корзинам tf от from до to включительно. Корзина без сделок стоит на прошлом закрытии,
+ * открытие — прошлое закрытие, как на графике Залива. До первой сделки корзин нет.
+ */
+export function bucketCandles(source, tf, from, to) {
+  const out = [];
+  let i = 0, prev = null;
+  const start = Math.floor(from / tf) * tf;
+  while (i < source.length && source[i][0] < start) prev = source[i++][4];
+  for (let t = start; t <= to; t += tf) {
+    let c = null;
+    while (i < source.length && source[i][0] < t + tf) {
+      const [, o, h, l, cl] = source[i++];
+      if (!c) c = [t, prev ?? o, Math.max(h, prev ?? h), Math.min(l, prev ?? l), cl];
+      else { c[2] = Math.max(c[2], h); c[3] = Math.min(c[3], l); c[4] = cl; }
+    }
+    if (!c && prev != null) c = [t, prev, prev, prev, prev];
+    if (c) { out.push(c); prev = c[4]; }
+  }
+  return out;
+}
