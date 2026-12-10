@@ -254,6 +254,27 @@ function saveMarks() {
 }
 /** Момент, на который элемент показывает стену под курсором, мс (целые секунды). */
 const momentOf = (t) => Math.floor(Math.min(Math.floor(t / S.view.tf) * S.view.tf + S.view.tf, S.last) / 1000) * 1000;
+/** Своя метка убирается вместе с согласием на предложенную в той же точке. */
+function removeMark(m) {
+  S.marks.splice(S.marks.indexOf(m), 1);
+  for (const p of S.offer) if (p.v === "y" && same(p, m)) p.v = "";
+  saveMarks(); draw(); drawMarks();
+}
+/** Предложенная точка убирается совсем; принятая её копия в своих метках остаётся. */
+function removeOffer(p) {
+  S.offer.splice(S.offer.indexOf(p), 1);
+  S.at = Math.max(0, Math.min(S.at, S.offer.length - 1));
+  saveMarks(); draw(); drawMarks();
+}
+/** Клик в режиме Delete: ближайший к месту клика треугольник. Своя метка нарисована поверх предложенной и уходит первой. */
+function removeNear() {
+  const v = S.view, reach = Math.max(v.tf, ((v.b - v.a) / ($("#chart").clientWidth - AXIS)) * 10);
+  const distance = (m) => Math.abs(Math.floor((m.t - 1) / v.tf) * v.tf + v.tf / 2 - S.cursor);
+  const nearest = (list) => list.filter((m) => distance(m) <= reach).sort((a, b) => distance(a) - distance(b))[0];
+  const own = nearest(S.marks), offered = nearest(S.offer);
+  if (own && (!offered || distance(own) <= distance(offered))) removeMark(own);
+  else if (offered) removeOffer(offered);
+}
 /** Клик в режиме Buy или Sell: метка на свече под курсором ставится; повторный клик той же кнопкой снимает. */
 function toggleMark() {
   const t = Math.floor(S.cursor / S.view.tf) * S.view.tf;
@@ -271,11 +292,7 @@ function drawMarks() {
     const note = el("input"); note.type = "text"; note.value = m.n; note.maxLength = 120; note.placeholder = "Why? (optional)"; note.setAttribute("aria-label", "Note");
     note.onchange = () => { m.n = note.value.trim(); saveMarks(); };
     const del = el("button", null, "✕"); del.type = "button"; del.setAttribute("aria-label", "Delete point");
-    del.onclick = () => {
-      S.marks.splice(S.marks.indexOf(m), 1);
-      for (const p of S.offer) if (p.v === "y" && same(p, m)) p.v = "";
-      saveMarks(); draw(); drawMarks();
-    };
+    del.onclick = () => removeMark(m);
     row.append(go, el("span", "muted", pointInfo(m)), note, del);
     box.appendChild(row);
   }
@@ -312,6 +329,9 @@ function drawOffer() {
       b.onclick = () => judge(p, v);
       answer.appendChild(b);
     }
+    const del = el("button", null, "✕"); del.type = "button"; del.setAttribute("aria-label", "Delete suggested point");
+    del.onclick = () => removeOffer(p);
+    answer.appendChild(del);
     row.append(go, info, answer);
     if (p.n) row.appendChild(el("p", "why", p.n));
     if (i === S.at) row.classList.add("on");
@@ -365,7 +385,7 @@ function pointer(canvas, handler, tap) {
   canvas.addEventListener("pointermove", (e) => { if (e.buttons) { at(e); if (from && Math.hypot(e.clientX - from[0], e.clientY - from[1]) > 6) from = null; } });
   canvas.addEventListener("pointerup", () => { if (from && tap) tap(); from = null; });
 }
-pointer($("#chart"), (f) => moveTo(S.view.a + f * (S.view.b - S.view.a)), () => { if (S.mode) toggleMark(); });
+pointer($("#chart"), (f) => moveTo(S.view.a + f * (S.view.b - S.view.a)), () => { if (S.mode === "x") removeNear(); else if (S.mode) toggleMark(); });
 /* Полоса всей истории: протяжка по пустому месту выделяет кусок, края меняют его длину, середина сдвигает;
    клик без протяжки только переносит момент. */
 let drag = null, queued = false;
