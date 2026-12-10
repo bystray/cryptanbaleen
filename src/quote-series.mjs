@@ -23,7 +23,8 @@ async function fetchCandles(network, pool, fromMs, toMs, fetchFn) {
     if (!list.length) break;
     for (const [t, o, , , c] of list) byTime.set(t * 1000, [o, c]);
     const oldest = Math.min(...list.map((x) => x[0])) * 1000;
-    if (oldest <= fromMs || list.length < 1000) break;
+    /* неполная страница — не конец истории: у редко торгуемого пула свечей в ней мало, а старые есть */
+    if (oldest <= fromMs || oldest >= before * 1000) break;
     before = Math.floor(oldest / 1000);
   }
   return [...byTime.entries()].sort((a, b) => a[0] - b[0]).map(([t, [o, c]]) => [t, o, c]);
