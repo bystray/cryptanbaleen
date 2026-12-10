@@ -55,7 +55,7 @@ test("на всех страницах для посетителей стоит 
   }
 });
 
-const SITE = ["sea.html", "sea-bay.html", "sea-positions.html", "sea-bubbles.html", "sea-dev.html", "sea-me.html", "sea-longs.html", "admin.html", "admin-jobs.html", "admin-wallets.html", "admin-access.html"];
+const SITE = ["sea.html", "sea-bay.html", "sea-positions.html", "sea-bubbles.html", "sea-dev.html", "sea-me.html", "sea-longs.html", "admin.html", "admin-jobs.html", "admin-wallets.html", "admin-access.html", "admin-history.html"];
 
 test("sea-dev.html: все подключаемые файлы существуют, маршрут /bay/<токен>/dev", () => {
   const html = readFileSync(pub("sea-dev.html"), "utf8");

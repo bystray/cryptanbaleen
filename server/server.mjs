@@ -2,7 +2,7 @@
 import { createServer } from "node:http";
 import { readFileSync, existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { loadConfig, openDb, quoteUsd, refreshToken, tokenView, walletView, bayView, bubblesView, bayClustersView, walletsOtherTokensView, tradesView, walletTokensView, bayTradersView, leadersView, candlesView, candleDealsView, baseTokens, REGISTRY_FILE, solanaBusySec } from "../src/service.mjs";
+import { loadConfig, openDb, quoteUsd, refreshToken, tokenView, walletView, bayView, bubblesView, bayClustersView, walletsOtherTokensView, tradesView, walletTokensView, bayTradersView, leadersView, candlesView, candleDealsView, wallHistoryView, baseTokens, REGISTRY_FILE, solanaBusySec } from "../src/service.mjs";
 import { oldRedirect } from "../src/redirects.mjs";
 import { seaView } from "../src/sea.mjs";
 import { longsView } from "../src/longs.mjs";
@@ -79,7 +79,7 @@ jobs.recover({ exists: (key) => !!findToken(key),
   .then((r) => r.interrupted && console.log(JSON.stringify({ recovered: r })))
   .catch((e) => console.error(JSON.stringify({ recover_error: String(e.message || e) })));
 /* страницы администратора: короткие адреса вместо имён файлов */
-const ADMIN_PAGES = { "/admin": "admin.html", "/admin/": "admin.html", "/admin/jobs": "admin-jobs.html", "/admin/access": "admin-access.html", "/admin/wallets": "admin-wallets.html", "/me": "me.html" };
+const ADMIN_PAGES = { "/admin": "admin.html", "/admin/": "admin.html", "/admin/jobs": "admin-jobs.html", "/admin/access": "admin-access.html", "/admin/wallets": "admin-wallets.html", "/admin/history": "admin-history.html", "/me": "me.html" };
 /* адреса, отдающие или меняющие данные одного токена из ?key= */
 const TOKEN_API = new Set(["/api/icon", "/api/token", "/api/bay", "/api/bay-traders", "/api/candles", "/api/candle", "/api/candle-wallets", "/api/trades", "/api/wallet-tokens", "/api/wallet", "/api/mine", "/api/refresh", "/api/walkback", "/api/bubbles", "/api/bay-clusters", "/api/wallets-tokens", "/api/dev"]);
 
@@ -115,6 +115,12 @@ createServer(async (req, res) => {
   try {
     if (await gate.handle(req, res, u)) return;
     if (await handleAdminWallets(req, res, u, { session: gate.session, isAdmin: gate.isAdmin, book: labelBook, tokens, store }, json)) return;
+    /* история стены китов: только администратору, до общего разбора /api/admin/* */
+    if (u.pathname === "/api/admin/history" && req.method === "GET") {
+      if (!gate.isAdmin(req)) return json(res, 403, { error: "admin only" });
+      const v = await wallHistoryView(u.searchParams.get("key"), store, { tokens: tokens() });
+      return v ? json(res, 200, v) : json(res, 404, { error: "no token" });
+    }
     if (await handleAdmin(req, res, u, adminCtx, json)) return;
     if (await handleMyWallets(req, res, u, { session: gate.session, book: walletBook }, json)) return;
     if (await handleFavorites(req, res, u, { session: gate.session, book: favoriteBook }, json)) return;

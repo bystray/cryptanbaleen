@@ -19,6 +19,8 @@ import { findDev, devKnown, launchRoles, EARLY_WINDOW_SEC } from "./launch.mjs";
 import { tokenLeaders, crossLeaders, LEADERS_RULE } from "./leaders.mjs";
 import { findGroups, groupMarks, groupsInCandle } from "./groups.mjs";
 import { passerOf } from "./passers.mjs";
+import { buildHistory } from "./wall-history.mjs";
+import { onCurve } from "./solana-stream.mjs";
 import { readRegistry, mergeTokens, setPool } from "./registry.mjs";
 import { findLaunchPool, findLaunchHolders } from "./discover.mjs";
 import { quoteTokenUsd } from "./quote-series.mjs";
@@ -234,6 +236,26 @@ export async function feeInfo(t, store) {
   if (!(rate > 0)) return null;
   const applied = (await store.getMeta(t.address, "feeApplied")) ?? 0;
   return { rate, source: set ? "set" : "measured", n: saved?.n ?? null, applied: applied === rate };
+}
+
+/** История «стены китов» для администратора: свечи и ряды состояний кошельков. Служебные адреса — как в Заливе. */
+export async function wallHistoryView(key, store, { tokens = loadConfig().tokens } = {}) {
+  const t = tokens[key];
+  if (!t) return null;
+  const head = { key, symbol: t.symbol, name: t.name, chain: t.chain ?? "robinhood", supply: t.supply };
+  if (!(await store.cursor(t.address))) return { ...head, built: false };
+  const solana = t.chain === "solana";
+  const last = await store.getMeta(t.address, "last");
+  const hours = (await store.getMeta(t.address, "ohlc")) ?? [];
+  const codes = new Map((await store.getMeta(t.address, "codes")) ?? []);
+  const svc = new Set([...((await store.getMeta(t.address, "lockers")) ?? []), t.launchHook, t.manager, t.curve].filter(Boolean).map((a) => a.toLowerCase()));
+  const h = buildHistory({
+    rows: await store.loadPositions(t.address), supply: t.supply, svc, skip: DEAD,
+    isContract: solana ? (a) => !onCurve(a) : (a) => !!codes.get(a),
+    hours, recent: (await store.getMeta(t.address, "ohlc1m")) ?? [], fee: (await feeInfo(t, store))?.rate ?? 0, fishMin: FISH_MIN * 100,
+  });
+  return { ...head, built: true, fishMinPct: FISH_MIN * 100, price: last ? last.px : null, priceAt: last ? last.at : null,
+    window: await store.getMeta(t.address, "window"), hours, ...h };
 }
 
 /** Данные Залива: кошельки от 0,05 % эмиссии (по остатку или по пику), с недавними сделками. */

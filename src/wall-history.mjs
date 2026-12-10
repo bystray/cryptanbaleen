@@ -1,0 +1,124 @@
+// История «стены китов» для администратора. Хранится только текущее состояние кошельков, поэтому прошлое восстанавливается
+// по их сделкам тем же правилом LIFO, что и расчёт. Последняя точка берётся из сохранённых позиций, то есть совпадает с Заливом.
+// Чистые вычисления: всё, что нужно из базы, приходит аргументами.
+
+const EPS = 1e-9;
+const HOUR = 3_600_000;
+const MIN = 60_000;
+
+/** Одна секунда событий: сначала наследуемая цена по состоянию до секунды, потом новые партии, потом списания. */
+function step(stacks, group, { moved, isContract }) {
+  const lotsOf = (w) => stacks.get(w) ?? stacks.set(w, []).get(w);
+  const avail = new Map(), add = [];
+  for (const e of group) {
+    if (e.code === 1) add.push([e.w, { amt: e.tok, px: e.px }]);
+    if (e.code !== 3) continue;
+    let pre = null;
+    /* цена наследуется только в переводе вне сделки (у отправителя в ту же секунду уход переводом) и не от программы */
+    if (e.peer && moved.has(e.peer + "|" + e.sec) && !isContract(e.peer)) {
+      if (!avail.has(e.peer)) {
+        const s = stateOf(lotsOf(e.peer));
+        avail.set(e.peer, s.priced > EPS ? { rem: s.priced, px: s.entry } : null);
+      }
+      pre = avail.get(e.peer);
+    }
+    const take = pre ? Math.min(e.tok, pre.rem) : 0;
+    if (take > EPS) { pre.rem -= take; add.push([e.w, { amt: take, px: pre.px }]); }
+    if (e.tok - take > EPS) add.push([e.w, { amt: e.tok - take, px: null }]);
+  }
+  for (const [w, lot] of add) lotsOf(w).push(lot);
+  for (const e of group) {
+    if (e.code !== 2 && e.code !== 4) continue;
+    const lots = lotsOf(e.w);
+    let need = e.tok;
+    while (need > EPS && lots.length) { const l = lots[lots.length - 1], k = Math.min(need, l.amt); l.amt -= k; need -= k; if (l.amt <= EPS) lots.pop(); }
+  }
+}
+
+/** Остаток и средний вход по партиям с известной ценой. */
+function stateOf(lots) {
+  let rem = 0, priced = 0, cost = 0;
+  for (const l of lots) { rem += l.amt; if (l.px) { priced += l.amt; cost += l.amt * l.px; } }
+  return { rem, priced, entry: priced > EPS ? cost / priced : null };
+}
+
+const round = (v, d) => +v.toPrecision(d);
+
+/**
+ * Минутные свечи за прошлое из сделок кошельков. Цены сделок включают комиссию хука, свечи — нет: комиссия снимается,
+ * а то, что всё равно выходит за пределы часовой свечи (кривая без комиссии), прижимается к её краям.
+ * recent — готовые минутные свечи (последние сутки), они главнее.
+ */
+export function minuteCandles(events, hours, recent = [], fee = 0) {
+  const range = new Map(hours.map(([h, , hi, lo]) => [h, [lo, hi]]));
+  const out = new Map();
+  for (const e of events) {
+    if ((e.code !== 1 && e.code !== 2) || !(e.px > 0)) continue;
+    const ms = e.sec * 1000, r = range.get(Math.floor(ms / HOUR) * HOUR);
+    if (!r) continue;
+    const raw = fee > 0 && fee < 1 ? (e.code === 1 ? e.px * (1 - fee) : e.px / (1 - fee)) : e.px;
+    const px = Math.min(r[1], Math.max(r[0], raw)), m = Math.floor(ms / MIN) * MIN, c = out.get(m);
+    if (c) { c[1] = Math.max(c[1], px); c[2] = Math.min(c[2], px); c[3] = px; } else out.set(m, [px, px, px, px]);
+  }
+  for (const [m, o, h, l, c] of recent) out.set(m, [o, h, l, c]);
+  return [...out.entries()].sort((a, b) => a[0] - b[0]).map(([m, c]) => [m, ...c.map((v) => round(v, 6))]);
+}
+
+/**
+ * rows — строки позиций (wallet, balance, remaining, entry_usd, trades, ntr); svc — служебные адреса токена; skip — мёртвые.
+ * Возвращает по каждому кошельку, доходившему до fishMin доли эмиссии, ряд [сек, доля %, вход|0] после каждого изменения
+ * и current — сохранённое состояние тех же кошельков.
+ */
+export function buildHistory({ rows, supply, svc = new Set(), skip = new Set(), isContract = () => false, hours = [], recent = [], fee = 0, fishMin = 0.05 }) {
+  const events = [], moved = new Set(), stacks = new Map(), seeded = new Set();
+  let partial = 0;
+  for (const r of rows) {
+    const trades = typeof r.trades === "string" ? JSON.parse(r.trades) : r.trades;
+    let net = 0;
+    trades.forEach(([sec, code, tok, px, peer], i) => {
+      events.push({ w: r.wallet, sec, code, tok, px, peer, i });
+      net += code === 1 || code === 3 ? tok : -tok;
+      if (code === 4) moved.add(r.wallet + "|" + sec);
+    });
+    /* сделки есть не с начала (обрезаны или токен посчитан окном): остаток до первой из них цены не имеет */
+    const seed = r.balance - net;
+    if (seed > supply * 1e-6) { stacks.set(r.wallet, [{ amt: seed, px: null }]); seeded.add(r.wallet); partial++; }
+  }
+  events.sort((a, b) => a.sec - b.sec || a.i - b.i);
+
+  const series = new Map();
+  const record = (w, sec) => {
+    const s = stateOf(stacks.get(w) ?? []);
+    const point = [sec, round((s.rem / supply) * 100, 6), s.entry ? round(s.entry, 7) : 0];
+    const list = series.get(w) ?? series.set(w, []).get(w), last = list[list.length - 1];
+    if (last && last[0] === sec) list[list.length - 1] = point;
+    else if (!last || last[1] !== point[1] || last[2] !== point[2]) list.push(point);
+  };
+  for (const w of seeded) record(w, 0);
+  const ctx = { moved, isContract };
+  for (let k = 0; k < events.length;) {
+    let j = k;
+    while (j < events.length && events[j].sec === events[k].sec) j++;
+    const group = events.slice(k, j);
+    step(stacks, group, ctx);
+    for (const e of group) record(e.w, e.sec);
+    k = j;
+  }
+
+  const wallets = [], points = [], current = [];
+  let whales = 0, matched = 0;
+  for (const r of rows) {
+    if (skip.has(r.wallet) || svc.has(r.wallet)) continue;
+    const list = series.get(r.wallet) ?? [];
+    const pct = (r.remaining / supply) * 100, entry = r.entry_usd > 0 ? r.entry_usd : 0;
+    if (!(pct >= fishMin) && !list.some((p) => p[1] >= fishMin)) continue;
+    wallets.push(r.wallet);
+    points.push(list);
+    current.push([pct, entry]);
+    /* сверка восстановления с сохранённым: по китам, как они видны на элементе */
+    const end = list[list.length - 1] ?? [0, 0, 0];
+    const stored = pct >= 1 && entry > 0, rebuilt = end[1] >= 1 && end[2] > 0;
+    if (stored || rebuilt) { whales++; if (stored && rebuilt && Math.abs(end[2] / entry - 1) <= 0.005) matched++; }
+  }
+  return { wallets, points, current, minutes: minuteCandles(events, hours, recent, fee), check: { whales, matched }, partial };
+}

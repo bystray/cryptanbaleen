@@ -1,0 +1,57 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { buildHistory, minuteCandles } from "../src/wall-history.mjs";
+import { stateAt, statesAt, wallInputs, bucketCandles } from "../server/public/history-core.js";
+
+const SUPPLY = 1000;
+const row = (wallet, trades, balance, remaining, entry) => ({ wallet, trades: JSON.stringify(trades), ntr: trades.length, balance, remaining, entry_usd: entry });
+
+test("прошлое восстанавливается по сделкам по LIFO, перевод несёт цену отправителя", () => {
+  const rows = [
+    row("a", [[10, 1, 100, 1, null], [20, 1, 100, 3, null], [30, 2, 50, 5, null], [40, 4, 50, null, "b"]], 100, 100, 1),
+    row("b", [[40, 3, 50, null, "a"]], 50, 50, 5 / 3), // перевод несёт средний вход отправителя
+  ];
+  const h = buildHistory({ rows, supply: SUPPLY });
+  const a = h.points[h.wallets.indexOf("a")], b = h.points[h.wallets.indexOf("b")];
+  assert.deepEqual(stateAt(a, 9), null);
+  assert.deepEqual(stateAt(a, 15), [10, 1]);
+  assert.deepEqual(stateAt(a, 25), [20, 2]);
+  assert.deepEqual(stateAt(a, 35), [15, +(250 / 150).toPrecision(7)]);
+  assert.deepEqual(stateAt(a, 45), [10, 1]);
+  assert.deepEqual(stateAt(b, 45), [5, +(250 / 150).toPrecision(7)]);
+  assert.deepEqual(h.check, { whales: 2, matched: 2 });
+});
+
+test("служебные адреса не попадают, история не с начала даёт остаток без цены", () => {
+  const rows = [row("pool", [[10, 3, 500, null, null]], 500, 500, null), row("c", [[50, 1, 10, 2, null]], 200, 200, 2)];
+  const h = buildHistory({ rows, supply: SUPPLY, svc: new Set(["pool"]) });
+  assert.deepEqual(h.wallets, ["c"]);
+  assert.deepEqual(stateAt(h.points[0], 5), [19, 0]);
+  assert.deepEqual(stateAt(h.points[0], 60), [20, 2]);
+  assert.equal(h.partial, 1);
+});
+
+test("минутные свечи из сделок: комиссия снята, выход за часовую свечу прижат, готовые главнее", () => {
+  const hours = [[0, 1, 2, 1, 2]];
+  const events = [{ code: 1, sec: 1, px: 2 }, { code: 2, sec: 61, px: 9 }, { code: 3, sec: 121, px: null }];
+  assert.deepEqual(minuteCandles(events, hours, [], 0.1), [[0, 1.8, 1.8, 1.8, 1.8], [60000, 2, 2, 2, 2]]);
+  assert.deepEqual(minuteCandles(events, hours, [[0, 1, 1, 1, 1]], 0.1)[0], [0, 1, 1, 1, 1]);
+});
+
+test("входы элемента: киты от 1 %, средние от нижней границы, помеченные исключаются, с priceAt — сохранённые позиции", () => {
+  const states = [[2, 4], [1, 2], [3, 6], [0.5, 10], [0.01, 100], [5, 0], null];
+  const w = wallInputs(states);
+  assert.equal(w.whales.length, 3);
+  assert.equal(w.medianW, 4);
+  assert.equal(w.medianM, 10);
+  assert.equal(wallInputs(states, { excluded: new Set([2]) }).medianW, 3);
+  const data = { priceAt: 5000, current: [[7, 1]], points: [[[1, 2, 3]]] };
+  assert.deepEqual(statesAt(data, 5000), [[7, 1]]);
+  assert.deepEqual(statesAt(data, 4000), [[2, 3]]);
+});
+
+test("свечи по корзинам: пустая стоит на прошлом закрытии, открытие равно прошлому закрытию", () => {
+  const src = [[0, 1, 3, 1, 2], [120000, 5, 6, 4, 5]];
+  assert.deepEqual(bucketCandles(src, 60000, 0, 120000), [[0, 1, 3, 1, 2], [60000, 2, 2, 2, 2], [120000, 2, 6, 2, 5]]);
+  assert.deepEqual(bucketCandles(src, 60000, 60000, 60000), [[60000, 2, 2, 2, 2]]);
+});
