@@ -66,6 +66,33 @@
 const $ = (s) => document.querySelector(s);
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
 const stamp = (ms) => new Date(ms).toLocaleString("en-US", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
+const num = (v) => Math.round(v).toLocaleString("en-US");
+/* «≈ 7–14 min»: верхняя оценка меньше минуты показывается как «under 1 min» */
+const dur = (sec) => sec < 5400 ? Math.max(1, Math.round(sec / 60)) + " min" : (sec / 3600).toFixed(sec < 36000 ? 1 : 0) + " h";
+const etaText = ([lo, hi]) => hi < 60 ? "under 1 min" : "≈ " + (dur(lo) === dur(hi) ? dur(hi) : dur(lo).replace(/ (min|h)$/, dur(lo).split(" ")[1] === dur(hi).split(" ")[1] ? "" : " $1") + "–" + dur(hi));
+
+/* что за токен и во что обойдётся первый расчёт; у большого — выбор окна вместо кнопки «Compute» */
+function planRows(t, note) {
+  const p = t.plan, out = [], facts = [];
+  if (p.started) facts.push("started " + new Date(p.started * 1000).toLocaleDateString("en-US") + " (" + num((Date.now() / 1000 - p.started) / 86400) + " days ago)");
+  if (p.pools != null) facts.push(num(p.pools) + " pools");
+  if (p.liquidity != null) facts.push("liquidity $" + num(p.liquidity));
+  if (p.transactions != null) facts.push(num(p.transactions) + " transactions");
+  if (facts.length) out.push(el("div", "muted", facts.join(" · ")));
+  if (!p.options) return out;
+  const label = (o) => (o.days ? "Last " + o.days + " days" : "All history") + ": " + num(o.tx) + " transactions, " + etaText(o.eta);
+  if (!p.waiting) {
+    const o = p.options.find((x) => x.days === (t.historyDays ?? 0)) ?? p.options[0];
+    out.push(el("div", "muted", "Estimate — " + label(o)));
+    return out;
+  }
+  out.push(el("div", "warn", "This is a big calculation, so it has not started. Choose how much history to read:"));
+  const row = el("div", "row");
+  p.options.forEach((o, i) => row.appendChild(button(label(o), i ? null : "main", () => act("start", { key: t.key, days: o.days }, note))));
+  out.push(row);
+  out.push(el("div", "muted", "With a window, entry prices of those who bought earlier are unknown. Over all history the balance check can add up to 20 minutes." + (p.options[0].tx > 500000 ? " More than 500,000 transactions may not fit into the server memory." : "")));
+  return out;
+}
 let tokens = [], pending = [], refreshAll = null, removing = null, timer = 0;
 const opened = new Set(); // раскрытые настройки переживают перерисовку списка
 
@@ -90,6 +117,7 @@ function card(t) {
   if (t.verify) state.push("balances checked against the chain: " + t.verify.matched + " of " + t.verify.holders);
   if (t.window) state.push("history window " + t.window.days + " d, since " + stamp(t.window.since * 1000));
   box.appendChild(el("div", "muted", state.join(" · ")));
+  if (t.plan) box.append(...planRows(t, note));
   const lj = t.lastJob;
   if (lj && (lj.status === "running" || lj.status === "queued")) box.appendChild(stageView(lj));
   else if (lj?.status === "interrupted" && !t.job?.running) box.appendChild(el("div", "warn", "Calculation interrupted by a service restart " + stamp(lj.finished_at) + ". Press “Compute” and it will resume where it stopped."));
@@ -110,7 +138,8 @@ function card(t) {
   const actions = el("div", "row");
   const calc = button(t.job?.running ? "Computing…" : t.built ? "Update" : "Compute", "main", () => act("refresh", { key: t.key }, note));
   calc.disabled = !!t.job?.running;
-  actions.append(calc, button(t.public ? "Hide from main page" : "Show on main page", null, () => act("visible", { key: t.key, visible: !t.public }, note)));
+  if (!t.plan?.waiting) actions.appendChild(calc);
+  actions.append(button(t.public ? "Hide from main page" : "Show on main page", null, () => act("visible", { key: t.key, visible: !t.public }, note)));
   if (t.built) { const a = el("a", null, "Open Bay"); a.href = "/bay/" + t.key; actions.appendChild(a); }
   actions.appendChild(button("Delete", "danger", () => { removing = t.key; paint(); }));
   box.appendChild(actions);
@@ -165,6 +194,9 @@ function stageView(j, what = "Calculation") {
   if (s?.total > 0) { const bar = el("div", "bar"), f = el("i"); f.style.width = Math.min(100, 100 * (s.done ?? 0) / s.total).toFixed(1) + "%"; bar.appendChild(f); box.appendChild(bar); }
   const bits = [];
   if (s?.done != null) bits.push(n(s.done) + (s.total != null ? " of " + n(s.total) : "") + (s.unit ? " " + s.unit : ""));
+  /* остаток по скорости текущего этапа: первые секунды она ещё ничего не говорит */
+  const spent = s?.started_at ? (Date.now() - Date.parse(s.started_at)) / 1000 : 0;
+  if (s?.total > 0 && s.done > 200 && s.done < s.total && spent > 10) bits.push("about " + dur((s.total - s.done) * spent / s.done) + " left in this stage");
   if (s?.note) bits.push(s.note);
   const a = el("a", null, "details in “Jobs”"); a.href = "/admin/jobs#job-" + j.id;
   const line = el("div", "muted", bits.join(" · ") + (bits.length ? " · " : "")); line.appendChild(a);
@@ -174,8 +206,10 @@ function stageView(j, what = "Calculation") {
 
 function pendingCard(p) {
   const box = el("div", "card");
+  if (p.symbol) { const head = el("div", "row"); head.append(el("b", null, p.symbol), el("span", "muted", p.name ?? "")); box.appendChild(head); }
   box.appendChild(el("code", null, p.address));
-  if (!p.error) box.appendChild(el("div", "muted", "Looking for settings since " + stamp(p.startedAt) + ". Usually up to three minutes; you can close the page. The calculation then starts by itself."));
+  if (p.counted && !p.error) box.appendChild(el("div", "muted", "Counting transactions to estimate the time: " + num(p.counted) + " so far."));
+  if (!p.error) box.appendChild(el("div", "muted", "Looking for settings since " + stamp(p.startedAt) + ". Usually up to three minutes; you can close the page. The calculation then starts by itself; a big one waits for your choice of history window."));
   else {
     const note = el("div", "err"), row = el("div", "row");
     row.append(button("Retry", "main", () => act("add", { address: p.address }, note)), button("Dismiss", null, () => act("dismiss", { address: p.address }, note)));

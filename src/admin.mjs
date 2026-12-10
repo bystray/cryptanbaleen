@@ -2,10 +2,11 @@
 // не меняется. Вход тот же, что у посетителей: подпись сообщения; порог по остатку токена на администратора не действует.
 import { readFileSync, existsSync } from "node:fs";
 import { mineSummary } from "./my-wallets.mjs";
-import { addToken, setVisible, removeToken, setHistoryDays, readRegistry, RegistryError } from "./registry.mjs";
+import { addToken, setVisible, removeToken, setHistoryDays, setPlan, readRegistry, RegistryError } from "./registry.mjs";
+import { isHeavy, planView } from "./estimate.mjs";
 import { makeJobs, makeMemoryJournal, makeProgress } from "./jobs.mjs";
 
-/** Окно истории по умолчанию для нового токена Solana: полная история с бесплатных узлов у бурного запуска грузится сутками. */
+/** Окно истории для нового токена Solana, когда оценить объём не удалось; оно же стоит, пока администратор не выбрал сам. */
 export const DEFAULT_SOLANA_DAYS = 7;
 import { chainOf, freeKey } from "./discover.mjs";
 
@@ -41,7 +42,7 @@ const sameAddress = (a, b) => (a.startsWith("0x") ? a.toLowerCase() === b.toLowe
  * Добавление по одному адресу: поиск настроек идёт в фоне (бывает несколько минут), найденный токен добавляется
  * скрытым и сразу ставится на расчёт. discover(address) → { token без ключа, notes }.
  */
-export function makeAdder(discover, { journal = makeMemoryJournal(), log = () => {} } = {}) {
+export function makeAdder(discover, { journal = makeMemoryJournal(), log = () => {}, estimate = null } = {}) {
   const pending = new Map(); // адрес → { address, startedAt, error }
   function start(address, ctx, { by = null, source = "admin", resumedFrom = null, attempt = 1, chain = null } = {}) {
     chainOf(address);
@@ -49,21 +50,38 @@ export function makeAdder(discover, { journal = makeMemoryJournal(), log = () =>
     const id = address.startsWith("0x") ? address.toLowerCase() : address;
     const cur = pending.get(id);
     if (cur && !cur.error) return cur.done;
-    const item = { address: id, startedAt: Date.now(), error: null, done: null, jobId: null };
+    const item = { address: id, startedAt: Date.now(), error: null, done: null, jobId: null, symbol: null, name: null, counted: null };
+    const solana = chainOf(address) === "solana";
     pending.set(id, item);
     /* поиск настроек — тоже задача журнала: после перезапуска он продолжится, а ошибка видна в «Задачах» */
     const opened = journal.create({ kind: "discover", address: id, source, requested_by: by, resumed_from: resumedFrom, attempt })
       .then(async (jobId) => {
         item.jobId = jobId;
         const p = makeProgress(journal, jobId, { log });
-        await p.plan([["discover", "Settings discovery: pool, venues, quotes"], ["add", "Adding to the list"]]);
+        await p.plan([["discover", "Settings discovery: pool, venues, quotes"], ...(solana && estimate ? [["signatures", "Counting transactions", "signatures"]] : []), ["add", "Adding to the list"]]);
         await p.start("discover");
         return p;
       }).catch((e) => { log(JSON.stringify({ journal_error: String(e.message || e) })); return null; });
     const finish = async (patch) => { const p = await opened; if (!p) return; await p.close(); await journal.update(item.jobId, { finished_at: new Date().toISOString(), stage: null, ...patch }).catch(() => {}); };
-    item.done = Promise.resolve().then(() => discover(id, chain)).then(async ({ token, notes }) => {
+    item.done = Promise.resolve().then(() => discover(id, chain)).then(async ({ token, notes, info }) => {
       const p = await opened;
       p?.done("discover", notes.join("; ").slice(0, 300) || null);
+      item.symbol = token.symbol;
+      item.name = token.name;
+      /* объём считается до добавления в список: перезапуск сервиса в это время просто повторит поиск, а список подписей уже на диске */
+      const isSolana = (token.chain ?? chainOf(token.address)) === "solana";
+      let est = null;
+      if (isSolana && estimate && (await ctx.store.cursor(token.address)) == null) {
+        const counting = { start: (k, o) => p?.start(k, o), done: (k, note) => p?.done(k, note), checkpoint: () => p?.checkpoint(),
+          set: (k, patch) => { if (patch.done != null) item.counted = patch.done; return p?.set(k, patch); } };
+        try { est = await estimate(token.address, { progress: counting }); }
+        catch (e) {
+          if (e.cancelled) throw e;
+          const why = "transaction count failed (" + String(e.message || e).slice(0, 80) + "): the " + DEFAULT_SOLANA_DAYS + "-day window is set";
+          notes = [...notes, why];
+          p?.fail("signatures", why);
+        }
+      }
       p?.start("add");
       const taken = new Set([...Object.keys(ctx.tokens()), ...Object.keys(readRegistry(ctx.registryFile).removed)]);
       /* вернувшийся после удаления токен получает прежний ключ */
@@ -71,12 +89,16 @@ export function makeAdder(discover, { journal = makeMemoryJournal(), log = () =>
       const key = old && !Object.hasOwn(ctx.tokens(), old[0]) ? old[0] : freeKey(token.symbol, taken);
       const built = (await ctx.store.cursor(token.address)) != null;
       addToken(ctx.registryFile, ctx.base(), { ...token, key }, () => built, notes);
-      if ((token.chain ?? chainOf(token.address)) === "solana" && !built) setHistoryDays(ctx.registryFile, key, DEFAULT_SOLANA_DAYS);
+      /* небольшой токен считается по всей истории сразу; большой ждёт выбора окна; без оценки — окно по умолчанию */
+      const ask = !!est && isHeavy(est);
+      if (isSolana && !built && (!est || ask)) setHistoryDays(ctx.registryFile, key, DEFAULT_SOLANA_DAYS);
+      if (est || info) setPlan(ctx.registryFile, key, { ...(est ? { est } : {}), ...(info ? { info } : {}), ask });
       await ctx.store.syncTokens?.(ctx.tokens());
       pending.delete(id);
       p?.done("add", "key " + key);
-      await finish({ status: "done", token_key: key, result: { key } });
-      ctx.jobs.start(key, { source: "adder", by }).catch(() => {}); // ошибка расчёта останется в журнале
+      /* поиск настроек не расчёт токена, поэтому ждущий выбора токен в журнале расчётов не числится */
+      await finish({ status: "done", token_key: key, result: { key, ...(ask ? { waiting: "choose the history window in the admin panel" } : {}) } });
+      if (!ask) ctx.jobs.start(key, { source: "adder", by }).catch(() => {}); // ошибка расчёта останется в журнале
       return key;
     }).catch(async (e) => {
       item.error = String(e.message || e);
@@ -86,7 +108,7 @@ export function makeAdder(discover, { journal = makeMemoryJournal(), log = () =>
     });
     return item.done;
   }
-  const list = () => [...pending.values()].map(({ address, startedAt, error }) => ({ address, startedAt, error }));
+  const list = () => [...pending.values()].map(({ address, startedAt, error, symbol, name, counted }) => ({ address, startedAt, error, symbol, name, counted }));
   const dismiss = (address) => { if (pending.get(address)?.error) pending.delete(address); };
   return { start, list, dismiss };
 }
@@ -180,6 +202,12 @@ export async function handleAdmin(req, res, u, ctx, send) {
       if (!ctx.devJobs) throw new RegistryError("dev analysis is not available on this server");
       if ((await ctx.store.cursor(t.address)) == null) throw new RegistryError("compute the token first: the analysis uses its trades");
       ctx.devJobs.start(body.key, { by: address }).catch(() => {}); // ошибка останется в журнале
+    } else if (action === "start") {
+      /* выбор окна по карточке с оценкой: окно записывается и расчёт сразу ставится */
+      if (ctx.jobs.state(body.key)?.running) throw new RegistryError("this token is being calculated already");
+      setHistoryDays(ctx.registryFile, body.key, +body.days);
+      await ctx.store.syncTokens?.(ctx.tokens());
+      ctx.jobs.start(body.key, { by: address }).catch(() => {});
     } else if (action === "window") {
       if (ctx.jobs.state(body.key)?.running) throw new RegistryError("this token is being calculated: change the window after it finishes or cancel the job");
       setHistoryDays(ctx.registryFile, body.key, +body.days);
@@ -205,6 +233,14 @@ export async function handleAdmin(req, res, u, ctx, send) {
   }
 }
 
+/** Карточка нового токена: когда стартовал и, пока расчёта нет, объём и время по вариантам. */
+function planOf(plan, built, running) {
+  if (!plan) return null;
+  const { est, info, ask } = plan;
+  return { ...info, started: est?.started ?? null, transactions: est?.total ?? null,
+    options: !built && est ? planView(est) : null, waiting: !!ask && !built && !running };
+}
+
 /** Состояние анализа создателя для карточки: идёт ли, чем кончился последний, когда посчитан сохранённый результат. */
 async function devState(t, key, devJobs, lastDev, store, built) {
   if (!devJobs) return null;
@@ -214,7 +250,7 @@ async function devState(t, key, devJobs, lastDev, store, built) {
 }
 
 async function describe({ tokens, store, jobs, devJobs, registryFile }) {
-  const { notes } = readRegistry(registryFile);
+  const { notes, plans } = readRegistry(registryFile);
   const last = await jobs.journal.lastByToken().catch(() => ({}));
   const lastDev = devJobs ? await jobs.journal.lastByToken({ kind: "dev" }).catch(() => ({})) : {};
   const out = [];
@@ -226,6 +262,7 @@ async function describe({ tokens, store, jobs, devJobs, registryFile }) {
       onCurve: !!t.curve && !t.poolId, updatedAt, holders,
       verify: v ? { matched: v.matched, holders: v.holders } : null, job: jobs.state(key), lastJob: last[key] ?? null, notes: notes[key] ?? [],
       window: built ? await store.getMeta(t.address, "window") : null, historyDays: t.historyDays ?? null,
+      plan: planOf(plans[key], built, !!jobs.state(key)?.running),
       dev: await devState(t, key, devJobs, lastDev, store, built),
       settings: t.added ? { decimals: t.decimals, supply: t.supply, poolId: t.poolId, startBlock: t.startBlock, curve: t.curve, curveRange: t.curveRange, quotes: t.quotes, historyDays: t.historyDays } : null });
   }

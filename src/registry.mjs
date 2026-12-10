@@ -15,7 +15,7 @@ const need = (ok, text) => { if (!ok) throw new RegistryError(text); };
 
 export function readRegistry(file) {
   const r = existsSync(file) ? JSON.parse(readFileSync(file, "utf8")) : {};
-  return { added: r.added ?? {}, visible: r.visible ?? {}, removed: r.removed ?? {}, notes: r.notes ?? {}, deleted: r.deleted ?? {} };
+  return { added: r.added ?? {}, visible: r.visible ?? {}, removed: r.removed ?? {}, notes: r.notes ?? {}, deleted: r.deleted ?? {}, plans: r.plans ?? {} };
 }
 function writeRegistry(file, r) {
   mkdirSync(dirname(file), { recursive: true });
@@ -127,6 +127,14 @@ export function setHistoryDays(file, key, days) {
   writeRegistry(file, r);
 }
 
+/** Оценка первого расчёта (src/estimate.mjs) и что известно о токене: { est?, info?, ask } — показывается в админке. */
+export function setPlan(file, key, plan) {
+  const r = readRegistry(file);
+  need(Object.hasOwn(r.added, key), "no such token");
+  r.plans[key] = plan;
+  writeRegistry(file, r);
+}
+
 /** Убирает токен из списка; расчёт в базе остаётся. Токен из git (config/tokens.json) помечается удалённым в реестре, сам файл не трогается.
  *  confirm должен повторять ключ. */
 export function removeToken(file, key, confirm, base = {}) {
@@ -137,5 +145,6 @@ export function removeToken(file, key, confirm, base = {}) {
   else { r.removed[key] = { ...base[key] }; r.deleted[key] = true; }
   delete r.visible[key];
   delete r.notes[key];
+  delete r.plans[key];
   writeRegistry(file, r);
 }
