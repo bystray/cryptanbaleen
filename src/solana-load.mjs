@@ -2,9 +2,10 @@
 // Узел не отдаёт журнал пачкой: сначала список подписей по адресу токена, затем каждая транзакция отдельно.
 // Хранится не транзакция, а выжимка (изменения балансов по владельцам) в data/solana/<mint>.jsonl — временный кэш, чтобы
 // не качать историю повторно; его можно удалить, тогда загрузка начнётся заново.
-import { readFileSync, appendFileSync, existsSync, mkdirSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { nullProgress } from "./jobs.mjs";
+import { forEachLine } from "./lines.mjs";
 
 export const OFFICIAL = "https://api.mainnet-beta.solana.com";
 export const PUBLICNODE = "https://solana-rpc.publicnode.com";
@@ -92,7 +93,7 @@ export function digest(sig, tx) {
 export function readCache(mint) {
   const p = cachePath(mint);
   const m = new Map();
-  if (existsSync(p)) for (const line of readFileSync(p, "utf8").split("\n")) { if (!line) continue; try { const r = JSON.parse(line); m.set(r.sig, r); } catch { /* оборванная строка при остановке */ } }
+  if (existsSync(p)) forEachLine(p, (line) => { try { const r = JSON.parse(line); m.set(r.sig, r); } catch { /* оборванная строка при остановке */ } });
   return m;
 }
 
@@ -155,11 +156,10 @@ export async function repairHistory(sol, mint, cache, chain, { log = () => {}, r
 export async function listSignatures(sol, mint, { sinceSec = null, progress = nullProgress(), file = sigsPath(mint) } = {}) {
   const olds = [], news = [];
   let end = null;
-  if (existsSync(file)) for (const line of readFileSync(file, "utf8").split("\n")) {
-    if (!line) continue;
-    let r; try { r = JSON.parse(line); } catch { continue; } // оборванная строка при остановке
+  if (existsSync(file)) forEachLine(file, (line) => {
+    let r; try { r = JSON.parse(line); } catch { return; } // оборванная строка при остановке
     if (r.o) olds.push(...r.o); else if (r.n) news.push(r.n); else if ("end" in r) end = r.end;
-  }
+  });
   const reached = () => end === 0 || (end != null && sinceSec != null && end <= sinceSec);
   const count = () => olds.length + news.reduce((n, c) => n + c.length, 0);
   progress.start("signatures", { note: olds.length ? "resuming from saved " + count() : null });
