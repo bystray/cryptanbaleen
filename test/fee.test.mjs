@@ -2,7 +2,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { applyWindow, newState } from "../src/stream.mjs";
-import { buyPriceWithFee, sellPriceWithFee, feeFromSamples, measureSellFee } from "../src/fee.mjs";
+import { buyPriceWithFee, sellPriceWithFee, feeFromSamples, measureSellFee, measureHookFee, HOOK_FEE } from "../src/fee.mjs";
 
 const near = (a, b, e = 1e-9) => Math.abs(a - b) < e;
 const word = (v) => BigInt.asUintN(256, BigInt(v)).toString(16).padStart(64, "0");
@@ -69,7 +69,7 @@ test("resolveFee: явная ставка, сохранённый замер, д
   let calls = 0;
   const c = { async call() { calls++; throw new Error("rpc down"); } };
   assert.equal(await resolveFee({ ...t, fee: 0.03 }, store, c, { head: 100, chain: "robinhood" }), 0.03, "явная ставка");
-  assert.equal(await resolveFee(t, store, c, { head: 100, chain: "elysium" }), 0, "другая сеть без замера");
+  assert.equal(await resolveFee(t, store, c, { head: 100, chain: "solana" }), 0, "сеть без замера");
   assert.equal(calls, 0);
   assert.equal(await resolveFee(t, store, c, { head: 1_000_000, chain: "robinhood" }), 0, "замер не вышел");
   const first = calls;
@@ -78,4 +78,20 @@ test("resolveFee: явная ставка, сохранённый замер, д
   assert.equal(calls, first, "повторного замера до истечения срока нет");
   store.setMeta(t.address, "fee", { rate: 0.0299, n: 20, at: 1 });
   assert.equal(await resolveFee(t, store, c, { head: 1_000_000, chain: "robinhood" }), 0.0299, "сохранённый замер");
+});
+
+test("замер по событиям хука (Elysium): покупки дают ставку, продажи и ставка запуска не мешают", async () => {
+  const t = { address: "0x" + "aa".repeat(20), launchHook: "0x" + "6b".repeat(20), poolId: "0x" + "bb".repeat(32), startBlock: 0 };
+  const ev = (buy, paid, fee) => ({ data: "0x" + word(buy) + word(-BigInt(paid) * (E / 1000n)) + word(BigInt(fee) * (E / 1000n)) + word(0) });
+  const asked = [];
+  const c = { async call(m, [q]) {
+    assert.equal(m, "eth_getLogs");
+    asked.push(q);
+    if (Number(q.toBlock) - Number(q.fromBlock) > 5_000 && Number(q.fromBlock) === 0) throw new Error("logs count limit exceeded");
+    const buy = Number(q.fromBlock) === 0 ? ev(1, 1000, 30) : ev(1, 1000, 25);
+    return [ev(0, 1000, 99), ...Array(9).fill(buy)];
+  } };
+  assert.deepEqual(await measureHookFee(c, t, { head: 1_000_000 }), { rate: 0.025, n: 65 });
+  assert.equal(asked[0].address, t.launchHook);
+  assert.deepEqual(asked[0].topics, [HOOK_FEE, t.poolId]);
 });

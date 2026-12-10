@@ -21,7 +21,7 @@ import { passerOf } from "./passers.mjs";
 import { readRegistry, mergeTokens, setPool } from "./registry.mjs";
 import { findLaunchPool, findLaunchHolders } from "./discover.mjs";
 import { quoteTokenUsd } from "./quote-series.mjs";
-import { measureSellFee } from "./fee.mjs";
+import { measureSellFee, measureHookFee } from "./fee.mjs";
 import { migrateTokenToFee } from "./fee-migrate.mjs";
 
 /** Адреса EVM нечувствительны к регистру, адреса Solana чувствительны. */
@@ -95,16 +95,18 @@ export const ROBINHOOD_STEPS = [
   ["save", "Saving to the database"],
 ];
 
-/** Ставка комиссии токена: явная из настроек, сохранённый замер или новый замер по продажам (Robinhood); иначе 0. */
+/** Ставка комиссии токена: явная из настроек, сохранённый замер или новый замер (Robinhood — по продажам, Elysium — по событиям хука); иначе 0. */
+const FEE_METERS = { robinhood: measureSellFee, elysium: measureHookFee };
 export async function resolveFee(t, store, c, { head, chain, log = () => {}, retryMs = 3_600_000 } = {}) {
   if (typeof t.fee === "number") return t.fee;
   const saved = await store.getMeta(t.address, "fee");
   if (saved && typeof saved.rate === "number") return saved.rate;
-  if (chain !== "robinhood" || !t.poolId) return 0;
+  const measure = FEE_METERS[chain];
+  if (!measure || !t.poolId) return 0;
   const tried = await store.getMeta(t.address, "feeTry");
   if (tried && Date.now() - tried < retryMs) return 0;
   try {
-    const m = await measureSellFee(c, t, { head });
+    const m = await measure(c, t, { head });
     if (m) { await store.setMeta(t.address, "fee", { ...m, at: Date.now() }); log(JSON.stringify({ fee: t.key, ...m })); return m.rate; }
   } catch (e) { log("fee: " + (e.message || e)); }
   await store.setMeta(t.address, "feeTry", Date.now());

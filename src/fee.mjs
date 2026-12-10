@@ -57,3 +57,33 @@ export async function measureSellFee(c, t, { head, windows = 7, perWindow = 3 } 
   }
   return feeFromSamples(samples);
 }
+
+/* событие хука площадки на Elysium: topic1 — пул, data = [это покупка за HYPE, −сумма покупателя, комиссия, доля площадки] */
+export const HOOK_FEE = "0x15730ea868812d088dd2b9d6e2b8b49c155ac9c26e899e6041cd67fbfb9806b8";
+
+/**
+ * Замер ставки на Elysium: хук сам пишет комиссию каждой покупки, доля = комиссия / сумма покупателя. Выпуска обёрнутой монеты
+ * там нет, поэтому measureSellFee не подходит. Из каждого окна берётся поровну: ставка запуска может отличаться от нынешней,
+ * и окно с запуском (сделок в нём больше всего) не должно перевесить остальную историю.
+ */
+export async function measureHookFee(c, t, { head, windows = 12, perWindow = 5, win = 20_000 } = {}) {
+  if (!t.poolId || !t.launchHook || !(head > t.startBlock)) return null;
+  const span = Math.floor((head - t.startBlock) / windows), samples = [];
+  for (let i = 0; i <= windows; i++) {
+    const lo = Math.max(t.startBlock, Math.min(head - win, t.startBlock + i * span));
+    let logs;
+    /* узел отдаёт не больше 10 000 событий за запрос: в оживлённом окне оно сужается */
+    for (const w of [win, win / 10]) {
+      try { logs = await c.call("eth_getLogs", [{ fromBlock: hex(lo), toBlock: hex(Math.min(head, lo + w - 1)), address: t.launchHook, topics: [HOOK_FEE, t.poolId] }], 6); break; }
+      catch { /* следующая ширина */ }
+    }
+    let got = 0;
+    for (const l of logs ?? []) {
+      if (got >= perWindow) break;
+      const buy = sword(l.data, 0), paid = -sword(l.data, 1), fee = sword(l.data, 2);
+      if (buy !== 1n || !(paid > 0n)) continue;
+      samples.push(Number((fee * 1_000_000n) / paid) / 1e6); got++;
+    }
+  }
+  return feeFromSamples(samples);
+}
