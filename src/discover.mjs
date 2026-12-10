@@ -303,8 +303,6 @@ export async function discoverSolana(address, { gecko = geckoTerminal, rpc = nul
     const q = (await gecko("tokens/" + mint))?.data?.attributes;
     quotes[mint] = { name: cleanNames(q?.symbol, q?.name, mint).name, geckoPool: best.address };
     notes.push("the " + quotes[mint].name + " rate is taken from pool " + best.address.slice(0, 4) + "…");
-    /* свечи GeckoTerminal отдаются за последние 1000 часов */
-    if (Date.now() - since > 990 * 3_600_000) notes.push("token is older than 41 days: the " + quotes[mint].name + " rate may not cover the start of history");
   }
   if (others.length && !Object.keys(quotes).length && !pools.some((p) => [p.base, p.quote].some((m) => m === WSOL || m === USDC))) fail("the token has no pair whose price can be converted to dollars");
 

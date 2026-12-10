@@ -6,24 +6,18 @@ import { linearRate, exportRows, newState, stateFromRows, MINUTE_KEEP_MS } from 
 import { changedRows } from "./store.mjs";
 import { nullProgress } from "./jobs.mjs";
 import { ethUsdCoinbase } from "./price.mjs";
+import { quoteTokenUsd } from "./quote-series.mjs";
 
 const root = (p) => fileURLToPath(new URL("../" + p, import.meta.url));
 const TOKEN_PROGRAMS = ["TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA", "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb"];
-
-/** Часовые свечи котировки в долларах из GeckoTerminal: [[мс открытия, цена открытия]]. */
-async function geckoHours(pool) {
-  const r = await fetch(`https://api.geckoterminal.com/api/v2/networks/solana/pools/${pool}/ohlcv/hour?limit=1000&currency=usd&token=base`, { headers: { accept: "application/json" } });
-  if (!r.ok) throw new Error("GeckoTerminal HTTP " + r.status);
-  const list = (await r.json()).data.attributes.ohlcv_list;
-  return list.map(([t, open]) => [t * 1000, open]).sort((a, b) => a[0] - b[0]);
-}
 
 /** Часовые ряды курсов: SOL из свечей Coinbase и котировки из GeckoTerminal. Возвращает {sol, quotes: {mint: series}}. */
 export async function rateSeries(t, fromMs) {
   const sol = await ethUsdCoinbase(fromMs - 7_200_000, Date.now(), root("data/sol-usd.json"), "SOL-USD");
   const quotes = {};
   for (const [mint, q] of Object.entries(t.quotes ?? {})) {
-    const series = await geckoHours(q.geckoPool);
+    /* свечи отдаются страницами по 1000: токену старше 41 дня нужно несколько; кэш — чтобы не читать их заново каждый раз */
+    const series = await quoteTokenUsd({ network: "solana", geckoPool: q.geckoPool, fromMs, cachePath: root(`data/solana/quote-${q.geckoPool}.json`) });
     if (series[0][0] > fromMs) throw new Error(`${q.name} candles start later than the token's first trade`);
     quotes[mint] = series;
   }
