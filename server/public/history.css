@@ -11,11 +11,15 @@ select { min-height:36px; padding:4px 10px; border:1px solid var(--border-strong
 .chip b { font:600 18px "JetBrains Mono",monospace; } .chip svg { flex:none; color:var(--text-secondary); } .chip .arr { position:absolute; top:6px; right:8px; font-size:12px; color:var(--text-muted); }
 #chip-panel { flex-basis:100%; max-width:300px; padding:6px 10px; border:1px solid var(--border); border-radius:10px; font-size:13px; } #chip-panel[hidden] { display:none; }
 #chip-panel .row { display:flex; justify-content:space-between; gap:12px; padding:2px 0; }
+#chip-panel.wide { max-width:520px; max-height:260px; overflow-y:auto; }
+#chip-panel .lbl { display:grid; grid-template-columns:10px minmax(0,1fr) auto; gap:2px 8px; align-items:center; padding:5px 0; border-top:1px solid var(--border); }
+#chip-panel .lbl i { width:10px; height:10px; border-radius:3px; } #chip-panel .lbl .n { overflow-wrap:anywhere; } #chip-panel .lbl .muted { grid-column:2 / -1; margin:0; }
 #levels { font-size:13px; line-height:1.7; flex:1 1 460px; min-width:0; } #levels .t { font-weight:500; }
 #levels .lv { display:grid; grid-template-columns:10px 120px 90px minmax(0,1fr); gap:8px; align-items:center; }
 #levels .lv i { width:10px; height:3px; border-radius:2px; }
 canvas { display:block; width:100%; touch-action:none; cursor:crosshair; }
 #chart { height:360px; } #over { height:44px; cursor:pointer; }
+.rangebar { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:8px; margin:4px 0; font-size:13px; } .rangebar .muted { margin:0; }
 #slider { width:100%; min-height:24px; padding:0; }
 #link { font:12px "JetBrains Mono",monospace; overflow-wrap:anywhere; user-select:all; margin:0 0 6px; }
 .mk { display:flex; flex-wrap:wrap; align-items:center; gap:6px 10px; padding:6px 0; border-top:1px solid var(--border); }
