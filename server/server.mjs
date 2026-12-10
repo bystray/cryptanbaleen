@@ -2,7 +2,7 @@
 import { createServer } from "node:http";
 import { readFileSync, existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { loadConfig, openDb, quoteUsd, refreshToken, tokenView, walletView, bayView, bubblesView, bayClustersView, walletsOtherTokensView, tradesView, walletTokensView, bayTradersView, leadersView, candlesView, candleDealsView, baseTokens, REGISTRY_FILE } from "../src/service.mjs";
+import { loadConfig, openDb, quoteUsd, refreshToken, tokenView, walletView, bayView, bubblesView, bayClustersView, walletsOtherTokensView, tradesView, walletTokensView, bayTradersView, leadersView, candlesView, candleDealsView, baseTokens, REGISTRY_FILE, solanaBusySec } from "../src/service.mjs";
 import { oldRedirect } from "../src/redirects.mjs";
 import { seaView } from "../src/sea.mjs";
 import { longsView } from "../src/longs.mjs";
@@ -68,8 +68,10 @@ const refreshAll = makeRefreshAll({ jobs, tokens, store, log: (l) => console.log
   lists: async (owner) => ({ addrs: (await walletBook.list(owner)).map((w) => w.wallet), favs: await favoriteBook.list(owner) }) });
 /* частый цикл для токенов с позицией администратора (BALEEN_HELD_REFRESH_SEC, 0 — выключен); остальных дочитывает таймер раз в 10 минут */
 const heldSec = process.env.BALEEN_HELD_REFRESH_SEC == null ? 60 : +process.env.BALEEN_HELD_REFRESH_SEC;
+/* дочитка по таймеру не встаёт в очередь за долгим расчётом Solana: за ней стояли бы и токены других сетей */
+const solanaTaken = (t) => t?.chain === "solana" && solanaBusySec() > 30;
 const held = makeHeldRefresh({ jobs, tokens, store, owners: () => [...admins()], lists: (owner) => walletBook.list(owner),
-  busy: () => !!refreshAll.state()?.running, everyMs: Math.max(10, heldSec) * 1000, log: (l) => console.log(l) });
+  busy: () => !!refreshAll.state()?.running, skip: (key) => solanaTaken(findToken(key)), everyMs: Math.max(10, heldSec) * 1000, log: (l) => console.log(l) });
 const adminCtx = { gate, isAdmin: gate.isAdmin, tokens, base: baseTokens, registryFile: REGISTRY_FILE, store, jobs, devJobs, adder, access, refreshAll, held };
 jobs.recover({ exists: (key) => !!findToken(key),
   resumeDev: (j) => devJobs.start(j.token_key, { source: "resume", resumedFrom: j.id, attempt: j.attempt + 1 }).catch(() => {}),
@@ -230,7 +232,7 @@ createServer(async (req, res) => {
       };
       let failed = [];
       for (const t of Object.values(tokens())) {
-        if ((await store.cursor(t.address)) == null) continue;
+        if ((await store.cursor(t.address)) == null || solanaTaken(t)) continue;
         if (!(await once(t))) failed.push(t);
       }
       /* узел ответил «слишком часто» (429): отказавшие токены повторяются в конце, пока остальные уже посчитаны, до двух раз с паузой */

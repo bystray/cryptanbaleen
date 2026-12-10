@@ -20,7 +20,7 @@ export async function heldKeys({ owners, lists, tokens, store }) {
  * Ошибка (чаще всего 429) — остаток прохода пропускается, пауза удваивается до maxMs, первый успех возвращает everyMs.
  * Идущее «Update all» не прерывается и не дублируется: проход откладывается (busy).
  */
-export function makeHeldRefresh({ jobs, tokens, store, owners, lists, busy = () => false, everyMs = 60_000, maxMs = 300_000, log = () => {}, setTimer = setTimeout, clearTimer = clearTimeout }) {
+export function makeHeldRefresh({ jobs, tokens, store, owners, lists, busy = () => false, skip = () => false, everyMs = 60_000, maxMs = 300_000, log = () => {}, setTimer = setTimeout, clearTimer = clearTimeout }) {
   let timer = null, stopped = true, halted = false, wait = everyMs;
   const st = { running: false, lastAt: null, lastMs: null, keys: [], failed: [], waitMs: everyMs };
   async function pass() {
@@ -32,6 +32,7 @@ export function makeHeldRefresh({ jobs, tokens, store, owners, lists, busy = () 
       st.failed = [];
       for (const key of st.keys) {
         if (halted) break;
+        if (skip(key)) continue;
         try { await jobs.start(key, { source: "timer" }); wait = everyMs; }
         catch (e) {
           st.failed.push({ key, error: String(e.message || e).slice(0, 200) });

@@ -5,6 +5,7 @@ import { runSolana, findVenues, onCurve, USDC, WSOL } from "./solana-stream.mjs"
 import { linearRate, exportRows, newState, stateFromRows, MINUTE_KEEP_MS } from "./stream.mjs";
 import { changedRows } from "./store.mjs";
 import { nullProgress } from "./jobs.mjs";
+import { makeQueue } from "./one-at-a-time.mjs";
 import { ethUsdCoinbase } from "./price.mjs";
 import { quoteTokenUsd } from "./quote-series.mjs";
 
@@ -60,6 +61,7 @@ export async function chainBalances(sol, mint) {
 
 /** Этапы расчёта Solana для журнала задач (src/jobs.mjs). */
 export const SOLANA_STEPS = [
+  ["queue", "Waiting for other Solana tokens"],
   ["signatures", "Token signature list", "signatures"],
   ["transactions", "Loading transactions", "transactions"],
   ["balances", "On-chain balances"],
@@ -97,9 +99,23 @@ export function openingRecord(records, chain, { mint, venues, since }) {
   return tok.length ? { sig: "opening:" + since, slot: (records[0]?.slot ?? 1) - 1, t: since, signers: [], tok, sol: [], opening: true } : null;
 }
 
-export async function refreshSolana(t, store, { log = () => {}, progress = nullProgress() } = {}) {
-  const t0 = Date.now();
+const queue = makeQueue();
+/** Сколько секунд идёт расчёт Solana: дочитка по таймеру не встаёт за долгим, а пропускает проход. */
+export const solanaBusySec = () => queue.busySec();
+
+export async function refreshSolana(t, store, opts = {}) {
+  const progress = opts.progress ?? nullProgress();
   progress.plan(SOLANA_STEPS);
+  let waited = false;
+  return queue.run(() => {
+    progress.checkpoint();
+    if (waited) progress.done("queue"); else progress.skip("queue");
+    return compute(t, store, { ...opts, progress });
+  }, { onWait: () => { waited = true; progress.start("queue"); }, cancelled: () => progress.cancelled });
+}
+
+async function compute(t, store, { log = () => {}, progress }) {
+  const t0 = Date.now();
   let win = await historyWindow(t, store);
   const h = await loadHistory(t.address, { log: (o) => log(JSON.stringify(o)), sinceSec: win?.since ?? null, progress });
   // токен моложе окна: история прочитана с самого начала, окно ничего не отрезает — считаем как полную (с дозагрузкой и ценами входа)
