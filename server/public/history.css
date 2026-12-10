@@ -15,4 +15,5 @@ canvas { display:block; width:100%; touch-action:none; cursor:crosshair; }
 #slider { width:100%; min-height:24px; padding:0; }
 #link { font:12px "JetBrains Mono",monospace; overflow-wrap:anywhere; user-select:all; margin:0 0 6px; }
 .mk { display:flex; flex-wrap:wrap; align-items:center; gap:6px 10px; padding:6px 0; border-top:1px solid var(--border); }
+.mk.on { background:rgba(47,107,255,.06); } .mk .why { flex-basis:100%; margin:0; font-size:13px; }
 .mk .go { min-width:230px; text-align:left; } .mk input { flex:1; min-width:160px; }
