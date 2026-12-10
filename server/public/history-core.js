@@ -77,3 +77,15 @@ export function decodeMarks(text) {
   }
   return out.sort((a, b) => a.t - b.t);
 }
+
+/** Группа каждого державшего на момент ms (0 — не держит, 1 мелкий, 2 средний, 3 кит); с priceAt и позже — по сохранённым остаткам. */
+export function holdersAt(data, ms) {
+  const h = data.holders;
+  if (data.priceAt != null && ms >= data.priceAt) return h.now;
+  const sec = Math.floor(ms / 1000);
+  return h.g.map((list) => {
+    let lo = 0, hi = list.length >> 1;
+    while (lo < hi) { const m = (lo + hi) >> 1; if (list[m * 2] <= sec) lo = m + 1; else hi = m; }
+    return lo ? list[lo * 2 - 1] : 0;
+  });
+}

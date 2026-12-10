@@ -2,6 +2,8 @@
 // по их сделкам тем же правилом LIFO, что и расчёт. Последняя точка берётся из сохранённых позиций, то есть совпадает с Заливом.
 // Чистые вычисления: всё, что нужно из базы, приходит аргументами.
 
+import { DUST, groupOf } from "./changes.mjs";
+
 const EPS = 1e-9;
 const HOUR = 3_600_000;
 const MIN = 60_000;
@@ -62,6 +64,39 @@ export function minuteCandles(events, hours, recent = [], fee = 0) {
   }
   for (const [m, o, h, l, c] of recent) out.set(m, [o, h, l, c]);
   return [...out.entries()].sort((a, b) => a[0] - b[0]).map(([m, c]) => [m, ...c.map((v) => round(v, 6))]);
+}
+
+const GROUP_CODE = { small: 1, mid: 2, whale: 3 };
+
+/**
+ * Все державшие токен, а не только киты и средние: кошелёк и ряд [сек, группа, …] после каждой смены группы
+ * (0 — не держит, 1 мелкий, 2 средний, 3 кит); now — группа по сохранённому остатку. Остаток считается как в Заливе:
+ * больше DUST, от нынешнего назад по сделкам. Нужно плашкам «кошельки» и «метки» на прошлый момент.
+ */
+export function holderSeries({ rows, supply, skip = new Set() }) {
+  const w = [], g = [], now = [];
+  const code = (balance) => (balance > DUST ? GROUP_CODE[groupOf(balance, supply)] : 0);
+  for (const r of rows) {
+    if (skip.has(r.wallet)) continue;
+    const trades = typeof r.trades === "string" ? JSON.parse(r.trades) : r.trades;
+    const after = new Array(trades.length);
+    let balance = r.balance;
+    for (let i = trades.length - 1; i >= 0; i--) {
+      after[i] = balance;
+      balance -= (trades[i][1] === 1 || trades[i][1] === 3 ? 1 : -1) * trades[i][2];
+    }
+    const list = [];
+    let last = code(balance);
+    if (last) list.push(0, last);
+    for (let i = 0; i < trades.length; i++) {
+      if (i + 1 < trades.length && trades[i + 1][0] === trades[i][0]) continue; // в одной секунде важен итог
+      const c = code(after[i]);
+      if (c !== last) { list.push(trades[i][0], c); last = c; }
+    }
+    if (!list.length && !code(r.balance)) continue;
+    w.push(r.wallet); g.push(list); now.push(code(r.balance));
+  }
+  return { w, g, now };
 }
 
 /**
