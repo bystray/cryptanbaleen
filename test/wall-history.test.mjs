@@ -62,4 +62,6 @@ test("метки в ссылке: туда и обратно, заметка с 
   assert.ok(!/[& #]/.test(text), "строка годится в адрес");
   assert.deepEqual(decodeMarks(text), marks);
   assert.deepEqual(decodeMarks("zz,,12x,"), []);
+  const answered = [{ t: 1791216000000, k: "b", n: "как 26.11", v: "y" }, { t: 1791219600000, k: "s", n: "", v: "n" }];
+  assert.deepEqual(decodeMarks(encodeMarks(answered)), answered, "предложенные точки с ответом");
 });

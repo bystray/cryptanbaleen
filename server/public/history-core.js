@@ -61,18 +61,19 @@ export function bucketCandles(source, tf, from, to) {
 /**
  * Метки пользователя на графике в ссылке: «секунды в base36 + b (купить) или s (продать)», после ~ заметка; через запятую.
  * Момент метки — тот, на который элемент показывал стену (конец свечи).
+ * У предложенной точки после b/s может стоять ответ: y — принята, n — отклонена; её заметка — объяснение, почему она выбрана.
  */
-export const encodeMarks = (marks) => marks.map((m) => Math.floor(m.t / 1000).toString(36) + m.k + (m.n ? "~" + encodeURIComponent(m.n) : "")).join(",");
+export const encodeMarks = (marks) => marks.map((m) => Math.floor(m.t / 1000).toString(36) + m.k + (m.v || "") + (m.n ? "~" + encodeURIComponent(m.n) : "")).join(",");
 
 export function decodeMarks(text) {
   const out = [];
   for (const part of String(text || "").split(",")) {
-    const m = /^([0-9a-z]+?)([bs])(?:~(.*))?$/.exec(part);
+    const m = /^([0-9a-z]+?)([bs])([yn])?(?:~(.*))?$/.exec(part);
     if (!m) continue;
     const t = parseInt(m[1], 36) * 1000;
     let n = "";
-    try { n = m[3] ? decodeURIComponent(m[3]) : ""; } catch { n = m[3]; }
-    if (t > 0) out.push({ t, k: m[2], n });
+    try { n = m[4] ? decodeURIComponent(m[4]) : ""; } catch { n = m[4]; }
+    if (t > 0) out.push({ t, k: m[2], n, ...(m[3] ? { v: m[3] } : {}) });
   }
   return out.sort((a, b) => a.t - b.t);
 }

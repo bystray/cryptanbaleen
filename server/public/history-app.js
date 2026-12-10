@@ -18,7 +18,7 @@ const HOUR = 3_600_000, MIN = 60_000;
 const SCALES = { 60: { tf: HOUR, span: null }, 15: { tf: 15 * MIN, span: 24 * HOUR }, 5: { tf: 5 * MIN, span: 10 * HOUR }, 1: { tf: MIN, span: 2 * HOUR } };
 const COLORS = { med: "#F2B705", mid: "#8B5CF6", mkt: "#378ADD", me: "#378ADD" };
 const KINDS = { b: { name: "Buy", color: "#1D9E75" }, s: { name: "Sell", color: "#E24B4A" } };
-const S = { data: null, excluded: new Set(), scale: 60, cursor: 0, first: 0, last: 0, view: null, mode: "", marks: [] };
+const S = { data: null, excluded: new Set(), scale: 60, cursor: 0, first: 0, last: 0, view: null, mode: "", marks: [], offer: [], at: 0 };
 
 const clampT = (t) => Math.min(S.last, Math.max(S.first, t));
 const msg = (text) => { $("#msg").textContent = text; };
@@ -88,16 +88,29 @@ function drawChart() {
     g.stroke();
   }
   const cx = x(Math.floor(S.cursor / v.tf) * v.tf) + step / 2;
+  for (const m of S.offer) {
+    const mark = markPlace(m, x, y, step);
+    if (!mark) continue;
+    g.fillStyle = "#fff"; g.strokeStyle = m.v === "n" ? "#9aa3b2" : KINDS[m.k].color; g.lineWidth = 2;
+    triangle(g, mark, 1.25); g.fill(); g.stroke();
+  }
   for (const m of S.marks) {
-    const t = m.t - 1;
-    if (t < v.a || t >= v.b) continue;
-    const candle = candleAt(t);
-    if (!candle) continue;
-    const mx = x(candle[0]) + step / 2, my = y(candle[4]), d = m.k === "b" ? 1 : -1;
+    const mark = markPlace(m, x, y, step);
+    if (!mark) continue;
     g.fillStyle = KINDS[m.k].color; g.strokeStyle = "#fff"; g.lineWidth = 1.5;
-    g.beginPath(); g.moveTo(mx, my + 4 * d); g.lineTo(mx - 7, my + 17 * d); g.lineTo(mx + 7, my + 17 * d); g.closePath(); g.stroke(); g.fill();
+    triangle(g, mark, 1); g.stroke(); g.fill();
   }
   g.strokeStyle = "#2f6bff"; g.lineWidth = 1; g.setLineDash([4, 3]); g.beginPath(); g.moveTo(cx, 0); g.lineTo(cx, h - 18); g.stroke(); g.setLineDash([]);
+}
+
+/** Где рисовать метку: свеча, на конец которой она поставлена; вне видимого куска — null. */
+function markPlace(m, x, y, step) {
+  const t = m.t - 1, candle = t >= S.view.a && t < S.view.b ? candleAt(t) : null;
+  return candle ? { x: x(candle[0]) + step / 2, y: y(candle[4]), d: m.k === "b" ? 1 : -1 } : null;
+}
+/** Треугольник под свечой (Buy, остриём вверх) или над ней (Sell). */
+function triangle(g, { x, y, d }, size) {
+  g.beginPath(); g.moveTo(x, y + 4 * d); g.lineTo(x - 7 * size, y + (4 + 13 * size) * d); g.lineTo(x + 7 * size, y + (4 + 13 * size) * d); g.closePath();
 }
 
 /** Полоса всей истории: где мы сейчас и что видно на графике. */
@@ -148,11 +161,16 @@ function drawWall() {
 
 /* ── Метки: сохраняются в браузере и в адресе страницы, ссылкой их можно передать ── */
 const storeKey = (key) => "baleen-history-marks:" + key;
-const pageUrl = () => location.origin + location.pathname + "?t=" + encodeURIComponent(S.data.key) + (S.marks.length ? "&m=" + encodeMarks(S.marks) : "");
+const offerKey = (key) => "baleen-history-offer:" + key;
+const pageUrl = () => location.origin + location.pathname + "?t=" + encodeURIComponent(S.data.key)
+  + (S.marks.length ? "&m=" + encodeMarks(S.marks) : "") + (S.offer.length ? "&p=" + encodeMarks(S.offer) : "");
 function saveMarks() {
   S.marks.sort((a, b) => a.t - b.t);
   history.replaceState(null, "", pageUrl());
-  try { localStorage.setItem(storeKey(S.data.key), encodeMarks(S.marks)); } catch { /* без запоминания */ }
+  try {
+    localStorage.setItem(storeKey(S.data.key), encodeMarks(S.marks));
+    localStorage.setItem(offerKey(S.data.key), encodeMarks(S.offer));
+  } catch { /* без запоминания */ }
   $("#link").textContent = "";
 }
 /** Момент, на который элемент показывает стену под курсором, мс (целые секунды). */
@@ -169,18 +187,72 @@ function drawMarks() {
   box.textContent = "";
   $("#count").textContent = "Points: " + S.marks.length;
   for (const m of S.marks) {
-    const latest = d.priceAt != null && m.t >= d.priceAt - 999, rate = latest ? d.price : priceBefore(m.t);
-    const w = wallInputs(statesAt(d, latest ? d.priceAt : m.t), { excluded: S.excluded, fishMin: d.fishMinPct });
     const row = el("div", "mk"), go = el("button", "go", (m.k === "b" ? "▲ " : "▼ ") + KINDS[m.k].name + " · " + when(m.t));
     go.type = "button"; go.style.color = KINDS[m.k].color; go.onclick = () => moveTo(m.t - 1);
-    const vs = w.whales.length >= 3 ? vsMedian(rate, w.medianW) : null;
     const note = el("input"); note.type = "text"; note.value = m.n; note.maxLength = 120; note.placeholder = "Why? (optional)"; note.setAttribute("aria-label", "Note");
     note.onchange = () => { m.n = note.value.trim(); saveMarks(); };
     const del = el("button", null, "✕"); del.type = "button"; del.setAttribute("aria-label", "Delete point");
-    del.onclick = () => { S.marks.splice(S.marks.indexOf(m), 1); saveMarks(); draw(); drawMarks(); };
-    row.append(go, el("span", "muted", (rate > 0 ? fmtE(rate) : "") + (vs ? " · " + vs + " to median" : "")), note, del);
+    del.onclick = () => {
+      S.marks.splice(S.marks.indexOf(m), 1);
+      for (const p of S.offer) if (p.v === "y" && same(p, m)) p.v = "";
+      saveMarks(); draw(); drawMarks();
+    };
+    row.append(go, el("span", "muted", pointInfo(m)), note, del);
     box.appendChild(row);
   }
+  drawOffer();
+}
+const same = (a, b) => a.t === b.t && a.k === b.k;
+/** Цена в точке и её отклонение от медианы китов в тот момент. */
+function pointInfo(m) {
+  const d = S.data, latest = d.priceAt != null && m.t >= d.priceAt - 999, rate = latest ? d.price : priceBefore(m.t);
+  const w = wallInputs(statesAt(d, latest ? d.priceAt : m.t), { excluded: S.excluded, fishMin: d.fishMinPct });
+  const vs = w.whales.length >= 3 ? vsMedian(rate, w.medianW) : null;
+  return (rate > 0 ? fmtE(rate) : "") + (vs ? " · " + vs + " to median" : "");
+}
+/** Что стало с ценой через столько часов после точки; ещё не наступило — тире. */
+function later(m, hours) {
+  const t = m.t + hours * HOUR, from = priceBefore(m.t), to = t <= S.last ? priceBefore(t) : null;
+  return from > 0 && to > 0 ? (to >= from ? "+" : "−") + nf(0).format(Math.abs(to / from - 1) * 100) + " %" : "—";
+}
+
+/* ── Предложенные точки (параметр p): отдельный слой, свои метки не трогает; ответ y/n возвращается той же ссылкой ── */
+function drawOffer() {
+  const box = $("#offers");
+  box.textContent = "";
+  $("#offer").hidden = !S.offer.length;
+  const n = (v) => S.offer.filter((p) => p.v === v).length;
+  $("#offercount").textContent = "Suggested: " + S.offer.length + " · accepted " + n("y") + " · rejected " + n("n");
+  S.offer.forEach((p, i) => {
+    const row = el("div", "mk"), go = el("button", "go", (p.k === "b" ? "△ " : "▽ ") + KINDS[p.k].name + " · " + when(p.t));
+    go.type = "button"; go.style.color = KINDS[p.k].color; go.onclick = () => showOffer(i);
+    const info = el("span", "muted", pointInfo(p) + " · after 24 h " + later(p, 24) + " · after 7 d " + later(p, 168));
+    const answer = el("span", "group");
+    for (const [v, label] of [["y", "Accept"], ["n", "Reject"]]) {
+      const b = el("button", null, label); b.type = "button"; b.setAttribute("aria-pressed", String(p.v === v));
+      b.onclick = () => judge(p, v);
+      answer.appendChild(b);
+    }
+    row.append(go, info, answer);
+    if (p.n) row.appendChild(el("p", "why", p.n));
+    if (i === S.at) row.classList.add("on");
+    box.appendChild(row);
+  });
+}
+function showOffer(i) {
+  S.at = (i + S.offer.length) % S.offer.length;
+  moveTo(S.offer[S.at].t - 1);
+  drawOffer();
+}
+/** Принятая точка копируется в свои метки; снятое согласие убирает копию, если к ней нет заметки. */
+function judge(p, v) {
+  const was = p.v;
+  p.v = was === v ? "" : v;
+  const mine = S.marks.findIndex((m) => same(m, p));
+  if (p.v === "y" && mine < 0) S.marks.push({ t: p.t, k: p.k, n: "" });
+  else if (was === "y" && p.v !== "y" && mine >= 0 && !S.marks[mine].n) S.marks.splice(mine, 1);
+  S.at = S.offer.indexOf(p);
+  saveMarks(); draw(); drawMarks();
 }
 /** Цена на момент метки: на границе часа — закрытие часовой свечи, как на элементе; внутри часа — последней минутной. */
 function priceBefore(t) {
@@ -231,7 +303,15 @@ $("#copy").onclick = async () => {
   try { await navigator.clipboard.writeText(url); $("#copy").textContent = "Copied"; setTimeout(() => { $("#copy").textContent = "Copy link"; }, 1500); }
   catch { /* буфер недоступен: ссылка показана строкой ниже */ }
 };
-$("#clear").onclick = () => { if (S.marks.length && confirm("Delete all points on this token?")) { S.marks = []; saveMarks(); draw(); drawMarks(); } };
+$("#clear").onclick = () => {
+  if (!S.marks.length || !confirm("Delete all your points on this token?")) return;
+  S.marks = [];
+  for (const p of S.offer) if (p.v === "y") p.v = "";
+  saveMarks(); draw(); drawMarks();
+};
+$("#prevpoint").onclick = () => showOffer(S.at - 1);
+$("#nextpoint").onclick = () => showOffer(S.at + 1);
+$("#hideoffer").onclick = () => { S.offer = []; saveMarks(); draw(); drawMarks(); };
 
 async function api(url) {
   const r = await fetch(url), j = await r.json().catch(() => ({}));
@@ -250,11 +330,17 @@ async function load(key) {
     S.first = d.hours[0][0];
     S.last = Math.max(d.priceAt ?? 0, d.hours.at(-1)[0]);
     S.cursor = S.last;
-    /* метки из ссылки главнее сохранённых в браузере, и только для своего токена */
-    const q = new URLSearchParams(location.search), shared = q.get("t") === key ? /[?&]m=([^&]*)/.exec(location.search)?.[1] : null;
-    let saved = "";
-    try { saved = localStorage.getItem(storeKey(key)) || ""; } catch { /* без запоминания */ }
-    S.marks = decodeMarks(shared ?? saved);
+    /* метки из ссылки главнее сохранённых в браузере, и только для своего токена; ссылка с одними
+       предложенными точками (p без m) свои метки не заменяет */
+    const own = new URLSearchParams(location.search).get("t") === key;
+    const fromUrl = (name) => (own ? new RegExp("[?&]" + name + "=([^&]*)").exec(location.search)?.[1] : null);
+    const stored = (name) => { try { return localStorage.getItem(name) || ""; } catch { return ""; } };
+    S.marks = decodeMarks(fromUrl("m") ?? stored(storeKey(key)));
+    /* ответы на те же предложенные точки, данные раньше, не теряются при повторном открытии ссылки */
+    const before = decodeMarks(stored(offerKey(key)));
+    S.offer = decodeMarks(fromUrl("p") ?? stored(offerKey(key))).map((p) => ({ ...p, v: p.v || before.find((b) => same(b, p))?.v || "" }));
+    S.at = 0;
+    if (fromUrl("p") && S.offer.length) S.cursor = clampT(S.offer[0].t - 1);
     saveMarks();
     const notes = ["Past moments are rebuilt from wallet trades; the latest one is the stored positions. Check: " + d.check.matched + " of " + d.check.whales + " whales rebuilt exactly."];
     if (d.partial) notes.push(d.partial + " wallets have an incomplete trade history: early moments are less exact.");
