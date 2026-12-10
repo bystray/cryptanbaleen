@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { buildHistory, minuteCandles } from "../src/wall-history.mjs";
-import { stateAt, statesAt, wallInputs, bucketCandles, encodeMarks, decodeMarks } from "../server/public/history-core.js";
+import { buildHistory, minuteCandles, holderSeries } from "../src/wall-history.mjs";
+import { stateAt, statesAt, wallInputs, bucketCandles, encodeMarks, decodeMarks, holdersAt } from "../server/public/history-core.js";
 
 const SUPPLY = 1000;
 const row = (wallet, trades, balance, remaining, entry) => ({ wallet, trades: JSON.stringify(trades), ntr: trades.length, balance, remaining, entry_usd: entry });
@@ -64,4 +64,22 @@ test("метки в ссылке: туда и обратно, заметка с 
   assert.deepEqual(decodeMarks("zz,,12x,"), []);
   const answered = [{ t: 1791216000000, k: "b", n: "как 26.11", v: "y" }, { t: 1791219600000, k: "s", n: "", v: "n" }];
   assert.deepEqual(decodeMarks(encodeMarks(answered)), answered, "предложенные точки с ответом");
+});
+
+test("державшие на прошлый момент: все кошельки, группа по остатку, последняя точка по сохранённым", () => {
+  const supply = 1_000_000_000;
+  const rows = [
+    { wallet: "a", balance: 20_000_000, trades: [[100, 1, 600_000, 1], [200, 1, 19_400_000, 1]] },
+    { wallet: "b", balance: 0, trades: [[150, 1, 5000, 1], [300, 2, 5000, 1]] },
+    { wallet: "c", balance: 500, trades: [[150, 1, 500, 1]] },
+    { wallet: "dead", balance: 9_000_000, trades: [] },
+    { wallet: "d", balance: 2000, trades: [] },
+  ];
+  const holders = holderSeries({ rows, supply, skip: new Set(["dead"]) });
+  assert.deepEqual(holders.w, ["a", "b", "d"], "пыль и мёртвые не держатели");
+  const data = { holders, priceAt: 400_000 };
+  assert.deepEqual(holdersAt(data, 50_000), [0, 0, 1]);
+  assert.deepEqual(holdersAt(data, 160_000), [2, 1, 1]);
+  assert.deepEqual(holdersAt(data, 250_000), [3, 1, 1]);
+  assert.deepEqual(holdersAt(data, 400_000), [3, 0, 1]);
 });

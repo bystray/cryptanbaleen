@@ -1,7 +1,7 @@
 // Администратор: стена китов в прошлом. Токен, график с медианами и тот же элемент, что в Заливе, на выбранный момент.
 import { wallFace } from "/wall-view.js";
-import { loadLabels, shownLabel } from "/labels.js";
-import { statesAt, wallInputs, bucketCandles, encodeMarks, decodeMarks } from "/history-core.js";
+import { loadLabels, shownLabel, categoryName } from "/labels.js";
+import { statesAt, wallInputs, bucketCandles, holdersAt, encodeMarks, decodeMarks } from "/history-core.js";
 
 const $ = (s) => document.querySelector(s);
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
@@ -18,7 +18,7 @@ const HOUR = 3_600_000, MIN = 60_000;
 const SCALES = { 60: { tf: HOUR, span: null }, 15: { tf: 15 * MIN, span: 24 * HOUR }, 5: { tf: 5 * MIN, span: 10 * HOUR }, 1: { tf: MIN, span: 2 * HOUR } };
 const COLORS = { med: "#F2B705", mid: "#8B5CF6", mkt: "#378ADD", me: "#378ADD" };
 const KINDS = { b: { name: "Buy", color: "#1D9E75" }, s: { name: "Sell", color: "#E24B4A" } };
-const S = { data: null, excluded: new Set(), scale: 60, cursor: 0, first: 0, last: 0, view: null, mode: "", marks: [], offer: [], at: 0 };
+const S = { data: null, excluded: new Set(), scale: 60, cursor: 0, first: 0, last: 0, view: null, mode: "", marks: [], offer: [], at: 0, labels: null, open: null };
 
 const clampT = (t) => Math.min(S.last, Math.max(S.first, t));
 const msg = (text) => { $("#msg").textContent = text; };
@@ -145,6 +145,7 @@ function drawWall() {
   const face = wallFace({ whales: w.whales, rate, mine: null, medianW: w.medianW, medianM: w.medianM, fmtE, pctFmt: pct2, fishMin: String(d.fishMinPct) });
   const box = $("#wall"), info = $("#levels");
   box.textContent = ""; info.textContent = "";
+  drawChips(latest ? d.priceAt : end);
   $("#moment").textContent = latest ? "Now (" + when(d.priceAt) + "), same numbers as the Bay" : "As of " + when(end + 1);
   if (!face) { box.appendChild(el("span", "muted", "Fewer than three whales: the wall is not shown")); return; }
   box.append(...face.parts);
@@ -157,6 +158,44 @@ function drawWall() {
   }
   const vs = vsMedian(rate, w.medianW);
   if (vs) info.appendChild(el("div", "t", "Market vs whale median: " + vs));
+}
+
+/* ── Плашки на момент под курсором: кошельки с балансом и подписанные среди них; по щелчку — из чего число состоит ── */
+const ICONS = {
+  wallets: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 8V5a1 1 0 0 0-1-1H6a2 2 0 0 0 0 4h12a1 1 0 0 1 1 1v3m0 4v3a1 1 0 0 1-1 1H6a2 2 0 0 1-2-2V6"/><path d="M20 12v4h-4a2 2 0 0 1 0-4h4"/></svg>',
+  labels: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7.5 7.5h.01"/><path d="M3 6v5.172a2 2 0 0 0 .586 1.414l7.71 7.71a2.41 2.41 0 0 0 3.408 0l5.592-5.592a2.41 2.41 0 0 0 0-3.408l-7.71-7.71A2 2 0 0 0 11.172 3H6a3 3 0 0 0-3 3z"/></svg>',
+};
+function drawChips(ms) {
+  const d = S.data, groups = holdersAt(d, ms), count = [0, 0, 0, 0], byCategory = new Map();
+  let labeled = 0;
+  groups.forEach((g, i) => {
+    if (!g) return;
+    count[g]++;
+    const label = S.labels?.signedIn ? shownLabel(S.labels, d.holders.w[i], d.key) : null;
+    if (label) { labeled++; byCategory.set(label.category, (byCategory.get(label.category) ?? 0) + 1); }
+  });
+  const rows = {
+    wallets: [["Whales", "from 1 %", count[3]], ["Mid-size", d.fishMinPct + "–1 %", count[2]], ["Small", "under " + d.fishMinPct + " %", count[1]]],
+    labels: [...byCategory].sort((a, b) => b[1] - a[1]).map(([k, n]) => [categoryName(k), "", n]),
+  };
+  const total = { wallets: count[1] + count[2] + count[3], labels: labeled }, title = { wallets: "Wallets with a balance", labels: "Labeled wallets with a balance" };
+  for (const key of ["wallets", "labels"]) {
+    const chip = $("#chip-" + key), open = S.open === key;
+    chip.innerHTML = ICONS[key];
+    chip.append(el("b", null, String(total[key])), el("span", "arr", open ? "▴" : "▾"));
+    chip.title = title[key] + ": " + total[key];
+    chip.setAttribute("aria-label", chip.title); chip.setAttribute("aria-expanded", String(open));
+  }
+  const panel = $("#chip-panel");
+  panel.hidden = !S.open; panel.textContent = "";
+  if (!S.open) return;
+  if (!rows[S.open].length) panel.appendChild(el("div", "muted", "No labeled wallets at this moment"));
+  for (const [name, range, n] of rows[S.open]) {
+    const line = el("div", "row"), left = el("span", null, name);
+    if (range) left.appendChild(el("span", "muted", " " + range));
+    line.append(left, el("b", null, String(n)));
+    panel.appendChild(line);
+  }
 }
 
 /* ── Метки: сохраняются в браузере и в адресе страницы, ссылкой их можно передать ── */
@@ -288,6 +327,7 @@ function pointer(canvas, handler, tap) {
 }
 pointer($("#chart"), (f) => moveTo(S.view.a + f * (S.view.b - S.view.a)), () => { if (S.mode) toggleMark(); });
 pointer($("#over"), (f) => { S.cursor = clampT(S.first + f * (S.last - S.first)); rebuild(); });
+for (const key of ["wallets", "labels"]) $("#chip-" + key).onclick = () => { S.open = S.open === key ? null : key; drawWall(); };
 $("#slider").addEventListener("input", (e) => moveTo(+e.target.value));
 $("#prev").onclick = () => moveTo(Math.floor(S.cursor / S.view.tf) * S.view.tf - S.view.tf);
 $("#next").onclick = () => moveTo(Math.floor(S.cursor / S.view.tf) * S.view.tf + S.view.tf);
@@ -325,6 +365,7 @@ async function load(key) {
     const [d, labels] = await Promise.all([api("/api/admin/history?key=" + encodeURIComponent(key)), loadLabels()]);
     if (!d.built || !d.hours.length) { msg("No data for this token yet."); return; }
     S.data = d;
+    S.labels = labels;
     S.excluded = new Set();
     if (labels.signedIn) d.wallets.forEach((a, i) => { if (shownLabel(labels, a, key)?.category === "service") S.excluded.add(i); });
     S.first = d.hours[0][0];
