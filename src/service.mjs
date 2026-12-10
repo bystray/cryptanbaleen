@@ -8,6 +8,7 @@ import { openStore, changedRows } from "./store.mjs";
 import { openPgStore, dualStore } from "./pg-store.mjs";
 import { nullProgress } from "./jobs.mjs";
 import { refreshSolana } from "./solana-service.mjs";
+export { solanaBusySec } from "./solana-service.mjs";
 import { PERIOD_HOURS, DUST, FISH_MIN, walletPeriod, addToTotals, markOf, emptyChanges } from "./changes.mjs";
 import { ghostOf } from "./ghosts.mjs";
 import { relayedSales, RELAY_MIN } from "./relay.mjs";
