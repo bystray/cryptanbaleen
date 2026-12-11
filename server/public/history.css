@@ -28,7 +28,9 @@ select { min-height:36px; padding:4px 10px; border:1px solid var(--border-strong
 canvas { display:block; width:100%; touch-action:none; cursor:crosshair; }
 #chart { height:360px; } #over { height:44px; cursor:pointer; }
 .rangebar { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:8px; margin:4px 0; font-size:13px; } .rangebar .muted { margin:0; }
-#walletson[aria-pressed="true"] { border-color:var(--accent); color:var(--accent); }
+#calmon[aria-pressed="true"], #walletson[aria-pressed="true"] { border-color:var(--accent); color:var(--accent); }
+#calm { display:flex; flex-wrap:wrap; align-items:center; gap:6px; margin:4px 0; font-size:13px; } #calm[hidden] { display:none; }
+#calm .muted { margin:0; } #calm p { flex-basis:100%; font-size:12px; }
 #lanes { margin:4px 0 8px; } #lanes > .muted { margin:0 0 2px; font-size:13px; }
 #lanescroll { max-height:340px; overflow-y:auto; overflow-x:hidden; }
 #lanelist { position:relative; padding-right:8px; isolation:isolate; }

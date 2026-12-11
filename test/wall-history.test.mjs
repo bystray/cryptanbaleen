@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { buildHistory, minuteCandles, holderSeries, dealSeries } from "../src/wall-history.mjs";
-import { stateAt, statesAt, wallInputs, bucketCandles, encodeMarks, decodeMarks, holdersAt, walletTimeline, walletAt, tradeCounts } from "../server/public/history-core.js";
+import { stateAt, statesAt, wallInputs, bucketCandles, encodeMarks, decodeMarks, holdersAt, walletTimeline, walletAt, tradeCounts, calmBelow } from "../server/public/history-core.js";
 
 const SUPPLY = 1000;
 const row = (wallet, trades, balance, remaining, entry) => ({ wallet, trades: JSON.stringify(trades), ntr: trades.length, balance, remaining, entry_usd: entry });
@@ -123,4 +123,16 @@ test("сделки китов и средних: вход и выход счит
   assert.deepEqual(hour, { 2: { n: 1, buy: 1, sell: 0, wallets: 1 }, 3: { n: 2, buy: 1, sell: 1, wallets: 1 } });
   assert.deepEqual(all[3], { n: 3, buy: 2, sell: 1, wallets: 1 });
   assert.equal(tradeCounts(deals, 7_300_000, 3_600_000, new Set([0]))[3].n, 0);
+});
+
+test("штиль под китами: киты выше рынка и мало сделок, пометка не чаще раза в неделю", () => {
+  const H = 3_600_000, hours = Array.from({ length: 300 }, (_, i) => [i * H, 1, 1, 1, i < 100 ? 3 : 1]);
+  /* первые 150 часов по сделке в час, потом тишина */
+  const deals = Array.from({ length: 150 }, (_, i) => [i * 3600 + 1, 2, 1, 0]).flat();
+  const data = { hours, deals, fishMinPct: 0.05, priceAt: null, points: [0, 1, 2].map(() => [[0, 5, 2]]), current: [] };
+  const calm = calmBelow(data);
+  assert.equal(calm.marks.length, 1);
+  assert.equal(calm.marks[0], calm.hours[0]);
+  assert.ok(calm.marks[0] > 150 * H && calm.marks[0] < 175 * H);
+  assert.equal(calmBelow({ ...data, points: data.points.map(() => [[0, 5, 0.5]]) }).hours.length, 0);
 });
