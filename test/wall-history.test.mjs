@@ -134,5 +134,9 @@ test("штиль под китами: киты выше рынка и мало �
   assert.equal(calm.marks.length, 1);
   assert.equal(calm.marks[0], calm.hours[0]);
   assert.ok(calm.marks[0] > 150 * H && calm.marks[0] < 175 * H);
-  assert.equal(calmBelow({ ...data, points: data.points.map(() => [[0, 5, 0.5]]) }).hours.length, 0);
+  /* киты в прибыли: «под китами» нет, а штиль остаётся */
+  const above = calmBelow({ ...data, points: data.points.map(() => [[0, 5, 0.5]]) });
+  assert.equal(above.hours.length, 0);
+  assert.deepEqual(above.quiet, calm.quiet);
+  assert.equal(above.quietMarks.length, 1);
 });

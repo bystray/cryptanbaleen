@@ -18,7 +18,7 @@ const HOUR = 3_600_000, MIN = 60_000;
 const SCALES = { 60: { tf: HOUR, span: null }, 15: { tf: 15 * MIN, span: 24 * HOUR }, 5: { tf: 5 * MIN, span: 10 * HOUR }, 1: { tf: MIN, span: 2 * HOUR } };
 const COLORS = { med: "#F2B705", mid: "#8B5CF6", mkt: "#378ADD", me: "#378ADD" };
 const KINDS = { b: { name: "Buy", color: "#1D9E75" }, s: { name: "Sell", color: "#E24B4A" } };
-const S = { data: null, excluded: new Set(), scale: 60, cursor: 0, first: 0, last: 0, view: null, mode: "", marks: [], offer: [], at: 0, labels: null, open: null, range: null, tagged: [], showTagged: true, lanes: [], calm: { hours: [], marks: [] }, showCalm: true };
+const S = { data: null, excluded: new Set(), scale: 60, cursor: 0, first: 0, last: 0, view: null, mode: "", marks: [], offer: [], at: 0, labels: null, open: null, range: null, tagged: [], showTagged: true, lanes: [], calm: { quiet: [], quietMarks: [], hours: [], marks: [] }, showCalm: true };
 
 const clampT = (t) => Math.min(S.last, Math.max(S.first, t));
 const msg = (text) => { $("#msg").textContent = text; };
@@ -120,35 +120,49 @@ function drawChart() {
   g.strokeStyle = "#2f6bff"; g.lineWidth = 1; g.setLineDash([4, 3]); g.beginPath(); g.moveTo(cx, 0); g.lineTo(cx, h); g.stroke(); g.setLineDash([]);
 }
 
-/* ── «Штиль под китами»: полоска внизу графика там, где признак есть, ромб — в начале; список начал под графиком ── */
-const CALM_COLOR = "#0f8b8d";
+/* ── «Штиль»: полоска внизу графика там, где сделок мало (серая), поверх неё — где цена ещё и под китами; ромб — начало ── */
+const CALM_KINDS = [
+  { name: "Calm", color: "#8a949c", hours: "quiet", marks: "quietMarks" },
+  { name: "Calm below whales", color: "#0f8b8d", hours: "hours", marks: "marks" },
+];
 function diamond(g, x, y, r) { g.beginPath(); g.moveTo(x, y - r); g.lineTo(x + r, y); g.lineTo(x, y + r); g.lineTo(x - r, y); g.closePath(); g.fill(); }
 function drawCalm(g, x, plot, h) {
   if (!S.showCalm) return;
   const v = S.view, base = h - 22;
-  g.fillStyle = CALM_COLOR;
-  for (const t of S.calm.hours) {
-    const a = Math.max(v.a, t - HOUR), b = Math.min(v.b, t);
-    if (b > a) g.fillRect(x(a), base, Math.max(1, x(b) - x(a)), 4);
-  }
-  for (const t of S.calm.marks) if (t - HOUR >= v.a && t - HOUR < v.b) diamond(g, Math.min(plot - 6, Math.max(6, x(t - HOUR))), base - 8, 6);
+  CALM_KINDS.forEach((k, row) => {
+    g.fillStyle = k.color;
+    for (const t of S.calm[k.hours]) {
+      const a = Math.max(v.a, t - HOUR), b = Math.min(v.b, t);
+      if (b > a) g.fillRect(x(a), base, Math.max(1, x(b) - x(a)), 4);
+    }
+    /* ромб «под китами» ниже серого, чтобы начало в один и тот же час было видно обоими */
+    for (const t of S.calm[k.marks]) if (t - HOUR >= v.a && t - HOUR < v.b) diamond(g, Math.min(plot - 6, Math.max(6, x(t - HOUR))), base - (row ? 8 : 18), row ? 6 : 4);
+  });
 }
-const inCalm = (ms) => S.calm.hours.some((t) => ms >= t - 1 && ms < t + HOUR - 1);
+/** Название признака в этот момент или пусто */
+function calmAt(ms) {
+  const k = CALM_KINDS.findLast((k) => S.calm[k.hours].some((t) => ms >= t - 1 && ms < t + HOUR - 1));
+  return k?.name ?? "";
+}
 function drawCalmList() {
   const box = $("#calm");
   box.textContent = "";
   box.hidden = !S.showCalm;
   if (!S.showCalm) return;
-  box.appendChild(el("span", "muted", "◆ Calm below whales: " + (S.calm.marks.length || "none yet")));
-  for (const t of S.calm.marks) {
-    const b = el("button", null, new Date(t).toLocaleDateString("en-US", { month: "2-digit", day: "2-digit" }));
-    b.type = "button";
-    const week = later({ t }, 168);
-    b.appendChild(el("span", "muted", week === "—" ? " · 7 d not passed" : " · 7 d " + week));
-    b.onclick = () => moveTo(t - 1);
-    box.appendChild(b);
+  for (const k of CALM_KINDS) {
+    const row = box.appendChild(el("div"));
+    const head = row.appendChild(el("span", "muted", "◆ " + k.name + ": " + (S.calm[k.marks].length || "none yet")));
+    head.style.color = k.color;
+    for (const t of S.calm[k.marks]) {
+      const b = el("button", null, new Date(t).toLocaleDateString("en-US", { month: "2-digit", day: "2-digit" }));
+      b.type = "button";
+      const week = later({ t }, 168);
+      b.appendChild(el("span", "muted", week === "—" ? " · 7 d not passed" : " · 7 d " + week));
+      b.onclick = () => moveTo(t - 1);
+      row.appendChild(b);
+    }
   }
-  box.appendChild(el("p", "muted", "At least 85 % of whales entered above the price, and whale and mid-size trades over 24 h are at most half of usual. For watching only: not proven, tokens that die show it too."));
+  box.appendChild(el("p", "muted", "Calm: whale and mid-size trades over 24 h are at most half of usual. Below whales: also at least 85 % of whales entered above the price. For watching only: not proven, tokens that die show both."));
 }
 
 /** Где рисовать метку: свеча, на конец которой она поставлена; вне видимого куска — null. */
@@ -259,7 +273,7 @@ function drawWall() {
   box.textContent = ""; info.textContent = "";
   drawChips(latest ? d.priceAt : end);
   drawLanes(latest ? d.priceAt : end, latest);
-  $("#moment").textContent = (latest ? "Now (" + when(d.priceAt) + "), same numbers as the Bay" : "As of " + when(end + 1)) + (S.showCalm && inCalm(latest ? d.priceAt : end) ? " · ◆ Calm below whales" : "");
+  $("#moment").textContent = (latest ? "Now (" + when(d.priceAt) + "), same numbers as the Bay" : "As of " + when(end + 1)) + (S.showCalm && calmAt(latest ? d.priceAt : end) ? " · ◆ " + calmAt(latest ? d.priceAt : end) : "");
   drawLevelsChip(face);
   if (!face) { box.appendChild(el("span", "muted", "Fewer than three whales: the wall is not shown")); return; }
   box.append(...face.parts);

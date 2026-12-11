@@ -112,13 +112,14 @@ export function tradeCounts(deals, ms, length, excluded = new Set()) {
 
 const CALM = { share: 0.85, past: 72, gap: 7 * 24 * 3_600_000 };
 /**
- * «Штиль под китами» по часам: не меньше 85 % китов вошли выше цены закрытия часа, а сделок китов и средних за сутки
- * не больше половины обычного (медиана прежних часов этого токена, нужно хотя бы 72). В прошлое не заглядывает.
- * hours — моменты (мс, конец часа), где признак есть; marks — начала: первый такой час не раньше недели после прошлой пометки.
+ * «Штиль» по часам: сделок китов и средних за сутки не больше половины обычного (медиана прежних часов этого токена,
+ * нужно хотя бы 72). «Под китами» — ещё и не меньше 85 % китов вошли выше цены закрытия часа. В будущее не заглядывает.
+ * quiet — все часы штиля, hours — из них под китами (мс, конец часа); quietMarks и marks — начала: первый такой час
+ * не раньше недели после прошлой пометки того же вида.
  */
 export function calmBelow(data, excluded = new Set()) {
-  const hours = [], marks = [], past = [];
-  let last = -Infinity;
+  const quiet = [], quietMarks = [], hours = [], marks = [], past = [];
+  const mark = (list, starts, ms) => { list.push(ms); if (ms - (starts.at(-1) ?? -Infinity) >= CALM.gap) starts.push(ms); };
   for (const candle of data.hours) {
     const ms = candle[0] + 3_600_000, price = candle[4];
     const c = tradeCounts(data.deals ?? [], ms, 24 * 3_600_000, excluded), trades = c[2].n + c[3].n;
@@ -127,12 +128,12 @@ export function calmBelow(data, excluded = new Set()) {
     while (lo < hi) { const m = (lo + hi) >> 1; if (past[m] < trades) lo = m + 1; else hi = m; }
     past.splice(lo, 0, trades);
     if (usual == null || trades > usual / 2) continue;
+    mark(quiet, quietMarks, ms);
     const { whales } = wallInputs(statesAt(data, ms - 1), { excluded, fishMin: data.fishMinPct });
     if (whales.length < 3 || whales.filter((w) => w.e > price).length / whales.length < CALM.share) continue;
-    hours.push(ms);
-    if (ms - last >= CALM.gap) { marks.push(ms); last = ms; }
+    mark(hours, marks, ms);
   }
-  return { hours, marks };
+  return { quiet, quietMarks, hours, marks };
 }
 
 /** Что с кошельком на момент ms: ещё не входил, держит (pct — доля в %, если известна) или уже вышел (at — когда). */
