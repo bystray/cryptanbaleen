@@ -12,6 +12,34 @@ export const categoryColor = (key) => CATEGORIES.find((c) => c[0] === key)?.[2] 
 const best = (list, wallet, token) => list.find((l) => l.wallet === wallet && l.token === token) ?? list.find((l) => l.wallet === wallet && l.token == null) ?? null;
 /** Метки кошелька в этом токене: своя и открытая. Метка на токен важнее метки на все токены. */
 export const pickLabels = (data, wallet, token) => ({ own: best(data?.own ?? [], wallet, token), open: best(data?.shared ?? [], wallet, token) });
+/**
+ * Люди из меток (свои и открытые) для выбора в форме метки: [{ title, name, category, profile, wallets }], по алфавиту.
+ * Группы те же, что в разделе «Кошельки»: одна ссылка на профиль — один человек; метка без ссылки присоединяется по имени.
+ * wallet — кошелёк, которому ставят метку: он не считается. title — строка списка, у каждого человека своя.
+ */
+export function labelPeople(data, wallet = null) {
+  const labels = [...(data?.own ?? []), ...(data?.shared ?? [])].filter((l) => l.wallet !== wallet);
+  const profKey = (l) => "p:" + l.profile.toLowerCase().replace(/\/$/, ""), nameKey = (l) => l.name.trim().toLowerCase();
+  const byName = new Map(), groups = new Map();
+  for (const l of labels) if (l.profile && !byName.has(nameKey(l))) byName.set(nameKey(l), profKey(l));
+  for (const l of labels) {
+    const k = l.profile ? profKey(l) : byName.get(nameKey(l)) ?? "n:" + nameKey(l);
+    if (!groups.has(k)) groups.set(k, []);
+    groups.get(k).push(l);
+  }
+  const seen = new Set();
+  return [...groups.values()].map((list) => {
+    const main = list.find((l) => l.profile) ?? list[0], n = new Set(list.map((l) => l.wallet)).size;
+    return { name: main.name, category: main.category, profile: main.profile || "", wallets: n };
+  }).sort((a, b) => a.name.localeCompare(b.name)).map((p) => {
+    const base = p.name + " · " + p.wallets + (p.wallets > 1 ? " wallets" : " wallet") + (p.profile ? " · " + p.profile.replace(/^https:\/\/(www\.)?/, "") : "");
+    let title = base;
+    for (let i = 2; seen.has(title); i++) title = base + " (" + i + ")";
+    seen.add(title);
+    return { title, ...p };
+  });
+}
+
 /** Метка для показа на схеме: своя важнее открытой. */
 export function shownLabel(data, wallet, token) {
   const { own, open } = pickLabels(data, wallet, token);

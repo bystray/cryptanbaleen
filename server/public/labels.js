@@ -1,8 +1,8 @@
 // Метки кошельков на стороне страницы. Личные видит только автор, открытые (их делает администратор) — вошедшие.
 // Данные: /api/me/labels. Без входа сервер отвечает 401: тогда меток нет и ставить их нельзя.
 
-import { CATEGORIES, categoryName, categoryColor, pickLabels, shownLabel, labeledWallets, categoryCounts, categorySummary } from "/labels-core.js";
-export { CATEGORIES, categoryName, categoryColor, pickLabels, shownLabel, labeledWallets, categoryCounts, categorySummary };
+import { CATEGORIES, categoryName, categoryColor, pickLabels, shownLabel, labeledWallets, categoryCounts, categorySummary, labelPeople } from "/labels-core.js";
+export { CATEGORIES, categoryName, categoryColor, pickLabels, shownLabel, labeledWallets, categoryCounts, categorySummary, labelPeople };
 
 let cache = null;
 const call = async (method, body) => {
