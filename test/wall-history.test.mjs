@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { buildHistory, minuteCandles, holderSeries } from "../src/wall-history.mjs";
-import { stateAt, statesAt, wallInputs, bucketCandles, encodeMarks, decodeMarks, holdersAt, walletTimeline } from "../server/public/history-core.js";
+import { stateAt, statesAt, wallInputs, bucketCandles, encodeMarks, decodeMarks, holdersAt, walletTimeline, walletAt } from "../server/public/history-core.js";
 
 const SUPPLY = 1000;
 const row = (wallet, trades, balance, remaining, entry) => ({ wallet, trades: JSON.stringify(trades), ntr: trades.length, balance, remaining, entry_usd: entry });
@@ -94,18 +94,18 @@ test("вход, выход и повторный вход подписанног
   };
   const a = walletTimeline(data, 0, 999_000);
   assert.deepEqual(a.spans, [{ from: 10_000, to: 30_000 }, { from: 40_000, to: null }]);
-  assert.deepEqual(a.events.map((e) => [e.t / 1000, e.buy, e.was, e.is]), [[10, true, 0, 2], [20, true, 2, 3], [30, false, 3, 0], [40, true, 0, 1]]);
+  assert.deepEqual([5, 25, 35, 45].map((s) => walletAt(a, s * 1000)), [{ state: "before" }, { state: "holds", pct: 3 }, { state: "exited", at: 30_000 }, { state: "holds", pct: 1 }]);
+  assert.deepEqual(walletAt(a, 900_000, true), { state: "holds", pct: 1 });
   assert.deepEqual([a.now, a.peak, a.held], [1, 3, true]);
   assert.equal(a.segments.length, 3);
 
   /* мелкий кошелёк: долей нет, но вход и выход видны */
   const b = walletTimeline(data, 1, 999_000);
   assert.deepEqual(b.spans, [{ from: 15_000, to: 25_000 }]);
-  assert.deepEqual(b.events.map((e) => [e.t / 1000, e.buy, e.is]), [[15, true, null], [25, false, null]]);
+  assert.deepEqual([walletAt(b, 20_000), walletAt(b, 900_000, true)], [{ state: "holds", pct: null }, { state: "exited", at: 25_000 }]);
   assert.deepEqual([b.now, b.held], [null, false]);
 
-  /* держал ещё до начала данных: входа на графике нет */
+  /* держал ещё до начала данных: входа нет */
   const c = walletTimeline(data, 2, 999_000);
   assert.deepEqual(c.spans, [{ from: null, to: null }]);
-  assert.deepEqual(c.events, []);
 });

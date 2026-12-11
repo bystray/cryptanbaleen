@@ -45,15 +45,13 @@
     </section>
     <section class="card">
       <canvas id="chart" role="img" aria-label="Price with whale and mid-size medians"></canvas>
-      <p class="muted" id="tip" aria-live="polite"></p>
+      <div id="lanes" hidden>
+        <p class="muted" id="lanecount"></p>
+        <div id="lanescroll"><div id="lanelist"></div></div>
+      </div>
       <input type="range" id="slider" aria-label="Moment">
       <div class="rangebar"><span class="muted" id="range"></span><button type="button" id="allhistory" hidden>All history</button></div>
       <canvas id="over" role="img" aria-label="Whole history: drag to show a part of it"></canvas>
-    </section>
-    <section class="card" id="lanes" hidden>
-      <b id="lanecount"></b>
-      <p class="muted">Your labeled wallets over the whole history: the bar starts at the entry and ends at the exit, thicker means a larger share. A balance moved to another address also counts as an exit.</p>
-      <div id="lanelist"></div>
     </section>
     <section class="card" id="offer" hidden>
       <div class="bar-top"><b id="offercount"></b><div class="group"><button type="button" id="prevpoint">‹ Point</button><button type="button" id="nextpoint">Point ›</button><button type="button" id="hideoffer">Hide</button></div></div>

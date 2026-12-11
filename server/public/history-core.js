@@ -92,12 +92,20 @@ export function holdersAt(data, ms) {
 
 const NONE = 1e-4; // доля, %, ниже которой остаток считается нулевым (следы деления после полной продажи)
 
+/** Что с кошельком на момент ms: ещё не входил, держит (pct — доля в %, если известна) или уже вышел (at — когда). */
+export function walletAt(timeline, ms, latest = false) {
+  const span = latest ? (timeline.held ? timeline.spans.at(-1) : null) : timeline.spans.find((s) => (s.from ?? 0) <= ms && (s.to == null || ms < s.to));
+  if (span) return { state: "holds", pct: latest ? timeline.now : timeline.segments.find((s) => (s.a ?? 0) <= ms && ms < s.b)?.pct ?? null };
+  const left = timeline.spans.findLast((s) => s.to != null && (latest || s.to <= ms));
+  return left ? { state: "exited", at: left.to } : { state: "before" };
+}
+
 /**
  * Когда кошелёк вошёл, когда вышел и держит ли сейчас. w — номер в data.holders.
  * Вход и выход берутся из ряда групп (видит и самые мелкие остатки, как Залив); доли и их изменения — из ряда
  * data.points, который есть только у доходивших до fishMin: у остальных pct = null и отмечаются только вход и выход.
  * spans: [{ from, to, days }] в мс; from = null — держал ещё до начала данных, to = null — держит сейчас.
- * events: [{ t, buy, was, is }] — was и is в % эмиссии или null; segments: [{ a, b, pct }] — куски полос по доле.
+ * segments: [{ a, b, pct }] — куски полос по доле.
  */
 export function walletTimeline(data, w, end) {
   const list = data.holders.g[w], held = data.holders.now[w] > 0, spans = [];
@@ -113,24 +121,20 @@ export function walletTimeline(data, w, end) {
     spans.push({ from: open, to: null });
   } else if (open !== undefined) spans.push({ from: open, to: data.priceAt ?? end });
 
-  const i = data.wallets.indexOf(data.holders.w[w]), events = [], segments = [];
+  const i = data.wallets.indexOf(data.holders.w[w]), segments = [];
   if (i < 0) {
     for (const s of spans) {
-      if (s.from) events.push({ t: s.from, buy: true, was: null, is: null });
-      if (s.to) events.push({ t: s.to, buy: false, was: null, is: null });
       segments.push({ a: s.from, b: s.to ?? end, pct: null });
     }
-    return { spans, events, segments, now: null, peak: null, held };
+    return { spans, segments, now: null, peak: null, held };
   }
-  let was = 0, peak = 0;
+  let peak = 0;
   const points = data.points[i];
   points.forEach(([sec, pct], k) => {
     const is = pct < NONE ? 0 : pct, t = sec * 1000;
     peak = Math.max(peak, is);
-    if (t && Math.abs(is - was) >= NONE) events.push({ t, buy: is > was, was, is });
     if (is) segments.push({ a: t || null, b: k + 1 < points.length ? points[k + 1][0] * 1000 : end, pct: is });
-    was = is;
   });
   const now = held ? data.current[i][0] : 0;
-  return { spans, events, segments, now, peak: Math.max(peak, now), held };
+  return { spans, segments, now, peak: Math.max(peak, now), held };
 }
