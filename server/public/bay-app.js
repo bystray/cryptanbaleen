@@ -808,14 +808,15 @@ function pastBar() {
     document.documentElement.classList.add("bay-past");
     new ResizeObserver(() => document.documentElement.style.setProperty("--past-h", bar.offsetHeight + "px")).observe(bar);
   }
+  /* на компьютере всё в одну строку; на узком экране (bay.css) остаются пометка, дата без года и кнопка */
   const date = new Date(AT), off = -date.getTimezoneOffset() / 60;
-  const text = el("div", "t");
-  text.append(el("span", "k", "Past moment, not live"),
-    el("b", null, date.toLocaleString("en-GB", { day: "numeric", month: "long", year: "numeric", hour: "2-digit", minute: "2-digit" })),
-    el("span", "k", "your time (UTC" + (off >= 0 ? "+" : "−") + Math.abs(off) + ") · " + hoverAge(Date.now() - AT) + " ago"),
-    el("small", null, "Labels, circles, links, fee and the wallet window show today's data. Positions, Bubbles and Dev show now."));
-  const live = el("a", null, "Open live Bay"); live.href = ROUTE.url(ST.key);
-  bar.replaceChildren(text, live);
+  const when = (opt) => date.toLocaleString("en-GB", { day: "numeric", hour: "2-digit", minute: "2-digit", ...opt });
+  const note = "Labels, circles, links, fee and the wallet window show today's data. Positions, Bubbles and Dev show now.";
+  const hint = el("small", null, note); hint.title = note;
+  const live = el("a"); live.href = ROUTE.url(ST.key); live.setAttribute("aria-label", "Open live Bay");
+  live.append(el("span", "wide", "Open live Bay"), el("span", "narrow", "Live →"));
+  bar.replaceChildren(el("span", "k", "Past moment"), el("b", "wide", when({ month: "long", year: "numeric" })), el("b", "narrow", when({ month: "short" })),
+    el("span", "z", "UTC" + (off >= 0 ? "+" : "−") + Math.abs(off) + " · " + hoverAge(Date.now() - AT) + " ago"), hint, live);
 }
 
 /* ── Справка по обозначениям, открывается кнопкой «?» в шапке ── */
