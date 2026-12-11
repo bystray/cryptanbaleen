@@ -18,7 +18,7 @@ const HOUR = 3_600_000, MIN = 60_000;
 const SCALES = { 60: { tf: HOUR, span: null }, 15: { tf: 15 * MIN, span: 24 * HOUR }, 5: { tf: 5 * MIN, span: 10 * HOUR }, 1: { tf: MIN, span: 2 * HOUR } };
 const COLORS = { med: "#F2B705", mid: "#8B5CF6", mkt: "#378ADD", me: "#378ADD" };
 const KINDS = { b: { name: "Buy", color: "#1D9E75" }, s: { name: "Sell", color: "#E24B4A" } };
-const S = { data: null, excluded: new Set(), scale: 60, cursor: 0, first: 0, last: 0, view: null, mode: "", marks: [], offer: [], at: 0, labels: null, open: null, range: null, tagged: [], showTagged: true, lanes: [], calm: { quiet: [], quietMarks: [], hours: [], marks: [] }, showCalm: true };
+const S = { data: null, excluded: new Set(), scale: 60, cursor: 0, first: 0, last: 0, view: null, mode: "", marks: [], offer: [], at: 0, labels: null, open: null, range: null, tagged: [], lanes: [], calm: { quiet: [], quietMarks: [], hours: [], marks: [] }, showCalm: true };
 
 const clampT = (t) => Math.min(S.last, Math.max(S.first, t));
 const msg = (text) => { $("#msg").textContent = text; };
@@ -175,7 +175,7 @@ function triangle(g, { x, y, d }, size) {
   g.beginPath(); g.moveTo(x, y + 4 * d); g.lineTo(x - 7 * size, y + (4 + 13 * size) * d); g.lineTo(x + 7 * size, y + (4 + 13 * size) * d); g.closePath();
 }
 
-/* ── Подписанные кошельки: полосы «вошёл — вышел — держит» под графиком, на той же шкале времени и с той же линией курсора ── */
+/* ── Подписанные кошельки: полосы «вошёл — вышел — держит» раскрываются плашкой меток; шкала времени и линия курсора те же, что у графика ── */
 const shortAddr = (a) => a.slice(0, 6) + "…" + a.slice(-4);
 const day = (ms) => new Date(ms).toLocaleDateString("en-US", { month: "2-digit", day: "2-digit" });
 function buildTagged() {
@@ -193,7 +193,6 @@ function buildTagged() {
 function buildLanes() {
   const box = $("#lanelist");
   box.textContent = "";
-  $("#lanes").hidden = !S.showTagged || !S.tagged.length;
   $("#lanecount").textContent = "Labeled wallets: " + S.tagged.length + " · holding now " + S.tagged.filter((w) => w.held).length + " · a thicker bar means a larger share";
   S.lanes = S.tagged.map((w) => {
     const row = el("div", "lane"), head = el("div", "head"), mark = el("i"), status = el("b"), track = el("div", "track");
@@ -307,17 +306,16 @@ const ICONS = {
   labels: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7.5 7.5h.01"/><path d="M3 6v5.172a2 2 0 0 0 .586 1.414l7.71 7.71a2.41 2.41 0 0 0 3.408 0l5.592-5.592a2.41 2.41 0 0 0 0-3.408l-7.71-7.71A2 2 0 0 0 11.172 3H6a3 3 0 0 0-3 3z"/></svg>',
 };
 function drawChips(ms) {
-  const d = S.data, groups = holdersAt(d, ms), count = [0, 0, 0, 0], byCategory = new Map(), tagged = [];
+  const d = S.data, groups = holdersAt(d, ms), count = [0, 0, 0, 0];
   let labeled = 0;
   groups.forEach((g, i) => {
     if (!g) return;
     count[g]++;
     const label = S.labels?.signedIn ? shownLabel(S.labels, d.holders.w[i], d.key) : null;
-    if (label) { labeled++; byCategory.set(label.category, (byCategory.get(label.category) ?? 0) + 1); tagged.push({ wallet: d.holders.w[i], group: g, label }); }
+    if (label) labeled++;
   });
   const rows = {
     wallets: [["Whales", "from 1 %", count[3]], ["Mid-size", d.fishMinPct + "–1 %", count[2]], ["Small", "under " + d.fishMinPct + " %", count[1]]],
-    labels: [...byCategory].sort((a, b) => b[1] - a[1]).map(([k, n]) => [categoryName(k), "", n]),
   };
   const total = { wallets: count[1] + count[2] + count[3], labels: labeled }, title = { wallets: "Wallets with a balance", labels: "Labeled wallets with a balance" };
   for (const key of ["wallets", "labels"]) {
@@ -330,19 +328,20 @@ function drawChips(ms) {
   const panel = $("#chip-panel");
   const hour = tradeCounts(d.deals ?? [], ms, HOUR, S.excluded);
   drawTradeChip(hour);
-  panel.hidden = !S.open || S.open === "levels"; panel.textContent = "";
+  /* метки раскрываются полосами «вошёл — вышел», а не строками в общей панели; без подписанных кошельков — строка в панели */
+  const lanes = S.open === "labels" && S.tagged.length > 0;
+  $("#lanes").hidden = !lanes;
+  panel.hidden = !S.open || S.open === "levels" || lanes; panel.textContent = "";
   $("#levels").hidden = S.open !== "levels";
-  if (!S.open || S.open === "levels") return;
+  if (!S.open || S.open === "levels" || lanes) return;
+  if (S.open === "labels") { panel.appendChild(el("div", "muted", "No labeled wallets")); return; }
   if (S.open === "trades") { listTrades(panel, hour, tradeCounts(d.deals ?? [], ms, 3 * HOUR, S.excluded), ms); return; }
-  panel.classList.toggle("wide", S.open === "labels");
-  if (!rows[S.open].length) panel.appendChild(el("div", "muted", "No labeled wallets at this moment"));
   for (const [name, range, n] of rows[S.open]) {
     const line = el("div", "row"), left = el("span", null, name);
     if (range) left.appendChild(el("span", "muted", " " + range));
     line.append(left, el("b", null, String(n)));
     panel.appendChild(line);
   }
-  if (S.open === "labels") listLabeled(panel, tagged, ms);
 }
 
 /* ── Сделки китов и средних до момента под курсором: на плашке — за час, по щелчку — за час и за три ── */
@@ -379,21 +378,6 @@ function listTrades(panel, hour, three, ms) {
   panel.appendChild(table);
 }
 
-/** Подписанные кошельки на момент: метка, доля эмиссии тогда, категория и адрес. Долю знаем у тех, кто доходил до fishMin. */
-function listLabeled(panel, tagged, ms) {
-  const d = S.data, states = statesAt(d, ms), at = new Map(d.wallets.map((a, i) => [a, states[i]]));
-  const share = (x) => at.get(x.wallet)?.[0] ?? null;
-  tagged.sort((a, b) => b.group - a.group || (share(b) ?? 0) - (share(a) ?? 0));
-  for (const x of tagged) {
-    const row = el("div", "lbl"), mark = el("i"), pct = share(x);
-    mark.style.background = categoryColor(x.label.category);
-    const size = x.group === 1 ? "under " + d.fishMinPct + " %" : pct != null ? pct2(pct) : x.group === 3 ? "from 1 %" : d.fishMinPct + "–1 %";
-    row.append(mark, el("span", "n", x.label.name || "no name"), el("b", null, size),
-      el("span", "muted", categoryName(x.label.category) + " · " + x.wallet.slice(0, 6) + "…" + x.wallet.slice(-4)));
-    if (x.label.note) row.title = x.label.note.split("\n")[0].slice(0, 160);
-    panel.appendChild(row);
-  }
-}
 
 /* ── Метки: сохраняются в браузере и в адресе страницы, ссылкой их можно передать ── */
 const storeKey = (key) => "baleen-history-marks:" + key;
@@ -598,12 +582,6 @@ $("#over").addEventListener("pointerup", () => {
 $("#over").addEventListener("pointercancel", () => { drag = null; });
 $("#allhistory").onclick = () => { S.range = null; S.scale = 60; rebuild(); };
 for (const key of ["wallets", "labels", "trades", "levels"]) $("#chip-" + key).onclick = () => { S.open = S.open === key ? null : key; drawWall(); };
-$("#walletson").onclick = (e) => {
-  S.showTagged = !S.showTagged;
-  e.currentTarget.setAttribute("aria-pressed", String(S.showTagged));
-  $("#lanes").hidden = !S.showTagged || !S.tagged.length;
-  if (S.view) draw();
-};
 $("#calmon").onclick = (e) => {
   S.showCalm = !S.showCalm;
   e.currentTarget.setAttribute("aria-pressed", String(S.showCalm));

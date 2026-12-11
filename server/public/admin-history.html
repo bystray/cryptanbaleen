@@ -32,7 +32,7 @@
     <div class="group" id="modes" role="group" aria-label="Click on the chart">
       <button type="button" data-m="" aria-pressed="true">Look</button><button type="button" data-m="b" aria-pressed="false">▲ Buy</button><button type="button" data-m="s" aria-pressed="false">▼ Sell</button><button type="button" data-m="x" aria-pressed="false">✕ Delete</button>
     </div>
-    <div class="group"><button type="button" id="walletson" aria-pressed="true" title="Entries and exits of labeled wallets">Labels</button><button type="button" id="calmon" aria-pressed="true" title="Mark calm moments, and calm below whales">◆ Calm</button></div>
+    <div class="group"><button type="button" id="calmon" aria-pressed="true" title="Mark calm moments, and calm below whales">◆ Calm</button></div>
     <div class="group"><button type="button" id="prev" aria-label="Previous candle">←</button><button type="button" id="next" aria-label="Next candle">→</button></div>
   </div>
   <p id="msg" role="status">Loading…</p>
@@ -41,15 +41,16 @@
       <p class="muted" id="moment"></p>
       <div class="element"><div id="wall"></div>
         <button type="button" class="chip" id="chip-wallets"></button><button type="button" class="chip" id="chip-labels"></button><button type="button" class="chip" id="chip-trades"></button><button type="button" class="chip" id="chip-levels"></button>
-        <div id="chip-panel" hidden></div><div id="levels" hidden></div></div>
+        <div id="chip-panel" hidden></div>
+        <div id="lanes" hidden>
+          <p class="muted" id="lanecount"></p>
+          <div id="lanescroll"><div id="lanelist"></div></div>
+        </div>
+       <div id="levels" hidden></div></div>
     </section>
     <section class="card">
       <canvas id="chart" role="img" aria-label="Price with whale and mid-size medians"></canvas>
       <div id="calm" hidden></div>
-      <div id="lanes" hidden>
-        <p class="muted" id="lanecount"></p>
-        <div id="lanescroll"><div id="lanelist"></div></div>
-      </div>
       <input type="range" id="slider" aria-label="Moment">
       <div class="rangebar"><span class="muted" id="range"></span><button type="button" id="allhistory" hidden>All history</button></div>
       <canvas id="over" role="img" aria-label="Whole history: drag to show a part of it"></canvas>
