@@ -663,7 +663,8 @@ async function load(key) {
     S.calm = calmBelow(d, S.excluded);
     const notes = ["Past moments are rebuilt from wallet trades; the latest one is the stored positions. Check: " + d.check.matched + " of " + d.check.whales + " whales rebuilt exactly."];
     if (d.partial) notes.push(d.partial + " wallets have an incomplete trade history: early moments are less exact.");
-    if (d.window) notes.push("This token was calculated over a limited window, not from launch.");
+    if (d.window?.first) notes.push("This token is a slice: only the first " + d.window.first + " days from launch.");
+    else if (d.window) notes.push("This token was calculated over a limited window, not from launch.");
     notes.push("Minute candles older than a day are built from wallet trades and may miss some deals. Labels are today's.");
     $("#notes").textContent = notes.join(" ");
     $("#view").hidden = false; msg("");

@@ -27,7 +27,7 @@ const upsertSet = (cols, keys) => cols.filter((c) => !keys.includes(c)).map((c) 
 /** Строка каталога токенов из описания в config/tokens.json и data/tokens-admin.json. */
 export function tokenRow(t) {
   const config = {};
-  for (const k of ["poolId", "startBlock", "curve", "curveRange", "quotes", "historyDays"]) if (t[k] !== undefined) config[k] = t[k];
+  for (const k of ["poolId", "startBlock", "curve", "curveRange", "quotes", "historyDays", "launchDays"]) if (t[k] !== undefined) config[k] = t[k];
   return { address: t.address, key: t.key, chain: t.chain ?? "robinhood", symbol: t.symbol, name: t.name, decimals: t.decimals, supply: t.supply,
     public: t.public === true, source: t.added ? "admin" : "config", config };
 }

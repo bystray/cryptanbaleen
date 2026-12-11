@@ -116,20 +116,28 @@ export async function refreshSolana(t, store, opts = {}) {
 
 async function compute(t, store, { log = () => {}, progress }) {
   const t0 = Date.now();
-  let win = await historyWindow(t, store);
-  const h = await loadHistory(t.address, { log: (o) => log(JSON.stringify(o)), sinceSec: win?.since ?? null, progress });
+  /* срез с запуска (launchDays) — только для разбора: считается один раз, не обновляется и с цепью не сверяется */
+  const slice = +t.launchDays || 0;
+  if (slice && (await store.cursor(t.address)) != null && (await store.getMeta(t.address, "window"))?.first === slice) return { mode: "frozen", sec: 0 };
+  let win = slice ? null : await historyWindow(t, store);
+  const h = await loadHistory(t.address, { log: (o) => log(JSON.stringify(o)), sinceSec: win?.since ?? null, launchSec: slice ? slice * 86400 : null, progress });
   // токен моложе окна: история прочитана с самого начала, окно ничего не отрезает — считаем как полную (с дозагрузкой и ценами входа)
   if (win && h.uncut) { log(JSON.stringify({ window: "not needed", days: win.days, note: "token is younger than the window" })); win = null; }
   // с дырой в истории LIFO молча даст неверные числа: считать только полную
   if (h.missing) throw new Error(`transactions not loaded: ${h.missing}. Run the update again, loading will continue`);
   const sol = makeSolana();
-  progress.start("balances");
-  const chain = await chainBalances(sol, t.address);
-  progress.done("balances", "owners on chain " + chain.size);
+  let chain = new Map();
+  if (slice) progress.skip("balances", "slice: the chain shows only the current balances");
+  else {
+    progress.start("balances");
+    chain = await chainBalances(sol, t.address);
+    progress.done("balances", "owners on chain " + chain.size);
+  }
   // переводы, не упоминающие адрес токена, дозагружаются по токен-счетам тех, у кого баланс не сходится с цепью;
   // в окне истории расхождение ожидаемо (остатки с прошлого), его закрывает запись-открытие, а не дозагрузка
   let repair = { added: 0, bad: [] };
-  if (win) progress.skip("repair", `window ${win.days} d: balances at the start of the window have no price`);
+  if (slice) progress.skip("repair", "slice: nothing to compare the balances with");
+  else if (win) progress.skip("repair", `window ${win.days} d: balances at the start of the window have no price`);
   else {
     progress.start("repair");
     repair = await repairHistory(sol, t.address, h.byId, chain, { log: (o) => log(JSON.stringify(o)), progress });
@@ -147,7 +155,7 @@ async function compute(t, store, { log = () => {}, progress }) {
   // новая площадка меняет смысл прошлых транзакций, поэтому тогда пересчёт с начала
   // дозагруженная старая транзакция тоже меняет прошлое
   // смена окна истории тоже: меняются остатки на его начало
-  const winMeta = win ? { days: win.days, since: win.since } : null;
+  const winMeta = slice ? { first: slice, since: h.since, until: h.until } : win ? { days: win.days, since: win.since } : null;
   const winChanged = JSON.stringify((await store.getMeta(t.address, "window")) ?? null) !== JSON.stringify(winMeta);
   const lastSig = newVenue || repair.added || winChanged ? null : await store.getMeta(t.address, "lastSig");
   const start = lastSig ? order.indexOf(lastSig) + 1 : 0;
@@ -186,7 +194,7 @@ async function compute(t, store, { log = () => {}, progress }) {
   let holders = 0, matched = 0;
   for (const [owner, v] of chain) if (v > 0.001 && !venues.has(owner)) { holders++; if (Math.abs((total.get(owner) || 0) - v) < 0.01) matched++; }
   const diff = repair.bad.map(([o, d]) => [o, Math.round(chain.get(o) || 0), Math.round((chain.get(o) || 0) + d)]);
-  const verify = { at: Date.now(), owners: new Set([...total.keys(), ...chain.keys()]).size, holders, matched, differ: diff.length, examples: diff.slice(0, 8) };
+  const verify = slice ? null : { at: Date.now(), owners: new Set([...total.keys(), ...chain.keys()]).size, holders, matched, differ: diff.length, examples: diff.slice(0, 8) };
 
   // одной записью: старые данные при полном пересчёте удаляются только вместе с появлением новых, обрыв оставляет всё как было
   await store.saveState(t, { rows, block: slot, links: st.links, replace: full, meta: {
@@ -199,7 +207,7 @@ async function compute(t, store, { log = () => {}, progress }) {
     window: winMeta,
   } });
   progress.done("save", "rows " + all.length + ", written " + rows.length);
-  const res = { mode: full ? "full" : "incremental", ...(win ? { window: winMeta } : {}), transactions: todo.length, sec: +((Date.now() - t0) / 1000).toFixed(1), venues: [...venues], ...stats, rows: all.length, written: rows.length,
+  const res = { mode: full ? "full" : "incremental", ...(winMeta ? { window: winMeta } : {}), transactions: todo.length, sec: +((Date.now() - t0) / 1000).toFixed(1), venues: [...venues], ...stats, rows: all.length, written: rows.length,
     holders_positive: all.filter((r) => r.remaining > 0.001).length, programHolders: all.filter((r) => r.remaining > 0.001 && !onCurve(r.wallet)).length, verify };
   log(JSON.stringify(res));
   return res;
