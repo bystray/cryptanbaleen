@@ -13,16 +13,20 @@ const root = (p) => fileURLToPath(new URL("../" + p, import.meta.url));
 const TOKEN_PROGRAMS = ["TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA", "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb"];
 
 /** Часовые ряды курсов: SOL из свечей Coinbase и котировки из GeckoTerminal. Возвращает {sol, quotes: {mint: series}}. */
-export async function rateSeries(t, fromMs) {
+/** partial — срезу с запуска: пул курса котировки может быть моложе токена; сделки до его первых свечей остаются без цены. */
+export async function rateSeries(t, fromMs, { partial = false } = {}) {
   const sol = await ethUsdCoinbase(fromMs - 7_200_000, Date.now(), root("data/sol-usd.json"), "SOL-USD");
-  const quotes = {};
+  const quotes = {}, late = [];
   for (const [mint, q] of Object.entries(t.quotes ?? {})) {
     /* свечи отдаются страницами по 1000: токену старше 41 дня нужно несколько; кэш — чтобы не читать их заново каждый раз */
     const series = await quoteTokenUsd({ network: "solana", geckoPool: q.geckoPool, fromMs, cachePath: root(`data/solana/quote-${q.geckoPool}.json`) });
-    if (series[0][0] > fromMs) throw new Error(`${q.name} candles start later than the token's first trade`);
+    if (series[0][0] > fromMs) {
+      if (!partial) throw new Error(`${q.name} candles start later than the token's first trade`);
+      late.push({ mint, name: q.name, from: series[0][0] });
+    }
     quotes[mint] = series;
   }
-  return { sol, quotes };
+  return { sol, quotes, late };
 }
 
 /** Курс токена в долларах по рядам rateSeries: usdOf(mint, ms) или null для незнакомого. */
@@ -32,13 +36,17 @@ export function usdFromSeries({ sol, quotes }) {
   for (const [mint, series] of Object.entries(quotes)) {
     const lin = linearRate(series), last = series[series.length - 1];
     // свеча текущего часа может ещё не появиться: не дольше трёх часов держим последнюю цену
-    sources.set(mint, (ms) => (ms >= last[0] && ms < last[0] + 3 * 3_600_000 ? last[1] : lin(ms)));
+    // до первой свечи курса нет (бывает только у среза): такая сделка остаётся без цены
+    sources.set(mint, (ms) => (ms <= series[0][0] ? null : ms >= last[0] && ms < last[0] + 3 * 3_600_000 ? last[1] : lin(ms)));
   }
   return (mint, ms) => (sources.has(mint) ? sources.get(mint)(ms) : null);
 }
 
-export async function rates(t, fromMs) {
-  return usdFromSeries(await rateSeries(t, fromMs));
+export async function rates(t, fromMs, opts) {
+  const series = await rateSeries(t, fromMs, opts);
+  const usdOf = usdFromSeries(series);
+  usdOf.late = series.late;
+  return usdOf;
 }
 
 /** Балансы всех владельцев на цепи одним запросом (по обеим программам токенов). */
@@ -167,7 +175,9 @@ async function compute(t, store, { log = () => {}, progress }) {
     for (const [hh, o, hi, lo, c] of (await store.getMeta(t.address, "ohlc")) ?? []) st.ohlc.set(hh, [o, hi, lo, c]);
     st.links = await store.loadLinks(t.address);
   }
-  const usdOf = await rates(t, records[0].t * 1000);
+  const usdOf = await rates(t, records[0].t * 1000, { partial: !!slice });
+  const noRate = usdOf.late.map((q) => `no ${q.name} rate before ${new Date(q.from).toISOString().slice(0, 10)}`).join(", ");
+  if (noRate) log(JSON.stringify({ unpriced_period: noRate }));
   if (!full) {
     const minutes = await store.getMeta(t.address, "ohlc1m");
     for (const [m, o, hi, lo, c] of minutes ?? []) st.ohlc1m.set(m, [o, hi, lo, c]);
@@ -184,7 +194,7 @@ async function compute(t, store, { log = () => {}, progress }) {
   if (opening) { todo.unshift(opening); records.unshift(opening); }
   progress.start("compute", { total: todo.length, note: opening ? `balances at the start of the window: ${opening.tok.length} owners` : full ? "from the start" : "new transactions" });
   const stats = await runSolana(st, todo, { mint: t.address, venues, usdOf, progress });
-  progress.done("compute", `positions ${st.stacks?.size ?? ""}`.trim());
+  progress.done("compute", `positions ${st.stacks?.size ?? ""}`.trim() + (noRate ? "; " + noRate : ""));
   progress.start("save");
   const all = exportRows(st, t), rows = changedRows(all, stored); // пишутся только изменившиеся позиции
   const slot = records[records.length - 1].slot;

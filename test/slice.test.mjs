@@ -7,6 +7,7 @@ import { join } from "node:path";
 import { listSignatures, readCache } from "../src/solana-load.mjs";
 import { addToken, mergeTokens, readRegistry, setHistoryDays, setPlan, setVisible, setWindow } from "../src/registry.mjs";
 import { handleAdmin, makeJobs } from "../src/admin.mjs";
+import { usdFromSeries } from "../src/solana-service.mjs";
 
 const DAY = 86400, MINT = "9tpHqTJ2d8jMZJjZzsf9MCfnCEmbAjsqjPJ56PzSpump";
 const file = (name) => join(mkdtempSync(join(tmpdir(), "slice-")), name);
@@ -65,4 +66,10 @@ test("админка: то, что не помещается в память, н
   assert.deepEqual([started, ctx.tokens().opeq.launchDays], [["opeq"], 2]);
   built = true;
   assert.match((await post(ctx, "refresh", { key: "opeq" })).error, /not updated/);
+});
+
+test("курс котировки моложе токена: до первых свечей цены нет, дальше обычный курс", () => {
+  const h = 3600_000;
+  const usdOf = usdFromSeries({ sol: [[0, 100], [10 * h, 100]], quotes: { q: [[5 * h, 2], [6 * h, 2]] } });
+  assert.deepEqual([usdOf("q", 4 * h), usdOf("q", 5 * h), usdOf("q", 5.5 * h)], [null, null, 2]);
 });
