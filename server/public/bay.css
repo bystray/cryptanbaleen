@@ -252,6 +252,13 @@
 /* Прошлый срез (?at=): жёлтая полоса с датой липнет вместо шапки сайта, остальные липкие панели Bay — под ней */
 html.bay-past { --site-h:var(--past-h, 0px) !important; }
 html.bay-past header.sea-top { position:static !important; }
-#pastbar { position:sticky; top:0; z-index:40; display:flex; flex-wrap:wrap; align-items:center; justify-content:center; gap:8px 20px; padding:10px 16px; background:#fff1bf; color:#5c4300; border-bottom:2px solid #d99a00; }
-#pastbar .t { display:flex; flex-direction:column; } #pastbar .k { font-size:12px; } #pastbar b { font-size:22px; line-height:1.25; } #pastbar small { font-size:11px; max-width:420px; }
-#pastbar a { padding:7px 12px; border:1px solid #d99a00; border-radius:10px; color:inherit; text-decoration:none; font-size:13px; white-space:nowrap; }
+#pastbar { position:sticky; top:0; z-index:40; display:flex; align-items:center; gap:14px; padding:6px 16px; white-space:nowrap; background:#fff1bf; color:#5c4300; border-bottom:2px solid #d99a00; }
+#pastbar .k, #pastbar .z { font-size:13px; } #pastbar b { font-size:18px; } #pastbar .narrow { display:none; }
+#pastbar small { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; font-size:12px; }
+#pastbar a { padding:5px 12px; border:1px solid #d99a00; border-radius:10px; color:inherit; text-decoration:none; font-size:13px; }
+@media (max-width:900px) {
+  #pastbar { display:grid; grid-template-columns:1fr auto; column-gap:12px; row-gap:0; padding:8px 14px; }
+  #pastbar .wide, #pastbar .z, #pastbar small { display:none; }
+  #pastbar .k { grid-column:1; font-size:12px; } #pastbar b.narrow { display:block; grid-column:1; font-size:24px; line-height:1.2; }
+  #pastbar a { grid-column:2; grid-row:1 / span 2; padding:10px 14px; font-size:15px; } #pastbar a .narrow { display:inline; }
+}
