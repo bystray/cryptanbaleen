@@ -100,6 +100,7 @@ const MODES = [["all", "All history", "Entry prices are known for everyone. Bala
   ["first", "Slice from launch", "For analysis: real entry prices, results as of the end of the slice. Not updated, not checked against the chain, admin only."],
   ["last", "Last days", "A working token: updates automatically. Entry prices of those who bought before the window are unknown."]];
 const choice = new Map(); // ключ токена → { mode, days }: переживает перерисовку списка
+const starting = new Set(); // нажали Compute, ответ ещё не пришёл: у крупного кэша сервер отвечает до минуты
 let dragging = false;
 addEventListener("pointerup", () => { dragging = false; });
 addEventListener("pointercancel", () => { dragging = false; });
@@ -120,7 +121,14 @@ function chooser(t, note) {
   const top = Math.max(1, ...p.days);
   const cols = p.days.map((n, i) => { const d = el("i"); d.style.height = Math.max(3, n / top * 100) + "%"; d.title = "day " + (i + 1) + ": " + num(n) + " transactions"; bars.appendChild(d); return d; });
   slider.append(range, out);
-  const go = button("Compute", "main", () => act("start", { key: t.key, mode: c.mode, days: c.mode === "all" ? 0 : c.days }, note));
+  const go = button("Compute", "main", async () => {
+    starting.add(t.key);
+    draw();
+    const sent = await act("start", { key: t.key, mode: c.mode, days: c.mode === "all" ? 0 : c.days }, note);
+    starting.delete(t.key);
+    /* успех уже перерисовал список с занятой кнопкой — рисуем заново; при ошибке карточка остаётся с её текстом */
+    if (sent) paint(); else draw();
+  });
   function draw() {
     c.days = +range.value;
     const from = c.mode === "last" ? all - c.days : 0, to = c.mode === "first" ? c.days : all;
@@ -133,7 +141,9 @@ function chooser(t, note) {
     const ok = tx <= p.limit;
     verdict.className = ok ? "ok" : "err";
     verdict.textContent = ok ? "Fits into memory." : "Does not fit into memory: the limit is " + num(p.limit) + " transactions, choose fewer days.";
-    go.disabled = !ok;
+    const busy = starting.has(t.key);
+    go.disabled = !ok || busy;
+    go.textContent = busy ? "Starting… this can take up to a minute" : "Compute";
     about.textContent = MODES.find((m) => m[0] === c.mode)[2];
   }
   range.oninput = draw;
