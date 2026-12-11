@@ -445,20 +445,18 @@ function pointer(canvas, handler, tap) {
   canvas.addEventListener("pointerup", () => { if (from && tap) tap(); from = null; });
 }
 pointer($("#chart"), (f) => moveTo(S.view.a + f * (S.view.b - S.view.a)), () => { if (S.mode === "x") removeNear(); else if (S.mode) toggleMark(); });
-/* мышь ведёт курсор без нажатия; по полосам кошельков — так же, как по графику (пальцем — протяжка) */
-let hoverAt = null;
-function follow(e, box) {
-  if (e.pointerType !== "mouse" && !e.buttons) return;
-  const f = Math.min(0.999, Math.max(0, (e.clientX - box.getBoundingClientRect().left) / ($("#chart").clientWidth - AXIS)));
-  const first = hoverAt === null;
-  hoverAt = f;
-  if (first) requestAnimationFrame(() => { moveTo(S.view.a + hoverAt * (S.view.b - S.view.a)); hoverAt = null; });
-}
-$("#chart").addEventListener("pointermove", (e) => { if (!e.buttons) follow(e, $("#chart")); });
-for (const type of ["pointerdown", "pointermove"]) $("#lanelist").addEventListener(type, (e) => {
+/* по полосам кошельков курсор переносится так же, как по графику: клик или протяжка; движение мыши без нажатия его не трогает */
+let laneAt = null;
+function moveByLane(e) {
   const track = e.target.closest(".track");
-  if (track) follow(type === "pointerdown" ? { pointerType: "mouse", clientX: e.clientX } : e, track);
-});
+  if (!track || (e.type === "pointermove" && !e.buttons)) return;
+  const f = Math.min(0.999, Math.max(0, (e.clientX - track.getBoundingClientRect().left) / ($("#chart").clientWidth - AXIS)));
+  const first = laneAt === null;
+  laneAt = f;
+  if (first) requestAnimationFrame(() => { moveTo(S.view.a + laneAt * (S.view.b - S.view.a)); laneAt = null; });
+}
+$("#lanelist").addEventListener("pointerdown", moveByLane);
+$("#lanelist").addEventListener("pointermove", moveByLane);
 /* Полоса всей истории: протяжка по пустому месту выделяет кусок, края меняют его длину, середина сдвигает;
    клик без протяжки только переносит момент. */
 let drag = null, queued = false;
