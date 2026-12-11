@@ -272,6 +272,7 @@ function drawWall() {
   box.textContent = ""; info.textContent = "";
   drawChips(latest ? d.priceAt : end);
   drawLanes(latest ? d.priceAt : end, latest);
+  drawBay(latest ? null : end);
   $("#moment").textContent = (latest ? "Now (" + when(d.priceAt) + "), same numbers as the Bay" : "As of " + when(end + 1)) + (S.showCalm && calmAt(latest ? d.priceAt : end) ? " · ◆ " + calmAt(latest ? d.priceAt : end) : "");
   drawLevelsChip(face);
   if (!face) { box.appendChild(el("span", "muted", "Fewer than three whales: the wall is not shown")); return; }
@@ -305,6 +306,29 @@ const ICONS = {
   wallets: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 8V5a1 1 0 0 0-1-1H6a2 2 0 0 0 0 4h12a1 1 0 0 1 1 1v3m0 4v3a1 1 0 0 1-1 1H6a2 2 0 0 1-2-2V6"/><path d="M20 12v4h-4a2 2 0 0 1 0-4h4"/></svg>',
   labels: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7.5 7.5h.01"/><path d="M3 6v5.172a2 2 0 0 0 .586 1.414l7.71 7.71a2.41 2.41 0 0 0 3.408 0l5.592-5.592a2.41 2.41 0 0 0 0-3.408l-7.71-7.71A2 2 0 0 0 11.172 3H6a3 3 0 0 0-3 3z"/></svg>',
 };
+/* ── Залив на выбранный момент: сама страница Залива в рамке, поэтому всё новое в Заливе появляется и здесь ── */
+const BAY_ICON = '<svg width="24" height="17" viewBox="0 0 46 32" aria-hidden="true" fill="currentColor"><ellipse cx="26" cy="16" rx="17" ry="8"/><polygon points="12,16 1,8 1,24"/></svg>';
+let bayShown = null, bayTimer = 0;
+/** at — мс прошлого момента или null (сейчас). Рамка грузится один раз на токен, дальше моменту меняют сообщением. */
+function drawBay(at) {
+  const chip = $("#chip-bay"), open = S.open === "bay", box = $("#bayframe"), key = S.data.key;
+  chip.innerHTML = BAY_ICON;
+  chip.append(el("b", null, "Bay"), el("span", "arr", open ? "▴" : "▾"));
+  chip.title = "The Bay at the moment under the cursor"; chip.setAttribute("aria-expanded", String(open));
+  box.hidden = !open;
+  clearTimeout(bayTimer);
+  if (!open) return;
+  if (bayShown?.key !== key) {
+    box.src = "/bay/" + encodeURIComponent(key) + "?embed=1" + (at ? "&at=" + at : "");
+    bayShown = { key, at };
+  } else if (bayShown.at !== at) {
+    /* пока курсор тащат, сервер не пересчитывает каждый шаг */
+    bayTimer = setTimeout(() => { bayShown.at = at; box.contentWindow.postMessage({ bayAt: at }, location.origin); }, 500);
+  }
+}
+/* страница в рамке могла загрузиться позже, чем переставили курсор */
+$("#bayframe").addEventListener("load", () => { if (bayShown) setTimeout(() => $("#bayframe").contentWindow.postMessage({ bayAt: bayShown.at }, location.origin), 1500); });
+
 function drawChips(ms) {
   const d = S.data, groups = holdersAt(d, ms), count = [0, 0, 0, 0];
   let labeled = 0;
@@ -331,9 +355,9 @@ function drawChips(ms) {
   /* метки раскрываются полосами «вошёл — вышел», а не строками в общей панели; без подписанных кошельков — строка в панели */
   const lanes = S.open === "labels" && S.tagged.length > 0;
   $("#lanes").hidden = !lanes;
-  panel.hidden = !S.open || S.open === "levels" || lanes; panel.textContent = "";
+  panel.hidden = !S.open || S.open === "levels" || S.open === "bay" || lanes; panel.textContent = "";
   $("#levels").hidden = S.open !== "levels";
-  if (!S.open || S.open === "levels" || lanes) return;
+  if (!S.open || S.open === "levels" || S.open === "bay" || lanes) return;
   if (S.open === "labels") { panel.appendChild(el("div", "muted", "No labeled wallets")); return; }
   if (S.open === "trades") { listTrades(panel, hour, tradeCounts(d.deals ?? [], ms, 3 * HOUR, S.excluded), ms); return; }
   for (const [name, range, n] of rows[S.open]) {
@@ -581,7 +605,7 @@ $("#over").addEventListener("pointerup", () => {
 });
 $("#over").addEventListener("pointercancel", () => { drag = null; });
 $("#allhistory").onclick = () => { S.range = null; S.scale = 60; rebuild(); };
-for (const key of ["wallets", "labels", "trades", "levels"]) $("#chip-" + key).onclick = () => { S.open = S.open === key ? null : key; drawWall(); };
+for (const key of ["wallets", "labels", "trades", "levels", "bay"]) $("#chip-" + key).onclick = () => { S.open = S.open === key ? null : key; drawWall(); };
 $("#calmon").onclick = (e) => {
   S.showCalm = !S.showCalm;
   e.currentTarget.setAttribute("aria-pressed", String(S.showCalm));

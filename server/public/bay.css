@@ -248,3 +248,7 @@
   .lm-me-msg { font-size:12px; color:var(--text-secondary); } .lm-me-msg:empty { display:none; }
   .lm-me-add { margin:6px 0; font-size:12px; } .lm-me-add a { color:var(--accent); text-decoration:none; }
   .lm-only-mine [data-fw]:not(.lm-mine-w) { visibility:hidden; }
+
+/* Залив в рамке на странице истории: без шапки сайта и кнопки графика (график уже есть у хозяина) */
+html.bay-embed { --site-h:0px !important; }
+html.bay-embed header.sea-top, html.bay-embed footer, html.bay-embed .lm-chart-btn[aria-label="Price chart"] { display:none !important; }

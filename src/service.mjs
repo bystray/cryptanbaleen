@@ -19,7 +19,7 @@ import { findDev, devKnown, launchRoles, EARLY_WINDOW_SEC } from "./launch.mjs";
 import { tokenLeaders, crossLeaders, LEADERS_RULE } from "./leaders.mjs";
 import { findGroups, groupMarks, groupsInCandle } from "./groups.mjs";
 import { passerOf } from "./passers.mjs";
-import { buildHistory, dealSeries, holderSeries } from "./wall-history.mjs";
+import { buildHistory, dealSeries, holderSeries, positionsAt } from "./wall-history.mjs";
 import { onCurve } from "./solana-stream.mjs";
 import { readRegistry, mergeTokens, setPool } from "./registry.mjs";
 import { findLaunchPool, findLaunchHolders } from "./discover.mjs";
@@ -259,22 +259,35 @@ export async function wallHistoryView(key, store, { tokens = loadConfig().tokens
     window: await store.getMeta(t.address, "window"), hours, ...h, deals: dealSeries({ rows, wallets: h.wallets, supply: t.supply, fishMin: FISH_MIN * 100 }), holders: holderSeries({ rows, supply: t.supply, skip: DEAD }) };
 }
 
+/** Цена на прошлый момент: закрытие последней минутной свечи (если до неё не дальше часа), иначе часовой. */
+async function priceAt(t, store, at) {
+  const before = (list) => (list ?? []).filter((c) => c[0] <= at).at(-1);
+  const m = before(await store.getMeta(t.address, "ohlc1m"));
+  if (m && at - m[0] < 3_600_000) return m[4];
+  return before(await store.getMeta(t.address, "ohlc"))?.[4] ?? null;
+}
+
 /** Данные Залива: кошельки от 0,05 % эмиссии (по остатку или по пику), с недавними сделками. */
-export async function bayView(key, store, mineAddrs = [], { now = Date.now() } = {}) {
-  const cfg = loadConfig();
-  const t = cfg.tokens[key];
+export async function bayView(key, store, mineAddrs = [], { now = Date.now(), at = null, tokens = loadConfig().tokens } = {}) {
+  const t = tokens[key];
   if (!t) return null;
   const cursor = await store.cursor(t.address);
   if (!cursor) return { key, symbol: t.symbol, built: false };
   const last = await store.getMeta(t.address, "last");
   let burned = 0, hiddenPct = 0, hiddenN = 0;
   const rows = [];
-  const all = await store.loadPositions(t.address);
+  /* at — Залив на прошлый момент (для администратора): позиции восстановлены по сделкам не позже него */
+  let all = await store.loadPositions(t.address);
+  if (at != null) {
+    const codes = new Map((await store.getMeta(t.address, "codes")) ?? []);
+    all = positionsAt({ rows: all, supply: t.supply, at, isContract: t.chain === "solana" ? (a) => !onCurve(a) : (a) => !!codes.get(a) });
+    now = at;
+  }
   /* служебные адреса токена (хранилища запуска, хук площадки, менеджер пулов, кривая): не трейдеры, Залив показывает их отдельной строкой */
   const svc = new Set([...((await store.getMeta(t.address, "lockers")) ?? []), t.launchHook, t.manager, t.curve].filter(Boolean).map((a) => a.toLowerCase()));
   /* периоды отсчитываются от текущего времени: «15 мин» — это последние 15 минут, даже если в них не торговали.
      lastTradeAt нужен только для подписи «Last trade»; давность самих данных страница видит по updatedAt */
-  let lastTradeAt = last ? last.at : 0;
+  let lastTradeAt = last && at == null ? last.at : 0;
   for (const r of all) { const a = JSON.parse(r.acts); if (a.length && a[a.length - 1][0] > lastTradeAt) lastTradeAt = a[a.length - 1][0]; }
   /* время блока может чуть опережать часы сервера: такая сделка не должна выпасть из периода */
   const asOf = Math.max(now, lastTradeAt);
@@ -322,7 +335,7 @@ export async function bayView(key, store, mineAddrs = [], { now = Date.now() } =
   {
     const peers = new Set();
     for (const list of Object.values(ghosts)) for (const g of list) for (const [peer] of g.moves) peers.add(peer);
-    const peerRows = peers.size ? await store.positionsOf(t.address, [...peers]) : new Map(), cache = new Map();
+    const peerRows = !peers.size ? new Map() : at != null ? new Map(all.map((r) => [r.wallet, r])) : await store.positionsOf(t.address, [...peers]), cache = new Map();
     const tradesOf = (w) => cache.get(w) ?? (cache.set(w, peerRows.get(w) ? JSON.parse(peerRows.get(w).trades) : null), cache.get(w));
     for (const list of Object.values(ghosts)) for (const g of list) {
       if (!g.moves.length) continue;
@@ -391,8 +404,9 @@ export async function bayView(key, store, mineAddrs = [], { now = Date.now() } =
   /* создатель запуска: рисуется фигурой только пока держит от порога; строка «Creator» показывает его всегда, в том числе давно вышедшего */
   const devMeta = await store.getMeta(t.address, "dev"), devW = devMeta?.wallet ? String(devMeta.wallet).toLowerCase() : null, devPos = devW ? all.find((r) => r.wallet === devW) : null;
   const dev = devW ? { wallet: devW, remaining: devPos?.remaining ?? 0, peak: Math.max(devPos?.peak ?? 0, devPos?.remaining ?? 0), realized: devPos?.realized_usd ?? null, known: !!devPos } : null;
-  return { key, symbol: t.symbol, name: t.name, address: t.address, supply: t.supply, built: true, cursor, price: last ? last.px : null, priceAt: last ? last.at : null,
-    dev, asOf, lastTradeAt: lastTradeAt || null, changes, holders, passers, fishMinPct: FISH_MIN * 100, chain: t.chain ?? "robinhood", updatedAt: await store.cursorAt(t.address), burnedPct: (burned / t.supply) * 100, hiddenN, hiddenPct, rows, ghosts, links, fee: await feeInfo(t, store) };
+  const then = at != null ? await priceAt(t, store, at) : null;
+  return { key, symbol: t.symbol, name: t.name, address: t.address, supply: t.supply, built: true, cursor, price: at != null ? then : last ? last.px : null, priceAt: at != null ? at : last ? last.at : null, at,
+    dev, asOf, lastTradeAt: lastTradeAt || null, changes, holders, passers, fishMinPct: FISH_MIN * 100, chain: t.chain ?? "robinhood", updatedAt: at ?? await store.cursorAt(t.address), burnedPct: (burned / t.supply) * 100, hiddenN, hiddenPct, rows, ghosts, links, fee: await feeInfo(t, store) };
 }
 
 /** Данные вкладки «Пузыри»: кластеры связанных кошельков токена с долей эмиссии и прибылью. */

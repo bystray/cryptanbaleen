@@ -28,3 +28,13 @@ test("сделка с временем блока впереди часов се
   assert.equal(d.asOf, TRADE);
   assert.equal(d.changes[0.25].fresh, 1);
 });
+
+test("Залив на прошлый момент: сделок после него нет, периоды отсчитываются от него", async () => {
+  const before = await bayView("offrouter", store, [], { at: TRADE - 1000 });
+  assert.equal(before.rows.length, 0);
+  assert.equal(before.asOf, TRADE - 1000);
+  const after = await bayView("offrouter", store, [], { at: TRADE + 1000 });
+  assert.equal(after.rows.length, 1);
+  assert.equal(after.rows[0].remaining, 20_000_000);
+  assert.equal(after.changes[0.25].fresh, 1);
+});

@@ -169,7 +169,10 @@ createServer(async (req, res) => {
       return v ? json(res, 200, v) : json(res, 404, { error: "no token" });
     }
     if (u.pathname === "/api/bay") {
-      const v = await bayView(u.searchParams.get("key"), store, (u.searchParams.get("addrs") || "").split(",").filter(Boolean));
+      /* at — Залив на прошлый момент: только администратору, расчёт проигрывает всю историю */
+      const at = Number(u.searchParams.get("at")) || null;
+      if (at != null && !gate.isAdmin(req)) return json(res, 403, { error: "admin only" });
+      const v = await bayView(u.searchParams.get("key"), store, (u.searchParams.get("addrs") || "").split(",").filter(Boolean), { at });
       return v ? json(res, 200, v) : json(res, 404, { error: "no token" });
     }
     if (u.pathname === "/api/bay-clusters") {
