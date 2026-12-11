@@ -30,14 +30,11 @@ const fmtMoney = (v) => (v < 0 ? "−" : "+") + "$" + (Math.abs(v) >= 1000 ? nf(
 const cap = (v) => v >= 1e6 ? "$" + nf(2).format(v / 1e6) + "M" : v >= 1e3 ? "$" + nf(1).format(v / 1e3) + "k" : "$" + nf(0).format(v);
 const price = (v) => "$" + Number(v.toPrecision(3)).toLocaleString("en-US", { maximumSignificantDigits: 3, minimumFractionDigits: 0, maximumFractionDigits: 10 });
 
-/* Залив внутри другой страницы (?embed=1, история стены китов): та же страница в рамке без шапки.
-   AT — прошлый момент, мс (null — сейчас): задаётся адресом ?at= и сообщением { bayAt } от страницы-хозяина. */
-const QUERY = new URLSearchParams(location.search), EMBED = QUERY.get("embed") === "1";
-let AT = Number(QUERY.get("at")) || null;
+/* Залив на прошлый момент (?at=мс, открывается из истории стены китов): те же фигуры, периоды отсчитываются от этого момента,
+   сверху жёлтая полоса с датой; без at — обычный Залив «сейчас». */
+const AT = Number(new URLSearchParams(location.search).get("at")) || null;
 const clock = () => AT ?? Date.now();
-if (EMBED) document.documentElement.classList.add("bay-embed");
-/* ссылки из рамки открываются всей вкладкой, а не внутри неё */
-if (EMBED) document.head.appendChild(Object.assign(document.createElement("base"), { target: "_top" }));
+const withAt = (url) => (AT ? url + (url.includes("?") ? "&" : "?") + "at=" + AT : url);
 const ST = { traders: {}, labels: null, lblOpen: false, lblCat: null, lblAll: false, circles: localStorage.getItem("bay-circles") !== "0", passOpen: localStorage.getItem("bay-pass") === "1", key: ROUTE.key(), data: null, unit: "cap", hours: 72, open: new Set(), pin: null, flt: { buy: true, sell: true, move: true, same: true }, chgOpen: false, wallOpen: false, chartOpen: false, chartBar: null, helpOpen: false,
   /* свои кошельки: адрес → подпись; me — их позиции в токене (/api/mine); onlyMine — на схеме только они */
   mine: new Map(), me: null, onlyMine: new URLSearchParams(location.search).get("mine") === "1" };
@@ -101,6 +98,13 @@ function reapplyChartFilter() {
 }
 /* ── Кто торговал в выбранную свечу. Берутся все кошельки токена: цену часто двигают те, кого на Заливе нет ── */
 const candleCache = new Map();
+/* свечи графика; в прошлом срезе обрезаны на выбранном моменте */
+async function candlesOf(key) {
+  const x = await api("/api/candles?key=" + key);
+  if (!AT) return x;
+  const upTo = (list) => (list ?? []).filter((c) => c[0] <= AT);
+  return { ...x, candles: upTo(x.candles), minutes: upTo(x.minutes), groups: (x.groups ?? []).map((g) => ({ ...g, at: g.at.filter((t) => t <= AT) })) };
+}
 const CANDLE_ROWS = 100;
 const candleQuery = (bar) => "?key=" + ST.key + "&from=" + bar.from + "&to=" + bar.to;
 function cached(path) {
@@ -379,10 +383,10 @@ async function init() {
   load(ST.key || (list.find((t) => t.built) || {}).key);
 }
 async function load(key) {
-  try { if (!EMBED) localStorage.setItem("baleen-last-token", key); } catch { /* без запоминания */ }
+  try { localStorage.setItem("baleen-last-token", key); } catch { /* без запоминания */ }
   const want = ST.wDone ? null : new URLSearchParams(location.search).get("w"); ST.wDone = true; /* ?w=адрес — открыть залив с найденным кошельком (ссылка со вкладки Bubbles) */
   ST.key = key; ST.lblCat = null; ST.lblAll = false; ST.open.clear(); ST.hours = loadHours(key); ST.chartBar = null; chartCandles = null; chartKey = null; hideHover(); tradesCache.clear(); candleCache.clear(); findNode = null;
-  history.replaceState(null, "", ROUTE.url(key, ST.onlyMine));
+  history.replaceState(null, "", withAt(ROUTE.url(key, ST.onlyMine)));
   const navpos = $("#navpos"), navbay = $("#navbay"); if (navpos) navpos.href = ROUTE.positions(key); if (navbay) navbay.href = ROUTE.url(key);
   for (const [id, path] of [["#navbub", "/bubbles"], ["#navdev", "/dev"]]) { const a = $(id); if (a) a.href = "/bay/" + key + path; }
   ST.picker?.setCurrent(key);
@@ -391,7 +395,7 @@ async function load(key) {
   ST.traders = await circles; ST.cmap = await clusters;
   ST.labels = await labels;
   await loadMe(key);
-  if (ST.chartOpen) { chartCandles = await api("/api/candles?key=" + key); chartKey = key; }
+  if (ST.chartOpen) { chartCandles = await candlesOf(key); chartKey = key; }
   render();
   if (want) {
     const box = findBox(); box.querySelector("input").value = want; box.querySelector("form").requestSubmit();
@@ -759,7 +763,6 @@ const STALE_MS = 15 * 60_000;
 /* открытая страница пересчитывает периоды и без новых данных, когда они отстали от часов на столько */
 const REDRAW_MS = 5 * 60_000;
 const dataText = () => {
-  if (AT) return "The Bay as of " + stamp(AT) + " · trades in a wallet window are all of them, up to today";
   const { lastTradeAt, updatedAt } = ST.data, sameDay = updatedAt && lastTradeAt && new Date(updatedAt).toDateString() === new Date(lastTradeAt).toDateString();
   const parts = [];
   if (lastTradeAt) parts.push("Last trade " + stamp(lastTradeAt));
@@ -778,7 +781,7 @@ async function pollData() {
     /* пока набирают адрес в поиске, страницу не перестраиваем: данные заберёт следующий опрос */
     const typing = document.activeElement?.closest(".lm-bay-find");
     if ((data.updatedAt !== shown.updatedAt || data.asOf - shown.asOf >= REDRAW_MS) && !typing) {
-      const fresh = ST.chartOpen ? await api("/api/candles?key=" + key) : null;
+      const fresh = ST.chartOpen ? await candlesOf(key) : null;
       const traders = await tradersOf(key);
       if (ST.key === key && ST.data === shown) {
         /* период, фильтры, раскрытые стаи, выбранная свеча и место прокрутки остаются; сделки для пилюль и свечи читаются заново */
@@ -796,17 +799,24 @@ async function pollData() {
 setInterval(pollData, POLL_MS);
 document.addEventListener("visibilitychange", pollData);
 
-/* Страница-хозяин переставила момент: данные читаются заново, период, фильтры и раскрытые стаи остаются */
-let atSeq = 0;
-window.addEventListener("message", async (e) => {
-  if (!EMBED || e.origin !== location.origin || !e.data || !("bayAt" in e.data)) return;
-  AT = Number(e.data.bayAt) || null;
-  if (!ST.data?.built) return;
-  const seq = ++atSeq, data = await api(bayUrl(ST.key));
-  if (seq !== atSeq) return;
-  ST.data = data; tradesCache.clear(); candleCache.clear(); ST.chartBar = null;
-  render();
-});
+/* ── Прошлый срез: жёлтая полоса под шапкой сайта, остаётся на экране при прокрутке ── */
+function pastBar() {
+  let bar = $("#pastbar");
+  if (!bar) {
+    bar = el("div"); bar.id = "pastbar"; bar.setAttribute("role", "status");
+    $("#main").before(bar);
+    document.documentElement.classList.add("bay-past");
+    new ResizeObserver(() => document.documentElement.style.setProperty("--past-h", bar.offsetHeight + "px")).observe(bar);
+  }
+  const date = new Date(AT), off = -date.getTimezoneOffset() / 60;
+  const text = el("div", "t");
+  text.append(el("span", "k", "Past moment, not live"),
+    el("b", null, date.toLocaleString("en-GB", { day: "numeric", month: "long", year: "numeric", hour: "2-digit", minute: "2-digit" })),
+    el("span", "k", "your time (UTC" + (off >= 0 ? "+" : "−") + Math.abs(off) + ") · " + hoverAge(Date.now() - AT) + " ago"),
+    el("small", null, "Labels, circles, links, fee and the wallet window show today's data. Positions, Bubbles and Dev show now."));
+  const live = el("a", null, "Open live Bay"); live.href = ROUTE.url(ST.key);
+  bar.replaceChildren(text, live);
+}
 
 /* ── Справка по обозначениям, открывается кнопкой «?» в шапке ── */
 const LINKS_HELP = "Badges under a figure are linked wallets (token transfers outside the pool). Click the badges to see transfer arrows. ";
@@ -1007,7 +1017,8 @@ function render() {
   const hd = el("div", "lm-bay-hd");
   const info = ST.list.find((t) => t.key === ST.key), title = el("h2", null, "Bay " + d.symbol);
   hd.appendChild(info ? window.tokenId(info, title) : title);
-  if (info) document.title = "Bay " + d.symbol + " — " + window.tokenChainName(info.chain);
+  if (info) document.title = AT ? d.symbol + " " + stamp(AT) + " · Bay" : "Bay " + d.symbol + " — " + window.tokenChainName(info.chain);
+  if (AT) pastBar();
   if (d.built) {
     const seg = el("div", "lm-bay-seg");
     seg.setAttribute("role", "group"); seg.setAttribute("aria-label", "Period");
@@ -1033,7 +1044,7 @@ function render() {
       if (!ST.chartOpen) { ST.chartBar = null; render(); return; }
       if (chartKey !== ST.key) {
         chartBtn.disabled = true;
-        try { chartCandles = await api("/api/candles?key=" + ST.key); chartKey = ST.key; }
+        try { chartCandles = await candlesOf(ST.key); chartKey = ST.key; }
         finally { chartBtn.disabled = false; }
       }
       render();
@@ -1073,7 +1084,7 @@ function render() {
   const act = activity(d.rows, ST.hours, now);
   /* период отсчитывается от времени сервера (asOf), а не от часов компьютера */
   const dataLine = el("div", "upd", dataText()); dataLine.id = "upd"; dataLine.setAttribute("role", "status");
-  main.appendChild(dataLine);
+  if (!AT) main.appendChild(dataLine);
   const allRows = d.rows.map((r) => ({ ...r, pct: r.remaining / sup * 100, peakPct: r.peak / sup * 100, e: r.entry > 0 ? r.entry : null }));
   /* контракты (хранилища запуска, пулы) и адреса с вашей меткой «Exchange or service» не трейдеры: фигурами не рисуются, в медианы и счётчики не входят, видны отдельной строкой */
   const isSvc = (r) => !isMine(r.wallet) && (r.svc || (ST.labels?.signedIn && shownLabel(ST.labels, r.wallet, ST.key)?.category === "service"));
@@ -1144,7 +1155,7 @@ function render() {
 
   main.appendChild(changesChip(d));
   { const bar = main.querySelector(".lm-chg-sticky"), setB = () => main.style.setProperty("--bar-h", bar.offsetHeight + "px"); setB(); new ResizeObserver(setB).observe(bar); }
-  main.appendChild(meBox(fmtE));
+  if (!AT) main.appendChild(meBox(fmtE)); /* балансы своих кошельков известны только на сейчас */
   main.appendChild(findBox());
   const flts = el("div", "lm-bay-flt");
   for (const [k, label, icon, what] of FILTERS) {
@@ -1318,7 +1329,7 @@ function render() {
   const medianW = med(ws.map((r) => r.e).sort((a, b) => a - b));
   const medianM = med(fish.filter((r) => !r.extra).map((r) => r.e).sort((a, b) => a - b));
   const lines = [];
-  if (rate > 0) lines.push({ p: rate, strict: false, cls: "mkt", text: fmtE(rate) + " · Market now" });
+  if (rate > 0) lines.push({ p: rate, strict: false, cls: "mkt", text: fmtE(rate) + (AT ? " · Market at that moment" : " · Market now") });
   if (medianW != null) lines.push({ p: medianW, strict: true, cls: "med", text: fmtE(medianW) + " · Whale median" });
   if (medianM != null) lines.push({ p: medianM, strict: true, cls: "mid", text: fmtE(medianM) + " · Mid-size median" });
   for (const l of lines) { const i = ws.findIndex((r) => (l.strict ? r.e < l.p : r.e <= l.p)); l.at = i === -1 ? ws.length : i; }
