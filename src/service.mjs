@@ -274,6 +274,9 @@ export async function bayView(key, store, mineAddrs = [], { now = Date.now(), at
   const cursor = await store.cursor(t.address);
   if (!cursor) return { key, symbol: t.symbol, built: false };
   const last = await store.getMeta(t.address, "last");
+  /* срез с запуска: «сейчас» для него — конец среза, иначе все периоды пустые */
+  const win = await store.getMeta(t.address, "window"), slice = win?.first ? { days: win.first, since: win.since * 1000, until: win.until * 1000 } : null;
+  if (slice) now = Math.min(now, slice.until);
   let burned = 0, hiddenPct = 0, hiddenN = 0;
   const rows = [];
   /* at — Залив на прошлый момент (для администратора): позиции восстановлены по сделкам не позже него */
@@ -405,7 +408,7 @@ export async function bayView(key, store, mineAddrs = [], { now = Date.now(), at
   const devMeta = await store.getMeta(t.address, "dev"), devW = devMeta?.wallet ? String(devMeta.wallet).toLowerCase() : null, devPos = devW ? all.find((r) => r.wallet === devW) : null;
   const dev = devW ? { wallet: devW, remaining: devPos?.remaining ?? 0, peak: Math.max(devPos?.peak ?? 0, devPos?.remaining ?? 0), realized: devPos?.realized_usd ?? null, known: !!devPos } : null;
   const then = at != null ? await priceAt(t, store, at) : null;
-  return { key, symbol: t.symbol, name: t.name, address: t.address, supply: t.supply, built: true, cursor, price: at != null ? then : last ? last.px : null, priceAt: at != null ? at : last ? last.at : null, at,
+  return { key, symbol: t.symbol, name: t.name, address: t.address, supply: t.supply, built: true, cursor, price: at != null ? then : last ? last.px : null, priceAt: at != null ? at : last ? last.at : null, at, slice,
     dev, asOf, lastTradeAt: lastTradeAt || null, changes, holders, passers, fishMinPct: FISH_MIN * 100, chain: t.chain ?? "robinhood", updatedAt: at ?? await store.cursorAt(t.address), burnedPct: (burned / t.supply) * 100, hiddenN, hiddenPct, rows, ghosts, links, fee: await feeInfo(t, store) };
 }
 
@@ -529,7 +532,7 @@ export async function walletTokensView(key, addr, store, { hidden = false, token
   if (!own) return null;
   const wallet = normAddr(addr), solana = (t) => t.chain === "solana";
   const found = await Promise.all(Object.entries(tokens)
-    .filter(([k, t]) => k !== key && solana(t) === solana(own) && (t.public || hidden))
+    .filter(([k, t]) => k !== key && solana(t) === solana(own) && (t.public || hidden) && !t.launchDays)
     .map(async ([k, t]) => {
       const r = await store.position(t.address, wallet);
       if (!r) return null;
@@ -560,7 +563,7 @@ export async function walletsOtherTokensView(key, addrs, store, { hidden = false
   const ownPx = (await store.getMeta(own.address, "last"))?.px;
   for (const [w, r] of ownRows) totals.get(w)?.push(totalOf(r, ownPx));
   for (const [k, t] of Object.entries(tokens)) {
-    if (k === key || solana(t) !== solana(own) || !(t.public || hidden) || !wallets.length) continue;
+    if (k === key || t.launchDays || solana(t) !== solana(own) || !(t.public || hidden) || !wallets.length) continue;
     const found = await store.positionsOf(t.address, wallets);
     if (!found.size) continue;
     const px = (await store.getMeta(t.address, "last"))?.px;
@@ -588,7 +591,7 @@ export async function bayTradersView(key, store, { hidden = false, tokens = load
     .filter((r) => Math.max(r.peak, r.remaining, r.balance) >= limit && !DEAD.has(r.wallet) && !serviceKind(r.wallet, own.launchHook));
   const wallets = rows.map((r) => r.wallet), totals = new Map(wallets.map((w) => [w, []]));
   for (const [k, t] of Object.entries(tokens)) {
-    if (solana(t) !== solana(own) || !(t.public || hidden || k === key)) continue;
+    if (solana(t) !== solana(own) || !(t.public || hidden || k === key) || (t.launchDays && k !== key)) continue;
     const found = k === key ? new Map(rows.map((r) => [r.wallet, r])) : await store.positionsOf(t.address, wallets);
     if (!found.size) continue;
     const px = (await store.getMeta(t.address, "last"))?.px;
@@ -611,7 +614,7 @@ export async function leadersView(store, { hidden = false, tokens = loadConfig()
   if (hit && now - hit.at < LEADERS_TTL_MS) return hit.view;
   const nets = { evm: { tokens: [], by: {} }, solana: { tokens: [], by: {} } };
   for (const [key, t] of Object.entries(tokens)) {
-    if (!(t.public || hidden)) continue;
+    if (!(t.public || hidden) || t.launchDays) continue;
     const rows = await store.loadPositions(t.address);
     if (!rows.length) continue;
     const px = (await store.getMeta(t.address, "last"))?.px;

@@ -90,10 +90,19 @@ export function digest(sig, tx) {
   return { sig, slot: tx.slot, t: tx.blockTime, signers, tok, sol, acc: [...acc.values()] };
 }
 
-export function readCache(mint) {
-  const p = cachePath(mint);
+/**
+ * Кэш транзакций токена. since / until (секунды эпохи) — окно расчёта: записи вне него не держатся в памяти
+ * (у крупного токена весь кэш не помещается в кучу).
+ */
+export function readCache(mint, { since = null, until = null, file = cachePath(mint) } = {}) {
   const m = new Map();
-  if (existsSync(p)) forEachLine(p, (line) => { try { const r = JSON.parse(line); m.set(r.sig, r); } catch { /* оборванная строка при остановке */ } });
+  if (existsSync(file)) forEachLine(file, (line) => {
+    try {
+      const r = JSON.parse(line);
+      if ((since != null && r.t < since) || (until != null && r.t >= until)) return;
+      m.set(r.sig, r);
+    } catch { /* оборванная строка при остановке */ }
+  });
   return m;
 }
 
@@ -150,10 +159,11 @@ export async function repairHistory(sol, mint, cache, chain, { log = () => {}, r
 /**
  * Список подписей по адресу токена от старых к новым с сохранением на диск (sigsPath): обрыв продолжает с места остановки,
  * а следующий запуск дочитывает только новые. sinceSec — окно истории: старше этого времени не читать.
+ * launchSec — срез с запуска: только первые launchSec секунд от первой подписи (out.since и out.until — его границы).
  * Строки файла: {"o":[[подпись, слот, время, ошибка 0|1], …]} — страница вглубь (от новых к старым),
  * {"end": sinceSec | 0} — дошли до окна (0 — до начала истории), {"n":[…]} — новые подписи поверх уже известных.
  */
-export async function listSignatures(sol, mint, { sinceSec = null, progress = nullProgress(), file = sigsPath(mint) } = {}) {
+export async function listSignatures(sol, mint, { sinceSec = null, launchSec = null, progress = nullProgress(), file = sigsPath(mint) } = {}) {
   const olds = [], news = [];
   let end = null;
   if (existsSync(file)) forEachLine(file, (line) => {
@@ -180,7 +190,11 @@ export async function listSignatures(sol, mint, { sinceSec = null, progress = nu
     appendFileSync(file, JSON.stringify({ end }) + "\n");
   }
   const top = news.length ? news[news.length - 1][0][0] : olds[0]?.[0];
-  if (top) {
+  /* срезу с запуска новые подписи не нужны, если сохранённый список уже уходит за его конец */
+  const first = olds.length ? olds[olds.length - 1][2] : 0;
+  const newest = news.length ? news[news.length - 1][0][2] : olds[0]?.[2] ?? 0;
+  const covered = launchSec != null && first > 0 && newest >= first + launchSec;
+  if (top && !covered) {
     const chunk = [];
     let before;
     for (;;) {
@@ -193,13 +207,18 @@ export async function listSignatures(sol, mint, { sinceSec = null, progress = nu
     if (chunk.length) { appendFileSync(file, JSON.stringify({ n: chunk }) + "\n"); news.push(chunk); }
   }
   const newestFirst = [...[...news].reverse().flat(), ...olds];
+  const started = launchSec != null ? newestFirst.findLast((r) => r[2] > 0)?.[2] ?? null : null;
+  const until = started != null ? started + launchSec : null;
   const out = [];
   for (let k = newestFirst.length - 1; k >= 0; k--) {
     const [signature, slot, blockTime, err] = newestFirst[k];
     if (sinceSec != null && blockTime < sinceSec) continue;
+    if (until != null && blockTime >= until) continue;
     out.push({ signature, slot, blockTime, err: err ? true : null });
   }
-  progress.done("signatures", (sinceSec != null ? "since " + day(sinceSec) + ": " : "") + out.length);
+  progress.done("signatures", (sinceSec != null ? "since " + day(sinceSec) + ": " : until != null ? "until " + day(until) + ": " : "") + out.length);
+  out.since = started;
+  out.until = until;
   // токен моложе окна: дошли до первой подписи, и она не старше начала окна — окно ничего не отрезает
   const oldest = olds.length ? olds[olds.length - 1][2] : 0;
   out.uncut = end === 0 && (sinceSec == null || (oldest > 0 && oldest >= sinceSec));
@@ -210,12 +229,13 @@ export async function listSignatures(sol, mint, { sinceSec = null, progress = nu
  * Докачивает историю токена. Возвращает {order, byId, missing, failed}. sinceSec — окно истории (секунды эпохи):
  * транзакции старше не нужны. progress — ход задачи (src/jobs.mjs): этапы signatures и transactions.
  */
-export async function loadHistory(mint, { log = () => {}, sinceSec = null, progress = nullProgress(), officialWorkers = 3 } = {}) {
+export async function loadHistory(mint, { log = () => {}, sinceSec = null, launchSec = null, progress = nullProgress(), officialWorkers = 3 } = {}) {
   mkdirSync(fileURLToPath(new URL("../data/solana/", import.meta.url)), { recursive: true });
   const sol = makeSolana();
-  const all = await listSignatures(sol, mint, { sinceSec, progress });
+  const all = await listSignatures(sol, mint, { sinceSec, launchSec, progress });
   const good = all.filter((s) => !s.err);
-  const cache = readCache(mint);
+  const until = all.until;
+  const cache = readCache(mint, { since: sinceSec, until });
   let todo = good.filter((s) => !cache.has(s.signature));
   log({ signatures: all.length, successful: good.length, cached: cache.size, to_load: todo.length });
   progress.start("transactions", { total: todo.length, note: cache.size ? "already cached " + cache.size : null });
@@ -236,7 +256,7 @@ export async function loadHistory(mint, { log = () => {}, sinceSec = null, progr
       for (;;) {
         progress.checkpoint();
         const r = await sol.heavy("getTransactionsForAddress", [mint, { limit: 100, transactionDetails: "full", ...TX_OPTS, sortOrder: "asc",
-          filters: { status: "succeeded", ...(sinceSec != null ? { blockTime: { gte: sinceSec } } : {}) }, ...(token ? { paginationToken: token } : {}) }]);
+          filters: { status: "succeeded", ...(sinceSec != null ? { blockTime: { gte: sinceSec } } : until != null ? { blockTime: { lt: until } } : {}) }, ...(token ? { paginationToken: token } : {}) }]);
         for (const tx of r?.data ?? []) {
           const sig = tx.transaction?.signatures?.[0];
           if (sig && want.has(sig) && !cache.has(sig)) { save(sig, tx); bulk++; note(); }
@@ -279,7 +299,7 @@ export async function loadHistory(mint, { log = () => {}, sinceSec = null, progr
   const missing = good.filter((s) => !cache.has(s.signature)).length;
   log({ finished: true, loaded: done, failed, missing, min: +((Date.now() - t0) / 60000).toFixed(1), ...sol.stats });
   progress.done("transactions", `loaded ${done}` + (missing ? `, missing ${missing}` : ""));
-  return { order: good.map((s) => s.signature), byId: cache, missing, failed, since: sinceSec, uncut: all.uncut };
+  return { order: good.map((s) => s.signature), byId: cache, missing, failed, since: sinceSec ?? all.since, until, uncut: all.uncut };
 }
 
 if (process.argv[1] && fileURLToPath(import.meta.url).toLowerCase() === process.argv[1].toLowerCase()) {

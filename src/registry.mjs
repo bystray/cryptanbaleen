@@ -28,7 +28,8 @@ export function mergeTokens(base, registry) {
   const out = {};
   for (const [key, t] of Object.entries(base)) if (registry.deleted?.[key] !== true) out[key] = { ...t, added: false };
   for (const [key, t] of Object.entries(registry.added)) if (!Object.hasOwn(out, key)) out[key] = { ...t, added: true };
-  for (const [key, t] of Object.entries(out)) t.public = Object.hasOwn(registry.visible, key) ? registry.visible[key] === true : t.public === true;
+  /* срез с запуска — только для разбора администратором */
+  for (const [key, t] of Object.entries(out)) t.public = !t.launchDays && (Object.hasOwn(registry.visible, key) ? registry.visible[key] === true : t.public === true);
   return out;
 }
 
@@ -112,7 +113,9 @@ export const ON_CURVE = "token still trades on the curve";
 
 export function setVisible(file, base, key, visible) {
   const r = readRegistry(file);
-  need(Object.hasOwn(mergeTokens(base, r), key), "no such token");
+  const all = mergeTokens(base, r);
+  need(Object.hasOwn(all, key), "no such token");
+  need(!visible || !all[key].launchDays, "a slice from launch is for the admin only");
   r.visible[key] = visible === true;
   writeRegistry(file, r);
 }
@@ -122,8 +125,23 @@ export function setHistoryDays(file, key, days) {
   const r = readRegistry(file), t = Object.hasOwn(r.added, key) ? r.added[key] : null;
   need(t, "the history window is set only for tokens added from the site");
   need(t.chain === "solana", "the history window exists only for Solana tokens");
+  need(!t.launchDays, "this token is a slice from launch: delete it and add again to change the window");
   need(Number.isInteger(days) && days >= 0 && days <= 365, "number of days from 0 to 365");
   if (days) t.historyDays = days; else delete t.historyDays;
+  writeRegistry(file, r);
+}
+
+/** Выбор по карточке до первого расчёта: all — вся история, last — последние days дней, first — срез: первые days дней с запуска. */
+export function setWindow(file, key, mode, days) {
+  const r = readRegistry(file), t = Object.hasOwn(r.added, key) ? r.added[key] : null;
+  need(t, "the history window is set only for tokens added from the site");
+  need(t.chain === "solana", "the history window exists only for Solana tokens");
+  need(["all", "first", "last"].includes(mode), "mode: all, first or last");
+  need(mode === "all" || (Number.isInteger(days) && days >= 1 && days <= 3650), "number of days from 1 to 3650");
+  delete t.historyDays;
+  delete t.launchDays;
+  if (mode === "last") t.historyDays = days;
+  if (mode === "first") { t.launchDays = days; r.visible[key] = false; }
   writeRegistry(file, r);
 }
 

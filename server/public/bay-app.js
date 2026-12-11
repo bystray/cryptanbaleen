@@ -764,7 +764,8 @@ const STALE_MS = 15 * 60_000;
 const REDRAW_MS = 5 * 60_000;
 const dataText = () => {
   const { lastTradeAt, updatedAt } = ST.data, sameDay = updatedAt && lastTradeAt && new Date(updatedAt).toDateString() === new Date(lastTradeAt).toDateString();
-  const parts = [];
+  const parts = [], slice = ST.data.slice;
+  if (slice) return "Slice: first " + slice.days + " days from launch, until " + stamp(slice.until) + " · not updated, not checked against the chain";
   if (lastTradeAt) parts.push("Last trade " + stamp(lastTradeAt));
   if (updatedAt) parts.push("updated " + (sameDay ? hhmm(updatedAt) : stamp(updatedAt)));
   if (updatedAt && Date.now() - updatedAt > STALE_MS) parts.push("data is out of date: recent trades may be missing");

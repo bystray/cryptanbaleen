@@ -28,6 +28,8 @@ const root = (p) => fileURLToPath(new URL("../" + p, import.meta.url));
 const store = openDb();
 /* список читается заново на каждый запрос: администратор меняет его на ходу */
 const tokens = () => loadConfig().tokens;
+/* рабочие токены: без срезов с запуска — те не обновляются и не смешиваются со сводками */
+const working = () => Object.fromEntries(Object.entries(tokens()).filter(([, t]) => !t.launchDays));
 const findToken = (key) => { const all = tokens(); return Object.hasOwn(all, key ?? "") ? all[key] : null; };
 const icons = makeIcons(root("data/icons"));
 /* журнал задач в Postgres (без него — в памяти): ход расчёта виден на /admin/jobs и переживает перезапуск */
@@ -70,9 +72,9 @@ const refreshAll = makeRefreshAll({ jobs, tokens, store, log: (l) => console.log
 const heldSec = process.env.BALEEN_HELD_REFRESH_SEC == null ? 60 : +process.env.BALEEN_HELD_REFRESH_SEC;
 /* дочитка по таймеру не встаёт в очередь за долгим расчётом Solana: за ней стояли бы и токены других сетей */
 const solanaTaken = (t) => t?.chain === "solana" && solanaBusySec() > 30;
-const held = makeHeldRefresh({ jobs, tokens, store, owners: () => [...admins()], lists: (owner) => walletBook.list(owner),
+const held = makeHeldRefresh({ jobs, tokens: working, store, owners: () => [...admins()], lists: (owner) => walletBook.list(owner),
   busy: () => !!refreshAll.state()?.running, skip: (key) => solanaTaken(findToken(key)), everyMs: Math.max(10, heldSec) * 1000, log: (l) => console.log(l) });
-const adminCtx = { gate, isAdmin: gate.isAdmin, tokens, base: baseTokens, registryFile: REGISTRY_FILE, store, jobs, devJobs, adder, access, refreshAll, held };
+const adminCtx = { gate, isAdmin: gate.isAdmin, tokens, base: baseTokens, registryFile: REGISTRY_FILE, store, jobs, devJobs, adder, access, refreshAll, held, estimate: estimateSolana };
 jobs.recover({ exists: (key) => !!findToken(key),
   resumeDev: (j) => devJobs.start(j.token_key, { source: "resume", resumedFrom: j.id, attempt: j.attempt + 1 }).catch(() => {}),
   resumeDiscover: (j) => { try { adder.start(j.address, adminCtx, { source: "resume", resumedFrom: j.id, attempt: j.attempt + 1 }); } catch { /* уже в списке */ } } })
@@ -137,13 +139,13 @@ createServer(async (req, res) => {
       const admin = gate.isAdmin(req);
       const list = [];
       for (const t of Object.values(tokens())) if (t.public || admin)
-        list.push({ key: t.key, symbol: t.symbol + (t.public ? "" : " (hidden)"), name: t.name, chain: t.chain ?? "robinhood", address: t.address, built: (await store.cursor(t.address)) != null });
+        list.push({ key: t.key, symbol: t.symbol + (t.launchDays ? ` (slice ${t.launchDays}d)` : t.public ? "" : " (hidden)"), slice: t.launchDays ?? null, name: t.name, chain: t.chain ?? "robinhood", address: t.address, built: (await store.cursor(t.address)) != null });
       return json(res, 200, list);
     }
     if (u.pathname === "/api/sea") {
       /* сводка для морской карты; у скрытых токенов для остальных нет даже имени, поэтому кэш свой для администратора и для всех */
       const admin = gate.isAdmin(req), slot = admin ? "admin" : "public", hit = seaCache[slot];
-      if (!hit || Date.now() - hit.at > 30_000) seaCache[slot] = { at: Date.now(), list: await seaView(store, tokens(), { hidden: admin }) };
+      if (!hit || Date.now() - hit.at > 30_000) seaCache[slot] = { at: Date.now(), list: await seaView(store, working(), { hidden: admin }) };
       return json(res, 200, seaCache[slot].list);
     }
     /* монитор лонгов: киты и их вход по токенам, цена, позиция своих кошельков (?addrs=, через запятую) */
@@ -153,7 +155,7 @@ createServer(async (req, res) => {
       if (!hit || now - hit.at > LONGS_TTL_MS) {
         for (const [k, v] of longsCache) if (now - v.at > LONGS_TTL_MS) longsCache.delete(k);
         if (longsCache.size >= LONGS_CACHE_MAX) longsCache.delete(longsCache.keys().next().value);
-        longsCache.set(slot, { at: now, list: await longsView(store, tokens(), { hidden: admin, addrs, now }) });
+        longsCache.set(slot, { at: now, list: await longsView(store, working(), { hidden: admin, addrs, now }) });
       }
       const got = longsCache.get(slot);
       return json(res, 200, { at: got.at, tokens: got.list });
@@ -222,7 +224,7 @@ createServer(async (req, res) => {
     if (u.pathname === "/api/leaders") return json(res, 200, await leadersView(store, { hidden: gate.isAdmin(req) }));
     /* позиция своих кошельков по всем токенам: по ней страницы расставляют кнопки токенов */
     if (u.pathname === "/api/mine-all") {
-      return json(res, 200, await mineSummary((u.searchParams.get("addrs") || "").split(",").filter(Boolean), tokens(), store, { hidden: gate.isAdmin(req) }));
+      return json(res, 200, await mineSummary((u.searchParams.get("addrs") || "").split(",").filter(Boolean), working(), store, { hidden: gate.isAdmin(req) }));
     }
     /* свои кошельки в токене: адреса из списка пользователя, через запятую */
     if (u.pathname === "/api/mine") {
@@ -240,7 +242,7 @@ createServer(async (req, res) => {
         catch (e) { results[t.key] = { error: String(e.message || e) }; return false; }
       };
       let failed = [];
-      for (const t of Object.values(tokens())) {
+      for (const t of Object.values(working())) {
         if ((await store.cursor(t.address)) == null || solanaTaken(t)) continue;
         if (!(await once(t))) failed.push(t);
       }

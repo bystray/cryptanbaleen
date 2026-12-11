@@ -2,8 +2,9 @@
 // не меняется. Вход тот же, что у посетителей: подпись сообщения; порог по остатку токена на администратора не действует.
 import { readFileSync, existsSync } from "node:fs";
 import { mineSummary } from "./my-wallets.mjs";
-import { addToken, setVisible, removeToken, setHistoryDays, setPlan, readRegistry, RegistryError } from "./registry.mjs";
-import { isHeavy, planView } from "./estimate.mjs";
+import { addToken, setVisible, removeToken, setHistoryDays, setWindow, setPlan, readRegistry, RegistryError } from "./registry.mjs";
+import { isHeavy, maxTx, selectionTx, RATE, TAIL } from "./estimate.mjs";
+import { customRpc } from "./solana-load.mjs";
 import { makeJobs, makeMemoryJournal, makeProgress } from "./jobs.mjs";
 
 /** Окно истории для нового токена Solana, когда оценить объём не удалось; оно же стоит, пока администратор не выбрал сам. */
@@ -89,9 +90,9 @@ export function makeAdder(discover, { journal = makeMemoryJournal(), log = () =>
       const key = old && !Object.hasOwn(ctx.tokens(), old[0]) ? old[0] : freeKey(token.symbol, taken);
       const built = (await ctx.store.cursor(token.address)) != null;
       addToken(ctx.registryFile, ctx.base(), { ...token, key }, () => built, notes);
-      /* небольшой токен считается по всей истории сразу; большой ждёт выбора окна; без оценки — окно по умолчанию */
-      const ask = !!est && isHeavy(est);
-      if (isSolana && !built && (!est || ask)) setHistoryDays(ctx.registryFile, key, DEFAULT_SOLANA_DAYS);
+      /* с оценкой расчёт всегда ждёт выбора окна на карточке; без оценки — окно по умолчанию и расчёт сразу */
+      const ask = !!est;
+      if (isSolana && !built && (!est || isHeavy(est))) setHistoryDays(ctx.registryFile, key, DEFAULT_SOLANA_DAYS);
       if (est || info) setPlan(ctx.registryFile, key, { ...(est ? { est } : {}), ...(info ? { info } : {}), ask });
       await ctx.store.syncTokens?.(ctx.tokens());
       pending.delete(id);
@@ -134,7 +135,7 @@ export function makeRefreshAll({ jobs, tokens, store, lists, log = () => {} }) {
   async function start(owner) {
     if (st?.running) throw new RegistryError("the refresh of all tokens is already running");
     const all = tokens(), keys = [];
-    for (const [key, t] of Object.entries(all)) if ((await store.cursor(t.address)) != null) keys.push(key);
+    for (const [key, t] of Object.entries(all)) if (!t.launchDays && (await store.cursor(t.address)) != null) keys.push(key);
     if (!keys.length) throw new RegistryError("no computed tokens to update");
     let addrs = [], favs = [];
     try { ({ addrs, favs } = await lists(owner)); } catch (e) { log(JSON.stringify({ refresh_all_lists_error: String(e.message || e) })); }
@@ -194,6 +195,7 @@ export async function handleAdmin(req, res, u, ctx, send) {
       removeToken(ctx.registryFile, body.key, body.confirm, ctx.base());
     } else if (action === "refresh") {
       if (!Object.hasOwn(ctx.tokens(), body.key ?? "")) throw new RegistryError("no such token");
+      await mayCompute(ctx, body.key);
       ctx.jobs.start(body.key, { by: address }).catch(() => {}); // первый расчёт долгий: ошибка останется в журнале
     } else if (action === "dev-audit") {
       /* анализ создателя запуска: только администратор и только по кнопке; страница токена показывает готовый результат */
@@ -205,9 +207,27 @@ export async function handleAdmin(req, res, u, ctx, send) {
     } else if (action === "start") {
       /* выбор окна по карточке с оценкой: окно записывается и расчёт сразу ставится */
       if (ctx.jobs.state(body.key)?.running) throw new RegistryError("this token is being calculated already");
-      setHistoryDays(ctx.registryFile, body.key, +body.days);
+      const mode = body.mode ?? (+body.days ? "last" : "all"), days = +body.days || 0;
+      const t = Object.hasOwn(ctx.tokens(), body.key ?? "") ? ctx.tokens()[body.key] : null;
+      if (!t) throw new RegistryError("no such token");
+      if (mode === "first" && (await ctx.store.cursor(t.address)) != null) throw new RegistryError("this token is computed already: delete it and add again to make a slice");
+      const est = readRegistry(ctx.registryFile).plans[body.key]?.est;
+      if (est) fits(selectionTx(est, mode, days));
+      setWindow(ctx.registryFile, body.key, mode, days);
       await ctx.store.syncTokens?.(ctx.tokens());
       ctx.jobs.start(body.key, { by: address }).catch(() => {});
+    } else if (action === "estimate") {
+      /* пересчитать объём по дням: у токенов, добавленных до этой карточки, разбивки нет */
+      const t = Object.hasOwn(ctx.tokens(), body.key ?? "") ? ctx.tokens()[body.key] : null;
+      if (!t || !t.added || t.chain !== "solana" || !ctx.estimate) throw new RegistryError("the estimate exists only for added Solana tokens");
+      if (!counting.has(body.key)) {
+        counting.add(body.key);
+        ctx.estimate(t.address).then((est) => {
+          const old = readRegistry(ctx.registryFile).plans[body.key];
+          setPlan(ctx.registryFile, body.key, { ...old, est, ask: true });
+        }).catch((e) => console.log(JSON.stringify({ estimate_error: body.key, error: String(e.message || e) })))
+          .finally(() => counting.delete(body.key));
+      }
     } else if (action === "window") {
       if (ctx.jobs.state(body.key)?.running) throw new RegistryError("this token is being calculated: change the window after it finishes or cancel the job");
       setHistoryDays(ctx.registryFile, body.key, +body.days);
@@ -223,6 +243,7 @@ export async function handleAdmin(req, res, u, ctx, send) {
         ctx.devJobs?.start(job.token_key, { by: address, resumedFrom: job.id }).catch(() => {});
       } else {
         if (!Object.hasOwn(ctx.tokens(), job.token_key ?? "")) throw new RegistryError("the token is no longer in the list");
+        await mayCompute(ctx, job.token_key);
         ctx.jobs.start(job.token_key, { by: address, resumedFrom: job.id }).catch(() => {});
       }
     } else return send(res, 404, { error: "no such action" }), true;
@@ -233,12 +254,28 @@ export async function handleAdmin(req, res, u, ctx, send) {
   }
 }
 
-/** Карточка нового токена: когда стартовал и, пока расчёта нет, объём и время по вариантам. */
-function planOf(plan, built, running) {
+/* токены, у которых прямо сейчас считается объём (действие estimate) */
+const counting = new Set();
+
+const fits = (tx) => {
+  if (tx > maxTx()) throw new RegistryError(tx.toLocaleString("en-US") + " transactions do not fit into the server memory (limit " + maxTx().toLocaleString("en-US") + "): choose fewer days");
+};
+
+/** Можно ли ставить расчёт: срез не обновляется, а первый расчёт не должен быть больше, чем помещается в память. */
+async function mayCompute(ctx, key) {
+  const t = ctx.tokens()[key], built = (await ctx.store.cursor(t.address)) != null;
+  if (t.launchDays && built) throw new RegistryError("a slice from launch is computed once and is not updated");
+  const est = readRegistry(ctx.registryFile).plans[key]?.est;
+  if (!built && est) fits(selectionTx(est, t.launchDays ? "first" : t.historyDays ? "last" : "all", t.launchDays ?? t.historyDays ?? 0));
+}
+
+/** Карточка нового токена: когда стартовал и, пока расчёта нет, объём по дням для выбора окна. */
+function planOf(plan, built, running, key) {
   if (!plan) return null;
   const { est, info, ask } = plan;
   return { ...info, started: est?.started ?? null, transactions: est?.total ?? null,
-    options: !built && est ? planView(est) : null, waiting: !!ask && !built && !running };
+    days: !built ? est?.days ?? null : null, limit: maxTx(), rate: RATE[customRpc() ? "own" : "free"], tail: TAIL,
+    estimating: counting.has(key), waiting: !!ask && !built && !running };
 }
 
 /** Состояние анализа создателя для карточки: идёт ли, чем кончился последний, когда посчитан сохранённый результат. */
@@ -262,7 +299,8 @@ async function describe({ tokens, store, jobs, devJobs, registryFile }) {
       onCurve: !!t.curve && !t.poolId, updatedAt, holders,
       verify: v ? { matched: v.matched, holders: v.holders } : null, job: jobs.state(key), lastJob: last[key] ?? null, notes: notes[key] ?? [],
       window: built ? await store.getMeta(t.address, "window") : null, historyDays: t.historyDays ?? null,
-      plan: planOf(plans[key], built, !!jobs.state(key)?.running),
+      plan: planOf(plans[key], built, !!jobs.state(key)?.running, key),
+      launchDays: t.launchDays ?? null,
       dev: await devState(t, key, devJobs, lastDev, store, built),
       settings: t.added ? { decimals: t.decimals, supply: t.supply, poolId: t.poolId, startBlock: t.startBlock, curve: t.curve, curveRange: t.curveRange, quotes: t.quotes, historyDays: t.historyDays } : null });
   }

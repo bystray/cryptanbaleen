@@ -27,6 +27,11 @@
   label { font-size:13px; color:var(--text-muted); } #address { flex:1 1 260px; min-width:0; }
   summary { cursor:pointer; padding:4px 0; } ul { margin:4px 0; padding-left:18px; } .wide { flex:1 1 100%; }
   input, select { min-height:40px; padding:6px 10px; border:1px solid var(--border-strong); border-radius:8px; background:var(--bg-surface); color:var(--text-primary); font:inherit; font-size:16px; }
+  .chooser { display:flex; flex-direction:column; gap:8px; margin:8px 0; }
+  button.mode[aria-pressed="true"] { border-color:var(--accent); background:var(--accent); color:#fff; }
+  .daybars { display:flex; align-items:flex-end; gap:1px; height:72px; } .daybars i { flex:1; min-width:0; background:var(--border); border-radius:2px 2px 0 0; } .daybars i.on { background:var(--accent); }
+  .chooser input[type="range"] { flex:1 1 200px; min-width:0; padding:0; border:0; }
+  .chooser > button { align-self:flex-start; } .chooser > button:disabled { cursor:not-allowed; }
   [hidden] { display:none !important; }
 </style>
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -79,19 +84,62 @@ function planRows(t, note) {
   if (p.liquidity != null) facts.push("liquidity $" + num(p.liquidity));
   if (p.transactions != null) facts.push(num(p.transactions) + " transactions");
   if (facts.length) out.push(el("div", "muted", facts.join(" · ")));
-  if (!p.options) return out;
-  const label = (o) => (o.days ? "Last " + o.days + " days" : "All history") + ": " + num(o.tx) + " transactions, " + etaText(o.eta);
-  if (!p.waiting) {
-    const o = p.options.find((x) => x.days === (t.historyDays ?? 0)) ?? p.options[0];
-    out.push(el("div", "muted", "Estimate — " + label(o)));
+  if (t.built || t.job?.running || t.chain !== "solana" || !t.added) return out;
+  if (!p.days) {
+    const row = el("div", "row"), b = button(p.estimating ? "Counting…" : "Count transactions by day", "main", () => act("estimate", { key: t.key }, note));
+    b.disabled = !!p.estimating;
+    row.append(b, el("span", "muted", "to choose how much history to read"));
+    out.push(row);
     return out;
   }
-  out.push(el("div", "warn", "This is a big calculation, so it has not started. Choose how much history to read:"));
-  const row = el("div", "row");
-  p.options.forEach((o, i) => row.appendChild(button(label(o), i ? null : "main", () => act("start", { key: t.key, days: o.days }, note))));
-  out.push(row);
-  out.push(el("div", "muted", "With a window, entry prices of those who bought earlier are unknown. Over all history the balance check can add up to 20 minutes." + (p.options[0].tx > 500000 ? " More than 500,000 transactions may not fit into the server memory." : "")));
+  out.push(chooser(t, note));
   return out;
+}
+
+const MODES = [["all", "All history", "Entry prices are known for everyone. Balances are checked against the chain. Updates automatically."],
+  ["first", "Slice from launch", "For analysis: real entry prices, results as of the end of the slice. Not updated, not checked against the chain, admin only."],
+  ["last", "Last days", "A working token: updates automatically. Entry prices of those who bought before the window are unknown."]];
+const choice = new Map(); // ключ токена → { mode, days }: переживает перерисовку списка
+let dragging = false;
+addEventListener("pointerup", () => { dragging = false; });
+addEventListener("pointercancel", () => { dragging = false; });
+
+/* выбор окна до первого расчёта: режим, число дней, объём, время и помещается ли в память */
+function chooser(t, note) {
+  const p = t.plan, all = p.days.length, sum = (a) => a.reduce((s, n) => s + n, 0);
+  /* сколько дней с края окна влезает в память (хотя бы один день) */
+  const fit = (list) => { let s = 0, n = 0; for (const v of list) { if (s + v > p.limit) break; s += v; n++; } return Math.max(1, n); };
+  if (!choice.has(t.key)) choice.set(t.key, p.transactions <= p.limit ? { mode: "all", days: all } : { mode: "first", days: fit(p.days) });
+  const c = choice.get(t.key);
+  const box = el("div", "chooser"), modes = el("div", "row"), bars = el("div", "daybars"), slider = el("div", "row");
+  const range = el("input"), out = el("b"), verdict = el("div"), about = el("div", "muted"), est = el("div");
+  range.type = "range"; range.min = "1"; range.max = String(all); range.step = "1"; range.setAttribute("aria-label", "Days");
+  range.value = Math.min(all, c.days);
+  range.onpointerdown = () => { dragging = true; };
+  const mbs = MODES.map(([mode, text]) => { const b = button(text, "mode", () => { c.mode = mode; draw(); }); modes.appendChild(b); return b; });
+  const top = Math.max(1, ...p.days);
+  const cols = p.days.map((n, i) => { const d = el("i"); d.style.height = Math.max(3, n / top * 100) + "%"; d.title = "day " + (i + 1) + ": " + num(n) + " transactions"; bars.appendChild(d); return d; });
+  slider.append(range, out);
+  const go = button("Compute", "main", () => act("start", { key: t.key, mode: c.mode, days: c.mode === "all" ? 0 : c.days }, note));
+  function draw() {
+    c.days = +range.value;
+    const from = c.mode === "last" ? all - c.days : 0, to = c.mode === "first" ? c.days : all;
+    cols.forEach((d, i) => d.classList.toggle("on", c.mode === "all" || (i >= from && i < to)));
+    mbs.forEach((b, i) => b.setAttribute("aria-pressed", String(MODES[i][0] === c.mode)));
+    const tx = c.mode === "all" ? p.transactions : sum(p.days.slice(from, to));
+    range.disabled = c.mode === "all";
+    out.textContent = c.mode === "all" ? "all " + all + " d" : c.days + " d";
+    est.textContent = num(tx) + " transactions · " + etaText([tx / p.rate[1] + p.tail[0], tx / p.rate[0] + p.tail[1]]) + " · memory " + Math.round(tx / p.limit * 100) + "% of the limit";
+    const ok = tx <= p.limit;
+    verdict.className = ok ? "ok" : "err";
+    verdict.textContent = ok ? "Fits into memory." : "Does not fit into memory: the limit is " + num(p.limit) + " transactions, choose fewer days.";
+    go.disabled = !ok;
+    about.textContent = MODES.find((m) => m[0] === c.mode)[2];
+  }
+  range.oninput = draw;
+  draw();
+  box.append(el("div", "warn", "Not computed yet. Choose how much history to read:"), modes, bars, el("div", "muted", "transactions per day since launch"), slider, est, verdict, about, go);
+  return box;
 }
 let tokens = [], pending = [], refreshAll = null, removing = null, timer = 0;
 const opened = new Set(); // раскрытые настройки переживают перерисовку списка
@@ -115,14 +163,15 @@ function card(t) {
   const state = [t.built ? "computed " + stamp(t.updatedAt) + " · holders " + t.holders : "not computed yet"];
   if (t.onCurve) state.push("trading on the launch curve, no pool yet");
   if (t.verify) state.push("balances checked against the chain: " + t.verify.matched + " of " + t.verify.holders);
-  if (t.window) state.push("history window " + t.window.days + " d, since " + stamp(t.window.since * 1000));
+  if (t.window?.first) state.push("slice: first " + t.window.first + " d, until " + stamp(t.window.until * 1000) + " · not updated, not checked against the chain");
+  else if (t.window) state.push("history window " + t.window.days + " d, since " + stamp(t.window.since * 1000));
   box.appendChild(el("div", "muted", state.join(" · ")));
   if (t.plan) box.append(...planRows(t, note));
   const lj = t.lastJob;
   if (lj && (lj.status === "running" || lj.status === "queued")) box.appendChild(stageView(lj));
   else if (lj?.status === "interrupted" && !t.job?.running) box.appendChild(el("div", "warn", "Calculation interrupted by a service restart " + stamp(lj.finished_at) + ". Press “Compute” and it will resume where it stopped."));
   else if (lj?.status === "cancelled" && !t.built) box.appendChild(el("div", "muted", "Calculation cancelled " + stamp(lj.finished_at) + "."));
-  if (t.window) box.appendChild(el("div", "muted", "Entry prices for those who held the token before the history window began are unknown: those balances are counted without a price."));
+  if (t.window && !t.window.first) box.appendChild(el("div", "muted", "Entry prices for those who held the token before the history window began are unknown: those balances are counted without a price."));
   if (t.settings) {
     const found = el("details", "muted"), ul = el("ul");
     found.appendChild(el("summary", null, "Settings found" + (t.notes.length ? " and notes: " + t.notes.length : "")));
@@ -138,13 +187,15 @@ function card(t) {
   const actions = el("div", "row");
   const calc = button(t.job?.running ? "Computing…" : t.built ? "Update" : "Compute", "main", () => act("refresh", { key: t.key }, note));
   calc.disabled = !!t.job?.running;
-  if (!t.plan?.waiting) actions.appendChild(calc);
-  actions.append(button(t.public ? "Hide from main page" : "Show on main page", null, () => act("visible", { key: t.key, visible: !t.public }, note)));
+  /* пока на карточке выбор окна, расчёт ставится его кнопкой; срез считается один раз */
+  const choosing = !t.built && !!t.plan?.days && t.added && t.chain === "solana";
+  if (!t.plan?.waiting && !(choosing && !t.job?.running) && !(t.built && t.launchDays)) actions.appendChild(calc);
+  if (!t.launchDays) actions.append(button(t.public ? "Hide from main page" : "Show on main page", null, () => act("visible", { key: t.key, visible: !t.public }, note)));
   if (t.built) { const a = el("a", null, "Open Bay"); a.href = "/bay/" + t.key; actions.appendChild(a); }
   actions.appendChild(button("Delete", "danger", () => { removing = t.key; paint(); }));
   box.appendChild(actions);
   if (t.dev && t.built) box.appendChild(devRow(t, note));
-  if (t.added && t.chain === "solana") {
+  if (t.added && t.chain === "solana" && !t.launchDays && !choosing) {
     /* окно истории: у токена с бурным запуском полная история с бесплатных узлов грузится сутками */
     const row = el("div", "row"), input = el("input");
     input.className = "days"; input.type = "number"; input.min = "0"; input.max = "365"; input.inputMode = "numeric";
@@ -209,7 +260,7 @@ function pendingCard(p) {
   if (p.symbol) { const head = el("div", "row"); head.append(el("b", null, p.symbol), el("span", "muted", p.name ?? "")); box.appendChild(head); }
   box.appendChild(el("code", null, p.address));
   if (p.counted && !p.error) box.appendChild(el("div", "muted", "Counting transactions to estimate the time: " + num(p.counted) + " so far."));
-  if (!p.error) box.appendChild(el("div", "muted", "Looking for settings since " + stamp(p.startedAt) + ". Usually up to three minutes; you can close the page. The calculation then starts by itself; a big one waits for your choice of history window."));
+  if (!p.error) box.appendChild(el("div", "muted", "Looking for settings since " + stamp(p.startedAt) + ". Usually up to three minutes; you can close the page. For Solana tokens the calculation waits for your choice of history window; for other networks it starts by itself."));
   else {
     const note = el("div", "err"), row = el("div", "row");
     row.append(button("Retry", "main", () => act("add", { address: p.address }, note)), button("Dismiss", null, () => act("dismiss", { address: p.address }, note)));
@@ -233,7 +284,7 @@ function paint() {
   $("#pending").replaceChildren(...pending.map(pendingCard));
   $("#list").replaceChildren(...tokens.map(card));
   clearTimeout(timer);
-  if (tokens.some((t) => t.job?.running || t.lastJob?.status === "running" || t.dev?.job?.running || t.dev?.lastJob?.status === "running") || refreshAll?.running || pending.some((p) => !p.error)) timer = setTimeout(load, 3000);
+  if (tokens.some((t) => t.plan?.estimating || t.job?.running || t.lastJob?.status === "running" || t.dev?.job?.running || t.dev?.lastJob?.status === "running") || refreshAll?.running || pending.some((p) => !p.error)) timer = setTimeout(load, 3000);
 }
 
 async function load() {
@@ -243,7 +294,7 @@ async function load() {
     $("#panel").hidden = false;
     ({ tokens, pending, refreshAll } = s);
     /* пока вводят подтверждение удаления, список не перерисовывается */
-    if (removing) timer = setTimeout(load, 3000); else paint();
+    if (removing || dragging) timer = setTimeout(load, 3000); else paint();
   } catch (e) {
     $("#panel").hidden = true;
     $("#msg").className = e.status === 401 ? "muted" : "err";
