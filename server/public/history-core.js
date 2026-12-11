@@ -92,6 +92,24 @@ export function holdersAt(data, ms) {
 
 const NONE = 1e-4; // доля, %, ниже которой остаток считается нулевым (следы деления после полной продажи)
 
+/**
+ * Сделки китов (3) и средних (2) за length мс до момента ms включительно: всего, покупок, продаж и сколько кошельков.
+ * deals — ряд [сек, группа, ±1, номер кошелька, …] по времени; excluded — номера кошельков «Exchange or service».
+ */
+export function tradeCounts(deals, ms, length, excluded = new Set()) {
+  const out = {};
+  for (const g of [2, 3]) out[g] = { n: 0, buy: 0, sell: 0, wallets: new Set() };
+  let lo = 0, hi = deals.length / 4;
+  while (lo < hi) { const m = (lo + hi) >> 1; if (deals[m * 4] * 1000 <= ms - length) lo = m + 1; else hi = m; }
+  for (let i = lo * 4; i < deals.length && deals[i] * 1000 <= ms; i += 4) {
+    if (excluded.has(deals[i + 3])) continue;
+    const c = out[deals[i + 1]];
+    c.n++; c[deals[i + 2] > 0 ? "buy" : "sell"]++; c.wallets.add(deals[i + 3]);
+  }
+  for (const g of [2, 3]) out[g].wallets = out[g].wallets.size;
+  return out;
+}
+
 /** Что с кошельком на момент ms: ещё не входил, держит (pct — доля в %, если известна) или уже вышел (at — когда). */
 export function walletAt(timeline, ms, latest = false) {
   const span = latest ? (timeline.held ? timeline.spans.at(-1) : null) : timeline.spans.find((s) => (s.from ?? 0) <= ms && (s.to == null || ms < s.to));
