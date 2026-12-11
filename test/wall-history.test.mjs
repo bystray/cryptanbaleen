@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { buildHistory, minuteCandles, holderSeries } from "../src/wall-history.mjs";
-import { stateAt, statesAt, wallInputs, bucketCandles, encodeMarks, decodeMarks, holdersAt, walletTimeline, walletAt } from "../server/public/history-core.js";
+import { buildHistory, minuteCandles, holderSeries, dealSeries } from "../src/wall-history.mjs";
+import { stateAt, statesAt, wallInputs, bucketCandles, encodeMarks, decodeMarks, holdersAt, walletTimeline, walletAt, tradeCounts } from "../server/public/history-core.js";
 
 const SUPPLY = 1000;
 const row = (wallet, trades, balance, remaining, entry) => ({ wallet, trades: JSON.stringify(trades), ntr: trades.length, balance, remaining, entry_usd: entry });
@@ -108,4 +108,19 @@ test("вход, выход и повторный вход подписанног
   /* держал ещё до начала данных: входа нет */
   const c = walletTimeline(data, 2, 999_000);
   assert.deepEqual(c.spans, [{ from: null, to: null }]);
+});
+
+test("сделки китов и средних: вход и выход считаются, переводы нет, окно по времени", () => {
+  const rows = [
+    /* купил 2 %, добрал, перевёл часть, продал всё */
+    row("w", [[100, 1, 20, 1, null], [4000, 1, 5, 1, null], [5000, 4, 5, null, "m"], [7300, 2, 20, 1, null]], 0, 0, 0),
+    row("m", [[5000, 3, 5, null, "w"], [7200, 1, 1, 1, null]], 6, 6, 1),
+    row("s", [[7200, 1, 0.1, 1, null]], 0.1, 0.1, 1),
+  ];
+  const deals = dealSeries({ rows, wallets: ["w", "m", "s"], supply: SUPPLY });
+  assert.deepEqual(deals, [100, 3, 1, 0, 4000, 3, 1, 0, 7200, 2, 1, 1, 7300, 3, -1, 0]);
+  const hour = tradeCounts(deals, 7_300_000, 3_600_000), all = tradeCounts(deals, 7_300_000, 3 * 3_600_000);
+  assert.deepEqual(hour, { 2: { n: 1, buy: 1, sell: 0, wallets: 1 }, 3: { n: 2, buy: 1, sell: 1, wallets: 1 } });
+  assert.deepEqual(all[3], { n: 3, buy: 2, sell: 1, wallets: 1 });
+  assert.equal(tradeCounts(deals, 7_300_000, 3_600_000, new Set([0]))[3].n, 0);
 });

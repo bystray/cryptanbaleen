@@ -100,6 +100,28 @@ export function holderSeries({ rows, supply, skip = new Set() }) {
 }
 
 /**
+ * Покупки и продажи китов и средних одним рядом [сек, группа (2 средний, 3 кит), +1 купил / −1 продал, номер в wallets, …]
+ * по времени; переводы не считаются. Группа — по большей из долей до и после сделки: так первая покупка и полный выход
+ * тоже попадают к киту. Остаток считается от нынешнего назад по сделкам.
+ */
+export function dealSeries({ rows, wallets, supply, fishMin = 0.05 }) {
+  const byWallet = new Map(rows.map((r) => [r.wallet, r])), deals = [];
+  wallets.forEach((wallet, n) => {
+    const r = byWallet.get(wallet);
+    const trades = typeof r.trades === "string" ? JSON.parse(r.trades) : r.trades;
+    let after = r.balance;
+    for (let i = trades.length - 1; i >= 0; i--) {
+      const [sec, code, tok] = trades[i];
+      const before = after - (code === 1 || code === 3 ? tok : -tok);
+      const pct = (Math.max(before, after) / supply) * 100;
+      if ((code === 1 || code === 2) && pct >= fishMin) deals.push([sec, pct >= 1 ? 3 : 2, code === 1 ? 1 : -1, n]);
+      after = before;
+    }
+  });
+  return deals.sort((a, b) => a[0] - b[0]).flat();
+}
+
+/**
  * rows — строки позиций (wallet, balance, remaining, entry_usd, trades, ntr); svc — служебные адреса токена; skip — мёртвые.
  * Возвращает по каждому кошельку, доходившему до fishMin доли эмиссии, ряд [сек, доля %, вход|0] после каждого изменения
  * и current — сохранённое состояние тех же кошельков.

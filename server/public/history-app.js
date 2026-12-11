@@ -1,7 +1,7 @@
 // Администратор: стена китов в прошлом. Токен, график с медианами и тот же элемент, что в Заливе, на выбранный момент.
 import { wallFace } from "/wall-view.js";
 import { loadLabels, shownLabel, categoryName, categoryColor } from "/labels.js";
-import { statesAt, wallInputs, bucketCandles, holdersAt, encodeMarks, decodeMarks, walletTimeline, walletAt } from "/history-core.js";
+import { statesAt, wallInputs, bucketCandles, holdersAt, encodeMarks, decodeMarks, walletTimeline, walletAt, tradeCounts } from "/history-core.js";
 
 const $ = (s) => document.querySelector(s);
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
@@ -268,8 +268,11 @@ function drawChips(ms) {
     chip.setAttribute("aria-label", chip.title); chip.setAttribute("aria-expanded", String(open));
   }
   const panel = $("#chip-panel");
+  const hour = tradeCounts(d.deals ?? [], ms, HOUR, S.excluded);
+  drawTradeChip(hour);
   panel.hidden = !S.open; panel.textContent = "";
   if (!S.open) return;
+  if (S.open === "trades") { listTrades(panel, hour, tradeCounts(d.deals ?? [], ms, 3 * HOUR, S.excluded), ms); return; }
   panel.classList.toggle("wide", S.open === "labels");
   if (!rows[S.open].length) panel.appendChild(el("div", "muted", "No labeled wallets at this moment"));
   for (const [name, range, n] of rows[S.open]) {
@@ -279,6 +282,40 @@ function drawChips(ms) {
     panel.appendChild(line);
   }
   if (S.open === "labels") listLabeled(panel, tagged, ms);
+}
+
+/* ── Сделки китов и средних до момента под курсором: на плашке — за час, по щелчку — за час и за три ── */
+const TRADERS = [[3, "Whales", "#F2B705"], [2, "Mid-size", COLORS.mid]];
+const TRADE_ICON = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m16 3 4 4-4 4"/><path d="M20 7H4"/><path d="m8 21-4-4 4-4"/><path d="M4 17h16"/></svg>';
+function drawTradeChip(hour) {
+  const chip = $("#chip-trades"), open = S.open === "trades", lines = el("span", "lines");
+  chip.innerHTML = TRADE_ICON;
+  for (const [g, , color] of TRADERS) {
+    const line = el("b"), dash = el("i");
+    dash.style.background = color;
+    line.append(dash, String(hour[g].n));
+    lines.appendChild(line);
+  }
+  chip.append(lines, el("span", "span", "1h"), el("span", "arr", open ? "▴" : "▾"));
+  chip.title = "Trades in the last hour: whales " + hour[3].n + ", mid-size " + hour[2].n;
+  chip.setAttribute("aria-label", chip.title); chip.setAttribute("aria-expanded", String(open));
+}
+function listTrades(panel, hour, three, ms) {
+  panel.classList.add("wide");
+  panel.appendChild(el("div", "muted", "Trades before " + when(ms)));
+  const table = el("table"), head = table.insertRow();
+  for (const text of ["", "1 hour", "3 hours"]) head.appendChild(el("th", "muted", text));
+  for (const [g, name, color] of TRADERS) {
+    const row = table.insertRow(), first = row.insertCell(), dash = el("i");
+    dash.style.background = color;
+    first.append(dash, name, el("div", "muted", g === 3 ? "from 1 %" : S.data.fishMinPct + "–1 %"));
+    for (const c of [hour[g], three[g]]) {
+      const cell = row.insertCell(), split = el("div");
+      split.append(el("span", "up", "▲ " + c.buy), " ", el("span", "down", "▼ " + c.sell));
+      cell.append(el("b", null, String(c.n)), split, el("div", "muted", c.wallets + (c.wallets === 1 ? " wallet" : " wallets")));
+    }
+  }
+  panel.appendChild(table);
 }
 
 /** Подписанные кошельки на момент: метка, доля эмиссии тогда, категория и адрес. Долю знаем у тех, кто доходил до fishMin. */
@@ -499,7 +536,7 @@ $("#over").addEventListener("pointerup", () => {
 });
 $("#over").addEventListener("pointercancel", () => { drag = null; });
 $("#allhistory").onclick = () => { S.range = null; S.scale = 60; rebuild(); };
-for (const key of ["wallets", "labels"]) $("#chip-" + key).onclick = () => { S.open = S.open === key ? null : key; drawWall(); };
+for (const key of ["wallets", "labels", "trades"]) $("#chip-" + key).onclick = () => { S.open = S.open === key ? null : key; drawWall(); };
 $("#walletson").onclick = (e) => {
   S.showTagged = !S.showTagged;
   e.currentTarget.setAttribute("aria-pressed", String(S.showTagged));

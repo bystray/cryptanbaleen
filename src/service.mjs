@@ -19,7 +19,7 @@ import { findDev, devKnown, launchRoles, EARLY_WINDOW_SEC } from "./launch.mjs";
 import { tokenLeaders, crossLeaders, LEADERS_RULE } from "./leaders.mjs";
 import { findGroups, groupMarks, groupsInCandle } from "./groups.mjs";
 import { passerOf } from "./passers.mjs";
-import { buildHistory, holderSeries } from "./wall-history.mjs";
+import { buildHistory, dealSeries, holderSeries } from "./wall-history.mjs";
 import { onCurve } from "./solana-stream.mjs";
 import { readRegistry, mergeTokens, setPool } from "./registry.mjs";
 import { findLaunchPool, findLaunchHolders } from "./discover.mjs";
@@ -256,7 +256,7 @@ export async function wallHistoryView(key, store, { tokens = loadConfig().tokens
     hours, recent: (await store.getMeta(t.address, "ohlc1m")) ?? [], fee: (await feeInfo(t, store))?.rate ?? 0, fishMin: FISH_MIN * 100,
   });
   return { ...head, built: true, fishMinPct: FISH_MIN * 100, price: last ? last.px : null, priceAt: last ? last.at : null,
-    window: await store.getMeta(t.address, "window"), hours, ...h, holders: holderSeries({ rows, supply: t.supply, skip: DEAD }) };
+    window: await store.getMeta(t.address, "window"), hours, ...h, deals: dealSeries({ rows, wallets: h.wallets, supply: t.supply, fishMin: FISH_MIN * 100 }), holders: holderSeries({ rows, supply: t.supply, skip: DEAD }) };
 }
 
 /** Данные Залива: кошельки от 0,05 % эмиссии (по остатку или по пику), с недавними сделками. */
