@@ -228,6 +228,7 @@ function drawWall() {
   drawChips(latest ? d.priceAt : end);
   drawLanes(latest ? d.priceAt : end, latest);
   $("#moment").textContent = latest ? "Now (" + when(d.priceAt) + "), same numbers as the Bay" : "As of " + when(end + 1);
+  drawLevelsChip(face);
   if (!face) { box.appendChild(el("span", "muted", "Fewer than three whales: the wall is not shown")); return; }
   box.append(...face.parts);
   info.appendChild(el("div", "t", face.title));
@@ -239,6 +240,19 @@ function drawWall() {
   }
   const vs = vsMedian(rate, w.medianW);
   if (vs) info.appendChild(el("div", "t", "Market vs whale median: " + vs));
+}
+
+/* ── Киты выше рынка и медианы: на плашке — «сколько из скольких вошли выше» и рынок против медианы, строки — по щелчку ── */
+const LEVELS_ICON = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h16"/><path d="M4 12h16"/><path d="M4 18h10"/></svg>';
+function drawLevelsChip(face) {
+  const chip = $("#chip-levels"), open = S.open === "levels", lines = el("span", "lines"), w = face?.w;
+  chip.innerHTML = LEVELS_ICON;
+  const vs = w ? vsMedian(w.rate, w.medianW) : null, above = w?.above != null ? w.above + "/" + w.n : "—";
+  lines.appendChild(el("b", null, above));
+  if (vs) lines.appendChild(el("b", vs.startsWith("+") ? "up" : "down", vs));
+  chip.append(lines, el("span", "arr", open ? "▴" : "▾"));
+  chip.title = face ? face.title + (vs ? ". Market vs whale median: " + vs : "") : "Fewer than three whales";
+  chip.setAttribute("aria-label", chip.title); chip.setAttribute("aria-expanded", String(open));
 }
 
 /* ── Плашки на момент под курсором: кошельки с балансом и подписанные среди них; по щелчку — из чего число состоит ── */
@@ -270,8 +284,9 @@ function drawChips(ms) {
   const panel = $("#chip-panel");
   const hour = tradeCounts(d.deals ?? [], ms, HOUR, S.excluded);
   drawTradeChip(hour);
-  panel.hidden = !S.open; panel.textContent = "";
-  if (!S.open) return;
+  panel.hidden = !S.open || S.open === "levels"; panel.textContent = "";
+  $("#levels").hidden = S.open !== "levels";
+  if (!S.open || S.open === "levels") return;
   if (S.open === "trades") { listTrades(panel, hour, tradeCounts(d.deals ?? [], ms, 3 * HOUR, S.excluded), ms); return; }
   panel.classList.toggle("wide", S.open === "labels");
   if (!rows[S.open].length) panel.appendChild(el("div", "muted", "No labeled wallets at this moment"));
@@ -536,7 +551,7 @@ $("#over").addEventListener("pointerup", () => {
 });
 $("#over").addEventListener("pointercancel", () => { drag = null; });
 $("#allhistory").onclick = () => { S.range = null; S.scale = 60; rebuild(); };
-for (const key of ["wallets", "labels", "trades"]) $("#chip-" + key).onclick = () => { S.open = S.open === key ? null : key; drawWall(); };
+for (const key of ["wallets", "labels", "trades", "levels"]) $("#chip-" + key).onclick = () => { S.open = S.open === key ? null : key; drawWall(); };
 $("#walletson").onclick = (e) => {
   S.showTagged = !S.showTagged;
   e.currentTarget.setAttribute("aria-pressed", String(S.showTagged));
