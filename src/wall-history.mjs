@@ -9,39 +9,43 @@ const HOUR = 3_600_000;
 const MIN = 60_000;
 
 /** Одна секунда событий: сначала наследуемая цена по состоянию до секунды, потом новые партии, потом списания. */
-function step(stacks, group, { moved, isContract }) {
+function step(stacks, group, { moved, isContract, onSell }) {
   const lotsOf = (w) => stacks.get(w) ?? stacks.set(w, []).get(w);
   const avail = new Map(), add = [];
   for (const e of group) {
-    if (e.code === 1) add.push([e.w, { amt: e.tok, px: e.px }]);
+    if (e.code === 1) add.push([e.w, { amt: e.tok, px: e.px, at: e.sec }]);
     if (e.code !== 3) continue;
     let pre = null;
     /* цена наследуется только в переводе вне сделки (у отправителя в ту же секунду уход переводом) и не от программы */
     if (e.peer && moved.has(e.peer + "|" + e.sec) && !isContract(e.peer)) {
       if (!avail.has(e.peer)) {
         const s = stateOf(lotsOf(e.peer));
-        avail.set(e.peer, s.priced > EPS ? { rem: s.priced, px: s.entry } : null);
+        avail.set(e.peer, s.priced > EPS ? { rem: s.priced, px: s.entry, at: s.at } : null);
       }
       pre = avail.get(e.peer);
     }
     const take = pre ? Math.min(e.tok, pre.rem) : 0;
-    if (take > EPS) { pre.rem -= take; add.push([e.w, { amt: take, px: pre.px }]); }
-    if (e.tok - take > EPS) add.push([e.w, { amt: e.tok - take, px: null }]);
+    if (take > EPS) { pre.rem -= take; add.push([e.w, { amt: take, px: pre.px, at: pre.at }]); }
+    if (e.tok - take > EPS) add.push([e.w, { amt: e.tok - take, px: null, at: e.sec }]);
   }
   for (const [w, lot] of add) lotsOf(w).push(lot);
   for (const e of group) {
     if (e.code !== 2 && e.code !== 4) continue;
     const lots = lotsOf(e.w);
     let need = e.tok;
-    while (need > EPS && lots.length) { const l = lots[lots.length - 1], k = Math.min(need, l.amt); l.amt -= k; need -= k; if (l.amt <= EPS) lots.pop(); }
+    while (need > EPS && lots.length) {
+      const l = lots[lots.length - 1], k = Math.min(need, l.amt);
+      if (e.code === 2) onSell?.(e, l, k);
+      l.amt -= k; need -= k; if (l.amt <= EPS) lots.pop();
+    }
   }
 }
 
 /** Остаток и средний вход по партиям с известной ценой. */
 function stateOf(lots) {
-  let rem = 0, priced = 0, cost = 0;
-  for (const l of lots) { rem += l.amt; if (l.px) { priced += l.amt; cost += l.amt * l.px; } }
-  return { rem, priced, entry: priced > EPS ? cost / priced : null };
+  let rem = 0, priced = 0, cost = 0, at = null;
+  for (const l of lots) { rem += l.amt; if (l.px) { priced += l.amt; cost += l.amt * l.px; if (l.at != null && (at == null || l.at < at)) at = l.at; } }
+  return { rem, priced, cost, at, entry: priced > EPS ? cost / priced : null };
 }
 
 const round = (v, d) => +v.toPrecision(d);
@@ -119,6 +123,51 @@ export function dealSeries({ rows, wallets, supply, fishMin = 0.05 }) {
     }
   });
   return deals.sort((a, b) => a[0] - b[0]).flat();
+}
+
+/**
+ * Позиции кошельков на момент at (мс) в том же виде, что хранит база: по сделкам не позже момента тем же LIFO.
+ * Остаток считается от нынешнего назад (точен), вход и заработанное — проигрышем сделок; где сделки обрезаны, остаток
+ * до первой сохранённой цены не имеет, а пик берётся по тому, что видно. Кошелёк без остатка и сделок до момента опускается.
+ */
+export function positionsAt({ rows, supply, at, isContract = () => false }) {
+  const limit = at / 1000, events = [], moved = new Set(), stacks = new Map(), kept = [];
+  for (const r of rows) {
+    const all = typeof r.trades === "string" ? JSON.parse(r.trades) : r.trades;
+    let n = all.length, balance = r.balance;
+    while (n > 0 && all[n - 1][0] > limit) { const [, code, tok] = all[--n]; balance -= code === 1 || code === 3 ? tok : -tok; }
+    const trades = all.slice(0, n);
+    let net = 0, peak = Math.max(0, balance), back = balance, buys = 0;
+    for (let i = n - 1; i >= 0; i--) {
+      const [, code, tok] = trades[i], d = code === 1 || code === 3 ? tok : -tok;
+      back -= d; net += d; if (back > peak) peak = back; if (code === 1) buys++;
+    }
+    trades.forEach(([sec, code, tok, px, peer], i) => {
+      events.push({ w: r.wallet, sec, code, tok, px, peer, i });
+      if (code === 4) moved.add(r.wallet + "|" + sec);
+    });
+    const seed = balance - net;
+    if (seed > supply * 1e-6) stacks.set(r.wallet, [{ amt: seed, px: null, at: null }]);
+    if (!n && !(balance > EPS)) continue;
+    kept.push({ r, trades, balance: Math.max(0, balance), peak, buys, ntr: Math.max(0, (r.ntr ?? all.length) - (all.length - n)) });
+  }
+  events.sort((a, b) => a.sec - b.sec || a.i - b.i);
+  const realized = new Map(), unknown = new Map(), add = (m, w, v) => m.set(w, (m.get(w) ?? 0) + v);
+  const onSell = (e, lot, k) => { if (lot.px && e.px > 0) add(realized, e.w, k * (e.px - lot.px)); else add(unknown, e.w, k); };
+  const ctx = { moved, isContract, onSell };
+  for (let k = 0; k < events.length;) {
+    let j = k;
+    while (j < events.length && events[j].sec === events[k].sec) j++;
+    step(stacks, events.slice(k, j), ctx);
+    k = j;
+  }
+  return kept.map(({ r, trades, balance, peak, buys, ntr }) => {
+    const s = stateOf(stacks.get(r.wallet) ?? []);
+    const acts = trades.filter((t) => t[1] === 1 || t[1] === 2).map((t) => [t[0] * 1000, t[1] === 1 ? 1 : -1]);
+    return { wallet: r.wallet, balance, remaining: s.rem, priced_amount: s.priced, unpriced_amount: Math.max(0, s.rem - s.priced), cost_usd: s.cost,
+      entry_usd: s.entry, entry_at: s.at != null ? new Date(s.at * 1000).toISOString() : null, realized_usd: realized.get(r.wallet) ?? 0, realized_unknown: unknown.get(r.wallet) ?? 0,
+      peak, buys, acts: JSON.stringify(acts.slice(-200)), trades: JSON.stringify(trades), ntr };
+  });
 }
 
 /**

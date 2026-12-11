@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { buildHistory, minuteCandles, holderSeries, dealSeries } from "../src/wall-history.mjs";
+import { buildHistory, minuteCandles, holderSeries, dealSeries, positionsAt } from "../src/wall-history.mjs";
 import { stateAt, statesAt, wallInputs, bucketCandles, encodeMarks, decodeMarks, holdersAt, walletTimeline, walletAt, tradeCounts, calmBelow } from "../server/public/history-core.js";
 
 const SUPPLY = 1000;
@@ -139,4 +139,25 @@ test("штиль под китами: киты выше рынка и мало �
   assert.equal(above.hours.length, 0);
   assert.deepEqual(above.quiet, calm.quiet);
   assert.equal(above.quietMarks.length, 1);
+});
+
+test("позиции на прошлый момент: остаток, вход, заработанное и пик по сделкам не позже него", () => {
+  const rows = [
+    row("a", [[10, 1, 100, 1, null], [20, 1, 100, 3, null], [30, 2, 50, 5, null], [40, 4, 50, null, "b"]], 100, 100, 1),
+    row("b", [[40, 3, 50, null, "a"]], 50, 50, 5 / 3),
+    row("late", [[99, 1, 10, 9, null]], 10, 10, 9),
+  ];
+  const at = (sec) => new Map(positionsAt({ rows, supply: SUPPLY, at: sec * 1000 }).map((p) => [p.wallet, p]));
+  const a = at(35).get("a");
+  assert.equal(a.balance, 150);
+  assert.equal(a.remaining, 150);
+  assert.equal(+a.entry_usd.toFixed(4), 1.6667);
+  assert.equal(a.realized_usd, 100); // 50 из партии по 3 продано по 5
+  assert.equal(a.peak, 200);
+  assert.equal(a.buys, 2);
+  assert.deepEqual([at(35).has("b"), at(35).has("late")], [false, false]);
+  assert.equal(JSON.parse(a.trades).length, 3);
+  const b = at(50).get("b");
+  assert.equal(+b.entry_usd.toFixed(4), 1.6667); // перевод принёс цену отправителя
+  assert.equal(at(50).get("a").balance, 100);
 });

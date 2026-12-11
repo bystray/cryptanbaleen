@@ -30,6 +30,14 @@ const fmtMoney = (v) => (v < 0 ? "−" : "+") + "$" + (Math.abs(v) >= 1000 ? nf(
 const cap = (v) => v >= 1e6 ? "$" + nf(2).format(v / 1e6) + "M" : v >= 1e3 ? "$" + nf(1).format(v / 1e3) + "k" : "$" + nf(0).format(v);
 const price = (v) => "$" + Number(v.toPrecision(3)).toLocaleString("en-US", { maximumSignificantDigits: 3, minimumFractionDigits: 0, maximumFractionDigits: 10 });
 
+/* Залив внутри другой страницы (?embed=1, история стены китов): та же страница в рамке без шапки.
+   AT — прошлый момент, мс (null — сейчас): задаётся адресом ?at= и сообщением { bayAt } от страницы-хозяина. */
+const QUERY = new URLSearchParams(location.search), EMBED = QUERY.get("embed") === "1";
+let AT = Number(QUERY.get("at")) || null;
+const clock = () => AT ?? Date.now();
+if (EMBED) document.documentElement.classList.add("bay-embed");
+/* ссылки из рамки открываются всей вкладкой, а не внутри неё */
+if (EMBED) document.head.appendChild(Object.assign(document.createElement("base"), { target: "_top" }));
 const ST = { traders: {}, labels: null, lblOpen: false, lblCat: null, lblAll: false, circles: localStorage.getItem("bay-circles") !== "0", passOpen: localStorage.getItem("bay-pass") === "1", key: ROUTE.key(), data: null, unit: "cap", hours: 72, open: new Set(), pin: null, flt: { buy: true, sell: true, move: true, same: true }, chgOpen: false, wallOpen: false, chartOpen: false, chartBar: null, helpOpen: false,
   /* свои кошельки: адрес → подпись; me — их позиции в токене (/api/mine); onlyMine — на схеме только они */
   mine: new Map(), me: null, onlyMine: new URLSearchParams(location.search).get("mine") === "1" };
@@ -371,7 +379,7 @@ async function init() {
   load(ST.key || (list.find((t) => t.built) || {}).key);
 }
 async function load(key) {
-  try { localStorage.setItem("baleen-last-token", key); } catch { /* без запоминания */ }
+  try { if (!EMBED) localStorage.setItem("baleen-last-token", key); } catch { /* без запоминания */ }
   const want = ST.wDone ? null : new URLSearchParams(location.search).get("w"); ST.wDone = true; /* ?w=адрес — открыть залив с найденным кошельком (ссылка со вкладки Bubbles) */
   ST.key = key; ST.lblCat = null; ST.lblAll = false; ST.open.clear(); ST.hours = loadHours(key); ST.chartBar = null; chartCandles = null; chartKey = null; hideHover(); tradesCache.clear(); candleCache.clear(); findNode = null;
   history.replaceState(null, "", ROUTE.url(key, ST.onlyMine));
@@ -435,7 +443,7 @@ const mineIn = (key) => {
   return [...ST.mine.keys()].filter((w) => w.startsWith("0x") !== sol);
 };
 /* данные Залива вместе со своими адресами: сервер рисует их фигуры и когда доля меньше 0,1 % */
-const bayUrl = (key) => { const a = mineIn(key); return "/api/bay?key=" + key + (a.length ? "&addrs=" + encodeURIComponent(a.join(",")) : ""); };
+const bayUrl = (key) => { const a = mineIn(key); return "/api/bay?key=" + key + (a.length ? "&addrs=" + encodeURIComponent(a.join(",")) : "") + (AT ? "&at=" + AT : ""); };
 async function loadMe(key) {
   ST.me = null;
   const addrs = mineIn(key);
@@ -589,7 +597,7 @@ async function showHover(wallet, fig) {
   const seq = hoverSeq, rows = await tradesOf(ST.key, wallet);
   if (seq !== hoverSeq || !rows || !fig.isConnected) return;
   const { now, fmtE } = hoverCtx, span = ST.hours * 3_600_000;
-  const trades = rows.filter((r) => (r.kind === "buy" || r.kind === "sell") && r.px > 0 && r.tokens > 0 && now - r.t <= span).sort((a, b) => b.t - a.t).slice(0, HOVER_MAX_N);
+  const trades = rows.filter((r) => (r.kind === "buy" || r.kind === "sell") && r.px > 0 && r.tokens > 0 && r.t <= now && now - r.t <= span).sort((a, b) => b.t - a.t).slice(0, HOVER_MAX_N);
   const title = "Trades in " + hoursTxt(ST.hours) + (trades.length ? ": " + trades.length : " none");
   setExtra(fig, title);
   const list = $(".lm-bay-list");
@@ -608,7 +616,7 @@ async function showHover(wallet, fig) {
   const ov = el("div", "lm-bay-ov"); ov.setAttribute("aria-hidden", "true");
   const items = ys.map(({ tr, y }) => {
     /* возраст подписан от настоящего времени, насыщенность плашки — по периоду от asOf (момент ответа сервера) */
-    const text = (tr.kind === "buy" ? "+ " : "− ") + fmtE(tr.px) + " · " + fmtTok(tr.tokens) + " · " + hoverAge(Date.now() - tr.t);
+    const text = (tr.kind === "buy" ? "+ " : "− ") + fmtE(tr.px) + " · " + fmtTok(tr.tokens) + " · " + hoverAge(clock() - tr.t);
     const pill = el("div", "lm-bay-tr", text), f = (now - tr.t) / span;
     pill.dataset.lv = String(f < 1 / 72 ? 0 : f < 1 / 3 ? 1 : f < 1 ? 2 : 3);
     ov.appendChild(pill);
@@ -707,7 +715,7 @@ function changesChip(d) {
 const NEW_TAG_MIN_W = 44;
 const MARK_LABEL = { new: "✦", in: "↑ into Bay ·", whale: "↑ whale ·" };
 const MARK_MANY = { new: (n) => "✦ " + n + " new", in: (n) => "↑ " + n + " into Bay", whale: (n) => "↑ " + n + " into whales" };
-const markAge = (m) => (m.at != null ? hoverAge(Date.now() - m.at) : "");
+const markAge = (m) => (m.at != null ? hoverAge(clock() - m.at) : "");
 const markText = (m) => (m.kind === "new" ? "New: entered" : m.kind === "whale" ? "Grew into a whale" : "Reached the Bay") + (m.at != null ? " " + markAge(m) + " ago" : "") +
   (m.bought ? " · bought during the period: $" + nf(0).format(m.usd) : m.kind === "new" ? " · received by transfer" : "");
 /* появление проигрывается один раз, когда фигура впервые попадает на экран */
@@ -734,7 +742,7 @@ function smallTags(box) {
     const same = found.filter((w) => w.dataset.kind === kind);
     if (!same.length) continue;
     const times = same.filter((w) => w.dataset.at).map((w) => Number(w.dataset.at));
-    const lo = times.length ? hoverAge(Date.now() - Math.max(...times)) : "", hi = times.length ? hoverAge(Date.now() - Math.min(...times)) : "";
+    const lo = times.length ? hoverAge(clock() - Math.max(...times)) : "", hi = times.length ? hoverAge(clock() - Math.min(...times)) : "";
     const ages = lo === hi ? lo : lo + " – " + hi;
     box.appendChild(el("b", "lm-bay-ng", same.length === 1 ? (MARK_LABEL[kind] + " " + lo).replace(/ ·? ?$/, "") : MARK_MANY[kind](same.length) + (ages ? " · " + ages : "")));
   }
@@ -751,6 +759,7 @@ const STALE_MS = 15 * 60_000;
 /* открытая страница пересчитывает периоды и без новых данных, когда они отстали от часов на столько */
 const REDRAW_MS = 5 * 60_000;
 const dataText = () => {
+  if (AT) return "The Bay as of " + stamp(AT) + " · trades in a wallet window are all of them, up to today";
   const { lastTradeAt, updatedAt } = ST.data, sameDay = updatedAt && lastTradeAt && new Date(updatedAt).toDateString() === new Date(lastTradeAt).toDateString();
   const parts = [];
   if (lastTradeAt) parts.push("Last trade " + stamp(lastTradeAt));
@@ -761,7 +770,7 @@ const dataText = () => {
 };
 async function pollData() {
   const key = ST.key, shown = ST.data;
-  if (polling || document.hidden || !shown?.built || shown.key !== key) return;
+  if (AT || polling || document.hidden || !shown?.built || shown.key !== key) return;
   polling = true;
   try {
     const data = await api(bayUrl(key));
@@ -786,6 +795,18 @@ async function pollData() {
 }
 setInterval(pollData, POLL_MS);
 document.addEventListener("visibilitychange", pollData);
+
+/* Страница-хозяин переставила момент: данные читаются заново, период, фильтры и раскрытые стаи остаются */
+let atSeq = 0;
+window.addEventListener("message", async (e) => {
+  if (!EMBED || e.origin !== location.origin || !e.data || !("bayAt" in e.data)) return;
+  AT = Number(e.data.bayAt) || null;
+  if (!ST.data?.built) return;
+  const seq = ++atSeq, data = await api(bayUrl(ST.key));
+  if (seq !== atSeq) return;
+  ST.data = data; tradesCache.clear(); candleCache.clear(); ST.chartBar = null;
+  render();
+});
 
 /* ── Справка по обозначениям, открывается кнопкой «?» в шапке ── */
 const LINKS_HELP = "Badges under a figure are linked wallets (token transfers outside the pool). Click the badges to see transfer arrows. ";
@@ -1160,7 +1181,7 @@ function render() {
     : g.kind === "avg" ? "≈ Entry is the average purchase price from saved operations, not LIFO" : "No entry price: no purchases in the saved operations";
   const ghostFigure = (g) => {
     const wasWhale = g.pct >= 1, approx = g.kind !== "exact" && g.e ? "≈" : "";
-    const when = g.at != null ? " " + hoverAge(Date.now() - g.at) + " ago" : "";
+    const when = g.at != null ? " " + hoverAge(clock() - g.at) + " ago" : "";
     const tip = short(g.wallet) + " · " + ghostName(g) + when + (g.pass ? " · at peak " : " · at start of period ") + pct2(g.pct) + " of supply" + (g.e ? " · entry then " + approx + fmtE(g.e) : " · no entry price");
     const fig = bayFigure({
       whale: wasWhale, pct: g.pct, mine: isMine(g.wallet), tip: mineTip(g.wallet) + tip, entry: g.e, rate, index: bayN++, gone: true, act: 0, dir: null, openHint: "Show trades?",
@@ -1170,7 +1191,7 @@ function render() {
     setBayHintHead(fig, { entry: g.e ? approx + fmtCap(g.e * sup) : null, left: g.left > 0.5 ? fmtTok(g.left) : "0" });
     baseExtra.set(fig, [
       ghostName(g) + when,
-      g.pass ? "Entered " + hoverAge(Date.now() - g.enteredAt) + " ago" : null,
+      g.pass ? "Entered " + hoverAge(clock() - g.enteredAt) + " ago" : null,
       (g.pass ? "Largest balance: " : "At start of period: ") + fmtTok(g.before) + " (" + pct2(g.pct) + " of supply)",
       g.pass && g.bought > 0 && "Bought " + fmtTok(g.bought) + (g.boughtUsd > 0 ? " for " + usdText(g.boughtUsd) : ""),
       g.sold > 0 && "Sold in the period: " + fmtTok(g.sold) + (g.soldPx ? " at an average of " + fmtE(g.soldPx) : ""),
