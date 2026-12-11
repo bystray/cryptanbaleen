@@ -234,8 +234,10 @@ export async function feeInfo(t, store) {
   const set = typeof t.fee === "number", saved = set ? null : await store.getMeta(t.address, "fee");
   const rate = set ? t.fee : saved?.rate;
   if (!(rate > 0)) return null;
-  const applied = (await store.getMeta(t.address, "feeApplied")) ?? 0;
-  return { rate, source: set ? "set" : "measured", n: saved?.n ?? null, applied: applied === rate };
+  /* Solana: ставка прочитана из настроек пула, а цены берутся из движения средств пула, где комиссия уже есть */
+  const solana = t.chain === "solana";
+  const applied = solana ? rate : (await store.getMeta(t.address, "feeApplied")) ?? 0;
+  return { rate, source: set ? "set" : solana ? "pool" : "measured", n: saved?.n ?? null, applied: applied === rate };
 }
 
 /** История «стены китов» для администратора: свечи и ряды состояний кошельков. Служебные адреса — как в Заливе. */
@@ -253,7 +255,7 @@ export async function wallHistoryView(key, store, { tokens = loadConfig().tokens
   const h = buildHistory({
     rows, supply: t.supply, svc, skip: DEAD,
     isContract: solana ? (a) => !onCurve(a) : (a) => !!codes.get(a),
-    hours, recent: (await store.getMeta(t.address, "ohlc1m")) ?? [], fee: (await feeInfo(t, store))?.rate ?? 0, fishMin: FISH_MIN * 100,
+    hours, recent: (await store.getMeta(t.address, "ohlc1m")) ?? [], fee: t.chain === "solana" ? 0 : (await feeInfo(t, store))?.rate ?? 0, fishMin: FISH_MIN * 100,
   });
   return { ...head, built: true, fishMinPct: FISH_MIN * 100, price: last ? last.px : null, priceAt: last ? last.at : null,
     window: await store.getMeta(t.address, "window"), hours, ...h, deals: dealSeries({ rows, wallets: h.wallets, supply: t.supply, fishMin: FISH_MIN * 100 }), holders: holderSeries({ rows, supply: t.supply, skip: DEAD }) };

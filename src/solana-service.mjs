@@ -8,6 +8,7 @@ import { nullProgress } from "./jobs.mjs";
 import { makeQueue } from "./one-at-a-time.mjs";
 import { ethUsdCoinbase } from "./price.mjs";
 import { quoteTokenUsd } from "./quote-series.mjs";
+import { refreshPoolFee } from "./solana-fee.mjs";
 
 const root = (p) => fileURLToPath(new URL("../" + p, import.meta.url));
 const TOKEN_PROGRAMS = ["TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA", "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb"];
@@ -216,6 +217,7 @@ async function compute(t, store, { log = () => {}, progress }) {
     verify,
     window: winMeta,
   } });
+  await refreshPoolFee(t, store, { newVenue, log });
   progress.done("save", "rows " + all.length + ", written " + rows.length);
   const res = { mode: full ? "full" : "incremental", ...(winMeta ? { window: winMeta } : {}), transactions: todo.length, sec: +((Date.now() - t0) / 1000).toFixed(1), venues: [...venues], ...stats, rows: all.length, written: rows.length,
     holders_positive: all.filter((r) => r.remaining > 0.001).length, programHolders: all.filter((r) => r.remaining > 0.001 && !onCurve(r.wallet)).length, verify };
