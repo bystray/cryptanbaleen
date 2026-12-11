@@ -1,7 +1,7 @@
 // Администратор: стена китов в прошлом. Токен, график с медианами и тот же элемент, что в Заливе, на выбранный момент.
 import { wallFace } from "/wall-view.js";
 import { loadLabels, shownLabel, categoryName, categoryColor } from "/labels.js";
-import { statesAt, wallInputs, bucketCandles, holdersAt, encodeMarks, decodeMarks, walletTimeline } from "/history-core.js";
+import { statesAt, wallInputs, bucketCandles, holdersAt, encodeMarks, decodeMarks, walletTimeline, walletAt } from "/history-core.js";
 
 const $ = (s) => document.querySelector(s);
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
@@ -18,7 +18,7 @@ const HOUR = 3_600_000, MIN = 60_000;
 const SCALES = { 60: { tf: HOUR, span: null }, 15: { tf: 15 * MIN, span: 24 * HOUR }, 5: { tf: 5 * MIN, span: 10 * HOUR }, 1: { tf: MIN, span: 2 * HOUR } };
 const COLORS = { med: "#F2B705", mid: "#8B5CF6", mkt: "#378ADD", me: "#378ADD" };
 const KINDS = { b: { name: "Buy", color: "#1D9E75" }, s: { name: "Sell", color: "#E24B4A" } };
-const S = { data: null, excluded: new Set(), scale: 60, cursor: 0, first: 0, last: 0, view: null, mode: "", marks: [], offer: [], at: 0, labels: null, open: null, range: null, tagged: [], showTagged: true, dots: [] };
+const S = { data: null, excluded: new Set(), scale: 60, cursor: 0, first: 0, last: 0, view: null, mode: "", marks: [], offer: [], at: 0, labels: null, open: null, range: null, tagged: [], showTagged: true, lanes: [] };
 
 const clampT = (t) => Math.min(S.last, Math.max(S.first, t));
 const msg = (text) => { $("#msg").textContent = text; };
@@ -116,8 +116,7 @@ function drawChart() {
     g.fillStyle = KINDS[m.k].color; g.strokeStyle = "#fff"; g.lineWidth = 1.5;
     triangle(g, mark, 1); g.stroke(); g.fill();
   }
-  drawDots(g, x, y, step, plot, h);
-  g.strokeStyle = "#2f6bff"; g.lineWidth = 1; g.setLineDash([4, 3]); g.beginPath(); g.moveTo(cx, 0); g.lineTo(cx, h - 18); g.stroke(); g.setLineDash([]);
+  g.strokeStyle = "#2f6bff"; g.lineWidth = 1; g.setLineDash([4, 3]); g.beginPath(); g.moveTo(cx, 0); g.lineTo(cx, h); g.stroke(); g.setLineDash([]);
 }
 
 /** Где рисовать метку: свеча, на конец которой она поставлена; вне видимого куска — null. */
@@ -130,7 +129,7 @@ function triangle(g, { x, y, d }, size) {
   g.beginPath(); g.moveTo(x, y + 4 * d); g.lineTo(x - 7 * size, y + (4 + 13 * size) * d); g.lineTo(x + 7 * size, y + (4 + 13 * size) * d); g.closePath();
 }
 
-/* ── Подписанные кошельки: кружки входов и выходов на графике и полосы «вошёл — вышел — держит» ── */
+/* ── Подписанные кошельки: полосы «вошёл — вышел — держит» под графиком, на той же шкале времени и с той же линией курсора ── */
 const shortAddr = (a) => a.slice(0, 6) + "…" + a.slice(-4);
 const day = (ms) => new Date(ms).toLocaleDateString("en-US", { month: "2-digit", day: "2-digit" });
 function buildTagged() {
@@ -144,80 +143,47 @@ function buildTagged() {
   /* держащие сверху по доле, вышедшие ниже — недавние первыми */
   S.tagged.sort((a, b) => b.held - a.held || (a.held ? (b.now ?? 0) - (a.now ?? 0) : b.spans.at(-1).to - a.spans.at(-1).to));
 }
-/** Кружки: «+» под свечой — доля выросла (или вход), «−» над ней — уменьшилась (выход). Близкие события одного кошелька сливаются в один с числом. */
-function drawDots(g, x, y, step, plot, h) {
-  S.dots = [];
-  if (!S.showTagged) return;
-  const v = S.view;
-  for (const wallet of S.tagged) {
-    const groups = [];
-    for (const e of wallet.events) {
-      if (e.t < v.a || e.t >= v.b) continue;
-      const candle = candleAt(e.t);
-      if (!candle) continue;
-      const px = x(candle[0]) + step / 2, last = groups.findLast((q) => q.buy === e.buy);
-      if (last && px - last.x < 18) last.list.push(e);
-      else groups.push({ wallet, buy: e.buy, x: px, price: y(candle[4]), list: [e] });
-    }
-    for (const q of groups) {
-      const dir = q.buy ? 1 : -1;
-      let cy = q.price + 32 * dir;
-      while (S.dots.some((o) => Math.abs(o.x - q.x) < 17 && Math.abs(o.y - cy) < 17)) cy += 18 * dir;
-      q.y = Math.min(h - 28, Math.max(10, cy));
-      q.x = Math.min(plot - 9, Math.max(9, q.x));
-      S.dots.push(q);
-    }
-  }
-  for (const q of S.dots) {
-    g.strokeStyle = q.wallet.color; g.fillStyle = q.wallet.color; g.lineWidth = 1;
-    g.beginPath(); g.moveTo(q.x, q.price); g.lineTo(q.x, q.y); g.stroke();
-    g.beginPath(); g.arc(q.x, q.price, 2.5, 0, 7); g.fill();
-    g.beginPath(); g.arc(q.x, q.y, 8.5, 0, 7); g.strokeStyle = "#fff"; g.lineWidth = 2; g.fill(); g.stroke();
-    g.fillStyle = "#fff"; g.textAlign = "center"; g.font = "bold 11px 'JetBrains Mono', monospace";
-    g.fillText(q.list.length > 1 ? String(q.list.length) : q.buy ? "+" : "−", q.x, q.y + 4);
-    g.textAlign = "left";
-  }
-}
-function dotText(q) {
-  const a = q.list[0], b = q.list.at(-1), many = q.list.length > 1;
-  const what = q.buy ? (a.was === 0 || a.was == null ? "entered" : "added") : b.is === 0 || b.is == null ? "exited" : "reduced";
-  const share = a.was == null ? "" : " · " + pct2(a.was) + " → " + pct2(b.is);
-  const price = priceBefore(a.t);
-  return q.wallet.name + " " + what + " · " + when(a.t) + (many ? " — " + when(b.t) + " (" + q.list.length + " times)" : "") + share + (price > 0 ? " · cap " + fmtE(price) : "");
-}
-/** Кружок под указателем: подсказка строкой под графиком. */
-function hover(e) {
-  const r = $("#chart").getBoundingClientRect(), px = e.clientX - r.left, py = e.clientY - r.top;
-  const q = S.dots.findLast((o) => Math.hypot(o.x - px, o.y - py) <= 11);
-  $("#tip").textContent = q ? dotText(q) : S.dots.length ? "Point at a circle to see the wallet, date and share." : "";
-}
-$("#chart").addEventListener("pointermove", hover);
-$("#chart").addEventListener("pointerdown", hover);
-function drawLanes() {
-  const box = $("#lanelist"), total = S.last - S.first || 1;
+/** Строки полос строятся один раз на токен; положение полос и состояние под курсором обновляет drawLanes. */
+function buildLanes() {
+  const box = $("#lanelist");
   box.textContent = "";
   $("#lanes").hidden = !S.showTagged || !S.tagged.length;
-  $("#tip").textContent = S.showTagged && S.tagged.length ? "Point at a circle to see the wallet, date and share." : "";
-  $("#lanecount").textContent = "Labeled wallets: " + S.tagged.length + " · holding now " + S.tagged.filter((w) => w.held).length;
-  const left = (t) => (Math.max(0, t - S.first) / total) * 100;
-  for (const w of S.tagged) {
-    const row = el("div", "lane"), head = el("div", "head"), mark = el("i"), track = el("div", "track");
+  $("#lanecount").textContent = "Labeled wallets: " + S.tagged.length + " · holding now " + S.tagged.filter((w) => w.held).length + " · a thicker bar means a larger share";
+  S.lanes = S.tagged.map((w) => {
+    const row = el("div", "lane"), head = el("div", "head"), mark = el("i"), status = el("b"), track = el("div", "track");
     mark.style.background = w.color;
-    const status = w.held ? "Holds now" + (w.now != null ? " " + pct2(w.now) : "") : "Not holding now";
-    head.append(mark, el("span", "n", w.name), el("span", "muted", categoryName(w.category) + " · " + shortAddr(w.wallet)), el("b", w.held ? "on" : "muted", status));
-    for (const s of w.segments) {
-      const bar = el("i"), a = left(s.a ?? S.first);
-      bar.style.left = Math.min(a, 99.5) + "%"; bar.style.width = Math.max(0.5, left(s.b) - a) + "%";
+    head.append(mark, el("span", "n", w.name), el("span", "muted", categoryName(w.category) + " · " + shortAddr(w.wallet)), status);
+    const bars = w.segments.map((s) => {
+      const bar = el("i");
       /* толщина растёт с долей; у мелких остатков долей нет */
       bar.style.height = (s.pct == null ? 3 : Math.min(16, 4 + s.pct * 3)) + "px";
       bar.style.background = w.color;
       track.appendChild(bar);
-    }
+      return { bar, a: s.a, b: s.b };
+    });
     const parts = w.spans.map((s) => (s.from ? "entered " + day(s.from) : "held from the start of data") + (s.to ? " → exited " + day(s.to) : " → still holds"));
-    const days = Math.round(w.spans.reduce((sum, s) => sum + ((s.to ?? S.last) - (s.from ?? S.first)), 0) / (24 * HOUR));
-    const info = parts.join(", ") + " · " + (days < 1 ? "less than a day" : days + (days === 1 ? " day" : " days")) + (w.peak != null ? " · peak " + pct2(w.peak) : " · too small to track the share");
-    row.append(head, track, el("div", "muted", info));
+    row.append(head, track, el("div", "muted", parts.join(", ") + (w.peak != null ? " · peak " + pct2(w.peak) : "")));
     box.appendChild(row);
+    return { w, status, bars };
+  });
+  if (S.lanes.length) box.appendChild(el("div", "cur"));
+}
+/** Полосы показывают тот же отрезок, что и график, а линия курсора стоит в том же месте; справа — состояние на этот момент. */
+function drawLanes(ms, latest) {
+  if ($("#lanes").hidden || !S.lanes.length) return;
+  const v = S.view, plot = $("#chart").clientWidth - AXIS, box = $("#lanelist");
+  const x = (t) => (Math.min(v.b, Math.max(v.a, t)) - v.a) / (v.b - v.a) * plot;
+  box.style.setProperty("--plot", plot + "px");
+  box.querySelector(".cur").style.left = x(Math.floor(S.cursor / v.tf) * v.tf + v.tf / 2) + "px";
+  for (const { w, status, bars } of S.lanes) {
+    for (const { bar, a, b } of bars) {
+      const from = x(a ?? S.first), width = x(b) - from;
+      bar.hidden = b <= v.a || (a ?? S.first) >= v.b;
+      bar.style.left = Math.min(from, plot - 2) + "px"; bar.style.width = Math.max(2, width) + "px";
+    }
+    const now = walletAt(w, ms, latest);
+    status.textContent = now.state === "holds" ? "Holds" + (now.pct != null ? " " + pct2(now.pct) : "") : now.state === "before" ? "Not in yet" : "Exited " + day(now.at);
+    status.className = now.state === "holds" ? "on" : "muted";
   }
 }
 
@@ -260,6 +226,7 @@ function drawWall() {
   const box = $("#wall"), info = $("#levels");
   box.textContent = ""; info.textContent = "";
   drawChips(latest ? d.priceAt : end);
+  drawLanes(latest ? d.priceAt : end, latest);
   $("#moment").textContent = latest ? "Now (" + when(d.priceAt) + "), same numbers as the Bay" : "As of " + when(end + 1);
   if (!face) { box.appendChild(el("span", "muted", "Fewer than three whales: the wall is not shown")); return; }
   box.append(...face.parts);
@@ -478,6 +445,20 @@ function pointer(canvas, handler, tap) {
   canvas.addEventListener("pointerup", () => { if (from && tap) tap(); from = null; });
 }
 pointer($("#chart"), (f) => moveTo(S.view.a + f * (S.view.b - S.view.a)), () => { if (S.mode === "x") removeNear(); else if (S.mode) toggleMark(); });
+/* мышь ведёт курсор без нажатия; по полосам кошельков — так же, как по графику (пальцем — протяжка) */
+let hoverAt = null;
+function follow(e, box) {
+  if (e.pointerType !== "mouse" && !e.buttons) return;
+  const f = Math.min(0.999, Math.max(0, (e.clientX - box.getBoundingClientRect().left) / ($("#chart").clientWidth - AXIS)));
+  const first = hoverAt === null;
+  hoverAt = f;
+  if (first) requestAnimationFrame(() => { moveTo(S.view.a + hoverAt * (S.view.b - S.view.a)); hoverAt = null; });
+}
+$("#chart").addEventListener("pointermove", (e) => { if (!e.buttons) follow(e, $("#chart")); });
+for (const type of ["pointerdown", "pointermove"]) $("#lanelist").addEventListener(type, (e) => {
+  const track = e.target.closest(".track");
+  if (track) follow(type === "pointerdown" ? { pointerType: "mouse", clientX: e.clientX } : e, track);
+});
 /* Полоса всей истории: протяжка по пустому месту выделяет кусок, края меняют его длину, середина сдвигает;
    клик без протяжки только переносит момент. */
 let drag = null, queued = false;
@@ -524,7 +505,8 @@ for (const key of ["wallets", "labels"]) $("#chip-" + key).onclick = () => { S.o
 $("#walletson").onclick = (e) => {
   S.showTagged = !S.showTagged;
   e.currentTarget.setAttribute("aria-pressed", String(S.showTagged));
-  if (S.view) { drawChart(); drawLanes(); }
+  $("#lanes").hidden = !S.showTagged || !S.tagged.length;
+  if (S.view) draw();
 };
 $("#slider").addEventListener("input", (e) => moveTo(+e.target.value));
 $("#prev").onclick = () => moveTo(Math.floor(S.cursor / S.view.tf) * S.view.tf - S.view.tf);
@@ -583,13 +565,14 @@ async function load(key) {
     if (fromUrl("p") && S.offer.length) S.cursor = clampT(S.offer[0].t - 1);
     saveMarks();
     buildTagged();
+    buildLanes();
     const notes = ["Past moments are rebuilt from wallet trades; the latest one is the stored positions. Check: " + d.check.matched + " of " + d.check.whales + " whales rebuilt exactly."];
     if (d.partial) notes.push(d.partial + " wallets have an incomplete trade history: early moments are less exact.");
     if (d.window) notes.push("This token was calculated over a limited window, not from launch.");
     notes.push("Minute candles older than a day are built from wallet trades and may miss some deals. Labels are today's.");
     $("#notes").textContent = notes.join(" ");
     $("#view").hidden = false; msg("");
-    rebuild(); drawMarks(); drawLanes();
+    rebuild(); drawMarks();
   } catch (e) {
     msg(e.status === 401 || e.status === 403 ? "Sign in with the admin wallet on the “Tokens” page." : "Failed to load: " + e.message);
   }
