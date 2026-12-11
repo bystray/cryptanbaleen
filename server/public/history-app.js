@@ -1,7 +1,7 @@
 // Администратор: стена китов в прошлом. Токен, график с медианами и тот же элемент, что в Заливе, на выбранный момент.
 import { wallFace } from "/wall-view.js";
 import { loadLabels, shownLabel, categoryName, categoryColor } from "/labels.js";
-import { statesAt, wallInputs, bucketCandles, holdersAt, encodeMarks, decodeMarks } from "/history-core.js";
+import { statesAt, wallInputs, bucketCandles, holdersAt, encodeMarks, decodeMarks, walletTimeline } from "/history-core.js";
 
 const $ = (s) => document.querySelector(s);
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
@@ -18,7 +18,7 @@ const HOUR = 3_600_000, MIN = 60_000;
 const SCALES = { 60: { tf: HOUR, span: null }, 15: { tf: 15 * MIN, span: 24 * HOUR }, 5: { tf: 5 * MIN, span: 10 * HOUR }, 1: { tf: MIN, span: 2 * HOUR } };
 const COLORS = { med: "#F2B705", mid: "#8B5CF6", mkt: "#378ADD", me: "#378ADD" };
 const KINDS = { b: { name: "Buy", color: "#1D9E75" }, s: { name: "Sell", color: "#E24B4A" } };
-const S = { data: null, excluded: new Set(), scale: 60, cursor: 0, first: 0, last: 0, view: null, mode: "", marks: [], offer: [], at: 0, labels: null, open: null, range: null };
+const S = { data: null, excluded: new Set(), scale: 60, cursor: 0, first: 0, last: 0, view: null, mode: "", marks: [], offer: [], at: 0, labels: null, open: null, range: null, tagged: [], showTagged: true, dots: [] };
 
 const clampT = (t) => Math.min(S.last, Math.max(S.first, t));
 const msg = (text) => { $("#msg").textContent = text; };
@@ -116,6 +116,7 @@ function drawChart() {
     g.fillStyle = KINDS[m.k].color; g.strokeStyle = "#fff"; g.lineWidth = 1.5;
     triangle(g, mark, 1); g.stroke(); g.fill();
   }
+  drawDots(g, x, y, step, plot, h);
   g.strokeStyle = "#2f6bff"; g.lineWidth = 1; g.setLineDash([4, 3]); g.beginPath(); g.moveTo(cx, 0); g.lineTo(cx, h - 18); g.stroke(); g.setLineDash([]);
 }
 
@@ -127,6 +128,97 @@ function markPlace(m, x, y, step) {
 /** Треугольник под свечой (Buy, остриём вверх) или над ней (Sell). */
 function triangle(g, { x, y, d }, size) {
   g.beginPath(); g.moveTo(x, y + 4 * d); g.lineTo(x - 7 * size, y + (4 + 13 * size) * d); g.lineTo(x + 7 * size, y + (4 + 13 * size) * d); g.closePath();
+}
+
+/* ── Подписанные кошельки: кружки входов и выходов на графике и полосы «вошёл — вышел — держит» ── */
+const shortAddr = (a) => a.slice(0, 6) + "…" + a.slice(-4);
+const day = (ms) => new Date(ms).toLocaleDateString("en-US", { month: "2-digit", day: "2-digit" });
+function buildTagged() {
+  const d = S.data;
+  S.tagged = !S.labels?.signedIn ? [] : d.holders.w.flatMap((wallet, i) => {
+    const label = shownLabel(S.labels, wallet, d.key);
+    if (!label) return [];
+    const tl = walletTimeline(d, i, S.last);
+    return tl.spans.length ? [{ wallet, name: label.name || shortAddr(wallet), category: label.category, color: categoryColor(label.category), ...tl }] : [];
+  });
+  /* держащие сверху по доле, вышедшие ниже — недавние первыми */
+  S.tagged.sort((a, b) => b.held - a.held || (a.held ? (b.now ?? 0) - (a.now ?? 0) : b.spans.at(-1).to - a.spans.at(-1).to));
+}
+/** Кружки: «+» под свечой — доля выросла (или вход), «−» над ней — уменьшилась (выход). Близкие события одного кошелька сливаются в один с числом. */
+function drawDots(g, x, y, step, plot, h) {
+  S.dots = [];
+  if (!S.showTagged) return;
+  const v = S.view;
+  for (const wallet of S.tagged) {
+    const groups = [];
+    for (const e of wallet.events) {
+      if (e.t < v.a || e.t >= v.b) continue;
+      const candle = candleAt(e.t);
+      if (!candle) continue;
+      const px = x(candle[0]) + step / 2, last = groups.findLast((q) => q.buy === e.buy);
+      if (last && px - last.x < 18) last.list.push(e);
+      else groups.push({ wallet, buy: e.buy, x: px, price: y(candle[4]), list: [e] });
+    }
+    for (const q of groups) {
+      const dir = q.buy ? 1 : -1;
+      let cy = q.price + 32 * dir;
+      while (S.dots.some((o) => Math.abs(o.x - q.x) < 17 && Math.abs(o.y - cy) < 17)) cy += 18 * dir;
+      q.y = Math.min(h - 28, Math.max(10, cy));
+      q.x = Math.min(plot - 9, Math.max(9, q.x));
+      S.dots.push(q);
+    }
+  }
+  for (const q of S.dots) {
+    g.strokeStyle = q.wallet.color; g.fillStyle = q.wallet.color; g.lineWidth = 1;
+    g.beginPath(); g.moveTo(q.x, q.price); g.lineTo(q.x, q.y); g.stroke();
+    g.beginPath(); g.arc(q.x, q.price, 2.5, 0, 7); g.fill();
+    g.beginPath(); g.arc(q.x, q.y, 8.5, 0, 7); g.strokeStyle = "#fff"; g.lineWidth = 2; g.fill(); g.stroke();
+    g.fillStyle = "#fff"; g.textAlign = "center"; g.font = "bold 11px 'JetBrains Mono', monospace";
+    g.fillText(q.list.length > 1 ? String(q.list.length) : q.buy ? "+" : "−", q.x, q.y + 4);
+    g.textAlign = "left";
+  }
+}
+function dotText(q) {
+  const a = q.list[0], b = q.list.at(-1), many = q.list.length > 1;
+  const what = q.buy ? (a.was === 0 || a.was == null ? "entered" : "added") : b.is === 0 || b.is == null ? "exited" : "reduced";
+  const share = a.was == null ? "" : " · " + pct2(a.was) + " → " + pct2(b.is);
+  const price = priceBefore(a.t);
+  return q.wallet.name + " " + what + " · " + when(a.t) + (many ? " — " + when(b.t) + " (" + q.list.length + " times)" : "") + share + (price > 0 ? " · cap " + fmtE(price) : "");
+}
+/** Кружок под указателем: подсказка строкой под графиком. */
+function hover(e) {
+  const r = $("#chart").getBoundingClientRect(), px = e.clientX - r.left, py = e.clientY - r.top;
+  const q = S.dots.findLast((o) => Math.hypot(o.x - px, o.y - py) <= 11);
+  $("#tip").textContent = q ? dotText(q) : S.dots.length ? "Point at a circle to see the wallet, date and share." : "";
+}
+$("#chart").addEventListener("pointermove", hover);
+$("#chart").addEventListener("pointerdown", hover);
+function drawLanes() {
+  const box = $("#lanelist"), total = S.last - S.first || 1;
+  box.textContent = "";
+  $("#lanes").hidden = !S.showTagged || !S.tagged.length;
+  $("#tip").textContent = S.showTagged && S.tagged.length ? "Point at a circle to see the wallet, date and share." : "";
+  $("#lanecount").textContent = "Labeled wallets: " + S.tagged.length + " · holding now " + S.tagged.filter((w) => w.held).length;
+  const left = (t) => (Math.max(0, t - S.first) / total) * 100;
+  for (const w of S.tagged) {
+    const row = el("div", "lane"), head = el("div", "head"), mark = el("i"), track = el("div", "track");
+    mark.style.background = w.color;
+    const status = w.held ? "Holds now" + (w.now != null ? " " + pct2(w.now) : "") : "Not holding now";
+    head.append(mark, el("span", "n", w.name), el("span", "muted", categoryName(w.category) + " · " + shortAddr(w.wallet)), el("b", w.held ? "on" : "muted", status));
+    for (const s of w.segments) {
+      const bar = el("i"), a = left(s.a ?? S.first);
+      bar.style.left = Math.min(a, 99.5) + "%"; bar.style.width = Math.max(0.5, left(s.b) - a) + "%";
+      /* толщина растёт с долей; у мелких остатков долей нет */
+      bar.style.height = (s.pct == null ? 3 : Math.min(16, 4 + s.pct * 3)) + "px";
+      bar.style.background = w.color;
+      track.appendChild(bar);
+    }
+    const parts = w.spans.map((s) => (s.from ? "entered " + day(s.from) : "held from the start of data") + (s.to ? " → exited " + day(s.to) : " → still holds"));
+    const days = Math.round(w.spans.reduce((sum, s) => sum + ((s.to ?? S.last) - (s.from ?? S.first)), 0) / (24 * HOUR));
+    const info = parts.join(", ") + " · " + (days < 1 ? "less than a day" : days + (days === 1 ? " day" : " days")) + (w.peak != null ? " · peak " + pct2(w.peak) : " · too small to track the share");
+    row.append(head, track, el("div", "muted", info));
+    box.appendChild(row);
+  }
 }
 
 /** Полоса всей истории: где мы сейчас и что видно на графике. */
@@ -429,6 +521,11 @@ $("#over").addEventListener("pointerup", () => {
 $("#over").addEventListener("pointercancel", () => { drag = null; });
 $("#allhistory").onclick = () => { S.range = null; S.scale = 60; rebuild(); };
 for (const key of ["wallets", "labels"]) $("#chip-" + key).onclick = () => { S.open = S.open === key ? null : key; drawWall(); };
+$("#walletson").onclick = (e) => {
+  S.showTagged = !S.showTagged;
+  e.currentTarget.setAttribute("aria-pressed", String(S.showTagged));
+  if (S.view) { drawChart(); drawLanes(); }
+};
 $("#slider").addEventListener("input", (e) => moveTo(+e.target.value));
 $("#prev").onclick = () => moveTo(Math.floor(S.cursor / S.view.tf) * S.view.tf - S.view.tf);
 $("#next").onclick = () => moveTo(Math.floor(S.cursor / S.view.tf) * S.view.tf + S.view.tf);
@@ -485,13 +582,14 @@ async function load(key) {
     S.at = 0;
     if (fromUrl("p") && S.offer.length) S.cursor = clampT(S.offer[0].t - 1);
     saveMarks();
+    buildTagged();
     const notes = ["Past moments are rebuilt from wallet trades; the latest one is the stored positions. Check: " + d.check.matched + " of " + d.check.whales + " whales rebuilt exactly."];
     if (d.partial) notes.push(d.partial + " wallets have an incomplete trade history: early moments are less exact.");
     if (d.window) notes.push("This token was calculated over a limited window, not from launch.");
     notes.push("Minute candles older than a day are built from wallet trades and may miss some deals. Labels are today's.");
     $("#notes").textContent = notes.join(" ");
     $("#view").hidden = false; msg("");
-    rebuild(); drawMarks();
+    rebuild(); drawMarks(); drawLanes();
   } catch (e) {
     msg(e.status === 401 || e.status === 403 ? "Sign in with the admin wallet on the “Tokens” page." : "Failed to load: " + e.message);
   }
