@@ -1,7 +1,7 @@
 // Правила меток на странице: выбор метки кошелька, список подписанных кошельков схемы и подпись плашки. Без сети и браузера.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { pickLabels, shownLabel, labeledWallets, categoryCounts, categorySummary, categoryName } from "../server/public/labels-core.js";
+import { pickLabels, shownLabel, labeledWallets, categoryCounts, categorySummary, categoryName, labelPeople } from "../server/public/labels-core.js";
 
 const A = "0x" + "a".repeat(40), B = "0x" + "b".repeat(40), C = "0x" + "c".repeat(40), D = "0x" + "d".repeat(40);
 const lab = (wallet, name, category, extra = {}) => ({ wallet, token: null, name, category, note: "", link: "", public: false, ...extra });
@@ -39,4 +39,18 @@ test("плашка: число кошельков по категориям в �
   const profile = labeledWallets([{ a: A, pct: 1 }], { signedIn: true, own: [{ wallet: A, token: null, name: "ник", category: "profile" }], shared: [] }, "hyena");
   assert.equal(categorySummary(categoryCounts(profile)), "Social 1");
   assert.equal(categoryName("profile"), "Social profile");
+});
+
+test("люди для формы метки: по ссылке на профиль, без ссылки по имени, текущий кошелёк не считается", () => {
+  const url = "https://fomo.family/profile/rj";
+  const d = {
+    own: [lab(A, "rj", "profile", { profile: url }), lab(B, "RJ", "watch"), lab(C, "другой ник", "other", { profile: url + "/" })],
+    shared: [lab(A, "rj", "profile", { profile: url }), lab(D, "bob", "bot")],
+  };
+  assert.deepEqual(labelPeople(d), [
+    { title: "bob · 1 wallet", name: "bob", category: "bot", profile: "", wallets: 1 },
+    { title: "rj · 3 wallets · fomo.family/profile/rj", name: "rj", category: "profile", profile: url, wallets: 3 },
+  ]);
+  assert.deepEqual(labelPeople(d, D).map((p) => p.name), ["rj"]);
+  assert.deepEqual(labelPeople(null), []);
 });

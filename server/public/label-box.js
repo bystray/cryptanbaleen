@@ -1,6 +1,6 @@
 // Блок «Метка» в окне кошелька: показывает свою и открытую метку, форма — добавить, изменить, удалить.
 // Свою метку может завести любой вошедший; открывает метку для всех только администратор.
-import { loadLabels, saveLabel, deleteLabel, pickLabels, CATEGORIES, categoryName, categoryColor } from "/labels.js";
+import { loadLabels, saveLabel, deleteLabel, pickLabels, labelPeople, CATEGORIES, categoryName, categoryColor } from "/labels.js";
 
 const el = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; };
 
@@ -81,6 +81,24 @@ export function labelBox(wallet, key, symbol, { readOnly = false } = {}) {
     const profile = el("input"); profile.type = "text"; profile.maxLength = 300; profile.placeholder = "https://fomo.family/profile/…"; profile.value = existing?.profile ?? ""; profile.autocomplete = "off";
     f.append(mk("Name (required)", name), el("div", "two"), mk("Note", note), mk("Social profile", profile), mk("Source link", link));
     f.children[1].append(mk("Category", cat), mk("Applies to", scope));
+    /* выбор человека подставляет имя, категорию и ссылку; очистка поля возвращает то, что было */
+    const people = labelPeople(data, wallet);
+    let person = null, before = null;
+    if (people.length) {
+      person = el("input"); person.type = "text"; person.autocomplete = "off"; person.placeholder = "New person — or type to find one";
+      const dl = el("datalist"); dl.id = "lb-people"; person.setAttribute("list", dl.id);
+      for (const p of people) { const o = el("option"); o.value = p.title; dl.append(o); }
+      const field = mk("Person", person); field.append(dl); f.prepend(field);
+      person.oninput = () => {
+        const p = people.find((x) => x.title === person.value);
+        if (p) before ??= { name: name.value, category: cat.value, profile: profile.value };
+        const v = p ?? (person.value ? null : before);
+        if (!v) return;
+        name.value = v.name; cat.value = v.category; profile.value = v.profile;
+        if (!p) before = null;
+        cat.dispatchEvent(new Event("change"));
+      };
+    }
     let open = null;
     if (data.admin) {
       const c = el("label", "chk"); open = el("input"); open.type = "checkbox"; open.checked = !!existing?.public;
@@ -106,7 +124,7 @@ export function labelBox(wallet, key, symbol, { readOnly = false } = {}) {
       } catch (x) { err.textContent = x.message; save.disabled = false; }
     };
     f.append(err, acts);
-    queueMicrotask(() => name.focus());
+    queueMicrotask(() => (person && !existing ? person : name).focus());
     return f;
   }
 
