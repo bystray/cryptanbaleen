@@ -249,6 +249,9 @@
   .lm-me-add { margin:6px 0; font-size:12px; } .lm-me-add a { color:var(--accent); text-decoration:none; }
   .lm-only-mine [data-fw]:not(.lm-mine-w) { visibility:hidden; }
 
-/* Залив в рамке на странице истории: без шапки сайта и кнопки графика (график уже есть у хозяина) */
-html.bay-embed { --site-h:0px !important; }
-html.bay-embed header.sea-top, html.bay-embed footer, html.bay-embed .lm-chart-btn[aria-label="Price chart"] { display:none !important; }
+/* Прошлый срез (?at=): жёлтая полоса с датой липнет вместо шапки сайта, остальные липкие панели Bay — под ней */
+html.bay-past { --site-h:var(--past-h, 0px) !important; }
+html.bay-past header.sea-top { position:static !important; }
+#pastbar { position:sticky; top:0; z-index:40; display:flex; flex-wrap:wrap; align-items:center; justify-content:center; gap:8px 20px; padding:10px 16px; background:#fff1bf; color:#5c4300; border-bottom:2px solid #d99a00; }
+#pastbar .t { display:flex; flex-direction:column; } #pastbar .k { font-size:12px; } #pastbar b { font-size:22px; line-height:1.25; } #pastbar small { font-size:11px; max-width:420px; }
+#pastbar a { padding:7px 12px; border:1px solid #d99a00; border-radius:10px; color:inherit; text-decoration:none; font-size:13px; white-space:nowrap; }
