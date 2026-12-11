@@ -110,6 +110,31 @@ export function tradeCounts(deals, ms, length, excluded = new Set()) {
   return out;
 }
 
+const CALM = { share: 0.85, past: 72, gap: 7 * 24 * 3_600_000 };
+/**
+ * «Штиль под китами» по часам: не меньше 85 % китов вошли выше цены закрытия часа, а сделок китов и средних за сутки
+ * не больше половины обычного (медиана прежних часов этого токена, нужно хотя бы 72). В прошлое не заглядывает.
+ * hours — моменты (мс, конец часа), где признак есть; marks — начала: первый такой час не раньше недели после прошлой пометки.
+ */
+export function calmBelow(data, excluded = new Set()) {
+  const hours = [], marks = [], past = [];
+  let last = -Infinity;
+  for (const candle of data.hours) {
+    const ms = candle[0] + 3_600_000, price = candle[4];
+    const c = tradeCounts(data.deals ?? [], ms, 24 * 3_600_000, excluded), trades = c[2].n + c[3].n;
+    const usual = past.length >= CALM.past ? past[past.length >> 1] : null;
+    let lo = 0, hi = past.length;
+    while (lo < hi) { const m = (lo + hi) >> 1; if (past[m] < trades) lo = m + 1; else hi = m; }
+    past.splice(lo, 0, trades);
+    if (usual == null || trades > usual / 2) continue;
+    const { whales } = wallInputs(statesAt(data, ms - 1), { excluded, fishMin: data.fishMinPct });
+    if (whales.length < 3 || whales.filter((w) => w.e > price).length / whales.length < CALM.share) continue;
+    hours.push(ms);
+    if (ms - last >= CALM.gap) { marks.push(ms); last = ms; }
+  }
+  return { hours, marks };
+}
+
 /** Что с кошельком на момент ms: ещё не входил, держит (pct — доля в %, если известна) или уже вышел (at — когда). */
 export function walletAt(timeline, ms, latest = false) {
   const span = latest ? (timeline.held ? timeline.spans.at(-1) : null) : timeline.spans.find((s) => (s.from ?? 0) <= ms && (s.to == null || ms < s.to));

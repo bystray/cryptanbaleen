@@ -1,7 +1,7 @@
 // Администратор: стена китов в прошлом. Токен, график с медианами и тот же элемент, что в Заливе, на выбранный момент.
 import { wallFace } from "/wall-view.js";
 import { loadLabels, shownLabel, categoryName, categoryColor } from "/labels.js";
-import { statesAt, wallInputs, bucketCandles, holdersAt, encodeMarks, decodeMarks, walletTimeline, walletAt, tradeCounts } from "/history-core.js";
+import { statesAt, wallInputs, bucketCandles, holdersAt, encodeMarks, decodeMarks, walletTimeline, walletAt, tradeCounts, calmBelow } from "/history-core.js";
 
 const $ = (s) => document.querySelector(s);
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
@@ -18,7 +18,7 @@ const HOUR = 3_600_000, MIN = 60_000;
 const SCALES = { 60: { tf: HOUR, span: null }, 15: { tf: 15 * MIN, span: 24 * HOUR }, 5: { tf: 5 * MIN, span: 10 * HOUR }, 1: { tf: MIN, span: 2 * HOUR } };
 const COLORS = { med: "#F2B705", mid: "#8B5CF6", mkt: "#378ADD", me: "#378ADD" };
 const KINDS = { b: { name: "Buy", color: "#1D9E75" }, s: { name: "Sell", color: "#E24B4A" } };
-const S = { data: null, excluded: new Set(), scale: 60, cursor: 0, first: 0, last: 0, view: null, mode: "", marks: [], offer: [], at: 0, labels: null, open: null, range: null, tagged: [], showTagged: true, lanes: [] };
+const S = { data: null, excluded: new Set(), scale: 60, cursor: 0, first: 0, last: 0, view: null, mode: "", marks: [], offer: [], at: 0, labels: null, open: null, range: null, tagged: [], showTagged: true, lanes: [], calm: { hours: [], marks: [] }, showCalm: true };
 
 const clampT = (t) => Math.min(S.last, Math.max(S.first, t));
 const msg = (text) => { $("#msg").textContent = text; };
@@ -103,6 +103,7 @@ function drawChart() {
     });
     g.stroke();
   }
+  drawCalm(g, x, plot, h);
   const cx = x(Math.floor(S.cursor / v.tf) * v.tf) + step / 2;
   for (const m of S.offer) {
     const mark = markPlace(m, x, y, step);
@@ -117,6 +118,37 @@ function drawChart() {
     triangle(g, mark, 1); g.stroke(); g.fill();
   }
   g.strokeStyle = "#2f6bff"; g.lineWidth = 1; g.setLineDash([4, 3]); g.beginPath(); g.moveTo(cx, 0); g.lineTo(cx, h); g.stroke(); g.setLineDash([]);
+}
+
+/* ── «Штиль под китами»: полоска внизу графика там, где признак есть, ромб — в начале; список начал под графиком ── */
+const CALM_COLOR = "#0f8b8d";
+function diamond(g, x, y, r) { g.beginPath(); g.moveTo(x, y - r); g.lineTo(x + r, y); g.lineTo(x, y + r); g.lineTo(x - r, y); g.closePath(); g.fill(); }
+function drawCalm(g, x, plot, h) {
+  if (!S.showCalm) return;
+  const v = S.view, base = h - 22;
+  g.fillStyle = CALM_COLOR;
+  for (const t of S.calm.hours) {
+    const a = Math.max(v.a, t - HOUR), b = Math.min(v.b, t);
+    if (b > a) g.fillRect(x(a), base, Math.max(1, x(b) - x(a)), 4);
+  }
+  for (const t of S.calm.marks) if (t - HOUR >= v.a && t - HOUR < v.b) diamond(g, Math.min(plot - 6, Math.max(6, x(t - HOUR))), base - 8, 6);
+}
+const inCalm = (ms) => S.calm.hours.some((t) => ms >= t - 1 && ms < t + HOUR - 1);
+function drawCalmList() {
+  const box = $("#calm");
+  box.textContent = "";
+  box.hidden = !S.showCalm;
+  if (!S.showCalm) return;
+  box.appendChild(el("span", "muted", "◆ Calm below whales: " + (S.calm.marks.length || "none yet")));
+  for (const t of S.calm.marks) {
+    const b = el("button", null, new Date(t).toLocaleDateString("en-US", { month: "2-digit", day: "2-digit" }));
+    b.type = "button";
+    const week = later({ t }, 168);
+    b.appendChild(el("span", "muted", week === "—" ? " · 7 d not passed" : " · 7 d " + week));
+    b.onclick = () => moveTo(t - 1);
+    box.appendChild(b);
+  }
+  box.appendChild(el("p", "muted", "At least 85 % of whales entered above the price, and whale and mid-size trades over 24 h are at most half of usual. For watching only: not proven, tokens that die show it too."));
 }
 
 /** Где рисовать метку: свеча, на конец которой она поставлена; вне видимого куска — null. */
@@ -227,7 +259,7 @@ function drawWall() {
   box.textContent = ""; info.textContent = "";
   drawChips(latest ? d.priceAt : end);
   drawLanes(latest ? d.priceAt : end, latest);
-  $("#moment").textContent = latest ? "Now (" + when(d.priceAt) + "), same numbers as the Bay" : "As of " + when(end + 1);
+  $("#moment").textContent = (latest ? "Now (" + when(d.priceAt) + "), same numbers as the Bay" : "As of " + when(end + 1)) + (S.showCalm && inCalm(latest ? d.priceAt : end) ? " · ◆ Calm below whales" : "");
   drawLevelsChip(face);
   if (!face) { box.appendChild(el("span", "muted", "Fewer than three whales: the wall is not shown")); return; }
   box.append(...face.parts);
@@ -558,6 +590,11 @@ $("#walletson").onclick = (e) => {
   $("#lanes").hidden = !S.showTagged || !S.tagged.length;
   if (S.view) draw();
 };
+$("#calmon").onclick = (e) => {
+  S.showCalm = !S.showCalm;
+  e.currentTarget.setAttribute("aria-pressed", String(S.showCalm));
+  if (S.view) { draw(); drawCalmList(); }
+};
 $("#slider").addEventListener("input", (e) => moveTo(+e.target.value));
 $("#prev").onclick = () => moveTo(Math.floor(S.cursor / S.view.tf) * S.view.tf - S.view.tf);
 $("#next").onclick = () => moveTo(Math.floor(S.cursor / S.view.tf) * S.view.tf + S.view.tf);
@@ -616,13 +653,14 @@ async function load(key) {
     saveMarks();
     buildTagged();
     buildLanes();
+    S.calm = calmBelow(d, S.excluded);
     const notes = ["Past moments are rebuilt from wallet trades; the latest one is the stored positions. Check: " + d.check.matched + " of " + d.check.whales + " whales rebuilt exactly."];
     if (d.partial) notes.push(d.partial + " wallets have an incomplete trade history: early moments are less exact.");
     if (d.window) notes.push("This token was calculated over a limited window, not from launch.");
     notes.push("Minute candles older than a day are built from wallet trades and may miss some deals. Labels are today's.");
     $("#notes").textContent = notes.join(" ");
     $("#view").hidden = false; msg("");
-    rebuild(); drawMarks();
+    rebuild(); drawMarks(); drawCalmList();
   } catch (e) {
     msg(e.status === 401 || e.status === 403 ? "Sign in with the admin wallet on the “Tokens” page." : "Failed to load: " + e.message);
   }
