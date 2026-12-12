@@ -1,7 +1,7 @@
 // Колонка «Сделки» в Заливе: какой ряд получает сделку и как считаются итоги ряда.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { isTrade, placeTrades, sideTotals } from "../server/public/bay-trades.js";
+import { isTrade, placeTrades, sideTotals, sides } from "../server/public/bay-trades.js";
 
 const tr = (kind, px, tokens = 1000, t = 1) => ({ kind, px, tokens, t });
 const ENTRIES = [0.001, 0.0005, 0.0002]; // киты сверху вниз: от дорогого входа к дешёвому
@@ -40,4 +40,11 @@ test("итоги ряда: доллары и число сделок по сто
   assert.deepEqual(t, { buy: 2000, sell: 1000, nBuy: 2, nSell: 1 });
   assert.deepEqual(sideTotals([]), { buy: 0, sell: 0, nBuy: 0, nSell: 0 });
   assert.deepEqual(sideTotals(null), { buy: 0, sell: 0, nBuy: 0, nSell: 0 });
+});
+
+test("строки ряда: средняя цена по стороне, дорогая выше — продажа дороже покупки стоит над ней", () => {
+  const rows = sides([tr("buy", 0.0000197, 2_700_000), tr("sell", 0.00002038, 3_500_000)]);
+  assert.deepEqual(rows.map((r) => r.side), ["sell", "buy"]);
+  assert.deepEqual(sides([tr("buy", 2, 10), tr("buy", 4, 10), tr("sell", 1, 10)]).map((r) => [r.side, r.tokens, r.usd, r.price]), [["buy", 20, 60, 3], ["sell", 10, 10, 1]]);
+  assert.deepEqual(sides(null), []);
 });

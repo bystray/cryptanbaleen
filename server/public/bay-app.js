@@ -1,7 +1,7 @@
 import { bayFigure, bayW, bayMechW, setBayHintHead, setBayHintExtra, showBayHint, hideBayHint } from "/bay-fig.js";
 import { openWalletModal } from "/wallet-modal.js";
 import { loadMine, orderTokens, lastSummary, getViewAs } from "/my-wallets.js";
-import { isTrade, placeTrades, tradeCell } from "/bay-trades.js";
+import { isTrade, placeTrades, tradeCell, tradeHead } from "/bay-trades.js";
 import { mountPicker } from "/token-picker.js";
 import { wallFace } from "/wall-view.js";
 import { loadLabels, shownLabel, categoryName, categoryColor, labeledWallets, categoryCounts, categorySummary } from "/labels.js";
@@ -610,10 +610,16 @@ async function loadMyTrades(key) {
   ST.myTrades = { key, failed: parts.length > 0 && parts.every((p) => !p.rows), list: parts.flatMap(({ w, rows }) => (rows ?? []).filter(isTrade).map((x) => ({ ...x, wallet: w }))) };
   render();
 }
-/* Переключатель «Фигуры / Сделки / Вместе»: только когда у токена есть свои кошельки */
+/* Есть ли что показывать: у своих кошельков позиция или история в этом токене, и после загрузки нашлись покупки или продажи */
+function hasTrades() {
+  if (!mineIn(ST.key).length || !ST.me?.wallets.some((w) => w.found)) return false;
+  const my = ST.myTrades?.key === ST.key ? ST.myTrades : null;
+  return !my || my.failed || my.list.length > 0;
+}
+/* Переключатель «Фигуры / Сделки / Вместе»: только когда есть что показывать */
 function tradesBar() {
   const bar = el("div", "lm-tr-bar");
-  if (!mineIn(ST.key).length) return bar;
+  if (!hasTrades()) return bar;
   const va = getViewAs(), seg = el("div", "lm-bay-seg lm-tr-seg");
   seg.setAttribute("role", "group"); seg.setAttribute("aria-label", "Show");
   seg.title = (va ? va.name + "'s" : "Your") + " buys and sells, placed in the row of the whale whose entry is closest to the price";
@@ -625,7 +631,7 @@ function tradesBar() {
   }
   bar.appendChild(seg);
   const my = ST.myTrades?.key === ST.key ? ST.myTrades : null;
-  if (ST.trMode !== "fig") bar.appendChild(el("span", "lm-tr-note", !my ? "Loading trades…" : my.failed ? "Trades are unavailable for this token" : my.list.length ? my.list.length + " trades · hover or tap a chip for the dates" : "No buys or sells by these wallets in this token"));
+  if (ST.trMode !== "fig") bar.appendChild(el("span", "lm-tr-note", !my ? "Loading trades…" : my.failed ? "Trades are unavailable for this token" : my.list.length + " trades · hover or tap a row for the dates"));
   return bar;
 }
 async function showHover(wallet, fig) {
@@ -1371,13 +1377,14 @@ function render() {
   /* Стая первого кита под линией рынка может содержать вошедших выше рынка: их место над линией, отдельным рядом. */
   const mkLine = lines.find((l) => l.cls === "mkt");
   /* колонка «Сделки» слева: покупки и продажи своих кошельков лежат в ряду кита с ближайшей ценой входа */
-  const trOn = ST.trMode !== "fig" && mineIn(ST.key).length > 0;
+  const trOn = ST.trMode !== "fig" && hasTrades();
   let trRows = ws.map(() => []), trEnd = [];
   if (trOn && ST.myTrades?.key === ST.key) {
     const placed = placeTrades(ws.map((w) => w.e), ST.myTrades.list.filter((x) => x.t <= now));
     trRows = placed.rows; trEnd = placed.end;
   } else if (trOn && ST.trLoading !== ST.key) loadMyTrades(ST.key);
-  const trCell = (items) => tradeCell(items, { fmtUsd: fmtCap, fmtTok, fmtPx: fmtE, nameOf: (w) => ST.mine.get(w) || short(w) });
+  const trFmt = { fmtUsd: fmtCap, fmtTok, fmtPx: fmtE, nameOf: (w) => ST.mine.get(w) || short(w) };
+  const trCell = (items) => tradeCell(items, trFmt);
   let aboveMk = [], aboveG = [], aboveP = [];
   if (mkLine) {
     const srcG = mkLine.at < ws.length ? flocksG[mkLine.at] : endG;
@@ -1422,7 +1429,7 @@ function render() {
   };
   const tog3 = el("div"); if (passers.length) tog3.appendChild(passTog("lm-bay-pt-m"));
   head.append(unitCell, el("div", "lm-bay-r", rate > 0 ? "In row, $" : "In row"), tog3);
-  if (trOn) { const va = getViewAs(); head.prepend(el("div", "lm-bay-r lm-tr-h", va ? va.name + "'s trades" : "Your trades")); }
+  if (trOn) head.prepend(tradeHead([...trRows, trEnd].flat(), trFmt)); /* шапка колонки с итогом тех же сделок, что в рядах */
   if (passers.length) head.appendChild(passTog("lm-bay-pt-d"));
   list.appendChild(head);
   ws.forEach((w, i) => {
