@@ -106,10 +106,10 @@
   .lm-chip { display:inline-flex; align-items:center; gap:8px; position:relative; min-width:0; padding:6px 26px 6px 10px; border:1px solid var(--border); border-radius:14px; background:var(--surface-1); color:var(--text-primary); font:inherit; text-align:left; cursor:pointer; }
   .lm-chip .v { display:block; font-size:18px; font-weight:700; font-variant-numeric:tabular-nums; } .lm-chip .lbl { display:block; font-size:12px; color:var(--text-secondary); line-height:1.6; }
   .lm-chip .arr { position:absolute; top:6px; right:8px; font-size:12px; color:var(--text-muted); } .lm-chip:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
-  .lm-wall { padding:6px 24px 6px 10px; }
-  @media (max-width:560px) { .lm-chg-bar { flex-wrap:wrap; gap:4px; } .lm-chg-bar .lm-chip { gap:4px; padding:5px 15px 5px 7px; } .lm-chip .arr { right:5px; } .lm-chg-bar .lm-chip .v { font-size:15px; } }
-  .lm-wall-lv { display:grid; grid-template-columns:14px 1fr auto auto; gap:2px 10px; align-items:center; max-width:520px; }
-  .lm-wall-lv > i { width:12px; height:3px; border-radius:1px; } .lm-wall-lv > span:nth-child(3) { font-weight:600; color:var(--text-primary); font-variant-numeric:tabular-nums; }
+  .lm-chip.lm-wall { padding:6px 10px; }
+  @media (max-width:560px) { .lm-chg-bar { flex-wrap:wrap; gap:4px; } .lm-chg-bar .lm-chip { gap:4px; padding:5px 15px 5px 7px; } .lm-chip .arr { right:5px; } .lm-chg-bar .lm-chip.lm-wall { padding:5px 7px; } .lm-chg-bar .lm-chip .v { font-size:15px; } }
+  .lm-wall-zoom { position:fixed; inset:0; z-index:1000; background:color-mix(in srgb, var(--bg-page) 70%, transparent); }
+  .lm-wall-zoom .lm-wall { position:absolute; transform-origin:0 0; border-color:var(--accent); }
   .lm-chg-panel { flex:1 0 100%; margin-top:0; padding:8px 12px; border:1px solid var(--border); border-radius:10px; background:var(--surface-1); font-size:12px; color:var(--text-secondary); overflow-x:auto; }
   .lm-chg-panel table { border-collapse:collapse; width:100%; max-width:520px; font-variant-numeric:tabular-nums; }
   .lm-chg-panel th, .lm-chg-panel td { text-align:right; padding:3px 6px; border-bottom:1px solid var(--border); white-space:nowrap; } .lm-chg-panel th:first-child, .lm-chg-panel td:first-child { text-align:left; padding-left:0; }

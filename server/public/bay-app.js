@@ -1650,24 +1650,35 @@ function labelsChip(main) {
 }
 
 /* Плашка «стена китов»: мини-лесенка из cryptan.club. Серая линия на каждого кита от 1 % of supply (сверху вошли дороже), жёлтая медиана китов,
-   фиолетовая медиана средних, точка рынок, синяя линия ваш вход. Текста на плашке нет: он в подсказке и в раскрытой панели. */
+   фиолетовая медиана средних, точка рынок, синяя линия ваш вход. Уровни словами — в подсказке; по нажатию плашка увеличивается поверх страницы,
+   как кластер в Bubbles. */
 function wallChip(main, { whales, rate, mine, medianW, medianM, fmtE }) {
-  const bar = main.querySelector(".lm-chg-bar"), box = main.querySelector(".lm-chg"), face = bar && wallFace({ whales, rate, mine, medianW, medianM, fmtE, pctFmt: pct2, fishMin: FM() });
+  const bar = main.querySelector(".lm-chg-bar"), face = bar && wallFace({ whales, rate, mine, medianW, medianM, fmtE, pctFmt: pct2, fishMin: FM() });
+  wallZoomOff(); /* плашка перерисовывается вместе со страницей: увеличенная копия строится заново из новой */
   if (!face) return;
-  const { title, text, levels } = face;
-  const chip = el("button", "lm-chip lm-wall"), arr = el("span", "arr", ST.wallOpen ? "▴" : "▾");
-  chip.type = "button"; chip.setAttribute("aria-expanded", String(ST.wallOpen)); arr.setAttribute("aria-hidden", "true");
-  chip.title = text; chip.setAttribute("aria-label", text.replace(/\n/g, ". "));
-  chip.append(...face.parts, arr);
-  const panel = el("div", "lm-chg-panel"), lv = el("div", "lm-wall-lv"), colors = { med: "#F2B705", mid: "#8B5CF6", mkt: "var(--text-primary)", me: "#378ADD" };
-  panel.hidden = !ST.wallOpen;
-  panel.appendChild(el("p", null, title + "."));
-  for (const l of levels) { const sw = el("i"); sw.style.background = colors[l.key]; lv.append(sw, el("span", null, l.label), el("span", null, l.value), el("span", null, l.note)); }
-  panel.appendChild(lv);
-  panel.appendChild(el("p", null, "Whales are wallets with 1 % of supply or more and a known entry price. The more supply held by whales who entered above the market, the denser the wall on the way up: they are at a loss until their entry price."));
-  chip.onclick = () => { ST.wallOpen = !ST.wallOpen; panel.hidden = !ST.wallOpen; chip.setAttribute("aria-expanded", String(ST.wallOpen)); arr.textContent = ST.wallOpen ? "▴" : "▾"; };
+  const chip = el("button", "lm-chip lm-wall");
+  chip.type = "button"; chip.setAttribute("aria-expanded", String(ST.wallOpen));
+  chip.title = face.text; chip.setAttribute("aria-label", face.text.replace(/\n/g, ". "));
+  chip.append(...face.parts);
+  chip.onclick = () => { ST.wallOpen = true; wallZoom(chip); };
   bar.prepend(chip); // зебра идёт первой, затем кошельки и метки
-  box.appendChild(panel);
+  if (ST.wallOpen) requestAnimationFrame(() => { if (ST.wallOpen && chip.isConnected) wallZoom(chip); });
+}
+
+/* Увеличенная копия лежит в body: закреплённый блок плашек прокручивается и обрезал бы её. Нажатие где угодно или Esc закрывает. */
+function wallZoomOff() { document.querySelector(".lm-wall-zoom")?.remove(); }
+function wallZoom(chip) {
+  wallZoomOff();
+  const veil = el("div", "lm-wall-zoom"), big = chip.cloneNode(true), from = chip.getBoundingClientRect();
+  const close = () => { ST.wallOpen = false; wallZoomOff(); chip.setAttribute("aria-expanded", "false"); chip.focus({ preventScroll: true }); };
+  big.setAttribute("aria-expanded", "true"); veil.appendChild(big); document.body.appendChild(veil);
+  chip.setAttribute("aria-expanded", "true");
+  const w = big.offsetWidth, h = big.offsetHeight, vw = document.documentElement.clientWidth, vh = window.innerHeight;
+  const k = Math.max(1, Math.min(2, (vw - 16) / w)), fit = (at, size, max) => Math.round(Math.max(8, Math.min(at, max - 8 - size)));
+  big.style.left = fit(from.left, w * k, vw) + "px"; big.style.top = fit(from.top, h * k, vh) + "px"; big.style.transform = "scale(" + k + ")";
+  veil.onclick = close;
+  veil.onkeydown = (e) => { if (e.key === "Escape") close(); };
+  big.focus({ preventScroll: true });
 }
 
 /* общая обёртка фигуры для круга и метки: сама фигура со своими тусклостью, свечением и наклоном не меняется */
