@@ -292,6 +292,7 @@ html.bay-past header.sea-top { position:static !important; }
   .lm-tr-pop .r { display:flex; justify-content:space-between; gap:16px; line-height:1.8; } .lm-tr-pop .r span { color:var(--text-muted); } .lm-tr-pop .r b { font-weight:600; font-variant-numeric:tabular-nums; }
   .lm-tr-pop .sep { border-top:1px solid var(--border); margin:4px 0; }
   .lm-tr-names { font-weight:500; font-size:11px; color:var(--text-muted); }
+  .lm-tr-done { opacity:.4; } /* закрытая сделка: прозрачность 60 % */
   .lm-tr-buy { color:var(--up, #12865a); } .lm-tr-sell { color:var(--down, #c43c3c); }
   .lm-tr-tip { position:fixed; z-index:60; min-width:270px; max-width:calc(100vw - 16px); padding:8px 10px; border:1px solid var(--border-strong, var(--border)); border-radius:8px; background:var(--bg-surface, #fff); color:var(--text-primary, #15181d); font-size:12px; line-height:1.6; box-shadow:0 4px 14px rgba(20,30,60,.18); pointer-events:none; }
   .lm-tr-tip .h { font-size:11px; color:var(--text-muted); margin-bottom:2px; }

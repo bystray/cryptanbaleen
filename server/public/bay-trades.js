@@ -64,6 +64,48 @@ if (typeof document !== "undefined") {
   document.addEventListener("pointerdown", (e) => { if (tip && !e.target.closest?.(".lm-tr-line")) hideTip(); }, true);
 }
 
+/**
+ * Что из каждой покупки ещё на руках: проход по всем операциям кошелька в их порядке по LIFO, как на сервере
+ * (покупка и приход переводом кладут партию сверху, продажа и уход переводом снимают с верхней).
+ * rows — сделки кошелька из /api/trades, until — момент, на который смотрим. Возвращает операции до этого момента; у покупки open — остаток.
+ * История обрезана до последних операций, но по LIFO это не меняет остатки тех покупок, что в ней есть.
+ */
+export function withOpen(rows, until = Infinity) {
+  const out = [], stack = [];
+  for (const x of rows ?? []) {
+    if (x.t > until) continue;
+    const c = { ...x, open: 0 };
+    out.push(c);
+    if (x.kind === "buy" || x.kind === "in") { c.open = x.tokens; stack.push(c); continue; }
+    let need = x.tokens;
+    while (need > 0.001 && stack.length) {
+      const l = stack[stack.length - 1], take = Math.min(need, l.open);
+      l.open -= take; need -= take;
+      if (l.open <= 0.001) stack.pop();
+    }
+  }
+  return out;
+}
+
+/**
+ * Строки ряда: купленное и ещё не проданное, купленное и уже закрытое, продажи. Покупка, проданная частично, делится на две строки;
+ * остаток меньше полупроцента считается нулевым. closed — строка показывается бледной. Дорогая цена выше, при равной — открытая.
+ */
+export function parts(items) {
+  const open = [], done = [], sold = [];
+  for (const x of items ?? []) {
+    if (x.kind === "sell") { sold.push(x); continue; }
+    let held = x.open ?? x.tokens;
+    if (held < x.tokens * 0.005) held = 0;
+    else if (held > x.tokens * 0.995) held = x.tokens;
+    if (held) open.push({ ...x, tokens: held });
+    if (held < x.tokens) done.push({ ...x, tokens: x.tokens - held });
+  }
+  const out = [];
+  for (const [xs, closed] of [[open, false], [done, true], [sold, true]]) for (const s of sides(xs)) out.push({ ...s, closed });
+  return out.sort((a, b) => b.price - a.price || a.closed - b.closed);
+}
+
 /** Стороны ряда: покупки и продажи с суммой токенов, долларов и средней ценой; дорогая цена первой (выше на лесенке). */
 export function sides(items) {
   const out = [];
@@ -97,10 +139,11 @@ export function tradeCell(items, fmt) {
   const { fmtUsd, fmtTok, fmtPx, nameOf } = fmt;
   const cell = document.createElement("div");
   cell.className = "lm-tr-c";
-  for (const s of sides(items)) {
+  for (const s of parts(items)) {
     const buy = s.side === "buy", sign = buy ? "+" : "−", row = line(s, fmt);
+    if (s.closed) row.classList.add("lm-tr-done");
     row.tabIndex = 0;
-    const open = () => showTip(row, (buy ? "Bought" : "Sold, USD received") + " in this row: " + s.items.length,
+    const open = () => showTip(row, (!buy ? "Sold, USD received" : s.closed ? "Bought and already sold (LIFO)" : "Bought, still held") + " in this row: " + s.items.length,
       [...s.items].sort((a, b) => a.t - b.t).map((x) => [when(x.t), sign + fmtTok(x.tokens) + " at " + fmtPx(x.px), fmtUsd(x.tokens * x.px), nameOf(x.wallet)]).concat(s.items.length > 1 ? [["Total", sign + fmtTok(s.tokens), fmtUsd(s.usd), ""]] : []));
     row.addEventListener("pointerenter", (e) => { if (e.pointerType === "mouse") open(); });
     row.addEventListener("pointerleave", (e) => { if (e.pointerType === "mouse") hideTip(); });
@@ -117,7 +160,7 @@ export function tradeHead(items, fmt) {
   head.className = "lm-tr-h";
   const names = document.createElement("div");
   names.className = "lm-tr-line lm-tr-names";
-  names.title = "Green, +: bought, USD paid. Red, −: sold, USD received.";
+  names.title = "Green, +: bought, USD paid. Red, −: sold, USD received. In the rows, pale: closed (sold by LIFO) and the sales.";
   for (const text of ["Tokens", "Price", "Paid/Rcv"]) {
     const c = document.createElement("span");
     c.textContent = text;
