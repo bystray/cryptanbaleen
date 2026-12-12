@@ -1,7 +1,7 @@
 // «Стена китов»: счёт китов выше рынка и выше вашего входа, лесенка, уровни. Без DOM.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { wallOf, ladderRows, slotOf, levelsOf, wallTitle, faceNumbers, spread, MIN_WHALES } from "../server/public/wall.js";
+import { wallOf, ladderRows, slotOf, levelsOf, wallTitle, faceNumbers, spread, belowOf, MIN_WHALES } from "../server/public/wall.js";
 
 const whales = [{ e: 10, pct: 5 }, { e: 8, pct: 3 }, { e: 6, pct: 2 }, { e: 4, pct: 1 }, { e: 2, pct: 1 }];
 
@@ -70,4 +70,12 @@ test("цифры не наезжают друг на друга и не выхо
   assert.deepEqual(spread([20, 24], 18, 60), [20, 38]);
   assert.deepEqual(spread([30, 34], 18, 35), [17, 35]);
   assert.deepEqual(spread([-9, -5], 18, 35), [0, 18]);
+});
+
+test("индекс цифры: номер кита снизу — сколько вошли дешевле", () => {
+  assert.equal(belowOf(whales, 99), 5, "выше всех — все киты ниже");
+  assert.equal(belowOf(whales, 7), 3);
+  assert.equal(belowOf(whales, 6), 2, "кит ровно на этой цене не в счёт");
+  assert.equal(belowOf(whales, 1), 0);
+  assert.equal(belowOf([...whales, { e: null, pct: 2 }], 99), 5);
 });
