@@ -1,7 +1,9 @@
 /* Страница истории стены китов (/admin/history); общий вид администратора — admin.css, сам элемент — wall.css */
 :root { --surface-1:#fff; --gold:#a87400; }
 .adm-head, main { max-width:1080px; }
-select { min-height:36px; padding:4px 10px; border:1px solid var(--border-strong); border-radius:8px; background:var(--bg-surface); color:var(--text-primary); font:inherit; }
+/* выбор токена (token-picker.js): на этой странице нет positions.css, поэтому вид кнопок токенов задан здесь */
+.tab { min-height:32px; padding:4px 12px; border-radius:999px; }
+.tab[aria-selected="true"] { border-color:var(--accent); color:var(--accent); font-weight:600; }
 .bar-top { display:flex; flex-wrap:wrap; align-items:center; gap:8px 16px; margin-bottom:10px; }
 .group { display:flex; gap:4px; }
 .group button[aria-pressed="true"] { border-color:var(--accent); color:var(--accent); }

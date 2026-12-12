@@ -633,8 +633,10 @@ async function api(url) {
   return j;
 }
 
+let picker = null;
 async function load(key) {
   msg("Loading…"); $("#view").hidden = true;
+  picker?.setCurrent(key);
   try {
     const [d, labels] = await Promise.all([api("/api/admin/history?key=" + encodeURIComponent(key)), loadLabels()]);
     if (!d.built || !d.hours.length) { msg("No data for this token yet."); return; }
@@ -676,11 +678,11 @@ async function load(key) {
 
 (async () => {
   try {
-    const list = (await api("/api/tokens")).filter((t) => t.built), sel = $("#token");
-    for (const t of list) { const o = el("option", null, t.symbol); o.value = t.key; sel.appendChild(o); }
+    let list = (await api("/api/tokens")).filter((t) => t.built), mw = null;
+    try { mw = await import("/my-wallets.js"); list = await mw.orderTokens(list, (await mw.loadMine()).wallets.map((w) => w.wallet)); } catch { /* порядок по умолчанию */ }
+    picker = (await import("/token-picker.js")).mountPicker($("#tabs"), { list, summary: mw?.lastSummary ?? null, onPick: load }); // свои позиции, поиск и все токены
     const want = new URLSearchParams(location.search).get("t");
-    if (list.some((t) => t.key === want)) sel.value = want;
-    sel.onchange = () => load(sel.value);
-    if (list.length) await load(sel.value); else msg("No tokens.");
+    const first = list.find((t) => t.key === want) ?? list[0];
+    if (first) await load(first.key); else msg("No tokens.");
   } catch (e) { msg("Failed to load: " + e.message); }
 })();
