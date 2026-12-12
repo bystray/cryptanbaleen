@@ -134,9 +134,11 @@
   @keyframes lm-bay-ripple { 0% { transform:scale(.45); opacity:.95; } 100% { transform:scale(1.35); opacity:0; } }
   @media (prefers-reduced-motion:reduce) { .bay-fig[data-rip]::before { animation:none; opacity:.4; transform:scale(1); } .bay-fig[data-rip]::after { display:none; } }
   .lm-bay-flt { position:sticky; top:calc(var(--hd-h,0px) + var(--bar-h,0px)); z-index:12; display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:6px; margin:0 0 4px; padding:2px 0 6px; background:var(--bg-page); }
-  .lm-bay-f { all:unset; cursor:pointer; box-sizing:border-box; display:flex; align-items:center; justify-content:center; gap:5px; min-height:40px; padding:8px 6px; border:1px solid var(--border-strong); border-radius:8px; font-size:14px; line-height:20px; white-space:nowrap; color:var(--text-muted); background:var(--surface-1); }
-  .lm-bay-f b { font-weight:500; } .lm-bay-f:not(.on) { opacity:.55; } .lm-bay-f.on { border-color:var(--text-secondary); color:var(--text-primary); }
+  .lm-bay-f { all:unset; cursor:pointer; box-sizing:border-box; display:flex; align-items:center; justify-content:center; gap:8px; min-height:42px; padding:4px 6px; border:1px solid var(--border-strong); border-radius:8px; font-size:14px; line-height:20px; white-space:nowrap; color:var(--text-muted); background:var(--surface-1); }
+  .lm-bay-f b { font-weight:500; } .lm-bay-fn { display:grid; grid-template-columns:auto auto; gap:0 5px; align-items:center; justify-items:end; line-height:16px; font-variant-numeric:tabular-nums; } .lm-bay-fg { display:inline-flex; color:var(--text-muted); } .lm-bay-f b.z { color:var(--text-muted); } .lm-bay-f:not(.on) { opacity:.55; } .lm-bay-f.on { border-color:var(--text-secondary); color:var(--text-primary); }
   .lm-bay-f:focus-visible { outline:2px solid var(--accent); outline-offset:2px; } .lm-bay-fi { display:inline-flex; } .lm-bay-fi svg { display:block; }
+  /* на телефоне значок и зазоры меньше: трёхзначные числа помещаются в четверть ширины */
+  @media (max-width: 480px) { .lm-bay-f { gap:3px; padding:4px 2px; font-size:12px; } .lm-bay-fn { gap:0 3px; } .lm-bay-fi svg { width:22px; height:15px; } }
   .lm-bay-still { visibility:hidden; }
   /* сводная метка новичков общая на несколько фигур: при выбранной свече она относилась бы и к скрытым */
   .lm-bar-on .lm-bay-ng { visibility:hidden; }
