@@ -1,7 +1,7 @@
 import { bayFigure, bayW, bayMechW, setBayHintHead, setBayHintExtra, showBayHint, hideBayHint } from "/bay-fig.js";
 import { openWalletModal } from "/wallet-modal.js";
 import { loadMine, orderTokens, lastSummary, getViewAs } from "/my-wallets.js";
-import { isTrade, placeTrades, tradeCell, tradeHead, sides, positionSummary, positionBlock } from "/bay-trades.js";
+import { isTrade, placeTrades, tradeCell, tradeHead, sides, positionSummary, positionBlock, withOpen } from "/bay-trades.js";
 import { mountPicker } from "/token-picker.js";
 import { wallFace } from "/wall-view.js";
 import { loadLabels, shownLabel, categoryName, categoryColor, labeledWallets, categoryCounts, categorySummary } from "/labels.js";
@@ -622,7 +622,7 @@ async function loadMyTrades(key) {
   const parts = await Promise.all(mineIn(key).map((w) => tradesOf(key, w).then((rows) => ({ w, rows }))));
   ST.trLoading = null;
   if (ST.key !== key) return; /* пока грузилось, открыли другой токен */
-  ST.myTrades = { key, failed: parts.length > 0 && parts.every((p) => !p.rows), list: parts.flatMap(({ w, rows }) => (rows ?? []).filter(isTrade).map((x) => ({ ...x, wallet: w }))) };
+  ST.myTrades = { key, failed: parts.length > 0 && parts.every((p) => !p.rows), wallets: parts, list: parts.flatMap(({ w, rows }) => (rows ?? []).filter(isTrade).map((x) => ({ ...x, wallet: w }))) };
   render();
 }
 /* Есть ли что показывать: у своих кошельков позиция или история в этом токене, и после загрузки нашлись покупки или продажи */
@@ -1407,7 +1407,9 @@ function render() {
   const trOn = ST.trMode !== "fig" && hasTrades();
   let trRows = ws.map(() => []), trEnd = [];
   if (trOn && ST.myTrades?.key === ST.key) {
-    const placed = placeTrades(ws.map((w) => w.e), ST.myTrades.list.filter((x) => x.t <= now));
+    /* по кошелькам: что из покупок ещё на руках (LIFO) на показанный момент */
+    const marked = ST.myTrades.wallets.flatMap(({ w, rows }) => withOpen(rows, now).filter(isTrade).map((x) => ({ ...x, wallet: w })));
+    const placed = placeTrades(ws.map((w) => w.e), marked);
     trRows = placed.rows; trEnd = placed.end;
   } else if (trOn && ST.trLoading !== ST.key) loadMyTrades(ST.key);
   /* цена в таблице без «$» и «K»: единица видна в соседней колонке входа; миллионы помечены «M», чтобы не спутать с тысячами */

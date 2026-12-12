@@ -1,7 +1,7 @@
 // Колонка «Сделки» в Заливе: какой ряд получает сделку и как считаются итоги ряда.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { isTrade, placeTrades, sideTotals, sides, positionSummary } from "../server/public/bay-trades.js";
+import { isTrade, placeTrades, sideTotals, sides, positionSummary, withOpen, parts } from "../server/public/bay-trades.js";
 
 const tr = (kind, px, tokens = 1000, t = 1) => ({ kind, px, tokens, t });
 const ENTRIES = [0.001, 0.0005, 0.0002]; // киты сверху вниз: от дорогого входа к дешёвому
@@ -61,4 +61,15 @@ test("позиция сейчас: остаток из расчёта, резу�
   assert.deepEqual([out.tokens, out.value, out.open, out.result, out.cost], [0, 0, null, 2, 0]);
   /* остаток есть, а цены входа нет — общий результат неизвестен */
   assert.equal(positionSummary({ ...total, priced: 0, open: null }, 0.5, null).result, null);
+});
+
+test("продажа закрывает по LIFO самые поздние покупки, частично проданная покупка делится на две строки", () => {
+  const rows = [tr("buy", 2, 100, 1), tr("buy", 1, 50, 2), tr("in", 0, 10, 3), tr("sell", 3, 40, 4)];
+  const marked = withOpen(rows);
+  assert.deepEqual(marked.filter((x) => x.kind === "buy").map((x) => x.open), [100, 20]); // сначала ушли 10 из перевода, потом 30 из поздней
+  assert.deepEqual(parts(marked.filter(isTrade)).map((p) => [p.side, p.closed, p.tokens, p.price]),
+    [["sell", true, 40, 3], ["buy", false, 120, 220 / 120], ["buy", true, 30, 1]]);
+  /* на момент до продажи всё открыто */
+  assert.deepEqual(withOpen(rows, 2).map((x) => x.open), [100, 50]);
+  assert.equal(parts(withOpen(rows, 2)).some((p) => p.closed), false);
 });
