@@ -576,6 +576,9 @@ function stateOf(r, kind, e, since) {
   return n > 0 || (r.xferAt != null && r.xferAt >= since) ? "move" : "same";
 }
 const poseIcon = (rot, op, wave) => '<svg width="26" height="18" viewBox="0 0 46 32" style="overflow:visible;opacity:' + op + '" aria-hidden="true"><g transform="rotate(' + rot + ' 23 16)"><ellipse cx="26" cy="16" rx="17" ry="6.5" fill="currentColor"/><polygon points="12,16 1,9 1,23" fill="currentColor"/></g>' + (wave ? '<path d="M2 30q4-4 8 0t8 0t8 0" stroke="currentColor" stroke-width="1.4" fill="none"/>' : "") + "</svg>";
+/* силуэты у двух чисел на кнопке: сверху киты, снизу рыбки и дельфины */
+const WHALE_GLYPH = '<svg width="18" height="11" viewBox="0 0 26 16" aria-hidden="true"><path d="M1 9c2-5 10-7 15-3 2 1.6 4 1.4 5-.2L20 2l3 2 3-2-1 5c-1 4-5 7-11 7C7 14 2 13 1 9z" fill="currentColor"/></svg>';
+const FISH_GLYPH = '<svg width="14" height="9" viewBox="0 0 26 16" aria-hidden="true"><path d="M9 8l-6-3.5v7zM8 8c3-4.5 12-4.5 15 0-3 4.5-12 4.5-15 0z" fill="currentColor"/></svg>';
 const FILTERS = [
   ["buy", "Buying", poseIcon(-25, 1), "whale: fountain; fish and dolphin: nose up"],
   ["sell", "Selling", poseIcon(25, 1), "nose down"],
@@ -1163,8 +1166,13 @@ function render() {
   hoverCtx = { now, fmtE };
   const since = now - ST.hours * 3_600_000;
   const tally = { buy: 0, sell: 0, move: 0, same: 0 };
+  /* на кнопках фильтра киты и все остальные считаются порознь; dolphins и noPrice — из кого состоят остальные, для подсказки */
+  const whales = { buy: 0, sell: 0, move: 0, same: 0 }, dolphins = { ...whales }, noPrice = { ...whales };
   const states = new Map();
-  const classify = (r, kind) => { const st = stateOf(r, kind, act.get(r.wallet), since); states.set(r.wallet, st); tally[st]++; };
+  const classify = (r, kind) => {
+    const st = stateOf(r, kind, act.get(r.wallet), since); states.set(r.wallet, st); tally[st]++;
+    if (kind === "whale") whales[st]++; else if (kind === "mech") noPrice[st]++; else if (r.peakPct >= 1) dolphins[st]++;
+  };
   for (const r of ws) classify(r, "whale");
   for (const r of fish) classify(r, "fish");
   for (const r of mechs) classify(r, "mech");
@@ -1175,9 +1183,9 @@ function render() {
     at: x.leftAt, enteredAt: x.enteredAt, left: x.left, bought: x.bought, boughtUsd: x.boughtUsd, sold: x.sold, soldUsd: x.soldUsd, soldPx: x.sold > 0 && x.soldUsd > 0 ? x.soldUsd / x.sold : null,
     moved: x.moved, realized: x.realized, realizedPartial: x.realizedPartial, acts: x.acts, kind: x.entry > 0 ? "avg" : "none" }));
   const goneN = { buy: 0, sell: 0, move: 0, same: 0 };
-  for (const g of ghosts) { const st = g.why === "sold" ? "sell" : "move"; states.set(g.wallet, st); tally[st]++; goneN[st]++; }
+  for (const g of ghosts) { const st = g.why === "sold" ? "sell" : "move"; states.set(g.wallet, st); tally[st]++; goneN[st]++; if (g.pct >= 1) whales[st]++; }
   const passN = { buy: 0, sell: 0, move: 0, same: 0 };
-  for (const g of passers) { const st = g.why === "sold" ? "sell" : "move"; states.set(g.wallet, st); tally[st]++; passN[st]++; }
+  for (const g of passers) { const st = g.why === "sold" ? "sell" : "move"; states.set(g.wallet, st); tally[st]++; passN[st]++; if (g.pct >= 1) whales[st]++; }
   /* скрытая фильтром фигура остаётся на месте: схема не сдвигается */
   /* скрыта ли фигура кошелька фильтром движения или выбранной свечой: кнопки «ещё N» считают только оставшиеся на экране */
   const offFlt = (r, pass) => (!pass && !ST.flt[states.get(r.wallet)]) || !activeInBar(r.wallet); /* pass: колонка «зашли и вышли» кнопками фильтра не скрывается */
@@ -1200,9 +1208,18 @@ function render() {
   const flts = el("div", "lm-bay-flt");
   for (const [k, label, icon, what] of FILTERS) {
     const b = el("button", "lm-bay-f" + (ST.flt[k] ? " on" : ""));
-    b.type = "button"; b.setAttribute("aria-pressed", String(ST.flt[k])); b.setAttribute("aria-label", label); b.title = label + " in " + hoursTxt(ST.hours) + ": " + what + (goneN[k] ? ". Of which departed: " + goneN[k] : "") + (passN[k] ? ". Entered and exited: " + passN[k] : "") + ". Click to " + (ST.flt[k] ? "hide" : "show");
+    b.type = "button"; b.setAttribute("aria-pressed", String(ST.flt[k])); const rest = tally[k] - whales[k];
+    b.setAttribute("aria-label", label + ": whales " + whales[k] + ", fish " + rest);
+    b.title = label + " in " + hoursTxt(ST.hours) + ": " + what + ". Whales: " + whales[k] + ". Fish and dolphins: " + rest + (dolphins[k] ? " (dolphins: " + dolphins[k] + ")" : "") + (noPrice[k] ? ". Including without entry price: " + noPrice[k] : "") + (goneN[k] ? ". Of which departed: " + goneN[k] : "") + (passN[k] ? ". Entered and exited: " + passN[k] : "") + ". Click to " + (ST.flt[k] ? "hide" : "show");
     const ic = el("span", "lm-bay-fi"); ic.innerHTML = icon; // постоянная разметка значка, данных страницы в ней нет
-    b.append(ic, el("b", null, String(tally[k])));
+    const nums = el("span", "lm-bay-fn");
+    for (const [glyph, n] of [[WHALE_GLYPH, whales[k]], [FISH_GLYPH, rest]]) {
+      if (!n) continue; // нуль не показывается: ни силуэта, ни цифры
+      const g = el("span", "lm-bay-fg"); g.innerHTML = glyph; // тоже постоянная разметка
+      nums.append(g, el("b", null, String(n)));
+    }
+    b.append(ic);
+    if (nums.firstChild) b.append(nums);
     b.onclick = () => { ST.flt[k] = !ST.flt[k]; render(); };
     flts.appendChild(b);
   }
