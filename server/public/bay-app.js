@@ -1383,7 +1383,9 @@ function render() {
     const placed = placeTrades(ws.map((w) => w.e), ST.myTrades.list.filter((x) => x.t <= now));
     trRows = placed.rows; trEnd = placed.end;
   } else if (trOn && ST.trLoading !== ST.key) loadMyTrades(ST.key);
-  const trFmt = { fmtUsd: fmtCap, fmtTok, fmtPx: fmtE, nameOf: (w) => ST.mine.get(w) || short(w) };
+  /* цена в таблице без «$» и «K»: единица видна в соседней колонке входа; миллионы помечены «M», чтобы не спутать с тысячами */
+  const fmtShort = (p) => { if (unit !== "cap") return price(p).slice(1); const v = p * sup; return v >= 1e9 ? nf(2).format(v / 1e9) + "B" : v >= 1e6 ? nf(2).format(v / 1e6) + "M" : v >= 10 ? nf(2).format(v / 1e3) : "<0.01"; };
+  const trFmt = { fmtUsd: fmtCap, fmtTok, fmtPx: fmtE, fmtPxShort: fmtShort, nameOf: (w) => ST.mine.get(w) || short(w) };
   const trCell = (items) => tradeCell(items, trFmt);
   let aboveMk = [], aboveG = [], aboveP = [];
   if (mkLine) {

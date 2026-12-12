@@ -77,10 +77,10 @@ export function sides(items) {
 }
 
 /* Строка таблицы: токены, цена, сумма. Покупка зелёная со знаком «+», продажа красная со знаком «−» */
-function line({ side, tokens, price, usd }, { fmtUsd, fmtTok, fmtPx }) {
+function line({ side, tokens, price, usd }, { fmtUsd, fmtTok, fmtPx, fmtPxShort = fmtPx }) {
   const row = document.createElement("div");
   row.className = "lm-tr-line lm-tr-" + side;
-  for (const text of [(side === "buy" ? "+" : "−") + fmtTok(tokens), fmtPx(price), fmtUsd(usd)]) {
+  for (const text of [(side === "buy" ? "+" : "−") + fmtTok(tokens), fmtPxShort(price), fmtUsd(usd)]) {
     const c = document.createElement("span");
     c.textContent = text;
     row.appendChild(c);
@@ -91,7 +91,7 @@ function line({ side, tokens, price, usd }, { fmtUsd, fmtTok, fmtPx }) {
 /**
  * Ячейка колонки в ряду: по строке на покупки и на продажи, цена средняя по сделкам ряда, дорогая выше.
  * Наведение, фокус или касание строки открывают сделки: дата и время, количество, цена, сумма, кошелёк.
- * fmtUsd, fmtTok, fmtPx, nameOf — форматы страницы.
+ * fmtUsd, fmtTok, fmtPx, nameOf — форматы страницы; fmtPxShort — цена в самой таблице без «$» и «K».
  */
 export function tradeCell(items, fmt) {
   const { fmtUsd, fmtTok, fmtPx, nameOf } = fmt;
@@ -111,14 +111,14 @@ export function tradeCell(items, fmt) {
   return cell;
 }
 
-/** Шапка колонки: названия «Tokens · Price · Paid» и под ними итог всех покупок и всех продаж. */
+/** Шапка колонки: названия «Tokens · Price · Paid/Rcv» и под ними итог всех покупок и всех продаж. */
 export function tradeHead(items, fmt) {
   const head = document.createElement("div");
   head.className = "lm-tr-h";
   head.title = "Green, +: bought, USD paid. Red, −: sold, USD received. The top lines are the totals of all rows.";
   const names = document.createElement("div");
   names.className = "lm-tr-line lm-tr-names";
-  for (const text of ["Tokens", "Price", "Paid"]) {
+  for (const text of ["Tokens", "Price", "Paid/Rcv"]) {
     const c = document.createElement("span");
     c.textContent = text;
     names.appendChild(c);
