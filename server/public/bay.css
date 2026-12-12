@@ -299,7 +299,22 @@ html.bay-past header.sea-top { position:static !important; }
   .lm-tr-tip { display:grid; grid-template-columns:repeat(4, auto); gap:0 12px; white-space:nowrap; font-variant-numeric:tabular-nums; } .lm-tr-tip .h { grid-column:1 / -1; } .lm-tr-tip .r { display:contents; } .lm-tr-tip .r span:last-child { color:var(--text-muted); }
   .lm-tr-only .lm-bay-fish { opacity:.22; transition:opacity .15s; } .lm-tr-only .lm-bay-fish:hover { opacity:1; }
   @media (max-width:560px) {
-    .lm-bay-list.lm-tr-on .lm-bay-row, .lm-bay-list.lm-tr-on.has-pc .lm-bay-row { grid-template-columns:78px 66px minmax(0,1fr); }
-    .lm-tr-c { grid-column:1 / -1; align-items:flex-start; max-width:240px; } .lm-tr-c:empty { display:none; }
-    .lm-tr-on .lm-bay-sub { grid-column:1 / 3; } .lm-tr-h { grid-column:1 / -1; max-width:240px; }
+    /* телефон: узкая колонка сделок слева в одной строке со своим уровнем; вход и «в ряду» — один столбец в два этажа */
+    .lm-bay-list.lm-tr-on .lm-bay-row, .lm-bay-list.lm-tr-on.has-pc .lm-bay-row { grid-template-columns:82px 74px minmax(0,1fr); gap:2px 6px; }
+    /* в два этажа только вход и сумма в ряду: проценты и токены убраны, чтобы ряды не росли; сумма в ряду бледнее входа */
+    .lm-tr-on .lm-tr-c + .lm-bay-c small, .lm-tr-on .lm-tr-c + * + .lm-bay-r small { display:none; }
+    .lm-bay-list.lm-tr-on .lm-bay-row .lm-tr-c + * + .lm-bay-r { color:var(--text-muted); font-weight:400; }
+    .lm-tr-on .lm-tr-c, .lm-tr-on .lm-tr-h { grid-column:1; grid-row:1 / span 2; }
+    .lm-tr-on .lm-tr-c + *, .lm-tr-on .lm-tr-h + * { grid-column:2; grid-row:1; align-self:end; }
+    .lm-tr-on .lm-tr-c + * + *, .lm-tr-on .lm-tr-h + * + * { grid-column:2; grid-row:2; align-self:start; text-align:left; }
+    .lm-tr-on .lm-tr-c + * + * + *, .lm-tr-on .lm-tr-h + * + * + * { grid-column:3; grid-row:1 / span 2; }
+    .lm-tr-on .lm-tr-c + .lm-bay-sub { grid-row:1 / span 2; align-self:center; }
+    .lm-tr-on .lm-tr-c + .lm-bay-sub + * { grid-column:3; grid-row:1 / span 2; align-self:center; }
+    .lm-bay-list.lm-tr-on .lm-bay-row > .lm-bay-pc { grid-column:1 / -1; grid-row:3; }
+    .lm-tr-c { align-items:flex-start; } .lm-tr-h .lm-tr-names { display:none; }
+    .lm-tr-h button.lm-tr-pos { border-top:0; margin-top:0; padding-top:0; }
+    .lm-tr-line, .lm-tr-h button.lm-tr-pos { display:flex; flex-wrap:wrap; gap:0 5px; text-align:left; line-height:1.4; font-size:11px; }
+    .lm-tr-line span:nth-child(1) { flex:0 0 100%; }
+    .lm-tr-line span:nth-child(2) { order:3; font-weight:400; color:var(--text-muted); }
+    .lm-tr-line span:nth-child(3) { order:2; padding-left:0; }
   }
