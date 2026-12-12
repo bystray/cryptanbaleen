@@ -1214,10 +1214,12 @@ function render() {
     const ic = el("span", "lm-bay-fi"); ic.innerHTML = icon; // постоянная разметка значка, данных страницы в ней нет
     const nums = el("span", "lm-bay-fn");
     for (const [glyph, n] of [[WHALE_GLYPH, whales[k]], [FISH_GLYPH, rest]]) {
+      if (!n) continue; // нуль не показывается: ни силуэта, ни цифры
       const g = el("span", "lm-bay-fg"); g.innerHTML = glyph; // тоже постоянная разметка
-      nums.append(g, el("b", n ? null : "z", String(n)));
+      nums.append(g, el("b", null, String(n)));
     }
-    b.append(ic, nums);
+    b.append(ic);
+    if (nums.firstChild) b.append(nums);
     b.onclick = () => { ST.flt[k] = !ST.flt[k]; render(); };
     flts.appendChild(b);
   }
