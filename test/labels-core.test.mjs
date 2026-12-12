@@ -1,7 +1,7 @@
 // Правила меток на странице: выбор метки кошелька, список подписанных кошельков схемы и подпись плашки. Без сети и браузера.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { pickLabels, shownLabel, labeledWallets, categoryCounts, categorySummary, categoryName, labelPeople } from "../server/public/labels-core.js";
+import { pickLabels, shownLabel, labeledWallets, categoryCounts, categorySummary, categoryName, labelPeople, viewAsPeople } from "../server/public/labels-core.js";
 
 const A = "0x" + "a".repeat(40), B = "0x" + "b".repeat(40), C = "0x" + "c".repeat(40), D = "0x" + "d".repeat(40);
 const lab = (wallet, name, category, extra = {}) => ({ wallet, token: null, name, category, note: "", link: "", public: false, ...extra });
@@ -53,4 +53,15 @@ test("люди для формы метки: по ссылке на профил
   ]);
   assert.deepEqual(labelPeople(d, D).map((p) => p.name), ["rj"]);
   assert.deepEqual(labelPeople(null), []);
+});
+
+test("смотреть как: у человека те же группы, что в форме метки, плюс адреса его кошельков без повторов", () => {
+  const url = "https://fomo.family/profile/rj";
+  const d = {
+    own: [lab(A, "rj", "profile", { profile: url }), lab(B, "RJ", "watch"), lab(C, "другой ник", "other", { profile: url + "/" })],
+    shared: [lab(A, "rj", "profile", { profile: url }), lab(D, "bob", "bot")],
+  };
+  assert.deepEqual(viewAsPeople(d).map((p) => [p.name, p.addrs]), [["bob", [D]], ["rj", [A, B, C]]]);
+  assert.ok(!("addrs" in labelPeople(d)[0]), "форма метки адресов не получает");
+  assert.deepEqual(viewAsPeople(null), []);
 });

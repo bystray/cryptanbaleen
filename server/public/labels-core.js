@@ -18,6 +18,12 @@ export const pickLabels = (data, wallet, token) => ({ own: best(data?.own ?? [],
  * wallet — кошелёк, которому ставят метку: он не считается. title — строка списка, у каждого человека своя.
  */
 export function labelPeople(data, wallet = null) {
+  return groupPeople(data, wallet).map(({ addrs, ...p }) => p);
+}
+/** Те же люди, что в labelPeople, но с адресами их кошельков (addrs): для режима «смотреть как». */
+export const viewAsPeople = (data) => groupPeople(data, null);
+
+function groupPeople(data, wallet) {
   const labels = [...(data?.own ?? []), ...(data?.shared ?? [])].filter((l) => l.wallet !== wallet);
   const profKey = (l) => "p:" + l.profile.toLowerCase().replace(/\/$/, ""), nameKey = (l) => l.name.trim().toLowerCase();
   const byName = new Map(), groups = new Map();
@@ -30,7 +36,7 @@ export function labelPeople(data, wallet = null) {
   const seen = new Set();
   return [...groups.values()].map((list) => {
     const main = list.find((l) => l.profile) ?? list[0], n = new Set(list.map((l) => l.wallet)).size;
-    return { name: main.name, category: main.category, profile: main.profile || "", wallets: n };
+    return { name: main.name, category: main.category, profile: main.profile || "", wallets: n, addrs: [...new Set(list.map((l) => l.wallet))] };
   }).sort((a, b) => a.name.localeCompare(b.name)).map((p) => {
     const base = p.name + " · " + p.wallets + (p.wallets > 1 ? " wallets" : " wallet") + (p.profile ? " · " + p.profile.replace(/^https:\/\/(www\.)?/, "") : "");
     let title = base;
