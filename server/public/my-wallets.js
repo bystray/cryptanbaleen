@@ -24,8 +24,62 @@ async function server(method, body) {
   return j;
 }
 
-/** { wallets: [{wallet, label}], where: "server" | "local", address } */
+/* Режим «смотреть как»: вместо своих кошельков страницы берут кошельки человека из ваших меток. Хранится в этой вкладке, список на сервере не трогается. */
+const VA = "bln-view-as";
+/** { title, name } человека, чьими глазами смотрят, или null. */
+export function getViewAs() {
+  try { const v = JSON.parse(sessionStorage.getItem(VA) || "null"); return v && typeof v.title === "string" && typeof v.name === "string" ? v : null; } catch { return null; }
+}
+/** person — { title, name } или null (вернуться к себе). Без события: страницы читают режим при загрузке. */
+export function setViewAs(person) {
+  try { person ? sessionStorage.setItem(VA, JSON.stringify({ title: person.title, name: person.name })) : sessionStorage.removeItem(VA); } catch { /* режим не запомнится */ }
+  paintBanner();
+}
+
+/** Кошельки человека из меток. null — меток нет (не вошли или метку удалили): режим сбрасывается. */
+async function viewAsMine(va) {
+  try {
+    const { loadLabels, viewAsPeople } = await import("/labels.js");
+    const people = viewAsPeople(await loadLabels());
+    const p = people.find((x) => x.title === va.title) ?? people.find((x) => x.name === va.name);
+    if (p) return { wallets: p.addrs.slice(0, MAX_WALLETS).map((wallet) => ({ wallet, label: p.name })), where: "viewas", address: null, viewAs: p.name, total: p.addrs.length };
+  } catch { /* меток нет */ }
+  return null;
+}
+
+function paintBanner() {
+  if (typeof document === "undefined") return; /* тесты подключают файл в Node */
+  document.getElementById("viewas-bar")?.remove();
+  const va = getViewAs();
+  if (!va || !document.body) return;
+  if (!document.getElementById("viewas-css")) {
+    const st = document.createElement("style");
+    st.id = "viewas-css";
+    st.textContent = `#viewas-bar { position:sticky; top:0; z-index:60; display:flex; flex-wrap:wrap; align-items:center; gap:8px 14px; padding:8px max(16px, calc((100vw - 1100px) / 2)); background:var(--accent, #2f6bff); color:#fff; font:13px/1.4 system-ui,sans-serif; }
+    #viewas-bar b { font-weight:600; } #viewas-bar button { margin-left:auto; font:inherit; font-size:12px; padding:3px 12px; border:1px solid rgba(255,255,255,.7); border-radius:8px; background:transparent; color:#fff; cursor:pointer; }
+    #viewas-bar button:hover { background:rgba(255,255,255,.18); }`;
+    document.head.appendChild(st);
+  }
+  const bar = document.createElement("div"), b = document.createElement("b"), back = document.createElement("button");
+  bar.id = "viewas-bar"; bar.setAttribute("role", "status");
+  b.textContent = va.name;
+  bar.append("You're viewing as ", b, ": their wallets stand in for yours. Read only.");
+  back.type = "button"; back.textContent = "Back to me";
+  back.onclick = () => { setViewAs(null); location.reload(); };
+  bar.append(back);
+  document.body.prepend(bar);
+}
+if (typeof document !== "undefined") { if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", paintBanner); else paintBanner(); }
+
+/** { wallets: [{wallet, label}], where: "server" | "local" | "viewas", address } */
 export async function loadMine() {
+  const va = getViewAs();
+  if (va) {
+    const v = await viewAsMine(va);
+    if (v) return v;
+    try { sessionStorage.removeItem(VA); } catch { /* ничего */ }
+    paintBanner();
+  }
   let s = null;
   try { s = await server("GET"); } catch { /* сервер недоступен: остаётся список браузера */ }
   if (!s) return { wallets: readLocal(), where: "local", address: null };
@@ -38,6 +92,7 @@ export async function loadMine() {
 
 /** Сохраняет список туда же, откуда он пришёл; возвращает сохранённый вид. */
 export async function saveMine(where, wallets) {
+  if (where === "viewas") throw new Error("view-only mode: go back to your own wallets to change the list");
   if (where === "server") {
     const s = await server("PUT", { wallets });
     if (s) return { wallets: s.wallets, where: "server", address: s.address };
