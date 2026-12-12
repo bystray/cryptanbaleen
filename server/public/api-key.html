@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="claude:viewport-fit-sides" content="cover">
+<title>API key · Baleen</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500;700&family=Space+Grotesk:wght@500;600;700&display=swap">
+<link rel="stylesheet" href="/positions.css">
+<link rel="stylesheet" href="/sea-theme.css">
+<link rel="stylesheet" href="/site.css">
+<script defer src="https://stats.baleen.fit/script.js" data-website-id="a442567a-f7a0-4e94-aed6-8eb7c16b5758"></script>
+</head>
+<body>
+<header class="sea-top">
+  <a class="brand" href="/sea" aria-label="Baleen sea chart">
+    <svg viewBox="0 0 32 32" fill="none" aria-hidden="true"><path d="M3 18c4-9 22-11 26-2-3 6-13 9-20 6" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/><path d="M9 20v4M13 21v4M17 21v4M21 20v4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+    Baleen
+  </a>
+  <nav aria-label="Sections"><a href="/sea">Chart</a><a href="/sea#seas" data-nav="bay" id="navbay">Bay</a><a href="/sea#seas" data-nav="pos" id="navpos">Positions</a><a href="/sea#seas" data-nav="bub" id="navbub">Bubbles</a><a href="/sea#seas" data-nav="dev" id="navdev">Dev</a><a href="/longs">Longs</a><a href="/me">My wallets</a></nav>
+</header>
+<main>
+  <h1>MCP key for your agent</h1>
+  <p class="mute">Coming soon.</p>
+  <p>Here you will soon be able to get a key that connects your AI agent to Baleen. The agent will know every open and closed position of wallets in a token, tell you what happened recently, and report whale moves.</p>
+  <p class="note"><button type="button" id="admin-in" style="border:0;background:none;padding:0;font:inherit;color:var(--muted);text-decoration:underline;cursor:pointer">Sign in with wallet</button></p>
+</main>
+<script src="/gate.js"></script>
+<script>
+  /* вход для администратора: то же окно, что у кнопки в шапке; после входа гейт сам уводит в /admin */
+  document.getElementById("admin-in").onclick = () => { const b = document.querySelector(".gt-btn"); if (b) b.click(); };
+</script>
+</body>
+</html>

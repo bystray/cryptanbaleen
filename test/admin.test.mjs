@@ -144,6 +144,9 @@ test("/api/admin: без входа 401, чужой кошелёк 403, адми
   try {
     assert.equal((await call("/api/admin/state")).code, 401);
     const user = await login(dUser), admin = await login(dAdmin);
+    /* кнопка «Get API Key» ведёт в админку только по этому признаку */
+    assert.equal((await call("/api/gate", { cookie: admin })).body.admin, true);
+    assert.equal((await call("/api/gate", { cookie: user })).body.admin, false);
     assert.equal((await call("/api/admin/state", { cookie: user })).code, 403);
     assert.equal((await call("/api/admin/add", { cookie: user, body: good })).code, 403);
     assert.equal((await call("/api/admin/state", { cookie: admin })).code, 200);

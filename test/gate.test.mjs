@@ -87,6 +87,7 @@ test("закрытые адреса: без входа 401, мало токен�
     assert.equal(s.res.body.full, true);
     assert.equal((await h.call("/api/trades")).code, 200);
     assert.equal((await h.call("/api/gate")).body.address, rich);
+    assert.equal((await h.call("/api/gate")).body.admin, false);
 
     await h.call("/api/gate/logout", {});
     assert.equal((await h.call("/api/trades")).code, 401);

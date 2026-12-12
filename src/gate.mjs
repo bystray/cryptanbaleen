@@ -132,9 +132,9 @@ export function makeGate(g, { secret, refreshKey = null, isPublic = () => false,
 
   async function status(req, addr = session(req), opts) {
     const base = { enabled: !!g.enabled, loginButton: g.loginButton !== false, walletConnect: g.walletConnectProjectId || null, chain: g.chain, chainId: g.chainId, token: g.token, symbol: g.symbol, threshold: g.threshold, buyUrl: g.buyUrl, gated: [...g.gated] };
-    if (!addr) return { ...base, address: null, held: null, full: !g.enabled };
+    if (!addr) return { ...base, address: null, held: null, full: !g.enabled, admin: false };
     const raw = await held(addr, opts);
-    return { ...base, address: addr, held: units(raw, g.decimals), full: !g.enabled || raw >= g.needRaw };
+    return { ...base, address: addr, held: units(raw, g.decimals), full: !g.enabled || raw >= g.needRaw, admin: admins().has(addr) };
   }
 
   function message(req, address, nonce, issued, exp) {
