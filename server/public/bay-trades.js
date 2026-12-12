@@ -61,37 +61,69 @@ function showTip(chip, head, lines) {
 }
 if (typeof document !== "undefined") {
   addEventListener("scroll", hideTip, { passive: true });
-  document.addEventListener("pointerdown", (e) => { if (tip && !e.target.closest?.(".lm-tr-chip")) hideTip(); }, true);
+  document.addEventListener("pointerdown", (e) => { if (tip && !e.target.closest?.(".lm-tr-line")) hideTip(); }, true);
 }
 
-/**
- * Ячейка колонки: чип покупок (зелёный текст) и чип продаж (красный), фон прозрачный.
- * Первая строка «+4,2M at цена ·», вторая «paid сумма» или «got сумма»; цена средняя по сделкам ряда.
- * Наведение, фокус или касание открывают сделки: дата и время, количество, цена, сумма, кошелёк.
- * fmtUsd, fmtTok, fmtPx, nameOf — форматы страницы.
- */
-export function tradeCell(items, { fmtUsd, fmtTok, fmtPx, nameOf }) {
-  const cell = document.createElement("div");
-  cell.className = "lm-tr-c";
+/** Стороны ряда: покупки и продажи с суммой токенов, долларов и средней ценой; дорогая цена первой (выше на лесенке). */
+export function sides(items) {
+  const out = [];
   for (const side of ["buy", "sell"]) {
     const xs = (items ?? []).filter((x) => x.kind === side);
     if (!xs.length) continue;
-    const buy = side === "buy", sign = buy ? "+" : "−", verb = buy ? "paid " : "got ";
     const tokens = xs.reduce((a, x) => a + x.tokens, 0), usd = xs.reduce((a, x) => a + x.tokens * x.px, 0);
-    const chip = document.createElement("div");
-    chip.className = "lm-tr-chip lm-tr-" + side;
-    chip.tabIndex = 0;
-    const l1 = document.createElement("div"), l2 = document.createElement("div");
-    l1.className = "t1"; l1.textContent = sign + fmtTok(tokens) + " at " + fmtPx(usd / tokens) + " ·";
-    l2.className = "t2"; l2.textContent = verb + fmtUsd(usd);
-    chip.append(l1, l2);
-    const open = () => showTip(chip, (buy ? "Bought" : "Sold") + " in this row: " + xs.length,
-      [...xs].sort((a, b) => a.t - b.t).map((x) => [when(x.t), sign + fmtTok(x.tokens) + " at " + fmtPx(x.px), verb + fmtUsd(x.tokens * x.px), nameOf(x.wallet)]).concat(xs.length > 1 ? [["Total", sign + fmtTok(tokens), verb + fmtUsd(usd), ""]] : []));
-    chip.addEventListener("pointerenter", (e) => { if (e.pointerType === "mouse") open(); });
-    chip.addEventListener("pointerleave", (e) => { if (e.pointerType === "mouse") hideTip(); });
-    chip.addEventListener("focus", open); chip.addEventListener("blur", hideTip);
-    chip.addEventListener("click", (e) => { if (e.pointerType !== "mouse") open(); });
-    cell.appendChild(chip);
+    out.push({ side, tokens, usd, price: usd / tokens, items: xs });
+  }
+  return out.sort((a, b) => b.price - a.price);
+}
+
+/* Строка таблицы: токены, цена, сумма. Покупка зелёная со знаком «+», продажа красная со знаком «−» */
+function line({ side, tokens, price, usd }, { fmtUsd, fmtTok, fmtPx }) {
+  const row = document.createElement("div");
+  row.className = "lm-tr-line lm-tr-" + side;
+  for (const text of [(side === "buy" ? "+" : "−") + fmtTok(tokens), fmtPx(price), fmtUsd(usd)]) {
+    const c = document.createElement("span");
+    c.textContent = text;
+    row.appendChild(c);
+  }
+  return row;
+}
+
+/**
+ * Ячейка колонки в ряду: по строке на покупки и на продажи, цена средняя по сделкам ряда, дорогая выше.
+ * Наведение, фокус или касание строки открывают сделки: дата и время, количество, цена, сумма, кошелёк.
+ * fmtUsd, fmtTok, fmtPx, nameOf — форматы страницы.
+ */
+export function tradeCell(items, fmt) {
+  const { fmtUsd, fmtTok, fmtPx, nameOf } = fmt;
+  const cell = document.createElement("div");
+  cell.className = "lm-tr-c";
+  for (const s of sides(items)) {
+    const buy = s.side === "buy", sign = buy ? "+" : "−", row = line(s, fmt);
+    row.tabIndex = 0;
+    const open = () => showTip(row, (buy ? "Bought" : "Sold, USD received") + " in this row: " + s.items.length,
+      [...s.items].sort((a, b) => a.t - b.t).map((x) => [when(x.t), sign + fmtTok(x.tokens) + " at " + fmtPx(x.px), fmtUsd(x.tokens * x.px), nameOf(x.wallet)]).concat(s.items.length > 1 ? [["Total", sign + fmtTok(s.tokens), fmtUsd(s.usd), ""]] : []));
+    row.addEventListener("pointerenter", (e) => { if (e.pointerType === "mouse") open(); });
+    row.addEventListener("pointerleave", (e) => { if (e.pointerType === "mouse") hideTip(); });
+    row.addEventListener("focus", open); row.addEventListener("blur", hideTip);
+    row.addEventListener("click", (e) => { if (e.pointerType !== "mouse") open(); });
+    cell.appendChild(row);
   }
   return cell;
+}
+
+/** Шапка колонки: названия «Tokens · Price · Paid» и под ними итог всех покупок и всех продаж. */
+export function tradeHead(items, fmt) {
+  const head = document.createElement("div");
+  head.className = "lm-tr-h";
+  head.title = "Green, +: bought, USD paid. Red, −: sold, USD received. The top lines are the totals of all rows.";
+  const names = document.createElement("div");
+  names.className = "lm-tr-line lm-tr-names";
+  for (const text of ["Tokens", "Price", "Paid"]) {
+    const c = document.createElement("span");
+    c.textContent = text;
+    names.appendChild(c);
+  }
+  head.appendChild(names);
+  for (const s of sides(items)) head.appendChild(line(s, fmt));
+  return head;
 }
