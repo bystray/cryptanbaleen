@@ -32,6 +32,9 @@ export function ladderRows(whales, mine = null) {
 /** Номер места цены p среди линий: сколько линий дороже неё (ноль — выше всех). */
 export const slotOf = (rows, p) => { const i = rows.findIndex((x) => x.p < p); return i < 0 ? rows.length : i; };
 
+/** Номер кита на уровне цены p при счёте снизу вверх: сколько китов вошли дешевле. */
+export const belowOf = (whales, p) => whales.filter((w) => w.e > 0 && w.e < p).length;
+
 /** Подпись и подсказка: уровни по убыванию цены. levels — [{ key, label, price, note }]. */
 export function levelsOf(w, fmt, fishMin = "0,05") {
   const out = [];
