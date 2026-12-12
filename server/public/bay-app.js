@@ -1659,7 +1659,7 @@ function wallChip(main, { whales, rate, mine, medianW, medianM, fmtE }) {
   chip.type = "button"; chip.setAttribute("aria-expanded", String(ST.wallOpen)); arr.setAttribute("aria-hidden", "true");
   chip.title = text; chip.setAttribute("aria-label", text.replace(/\n/g, ". "));
   chip.append(...face.parts, arr);
-  const panel = el("div", "lm-chg-panel"), lv = el("div", "lm-wall-lv"), colors = { med: "#F2B705", mid: "#8B5CF6", mkt: "#378ADD", me: "#378ADD" };
+  const panel = el("div", "lm-chg-panel"), lv = el("div", "lm-wall-lv"), colors = { med: "#F2B705", mid: "#8B5CF6", mkt: "var(--text-primary)", me: "#378ADD" };
   panel.hidden = !ST.wallOpen;
   panel.appendChild(el("p", null, title + "."));
   for (const l of levels) { const sw = el("i"); sw.style.background = colors[l.key]; lv.append(sw, el("span", null, l.label), el("span", null, l.value), el("span", null, l.note)); }

@@ -42,6 +42,43 @@ export function levelsOf(w, fmt, fishMin = "0,05") {
   return out.sort((a, b) => b.price - a.price).map((x) => ({ ...x, value: fmt(x.price) }));
 }
 
+const SCALE = { "": 1, K: 1e3, M: 1e6, B: 1e9 };
+
+/** «$437.77 K» на части: знак, цифры, единица и само значение. */
+const amountOf = (text) => {
+  const m = /^(\$?)\s*([\d.,]+)\s*([KMB]?)$/.exec(String(text).trim());
+  return m && { d: m[1], num: m[2], u: m[3], v: Number(m[2].replace(/,/g, "")) * SCALE[m[3]] };
+};
+
+/**
+ * Цифры плашки в одной общей единице (самой мелкой из рынка, вашего входа и медианы китов): единица пишется один раз.
+ * delta — медиана средних минус медиана китов со знаком «+» или «−».
+ */
+export function faceNumbers(w, fmt) {
+  const main = { mkt: w.rate, me: w.mine, med: w.medianW };
+  const got = Object.entries(main).filter(([, p]) => p > 0).map(([k, p]) => [k, amountOf(fmt(p)), p]);
+  const known = got.map((x) => x[1]).filter(Boolean);
+  const base = known.length ? known.reduce((a, x) => (SCALE[x.u] < SCALE[a] ? x.u : a), "B") : "";
+  const show = (a) => {
+    if (a.u === base) return a.num;
+    const v = a.v / SCALE[base], digits = v >= 1000 ? 0 : 2;
+    return v.toLocaleString("en-US", { minimumFractionDigits: digits, maximumFractionDigits: digits });
+  };
+  const out = { unit: [known[0]?.d, base].filter(Boolean).join(" "), mkt: null, me: null, med: null, delta: null };
+  for (const [k, a, p] of got) out[k] = a ? show(a) : String(fmt(p));
+  const diff = w.medianW > 0 && w.medianM > 0 ? w.medianM - w.medianW : null, a = diff == null ? null : amountOf(fmt(Math.abs(diff)));
+  if (a) { const text = show(a); out.delta = (/[1-9]/.test(text) ? (diff > 0 ? "+" : "−") : "") + text; }
+  return out;
+}
+
+/** Расставить цифры по высоте: желаемые верхние края по порядку сверху вниз, шаг не меньше gap, всё между 0 и max. */
+export function spread(tops, gap, max) {
+  const out = [...tops];
+  for (let i = 0; i < out.length; i++) out[i] = Math.max(out[i], i ? out[i - 1] + gap : 0);
+  for (let i = out.length - 1; i >= 0; i--) out[i] = Math.min(out[i], i < out.length - 1 ? out[i + 1] - gap : max);
+  return out;
+}
+
 /** Заголовок одной строкой: «Выше рынка 12 из 25 китов · 18,4 % эмиссии». */
 export function wallTitle(w, pctFmt) {
   if (w.above == null) return "Whales from 1 % of supply: " + w.n + " · " + pctFmt(w.share) + " of supply";

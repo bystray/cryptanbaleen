@@ -1,7 +1,7 @@
 // «Стена китов»: счёт китов выше рынка и выше вашего входа, лесенка, уровни. Без DOM.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { wallOf, ladderRows, slotOf, levelsOf, wallTitle, MIN_WHALES } from "../server/public/wall.js";
+import { wallOf, ladderRows, slotOf, levelsOf, wallTitle, faceNumbers, spread, MIN_WHALES } from "../server/public/wall.js";
 
 const whales = [{ e: 10, pct: 5 }, { e: 8, pct: 3 }, { e: 6, pct: 2 }, { e: 4, pct: 1 }, { e: 2, pct: 1 }];
 
@@ -45,4 +45,29 @@ test("заголовок плашки", () => {
   const f = (x) => x + " %";
   assert.equal(wallTitle(wallOf(whales, { rate: 5, mine: 7 }), f), "Above market: 3 of 5 whales · 10 % of supply; above your entry: 2 · 8 %");
   assert.equal(wallTitle(wallOf(whales, {}), f), "Whales from 1 % of supply: 5 · 12 % of supply");
+});
+
+const cap = (v) => (v >= 1e6 ? "$" + (v / 1e6).toFixed(2) + "\u00a0M" : v >= 1e3 ? "$" + (v / 1e3).toFixed(2) + "\u00a0K" : "$" + Math.round(v));
+
+test("цифры плашки: одна единица на всё, разница медиан со знаком", () => {
+  const n = faceNumbers({ rate: 37410, mine: 19820, medianW: 21210, medianM: 22500 }, cap);
+  assert.deepEqual(n, { unit: "$ K", mkt: "37.41", me: "19.82", med: "21.21", delta: "+1.29" });
+  assert.equal(faceNumbers({ rate: 37410, mine: null, medianW: 21210, medianM: 19900 }, cap).delta, "−1.31");
+  assert.equal(faceNumbers({ rate: 37410, medianW: 21210, medianM: 21710 }, cap).delta, "+0.50", "разница меньше тысячи тоже в тысячах");
+  assert.equal(faceNumbers({ rate: 37410, medianW: 21210, medianM: 21210 }, cap).delta, "0.00");
+  assert.equal(faceNumbers({ rate: 37410, medianW: 21210, medianM: null }, cap).delta, null);
+});
+
+test("цифры плашки: разные единицы приводятся к мелкой; цена без единицы", () => {
+  const n = faceNumbers({ rate: 1.2e6, mine: null, medianW: 9e5, medianM: null }, cap);
+  assert.deepEqual([n.unit, n.mkt, n.med, n.me], ["$ K", "1,200", "900.00", null]);
+  const p = faceNumbers({ rate: 0.0000374, medianW: 0.0000212, medianM: 0.0000225 }, (v) => "$" + Number(v.toPrecision(3)).toFixed(7));
+  assert.deepEqual([p.unit, p.mkt, p.med, p.delta], ["$", "0.0000374", "0.0000212", "+0.0000013"]);
+});
+
+test("цифры не наезжают друг на друга и не выходят за края", () => {
+  assert.deepEqual(spread([0, 24], 18, 35), [0, 24]);
+  assert.deepEqual(spread([20, 24], 18, 60), [20, 38]);
+  assert.deepEqual(spread([30, 34], 18, 35), [17, 35]);
+  assert.deepEqual(spread([-9, -5], 18, 35), [0, 18]);
 });
