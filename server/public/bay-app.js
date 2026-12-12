@@ -576,9 +576,21 @@ function stateOf(r, kind, e, since) {
   return n > 0 || (r.xferAt != null && r.xferAt >= since) ? "move" : "same";
 }
 const poseIcon = (rot, op, wave) => '<svg width="26" height="18" viewBox="0 0 46 32" style="overflow:visible;opacity:' + op + '" aria-hidden="true"><g transform="rotate(' + rot + ' 23 16)"><ellipse cx="26" cy="16" rx="17" ry="6.5" fill="currentColor"/><polygon points="12,16 1,9 1,23" fill="currentColor"/></g>' + (wave ? '<path d="M2 30q4-4 8 0t8 0t8 0" stroke="currentColor" stroke-width="1.4" fill="none"/>' : "") + "</svg>";
-/* силуэты у двух чисел на кнопке: сверху киты, снизу рыбки и дельфины */
-const WHALE_GLYPH = '<svg width="18" height="11" viewBox="0 0 26 16" aria-hidden="true"><path d="M1 9c2-5 10-7 15-3 2 1.6 4 1.4 5-.2L20 2l3 2 3-2-1 5c-1 4-5 7-11 7C7 14 2 13 1 9z" fill="currentColor"/></svg>';
-const FISH_GLYPH = '<svg width="14" height="9" viewBox="0 0 26 16" aria-hidden="true"><path d="M9 8l-6-3.5v7zM8 8c3-4.5 12-4.5 15 0-3 4.5-12 4.5-15 0z" fill="currentColor"/></svg>';
+/* Фигурки у чисел на кнопке: кит и рыбка головой вправо, нос вверх — покупают, вниз — продают; фонтан у кита только при покупке,
+   волна — «Moving», бледные — «No change». Где никого нет, остаётся общий значок позы (poseIcon). */
+const WHALE_D = "M0 .8V3.2L1.8 5.6 4.2 7.2 8.4 8.6 12.4 15 17.4 20.2 23.2 23.8 30.4 25.8 30 27.2 22.6 28.2 29 28.4V30L30.4 31H31.8L32.8 30 34.4 29.8 40.4 26H42.8L41.4 29.6 44 29 46.2 27.2 48 24.2 54.4 21 63.8 13.6V12L62.6 10.8 59.6 10.2 49.6 10.4 33.6 13H28.4L24 11.4H22.4L22 12.6 19.6 12.4 15 10.6 12 8.2V7L14.4 3.4 13.8 0H13L12 1.6 8.8 3.2 3.4 2.4 1.2 .8Z";
+const FISH_D = "M9 8l-6-3.5v7zM8 8c3-4.5 12-4.5 15 0-3 4.5-12 4.5-15 0z";
+const countIcon = (k, whale) => {
+  const [w, h, vw, vh, d, deg, wave, sw] = whale
+    ? [34, 17, 64, 31.2, WHALE_D, 20, "M4 38q7-7 14 0t14 0t14 0t14 0", 3]
+    : [21, 13, 26, 16, FISH_D, 25, "M1 19q3-3 6 0t6 0t6 0t6 0", 1.6];
+  const rot = k === "buy" ? -deg : k === "sell" ? deg : 0;
+  const line = (path, color, width) => '<path d="' + path + '" stroke="' + color + '" stroke-width="' + width + '" stroke-linecap="round" fill="none"/>';
+  return '<svg class="' + (whale ? "w" : "f") + '" width="' + w + '" height="' + h + '" viewBox="0 0 ' + vw + " " + vh + '" style="overflow:visible;opacity:' + (k === "same" ? 0.5 : 1) + '" aria-hidden="true">'
+    + '<path transform="rotate(' + rot + " " + vw / 2 + " " + vh / 2 + ')" d="' + d + '" fill="currentColor"/>'
+    + (whale && k === "buy" ? line("M47 3V-7M47-6c-1-5-6-5-8-1M47-6c1-5 6-5 8-1", "#3d9fcb", 3.5) : "")
+    + (k === "move" ? line(wave, "currentColor", sw) : "") + "</svg>";
+};
 const FILTERS = [
   ["buy", "Buying", poseIcon(-25, 1), "whale: fountain; fish and dolphin: nose up"],
   ["sell", "Selling", poseIcon(25, 1), "nose down"],
@@ -1211,15 +1223,13 @@ function render() {
     b.type = "button"; b.setAttribute("aria-pressed", String(ST.flt[k])); const rest = tally[k] - whales[k];
     b.setAttribute("aria-label", label + ": whales " + whales[k] + ", fish " + rest);
     b.title = label + " in " + hoursTxt(ST.hours) + ": " + what + ". Whales: " + whales[k] + ". Fish and dolphins: " + rest + (dolphins[k] ? " (dolphins: " + dolphins[k] + ")" : "") + (noPrice[k] ? ". Including without entry price: " + noPrice[k] : "") + (goneN[k] ? ". Of which departed: " + goneN[k] : "") + (passN[k] ? ". Entered and exited: " + passN[k] : "") + ". Click to " + (ST.flt[k] ? "hide" : "show");
-    const ic = el("span", "lm-bay-fi"); ic.innerHTML = icon; // постоянная разметка значка, данных страницы в ней нет
-    const nums = el("span", "lm-bay-fn");
-    for (const [glyph, n] of [[WHALE_GLYPH, whales[k]], [FISH_GLYPH, rest]]) {
-      if (!n) continue; // нуль не показывается: ни силуэта, ни цифры
-      const g = el("span", "lm-bay-fg"); g.innerHTML = glyph; // тоже постоянная разметка
-      nums.append(g, el("b", null, String(n)));
+    for (const [whale, n] of [[true, whales[k]], [false, rest]]) {
+      if (!n) continue; // нуль не показывается: ни фигурки, ни цифры
+      const g = el("span", "lm-bay-fa" + (whale ? "" : " fish")); g.innerHTML = countIcon(k, whale); // постоянная разметка, данных страницы в ней нет
+      g.append(el("b", null, String(n)));
+      b.append(g);
     }
-    b.append(ic);
-    if (nums.firstChild) b.append(nums);
+    if (!tally[k]) { const ic = el("span", "lm-bay-fi"); ic.innerHTML = icon; b.append(ic); } // никого: общий значок позы
     b.onclick = () => { ST.flt[k] = !ST.flt[k]; render(); };
     flts.appendChild(b);
   }
