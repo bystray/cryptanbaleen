@@ -1,7 +1,7 @@
 import { bayFigure, bayW, bayMechW, setBayHintHead, setBayHintExtra, showBayHint, hideBayHint } from "/bay-fig.js";
 import { openWalletModal } from "/wallet-modal.js";
 import { loadMine, orderTokens, lastSummary, getViewAs } from "/my-wallets.js";
-import { isTrade, placeTrades, tradeCell, tradeHead, positionSummary, positionBlock } from "/bay-trades.js";
+import { isTrade, placeTrades, tradeCell, tradeHead, sides, positionSummary, positionBlock } from "/bay-trades.js";
 import { mountPicker } from "/token-picker.js";
 import { wallFace } from "/wall-view.js";
 import { loadLabels, shownLabel, categoryName, categoryColor, labeledWallets, categoryCounts, categorySummary } from "/labels.js";
@@ -1436,7 +1436,9 @@ function render() {
     /* позиция сейчас; в прошлом моменте не показывается: остаток известен только текущий */
     if (!AT && ST.me?.total) {
       const my = ST.myTrades?.key === ST.key && !ST.myTrades.failed ? ST.myTrades.list : null;
-      th.appendChild(positionBlock(positionSummary(ST.me.total, rate, my), { ...trFmt, fmtMoney, market: rate > 0 ? fmtCap(rate * sup) : "", isOpen: ST.posOpen, onToggle: (on) => { ST.posOpen = on; } }));
+      /* в шапке остаётся только позиция: итоги покупок и продаж уезжают в окно по клику */
+      for (const l of th.querySelectorAll(".lm-tr-buy, .lm-tr-sell")) l.remove();
+      th.appendChild(positionBlock(positionSummary(ST.me.total, rate, my), { ...trFmt, fmtMoney, totals: sides([...trRows, trEnd].flat()), market: rate > 0 ? fmtCap(rate * sup) : "", isOpen: ST.posOpen, onToggle: (on) => { ST.posOpen = on; } }));
     }
     head.prepend(th);
   }
