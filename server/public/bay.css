@@ -273,12 +273,17 @@ html.bay-past header.sea-top { position:static !important; }
   .lm-tr-on .lm-bay-sub { grid-column:2 / 4; }
   .lm-tr-c { display:flex; flex-direction:column; align-items:flex-end; gap:4px; min-width:0; } .lm-tr-c:empty { visibility:hidden; }
   .lm-tr-h { white-space:nowrap; }
-  .lm-tr-b { box-sizing:border-box; min-width:max-content; max-width:none; height:20px; padding:0 8px; border-radius:4px; display:flex; align-items:center; justify-content:flex-end; font-size:12px; line-height:1; white-space:nowrap; color:#fff; cursor:default; }
-  .lm-tr-buy { background:#1D9E75; } .lm-tr-sell { background:#E24B4A; }
+  .lm-tr-chip { box-sizing:border-box; padding:2px 4px; text-align:right; line-height:1.3; white-space:nowrap; cursor:default; border-radius:4px; background:transparent; }
+  .lm-tr-chip:focus-visible { outline:2px solid var(--accent); outline-offset:1px; }
+  .lm-tr-chip .t1 { font-size:13px; font-weight:600; font-variant-numeric:tabular-nums; } .lm-tr-chip .t2 { font-size:12px; font-variant-numeric:tabular-nums; }
+  .lm-tr-buy { color:var(--up, #12865a); } .lm-tr-sell { color:var(--down, #c43c3c); }
+  .lm-tr-tip { position:fixed; z-index:60; min-width:270px; max-width:calc(100vw - 16px); padding:8px 10px; border:1px solid var(--border-strong, var(--border)); border-radius:8px; background:var(--bg-surface, #fff); color:var(--text-primary, #15181d); font-size:12px; line-height:1.6; box-shadow:0 4px 14px rgba(20,30,60,.18); pointer-events:none; }
+  .lm-tr-tip .h { font-size:11px; color:var(--text-muted); margin-bottom:2px; }
+  .lm-tr-tip { display:grid; grid-template-columns:repeat(4, auto); gap:0 12px; white-space:nowrap; font-variant-numeric:tabular-nums; } .lm-tr-tip .h { grid-column:1 / -1; } .lm-tr-tip .r { display:contents; } .lm-tr-tip .r span:last-child { color:var(--text-muted); }
   .lm-tr-only .lm-bay-fish { opacity:.22; transition:opacity .15s; } .lm-tr-only .lm-bay-fish:hover { opacity:1; }
   @media (max-width:560px) {
     .lm-bay-list.lm-tr-on .lm-bay-row, .lm-bay-list.lm-tr-on.has-pc .lm-bay-row { grid-template-columns:78px 66px minmax(0,1fr); }
     .lm-tr-c { grid-column:1 / -1; flex-direction:row; flex-wrap:wrap; align-items:center; justify-content:flex-start; } .lm-tr-c:empty { display:none; }
     .lm-tr-on .lm-bay-sub { grid-column:1 / 3; } .lm-tr-h { display:none; }
-    .lm-tr-b { width:auto !important; }
+    .lm-tr-chip { text-align:left; }
   }

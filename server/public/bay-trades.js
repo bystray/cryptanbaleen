@@ -37,26 +37,61 @@ export function sideTotals(items) {
 
 const when = (ms) => new Date(ms).toLocaleString("en-US", { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
 
+/* Подсказка со сделками: одна на странице, у чипа не клипуется рядом лежащими ячейками */
+let tip = null;
+const hideTip = () => { tip?.remove(); tip = null; };
+function showTip(chip, head, lines) {
+  hideTip();
+  tip = document.createElement("div");
+  tip.className = "lm-tr-tip";
+  tip.setAttribute("role", "tooltip");
+  const h = document.createElement("div");
+  h.className = "h"; h.textContent = head; tip.appendChild(h);
+  for (const cols of lines) {
+    const r = document.createElement("div");
+    r.className = "r";
+    for (const c of cols) { const d = document.createElement("span"); d.textContent = c; r.appendChild(d); }
+    tip.appendChild(r);
+  }
+  document.body.appendChild(tip);
+  const cr = chip.getBoundingClientRect(), tr = tip.getBoundingClientRect();
+  const below = cr.bottom + 4 + tr.height <= innerHeight - 8;
+  tip.style.top = Math.max(8, below ? cr.bottom + 4 : cr.top - 4 - tr.height) + "px";
+  tip.style.left = Math.max(8, Math.min(cr.left, innerWidth - tr.width - 8)) + "px";
+}
+if (typeof document !== "undefined") {
+  addEventListener("scroll", hideTip, { passive: true });
+  document.addEventListener("pointerdown", (e) => { if (tip && !e.target.closest?.(".lm-tr-chip")) hideTip(); }, true);
+}
+
 /**
- * Ячейка колонки: зелёная полоса покупок и красная продажа, длина по сумме относительно самого крупного итога на схеме (max).
- * Подсказка полосы — сами сделки (до 8 последних): время, количество, цена, кошелёк.
+ * Ячейка колонки: чип покупок (зелёный текст) и чип продаж (красный), фон прозрачный.
+ * Первая строка «+4,2M at цена ·», вторая «paid сумма» или «got сумма»; цена средняя по сделкам ряда.
+ * Наведение, фокус или касание открывают сделки: дата и время, количество, цена, сумма, кошелёк.
  * fmtUsd, fmtTok, fmtPx, nameOf — форматы страницы.
  */
-export function tradeCell(items, max, { fmtUsd, fmtTok, fmtPx, nameOf }) {
+export function tradeCell(items, { fmtUsd, fmtTok, fmtPx, nameOf }) {
   const cell = document.createElement("div");
   cell.className = "lm-tr-c";
-  if (!items?.length) return cell;
-  const t = sideTotals(items);
   for (const side of ["buy", "sell"]) {
-    const xs = items.filter((x) => x.kind === side);
+    const xs = (items ?? []).filter((x) => x.kind === side);
     if (!xs.length) continue;
-    const usd = side === "buy" ? t.buy : t.sell, bar = document.createElement("div");
-    bar.className = "lm-tr-b lm-tr-" + side;
-    bar.style.width = Math.max(52, Math.round((usd / (max || usd)) * 100)) + "%";
-    bar.textContent = (side === "buy" ? "bought " : "sold ") + fmtUsd(usd) + (xs.length > 1 ? " · " + xs.length : "");
-    const last = xs.slice().sort((a, b) => b.t - a.t).slice(0, 8);
-    bar.title = (side === "buy" ? "Bought" : "Sold") + " in this row: " + xs.length + "\n" + last.map((x) => when(x.t) + " · " + fmtTok(x.tokens) + " at " + fmtPx(x.px) + " · " + nameOf(x.wallet)).join("\n") + (xs.length > last.length ? "\n…" : "");
-    cell.appendChild(bar);
+    const buy = side === "buy", sign = buy ? "+" : "−", verb = buy ? "paid " : "got ";
+    const tokens = xs.reduce((a, x) => a + x.tokens, 0), usd = xs.reduce((a, x) => a + x.tokens * x.px, 0);
+    const chip = document.createElement("div");
+    chip.className = "lm-tr-chip lm-tr-" + side;
+    chip.tabIndex = 0;
+    const l1 = document.createElement("div"), l2 = document.createElement("div");
+    l1.className = "t1"; l1.textContent = sign + fmtTok(tokens) + " at " + fmtPx(usd / tokens) + " ·";
+    l2.className = "t2"; l2.textContent = verb + fmtUsd(usd);
+    chip.append(l1, l2);
+    const open = () => showTip(chip, (buy ? "Bought" : "Sold") + " in this row: " + xs.length,
+      [...xs].sort((a, b) => a.t - b.t).map((x) => [when(x.t), sign + fmtTok(x.tokens) + " at " + fmtPx(x.px), verb + fmtUsd(x.tokens * x.px), nameOf(x.wallet)]).concat(xs.length > 1 ? [["Total", sign + fmtTok(tokens), verb + fmtUsd(usd), ""]] : []));
+    chip.addEventListener("pointerenter", (e) => { if (e.pointerType === "mouse") open(); });
+    chip.addEventListener("pointerleave", (e) => { if (e.pointerType === "mouse") hideTip(); });
+    chip.addEventListener("focus", open); chip.addEventListener("blur", hideTip);
+    chip.addEventListener("click", (e) => { if (e.pointerType !== "mouse") open(); });
+    cell.appendChild(chip);
   }
   return cell;
 }
