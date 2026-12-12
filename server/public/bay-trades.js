@@ -115,9 +115,9 @@ export function tradeCell(items, fmt) {
 export function tradeHead(items, fmt) {
   const head = document.createElement("div");
   head.className = "lm-tr-h";
-  head.title = "Green, +: bought, USD paid. Red, −: sold, USD received. The top lines are the totals of all rows.";
   const names = document.createElement("div");
   names.className = "lm-tr-line lm-tr-names";
+  names.title = "Green, +: bought, USD paid. Red, −: sold, USD received. The top lines are the totals of all rows.";
   for (const text of ["Tokens", "Price", "Paid/Rcv"]) {
     const c = document.createElement("span");
     c.textContent = text;
@@ -126,4 +126,73 @@ export function tradeHead(items, fmt) {
   head.appendChild(names);
   for (const s of sides(items)) head.appendChild(line(s, fmt));
   return head;
+}
+
+/**
+ * Итоговая позиция своих кошельков. total — сумма из /api/mine (остаток, стоимость остатка с известной ценой входа, реализованное, открытое),
+ * price — цена сейчас, trades — те же покупки и продажи, что в таблице (null, если не загрузились).
+ * moved — сколько остатка пришло (+) или ушло (−) не сделками: переводами. Мелкое расхождение не показывается.
+ */
+export function positionSummary(total, price, trades) {
+  const tokens = total.remaining > 0.001 ? total.remaining : 0;
+  const open = tokens ? total.open : null;
+  let moved = null;
+  if (trades) {
+    let net = 0, gross = 0;
+    for (const x of trades) { net += x.kind === "buy" ? x.tokens : -x.tokens; gross += x.tokens; }
+    const diff = tokens - net;
+    if (Math.abs(diff) > Math.max(gross, tokens) * 0.005) moved = diff;
+  }
+  return {
+    tokens, entry: tokens ? total.entry : null, value: price > 0 ? tokens * price : null, cost: tokens ? total.cost : 0,
+    realized: total.realized, open, result: open == null && tokens ? null : total.realized + (open ?? 0),
+    priced: tokens ? Math.min(1, total.priced / tokens) : 1, moved,
+  };
+}
+
+/**
+ * Строка позиции под итогами («=135.3M · цена входа · стоимость сейчас») и окно с результатом, которое открывается по клику.
+ * fmtMoney — сумма со знаком; marketCap — подпись текущего рынка; isOpen/onToggle — чтобы окно переживало перестройку схемы.
+ */
+export function positionBlock(p, { fmtUsd, fmtTok, fmtPx, fmtPxShort = fmtPx, fmtMoney, market, isOpen, onToggle }) {
+  const box = document.createElement("div"), line = document.createElement("button"), pop = document.createElement("div");
+  box.className = "lm-tr-posbox";
+  line.type = "button"; line.className = "lm-tr-line lm-tr-pos";
+  line.title = "Position now: tokens held, average entry, value at market. Click for the result";
+  const cells = ["=" + fmtTok(p.tokens), p.entry > 0 ? fmtPxShort(p.entry) : "—", p.value != null ? fmtUsd(p.value) : "—"].map((text) => {
+    const c = document.createElement("span");
+    c.textContent = text;
+    line.appendChild(c);
+    return c;
+  });
+  const money = (v) => (v == null ? ["—", ""] : [fmtMoney(v), v >= 0 ? "lm-tr-buy" : "lm-tr-sell"]);
+  const rows = [
+    ["Realized by sales", ...money(p.realized)],
+    ["Open" + (market ? ", at market " + market : ""), ...money(p.open)],
+    ["Total result", ...money(p.result)],
+    null,
+    ["Position value now", p.value != null ? fmtUsd(p.value) : "—", ""],
+    ["Cost of what is held", fmtUsd(p.cost), ""],
+    p.moved != null ? ["Moved by transfer, not traded", (p.moved >= 0 ? "+" : "−") + fmtTok(Math.abs(p.moved)), ""] : undefined,
+    p.priced < 0.995 ? ["Entry price known for", Math.round(p.priced * 100) + " % of tokens", ""] : undefined,
+  ];
+  pop.className = "lm-tr-pop";
+  for (const r of rows) {
+    if (r === undefined) continue;
+    const row = document.createElement("div");
+    if (r === null) row.className = "sep";
+    else {
+      const a = document.createElement("span"), b = document.createElement("b");
+      a.textContent = r[0]; b.textContent = r[1]; if (r[2]) b.className = r[2];
+      row.className = "r"; row.append(a, b);
+    }
+    pop.appendChild(row);
+  }
+  const show = (on) => { pop.hidden = !on; line.setAttribute("aria-expanded", String(on)); cells[2].dataset.open = on ? "▴" : "▾"; };
+  show(!!isOpen);
+  /* клик не должен дойти до списка: там он снимает закреплённые стрелки связей */
+  line.onclick = (e) => { e.stopPropagation(); const on = pop.hidden; show(on); onToggle?.(on); };
+  pop.onclick = (e) => e.stopPropagation();
+  box.append(line, pop);
+  return box;
 }
