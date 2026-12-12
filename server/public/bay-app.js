@@ -1,7 +1,7 @@
 import { bayFigure, bayW, bayMechW, setBayHintHead, setBayHintExtra, showBayHint, hideBayHint } from "/bay-fig.js";
 import { openWalletModal } from "/wallet-modal.js";
 import { loadMine, orderTokens, lastSummary, getViewAs } from "/my-wallets.js";
-import { isTrade, placeTrades, tradeCell, tradeHead } from "/bay-trades.js";
+import { isTrade, placeTrades, tradeCell, tradeHead, positionSummary, positionBlock } from "/bay-trades.js";
 import { mountPicker } from "/token-picker.js";
 import { wallFace } from "/wall-view.js";
 import { loadLabels, shownLabel, categoryName, categoryColor, labeledWallets, categoryCounts, categorySummary } from "/labels.js";
@@ -386,7 +386,7 @@ async function init() {
 async function load(key) {
   try { localStorage.setItem("baleen-last-token", key); } catch { /* без запоминания */ }
   const want = ST.wDone ? null : new URLSearchParams(location.search).get("w"); ST.wDone = true; /* ?w=адрес — открыть залив с найденным кошельком (ссылка со вкладки Bubbles) */
-  ST.key = key; ST.lblCat = null; ST.lblAll = false; ST.open.clear(); ST.hours = loadHours(key); ST.chartBar = null; ST.myTrades = null; ST.trLoading = null; chartCandles = null; chartKey = null; hideHover(); tradesCache.clear(); candleCache.clear(); findNode = null;
+  ST.key = key; ST.lblCat = null; ST.lblAll = false; ST.open.clear(); ST.hours = loadHours(key); ST.chartBar = null; ST.myTrades = null; ST.trLoading = null; ST.posOpen = false; chartCandles = null; chartKey = null; hideHover(); tradesCache.clear(); candleCache.clear(); findNode = null;
   history.replaceState(null, "", withAt(ROUTE.url(key, ST.onlyMine)));
   const navpos = $("#navpos"), navbay = $("#navbay"); if (navpos) navpos.href = ROUTE.positions(key); if (navbay) navbay.href = ROUTE.url(key);
   for (const [id, path] of [["#navbub", "/bubbles"], ["#navdev", "/dev"]]) { const a = $(id); if (a) a.href = "/bay/" + key + path; }
@@ -1431,7 +1431,15 @@ function render() {
   };
   const tog3 = el("div"); if (passers.length) tog3.appendChild(passTog("lm-bay-pt-m"));
   head.append(unitCell, el("div", "lm-bay-r", rate > 0 ? "In row, $" : "In row"), tog3);
-  if (trOn) head.prepend(tradeHead([...trRows, trEnd].flat(), trFmt)); /* шапка колонки с итогом тех же сделок, что в рядах */
+  if (trOn) {
+    const th = tradeHead([...trRows, trEnd].flat(), trFmt); /* шапка колонки с итогом тех же сделок, что в рядах */
+    /* позиция сейчас; в прошлом моменте не показывается: остаток известен только текущий */
+    if (!AT && ST.me?.total) {
+      const my = ST.myTrades?.key === ST.key && !ST.myTrades.failed ? ST.myTrades.list : null;
+      th.appendChild(positionBlock(positionSummary(ST.me.total, rate, my), { ...trFmt, fmtMoney, market: rate > 0 ? fmtCap(rate * sup) : "", isOpen: ST.posOpen, onToggle: (on) => { ST.posOpen = on; } }));
+    }
+    head.prepend(th);
+  }
   if (passers.length) head.appendChild(passTog("lm-bay-pt-d"));
   list.appendChild(head);
   ws.forEach((w, i) => {

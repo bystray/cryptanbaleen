@@ -278,6 +278,14 @@ html.bay-past header.sea-top { position:static !important; }
   .lm-tr-h .lm-tr-line { font-size:11px; letter-spacing:0; }
   .lm-tr-line:focus-visible { outline:2px solid var(--accent); outline-offset:1px; }
   .lm-tr-line span:nth-child(3) { text-align:left; padding-left:8px; }
+  .lm-tr-posbox { position:relative; }
+  .lm-tr-h button.lm-tr-pos { all:unset; box-sizing:border-box; display:grid; grid-template-columns:minmax(0,1fr) minmax(0,.85fr) minmax(0,1.15fr); gap:0 6px; width:100%; margin-top:2px; padding-top:2px; border-top:1px solid var(--border-strong, var(--border)); text-align:right; font-size:11px; font-weight:600; line-height:1.5; white-space:nowrap; cursor:pointer; color:var(--text-primary, #15181d); }
+  .lm-tr-h button.lm-tr-pos:focus-visible { outline:2px solid var(--accent); outline-offset:1px; }
+  .lm-tr-pos span:nth-child(3)::after { content:attr(data-open); margin-left:2px; color:var(--text-muted); }
+  .lm-tr-pop { position:absolute; top:calc(100% + 6px); left:0; z-index:20; width:max-content; min-width:260px; max-width:calc(100vw - 40px); padding:10px 12px; border:1px solid var(--border-strong, var(--border)); border-radius:8px; background:var(--bg-surface, #fff); color:var(--text-primary, #15181d); font-size:13px; font-weight:400; text-transform:none; box-shadow:0 4px 14px rgba(20,30,60,.18); }
+  .lm-tr-pop[hidden] { display:none; }
+  .lm-tr-pop .r { display:flex; justify-content:space-between; gap:16px; line-height:1.8; } .lm-tr-pop .r span { color:var(--text-muted); } .lm-tr-pop .r b { font-weight:600; font-variant-numeric:tabular-nums; }
+  .lm-tr-pop .sep { border-top:1px solid var(--border); margin:4px 0; }
   .lm-tr-names { font-weight:500; font-size:11px; color:var(--text-muted); }
   .lm-tr-buy { color:var(--up, #12865a); } .lm-tr-sell { color:var(--down, #c43c3c); }
   .lm-tr-tip { position:fixed; z-index:60; min-width:270px; max-width:calc(100vw - 16px); padding:8px 10px; border:1px solid var(--border-strong, var(--border)); border-radius:8px; background:var(--bg-surface, #fff); color:var(--text-primary, #15181d); font-size:12px; line-height:1.6; box-shadow:0 4px 14px rgba(20,30,60,.18); pointer-events:none; }

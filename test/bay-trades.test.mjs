@@ -1,7 +1,7 @@
 // Колонка «Сделки» в Заливе: какой ряд получает сделку и как считаются итоги ряда.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { isTrade, placeTrades, sideTotals, sides } from "../server/public/bay-trades.js";
+import { isTrade, placeTrades, sideTotals, sides, positionSummary } from "../server/public/bay-trades.js";
 
 const tr = (kind, px, tokens = 1000, t = 1) => ({ kind, px, tokens, t });
 const ENTRIES = [0.001, 0.0005, 0.0002]; // киты сверху вниз: от дорогого входа к дешёвому
@@ -47,4 +47,18 @@ test("строки ряда: средняя цена по стороне, дор
   assert.deepEqual(rows.map((r) => r.side), ["sell", "buy"]);
   assert.deepEqual(sides([tr("buy", 2, 10), tr("buy", 4, 10), tr("sell", 1, 10)]).map((r) => [r.side, r.tokens, r.usd, r.price]), [["buy", 20, 60, 3], ["sell", 10, 10, 1]]);
   assert.deepEqual(sides(null), []);
+});
+
+test("позиция сейчас: остаток из расчёта, результат, и отдельно то, что пришло переводом, а не сделками", () => {
+  const total = { remaining: 130, priced: 130, cost: 10, realized: 2, open: 40, entry: 10 / 130 };
+  const p = positionSummary(total, 0.5, [tr("buy", 0.1, 100), tr("sell", 0.2, 20)]);
+  assert.deepEqual([p.tokens, p.value, p.result, p.moved, p.priced], [130, 65, 42, 50, 1]);
+  /* сошлось со сделками — переводов нет; сделки не загрузились — не выдумываем */
+  assert.equal(positionSummary({ ...total, remaining: 80 }, 0.5, [tr("buy", 0.1, 100), tr("sell", 0.2, 20)]).moved, null);
+  assert.equal(positionSummary(total, 0.5, null).moved, null);
+  /* всё продано: остаётся только реализованное */
+  const out = positionSummary({ ...total, remaining: 0, open: null, entry: null }, 0.5, null);
+  assert.deepEqual([out.tokens, out.value, out.open, out.result, out.cost], [0, 0, null, 2, 0]);
+  /* остаток есть, а цены входа нет — общий результат неизвестен */
+  assert.equal(positionSummary({ ...total, priced: 0, open: null }, 0.5, null).result, null);
 });
