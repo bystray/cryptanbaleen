@@ -118,10 +118,10 @@ function tokenRef(t) {
 }
 
 /** Токены сайта по сети и адресу: по ним строка получает ссылку на Залив и долю эмиссии. */
-export function siteTokens(tokens) {
+export function siteTokens(tokens, { slices = false } = {}) {
   const out = {};
   for (const [key, t] of Object.entries(tokens)) {
-    if (t.launchDays) continue;
+    if (t.launchDays && !slices) continue;
     const chain = t.chain ?? "robinhood", address = chain === "solana" ? t.address : t.address.toLowerCase();
     out[chain + "|" + address] = { key, symbol: t.symbol, supply: t.supply ?? null };
   }
@@ -138,7 +138,8 @@ export function markedWallets(labels) {
 async function offsiteView(viewed, me, { labels, holdings, verdicts, tokens }) {
   const { own, shared } = await labels.list(me), mine = [...own, ...shared];
   const stored = await holdings.list(markedWallets(mine)), marks = await verdicts.list();
-  const rows = offsiteRows(mine, stored, siteTokens(tokens()), marks, viewed);
+  /* срезы с запуска на сайте тоже есть: хоть в ряду позиций их нет, «вне сайта» им не место */
+  const rows = offsiteRows(mine, stored, siteTokens(tokens(), { slices: true }), marks, viewed);
   const times = viewed.map((w) => stored[w]?.at).filter(Boolean);
   return { at: times.length ? Math.min(...times) : null, loaded: times.length, wallets: viewed.length,
     tokens: rows.map((r) => ({ ...r, image: marks[r.chain + "|" + r.token]?.image ?? "" })) };
