@@ -1,6 +1,6 @@
 // Раздел Tokens на /admin/wallets: что помеченные кошельки держат в сети. Открытие читает сохранённое, в сеть ходит только кнопка.
 import { CATEGORIES, categoryColor } from "/labels-core.js";
-import { tokenRows, fmtAmount, fmtPct } from "/tokens-core.js";
+import { tokenRows, withoutServices, fmtAmount, fmtPct } from "/tokens-core.js";
 
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
 const short = (w) => w.slice(0, 6) + "…" + w.slice(-4);
@@ -33,7 +33,7 @@ export function makeTokensSection({ root, people, labels, networks }) {
 
   /** Люди после фильтров по типу и человеку, у каждого — кошельки нужной сети: их читает таблица и обновляет кнопка. */
   function chosen() {
-    return people(labels()).filter((p) => (!filter.cat || p.labels.some((l) => l.category === filter.cat)) && (!filter.person || p.key === filter.person))
+    return withoutServices(people(labels())).filter((p) => (!filter.cat || p.labels.some((l) => l.category === filter.cat)) && (!filter.person || p.key === filter.person))
       .map((p) => ({ ...p, labels: p.labels.filter((l) => !filter.chain || l.wallet.startsWith("0x") !== (filter.chain === "solana")) }))
       .filter((p) => p.labels.length);
   }
@@ -56,7 +56,7 @@ export function makeTokensSection({ root, people, labels, networks }) {
   }
 
   function controls() {
-    const all = people(labels());
+    const all = withoutServices(people(labels()));
     const two = el("button", "chip", "Held by 2+"); two.type = "button"; two.setAttribute("aria-pressed", String(filter.two));
     two.addEventListener("click", () => { filter.two = !filter.two; limit = PAGE; render(); });
     const q = el("input"); q.type = "search"; q.placeholder = "Token or address"; q.setAttribute("aria-label", "Search tokens"); q.value = filter.q;
@@ -88,10 +88,16 @@ export function makeTokensSection({ root, people, labels, networks }) {
     return t;
   }
 
+  /** Сколько помеченных кошельков не считается из-за типа Exchange or service. */
+  function skipped() {
+    const all = people(labels()), n = walletsOf(all).length - walletsOf(withoutServices(all)).length;
+    return n ? " · " + n + " exchange or service not counted" : "";
+  }
+
   function table() {
     const ps = chosen(), ws = walletsOf(ps), view = tokenRows(ps, stored.wallets, stored.sites, filter);
     const loaded = ws.filter((w) => stored.wallets[w]?.at), times = loaded.map((w) => stored.wallets[w].at);
-    if (!busy) info.textContent = view.length + (view.length === 1 ? " token · " : " tokens · ") + loaded.length + " of " + ws.length + " wallets loaded" +
+    if (!busy) info.textContent = view.length + (view.length === 1 ? " token · " : " tokens · ") + loaded.length + " of " + ws.length + " wallets loaded" + skipped() +
       (times.length ? " · oldest data " + new Date(Math.min(...times)).toLocaleString("en-GB", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }) : "");
     warns.replaceChildren();
     if (!stored.configured) warns.append(el("p", "warn", "The Alchemy key is not set on the server: balances cannot be updated."));

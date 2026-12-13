@@ -6,6 +6,12 @@
  * → [{ chain, token, symbol, people, amount, pct, site, holders: [{ name, category, wallet, amount, pct }] }],
  * сначала те, что держат больше людей, затем по доле эмиссии и по тикеру.
  */
+/** Люди без кошельков бирж и служб: в локерах и пулах тысячи чужих токенов, это не чьи-то остатки. */
+export function withoutServices(people) {
+  const service = new Set(people.flatMap((p) => p.labels.filter((l) => l.category === "service").map((l) => l.wallet)));
+  return people.map((p) => ({ ...p, labels: p.labels.filter((l) => !service.has(l.wallet)) })).filter((p) => p.labels.length);
+}
+
 export function tokenRows(people, wallets, sites = {}, { chain = "", two = false, q = "" } = {}) {
   const rows = new Map();
   for (const p of people) {
