@@ -3,7 +3,7 @@
 import { loadFavs, saveFavs } from "/token-picker.js";
 import { loadMine } from "/my-wallets.js";
 import { wallFace, wallZoom, wallZoomOff } from "/wall-view.js";
-import { MIN_WHALES } from "/wall.js";
+import { MIN_WHALES, planktonOpacity } from "/wall.js";
 
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -135,9 +135,18 @@ const zoomHead = (cell) => {
   if (r.name && r.name.toLowerCase() !== r.symbol.toLowerCase()) add("nm", r.name);
   return head;
 };
+/* фраза под увеличенной стеной: чем выше фиолетовая линия, тем она заметнее */
+const zoomFoot = (cell) => {
+  const r = S.data.tokens.find((x) => x.key === cell.dataset.k), o = planktonOpacity(r.whales.list, r.whales.medianM);
+  if (!o) return null;
+  const e = document.createElement("div");
+  e.className = "lm-wall-foot"; e.textContent = "Plankton is ready to eat"; e.style.opacity = o;
+  return e;
+};
+const openZoom = (cell, opts) => wallZoom(cell, { ...opts, head: zoomHead(cell), foot: zoomFoot(cell) });
 const wallAt = (t) => { const c = t instanceof Element ? t.closest("tr.lg-row .wall-cell") : null; return c?.querySelector(".lm-wl") ? c : null; };
 document.addEventListener("pointerdown", (e) => { pointer = e.pointerType; }, true);
-document.addEventListener("pointerover", (e) => { const c = e.pointerType === "mouse" && wallAt(e.target); if (c && !c.contains(e.relatedTarget)) wallZoom(c, { hover: true, head: zoomHead(c) }); });
+document.addEventListener("pointerover", (e) => { const c = e.pointerType === "mouse" && wallAt(e.target); if (c && !c.contains(e.relatedTarget)) openZoom(c, { hover: true }); });
 document.addEventListener("pointerout", (e) => { const c = e.pointerType === "mouse" && wallAt(e.target); if (c && !c.contains(e.relatedTarget)) hoverOff(); });
 window.addEventListener("scroll", hoverOff, { capture: true, passive: true });
 
@@ -150,7 +159,7 @@ document.addEventListener("click", (e) => {
   else if (star) toggleFav(star.dataset.fav);
   else if (head) { const k = head.dataset.s; S.sort = { k, dir: S.sort.k === k ? -S.sort.dir : (k === "sym" || k === "toMedian" ? 1 : -1) }; render(); }
   else if (all) { S.tab = "all"; render(); }
-  else if (pointer !== "mouse" && wallAt(t)) wallZoom(wallAt(t), { head: zoomHead(wallAt(t)) });
+  else if (pointer !== "mouse" && wallAt(t)) openZoom(wallAt(t));
   else if (row && !t.closest("a")) location.href = "/bay/" + encodeURIComponent(row.dataset.k);
 });
 

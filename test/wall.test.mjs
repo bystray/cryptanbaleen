@@ -1,7 +1,7 @@
 // «Стена китов»: счёт китов выше рынка и выше вашего входа, лесенка, уровни. Без DOM.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { wallOf, ladderRows, slotOf, levelsOf, wallTitle, faceNumbers, spread, belowOf, MIN_WHALES } from "../server/public/wall.js";
+import { wallOf, ladderRows, slotOf, levelsOf, wallTitle, faceNumbers, spread, belowOf, MIN_WHALES, planktonOpacity } from "../server/public/wall.js";
 
 const whales = [{ e: 10, pct: 5 }, { e: 8, pct: 3 }, { e: 6, pct: 2 }, { e: 4, pct: 1 }, { e: 2, pct: 1 }];
 
@@ -78,4 +78,10 @@ test("индекс цифры: номер кита снизу — сколько
   assert.equal(belowOf(whales, 6), 2, "кит ровно на этой цене не в счёт");
   assert.equal(belowOf(whales, 1), 0);
   assert.equal(belowOf([...whales, { e: null, pct: 2 }], 99), 5);
+});
+
+test("фраза про планктон проступает с индекса n − 3 и в полную силу на n", () => {
+  const whales = [5, 4, 3, 2, 1].map((e) => ({ e, pct: 1 }));
+  assert.deepEqual([1.5, 2.5, 3.5, 4.5, 6].map((m) => planktonOpacity(whales, m)), [0, 0.25, 0.5, 0.75, 1]);
+  assert.equal(planktonOpacity(whales, null), 0);
 });

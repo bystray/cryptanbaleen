@@ -29,6 +29,10 @@ export function ladderRows(whales, mine = null) {
   return rows.sort((a, b) => b.p - a.p);
 }
 
+/** Видимость фразы про планктон по числу китов, вошедших дороже медианы средних (на стене это индекс фиолетовой цифры:
+    n − 3, n − 2, n − 1, n): три кита выше — 0,25, два — 0,5, один — 0,75, ни одного — 1; больше трёх или нет медианы средних — фразы нет (0). */
+export const planktonOpacity = (whales, medianM) => medianM > 0 ? [1, 0.75, 0.5, 0.25][whales.filter((w) => w.e > medianM).length] ?? 0 : 0;
+
 /** Номер места цены p среди линий: сколько линий дороже неё (ноль — выше всех). */
 export const slotOf = (rows, p) => { const i = rows.findIndex((x) => x.p < p); return i < 0 ? rows.length : i; };
 
