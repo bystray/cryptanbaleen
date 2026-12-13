@@ -1,6 +1,6 @@
 /* Отслеживание токенов. Режим: normal или stopped (не обновляется и не показывается в Longs, расчёт остаётся) —
-   выбирает администратор. Интервал обновления обычного токена задаёт общее условие (activity, whales или silence);
-   у SCORE интервал свой. Правила «умирающий» и «тяжёлый» сами режим не переключают. */
+   выбирает администратор. Интервал обновления задаёт общее условие (activity, whales или silence), пока у токена
+   не выбран свой; у SCORE интервал всегда свой. Правила «умирающий» и «тяжёлый» сами режим не переключают. */
 import { readRows } from "./longs.mjs";
 import { maxTx } from "./estimate.mjs";
 import { parseWallet, MAX_WALLETS } from "./my-wallets.mjs";
@@ -8,8 +8,8 @@ import { parseWallet, MAX_WALLETS } from "./my-wallets.mjs";
 const HOUR = 3_600_000, DAY = 24 * HOUR, WEEK = 7 * DAY;
 export const MODES = ["normal", "stopped"];
 export const CONDITIONS = ["activity", "whales", "silence"];
-/* свой интервал защищённого токена; 0 — как обычно */
-export const OWN = { "10min": 0, hour: HOUR, day: DAY };
+/* свой интервал токена; 0 — как обычно */
+export const OWN = { "10min": 0, hour: HOUR, day: DAY, "3days": 3 * DAY };
 export const DEFAULT_OWN = "day";
 export const DYING_WHALES = [4, 9];
 export const ACTIVE_HOURS = { normal: 48, hourly: 12 };
@@ -27,7 +27,9 @@ export const isLocked = (t, gateToken = null) => {
 
 export const modeOf = (t, gateToken = null) => (!isLocked(t, gateToken) && t.tracking === "stopped" ? "stopped" : "normal");
 
-export const ownOf = (t) => (Object.hasOwn(OWN, t.interval ?? "") ? t.interval : DEFAULT_OWN);
+const chosen = (t) => (Object.hasOwn(OWN, t.interval ?? "") ? t.interval : null);
+/** Свой интервал токена или null, если действует общее условие; у SCORE и токена входа он есть всегда. */
+export const ownOf = (t, gateToken = null) => chosen(t) ?? (isLocked(t, gateToken) ? DEFAULT_OWN : null);
 
 /** По часовым свечам [начало часа, мс, …] на момент ref: часов со сделками за неделю, часов тишины, моложе ли недели. */
 export function activity(candles, ref) {
@@ -48,7 +50,7 @@ export function dyingRule(row) {
 /** Интервал в мс сверх обычного расписания (0 — как обычно). Считается на момент последнего обновления, а не на сейчас. */
 export function intervalOf(t, { candles = null, updatedAt = null, row = null, condition = "activity", gateToken = null, now = Date.now() } = {}) {
   const a = activity(candles, updatedAt ?? now);
-  const own = isLocked(t, gateToken) ? ownOf(t) : null;
+  const own = ownOf(t, gateToken);
   let ms = 0;
   if (own) ms = OWN[own];
   else if (condition === "whales") ms = row && dyingRule(row).met ? 3 * DAY : 0;
@@ -83,7 +85,9 @@ export async function trackingView(store, tokens, { plans = {}, gateToken = null
     out.push({ key, symbol: t.symbol, name: t.name, chain: t.chain ?? "robinhood", public: t.public, built, locked, slice,
       mode: modeOf(t, gateToken), updatedAt: row?.updatedAt ?? null, whales: row?.whales.n ?? null,
       intervalMs: every?.ms ?? null, hours: every?.hours ?? null, silentH: every?.silentH ?? null,
-      own: locked ? ownOf(t) : null, held: held.includes(key),
+      own: ownOf(t, gateToken), held: held.includes(key),
+      /* что дало бы условие — для пункта «Auto» */
+      autoMs: built && !locked ? intervalOf({ ...t, interval: undefined }, { candles: await store.getMeta(t.address, "ohlc"), updatedAt: row.updatedAt, row, condition, gateToken }).ms : null,
       /* то же, из чего Longs строит стену китов */
       wall: row ? { list: row.whales.list, price: row.price, median: row.whales.median, medianM: row.whales.medianM, supply: t.supply, mine: row.me?.held ? row.me.entry : null } : null,
       dying: judged && row ? dyingRule(row) : null,

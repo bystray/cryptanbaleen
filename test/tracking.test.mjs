@@ -47,6 +47,14 @@ test("SCORE: свой интервал, по умолчанию сутки; ус
   assert.equal(isLocked({ address: "0x1" }, "0xabc"), false);
 });
 
+test("свой интервал любого токена сильнее условия", () => {
+  const t = (interval) => ({ address: "0x1", interval });
+  assert.equal(every(t("3days"), { candles: candles(168) }), 3 * D);
+  assert.equal(every(t("10min"), { candles: candles(1) }), 0);
+  assert.equal(every(t("hour"), { condition: "silence", candles: candles(1, D) }), H);
+  assert.equal(every(t("week"), { candles: candles(12) }), H, "неизвестное значение — по условию");
+});
+
 test("расписание: остановленный не обновляется; интервал с запасом на шаг таймера", () => {
   assert.equal(due(0, "normal", NOW, NOW), true);
   assert.equal(due(0, "stopped", null, NOW), false);
@@ -110,6 +118,8 @@ test("реестр: режим сохраняется, обычный не хр�
     setOwnInterval(file, base, "a", "hour");
     assert.equal(merged().interval, "hour");
     assert.throws(() => setOwnInterval(file, base, "a", "week"), /interval/);
+    setOwnInterval(file, base, "a", "auto");
+    assert.equal(merged().interval, undefined);
     setTracking(file, base, "a", "stopped");
     removeToken(file, "a", "a", base);
     assert.deepEqual([readRegistry(file).tracking, readRegistry(file).intervals], [{}, {}]);
