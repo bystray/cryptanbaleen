@@ -12,3 +12,6 @@
 .lm-wall-zoom { position:fixed; inset:0; z-index:1000; background:color-mix(in srgb, var(--bg-page, var(--bg, #fff)) 70%, transparent); }
 .lm-wall-zoom > .big { position:absolute; transform-origin:0 0; border-color:var(--accent); }
 .lm-wall-zoom.hover { background:none; pointer-events:none; }
+/* точка над квадратом: в плашке Залива лесенка с цифрами опускается в пределах той же высоты, в увеличенной карточке Longs — место над стеной */
+.lm-chip.lm-wall:has(.lm-wl.out) { padding-top:10px; padding-bottom:2px; }
+.lm-wall-zoom .wall-cell:has(.lm-wl.out) { padding-top:8px; }
