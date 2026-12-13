@@ -40,9 +40,9 @@ details.stale .tbl { margin-top: 6px; opacity: .8; }
 .wall-cell { display: flex; align-items: center; gap: 8px; min-height: 30px; }
 /* обе таблицы (свежие и устаревшие) с одинаковыми колонками, а стены китов выровнены: стороны с числами одной ширины */
 #tbl, #tblStale, #tblFew { table-layout: fixed; }
-#tbl th:nth-child(1), #tbl td:nth-child(1), #tblStale td:nth-child(1), #tblFew td:nth-child(1) { width: 22%; }
-#tbl th:nth-child(3), #tbl td:nth-child(3), #tblStale td:nth-child(3), #tblFew td:nth-child(3) { width: 16%; }
-#tbl th:nth-child(4), #tbl td:nth-child(4), #tblStale td:nth-child(4), #tblFew td:nth-child(4) { width: 19%; }
+#tbl th:nth-child(1), #tbl td:nth-child(1), #tblStale td:nth-child(1), #tblFew td:nth-child(1) { width: 21%; }
+#tbl th:nth-child(3), #tbl td:nth-child(3), #tblStale td:nth-child(3), #tblFew td:nth-child(3) { width: 13%; }
+#tbl th:nth-child(4), #tbl td:nth-child(4), #tblStale td:nth-child(4), #tblFew td:nth-child(4) { width: 22%; }
 .wall-cell .lm-wl-side { width: 76px; }
 .wall-cell .lm-wl { width: 64px; }
-@media (max-width: 560px) { #tbl, #tblStale, #tblFew { min-width: 540px; } .wall-cell .lm-wl-side { width: 54px; } #tbl th:nth-child(1), #tbl td:nth-child(1), #tblStale td:nth-child(1), #tblFew td:nth-child(1) { width: 22%; } }
+@media (max-width: 560px) { #tbl, #tblStale, #tblFew { min-width: 540px; } .wall-cell .lm-wl-side { width: 54px; } #tbl th:nth-child(1), #tbl td:nth-child(1), #tblStale td:nth-child(1), #tblFew td:nth-child(1) { width: 21%; } }
