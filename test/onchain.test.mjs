@@ -2,7 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { amountOf, parseTokens, fetchHoldings } from "../src/onchain.mjs";
-import { tokenRows, withoutServices, junkTokens, fmtAmount, fmtPct } from "../server/public/tokens-core.js";
+import { tokenRows, withoutServices, junkTokens, fmtAmount, fmtUsd, fmtPct } from "../server/public/tokens-core.js";
 
 const A = "0x" + "a".repeat(40), B = "0x" + "b".repeat(40), SOL = "3RkzUvj17tpcFrWYatMCALtv6LWgALZqJiszDCwpen49";
 const T = "0x" + "D".repeat(40);
@@ -71,4 +71,8 @@ test("раздачи: одинаковое количество у разных 
     [SOL]: { tokens: [tok("same", "12.5"), tok("site", "1000"), tok("bought", "999.1"), tok("none", null)] },
   };
   assert.deepEqual([...junkTokens(people, wallets, { "robinhood|site": { key: "s" } })].sort(), ["robinhood|link", "robinhood|round", "robinhood|same"]);
+});
+
+test("стоимость: меньше цента не расписывается", () => {
+  assert.deepEqual([0.000000413, 0.0099, 0.01, 0.7, 8.12, 1235].map(fmtUsd), ["<$0.01", "<$0.01", "$0.01", "$0.70", "$8.12", "$1,235"]);
 });
