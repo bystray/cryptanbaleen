@@ -87,8 +87,9 @@ test("фраза про выход проступает, когда средни
 });
 
 test("под ценой рынка — во сколько раз он выше медианы средних", () => {
-  const one = [20, 5, 4].map((e) => ({ e, pct: 1 })), two = [20, 11, 4].map((e) => ({ e, pct: 1 }));
+  const one = [20, 5, 4].map((e) => ({ e, pct: 1 })), three = [20, 15, 11, 4].map((e) => ({ e, pct: 1 })), four = [20, 15, 12, 11].map((e) => ({ e, pct: 1 }));
   assert.deepEqual([9, 10, 12, 46, 250].map((r) => marketTimes(r, 10, one)), [null, null, "×1.2", "×4.6", "×25"]);
-  assert.equal(marketTimes(12, 10, two), null, "выше фиолетовой два кита — она не наверху");
+  assert.equal(marketTimes(12, 10, three), "×1.2");
+  assert.equal(marketTimes(12, 10, four), null, "выше фиолетовой четыре кита — она не наверху");
   assert.equal(marketTimes(5, null, one), null);
 });
