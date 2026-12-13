@@ -164,7 +164,7 @@ export function makeTokensSection({ root, people, labels, networks }) {
     const q = el("input"); q.type = "search"; q.placeholder = "Token or address"; q.setAttribute("aria-label", "Search tokens"); q.value = filter.q;
     q.addEventListener("input", () => { filter.q = q.value; limit = PAGE; table(); });
     const min = el("input", "tok-min"); min.type = "number"; min.min = "0"; min.step = "any"; min.inputMode = "decimal"; min.placeholder = "Min value, $";
-    min.setAttribute("aria-label", "Minimum value in dollars"); min.title = "Hide tokens worth less. Tokens without a price stay."; min.value = Number(filter.min) > 0 ? filter.min : "";
+    min.setAttribute("aria-label", "Minimum value in dollars"); min.title = "Hide tokens worth less, and tokens without a price."; min.value = Number(filter.min) > 0 ? filter.min : "";
     min.addEventListener("input", () => { filter.min = min.value; localStorage.setItem(MIN_KEY, filter.min); limit = PAGE; table(); });
     bar.replaceChildren(
       select("View", "view", [["good", "White list"], ["all", "All tokens"], ["junk", "All tokens + junk"]]),
@@ -232,7 +232,7 @@ export function makeTokensSection({ root, people, labels, networks }) {
     const skipped = me ? 0 : walletsOf(people(labels())).length - walletsOf(everyone).length;
     info.textContent = view.length + (view.length === 1 ? " token · " : " tokens · ") + loaded.length + " of " + ws.length + " wallets loaded" +
       (filter.view === "all" && all.length > unpriced && !filter.days ? " · " + (all.length - unpriced) + " junk hidden" : "") +
-      (cheap ? " · " + cheap + " below $" + Number(filter.min).toLocaleString("en-US") + " hidden" : "") +
+      (cheap ? " · " + cheap + " below $" + Number(filter.min).toLocaleString("en-US") + " or without price hidden" : "") +
       (skipped ? " · " + skipped + " exchange or service not counted" : "") + (times.length ? " · oldest data " + when(Math.min(...times)) : "");
     const money = (v) => "$" + v.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
     const { sum, unpriced: noPrice } = totalValue(view, stored.verdicts);
