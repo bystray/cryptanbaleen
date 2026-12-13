@@ -1,0 +1,52 @@
+// Правила раздела Tokens без страницы: строки «токен → кто держит» из сохранённых остатков. Проверяются тестами.
+
+/**
+ * people — [{ key, labels: [{ wallet, name, category }] }] после фильтров; wallets — { адрес: { tokens } };
+ * sites — { «сеть|адрес»: { key, supply } } токенов сайта. filter: chain, two (держат двое и больше), q.
+ * → [{ chain, token, symbol, people, amount, pct, site, holders: [{ name, category, wallet, amount, pct }] }],
+ * сначала те, что держат больше людей, затем по доле эмиссии и по тикеру.
+ */
+export function tokenRows(people, wallets, sites = {}, { chain = "", two = false, q = "" } = {}) {
+  const rows = new Map();
+  for (const p of people) {
+    const seen = new Set();
+    for (const l of p.labels) {
+      if (seen.has(l.wallet)) continue; // две метки одного человека на один адрес (на разные токены) — один кошелёк
+      seen.add(l.wallet);
+      for (const t of wallets[l.wallet]?.tokens ?? []) {
+        if (chain && t.chain !== chain) continue;
+        const id = t.chain + "|" + t.token, site = sites[id];
+        let r = rows.get(id);
+        if (!r) rows.set(id, (r = { chain: t.chain, token: t.token, symbol: t.symbol, name: t.name, site: site?.key ?? null, supply: site?.supply ?? null, keys: new Set(), holders: [], seen: new Set() }));
+        if (r.seen.has(l.wallet)) continue; // один адрес у двух людей не складывается дважды
+        r.seen.add(l.wallet);
+        r.keys.add(p.key);
+        const amount = t.amount == null ? null : Number(t.amount);
+        r.holders.push({ name: l.name, category: l.category, wallet: l.wallet, amount, pct: pct(amount, r.supply) });
+      }
+    }
+  }
+  const needle = q.trim().toLowerCase();
+  return [...rows.values()]
+    .filter((r) => (!two || r.keys.size >= 2) && (!needle || [r.symbol, r.name, r.token].some((s) => (s ?? "").toLowerCase().includes(needle))))
+    .map(({ keys, seen, supply, holders, ...r }) => {
+      const known = holders.filter((h) => h.amount != null), amount = known.length ? known.reduce((a, h) => a + h.amount, 0) : null;
+      return { ...r, people: keys.size, amount, pct: pct(amount, supply), holders: holders.sort((a, b) => (b.amount ?? -1) - (a.amount ?? -1)) };
+    })
+    .sort((a, b) => b.people - a.people || (b.pct ?? -1) - (a.pct ?? -1) || (a.symbol || "￿").localeCompare(b.symbol || "￿"));
+}
+
+const pct = (amount, supply) => (amount != null && supply > 0 ? (amount / supply) * 100 : null);
+
+/** 1234567 → «1.23M», 1264 → «1,264», 0.000012 → «0.000012»; неизвестное — «?». */
+export function fmtAmount(v) {
+  if (v == null || !Number.isFinite(v)) return "?";
+  for (const [k, s] of [[1e12, "T"], [1e9, "B"], [1e6, "M"], [1e4, "K"]]) if (v >= k) return (v / (s === "K" ? 1e3 : k)).toLocaleString("en-US", { maximumFractionDigits: s === "K" ? 1 : 2 }) + s;
+  return v >= 1 ? v.toLocaleString("en-US", { maximumFractionDigits: 2 }) : v.toLocaleString("en-US", { maximumSignificantDigits: 3 });
+}
+
+export function fmtPct(p) {
+  if (p == null) return "—";
+  if (p >= 1) return p.toFixed(1) + "%";
+  return p >= 0.001 ? p.toFixed(3) + "%" : "<0.001%";
+}
