@@ -66,6 +66,32 @@ export function tokenRows(people, wallets, sites = {}, { chain = "", two = false
     .sort((a, b) => b.people - a.people || (b.pct ?? -1) - (a.pct ?? -1) || (a.symbol || "￿").localeCompare(b.symbol || "￿"));
 }
 
+export const RECHECK_MS = 30 * 24 * 3600 * 1000; // белый список пополняется раз в месяц
+
+/** Когда последний раз проверяли рынок; 0 — ни разу. */
+export const lastCheck = (verdicts) => Object.values(verdicts).reduce((m, v) => (!v.manual && v.at > m ? v.at : m), 0);
+
+/** Что спрашивать у DexScreener: не токен сайта, не раздача, и ещё не проверяли или без рынка больше месяца. */
+export function candidates(rows, verdicts, junk, now = Date.now()) {
+  return rows.filter((r) => {
+    const id = r.chain + "|" + r.token, v = verdicts[id];
+    return !r.site && !junk.has(id) && (!v || (!v.manual && !v.good && now - v.at >= RECHECK_MS));
+  }).map((r) => ({ chain: r.chain, token: r.token }));
+}
+
+/**
+ * Строки вида: good — белый список (токены сайта в нём всегда); new — ещё не проверенные, без раздач,
+ * которые держат не меньше newAt человек; all — всё, с hide без раздач.
+ */
+export function viewRows(rows, { view, verdicts, junk, hide, newAt = 3 }) {
+  return rows.filter((r) => {
+    const id = r.chain + "|" + r.token;
+    if (view === "good") return !!r.site || !!verdicts[id]?.good;
+    if (view === "new") return !r.site && !verdicts[id] && !junk.has(id) && r.people >= newAt;
+    return !hide || !junk.has(id);
+  });
+}
+
 const pct = (amount, supply) => (amount != null && supply > 0 ? (amount / supply) * 100 : null);
 
 /** 1234567 → «1.23M», 1264 → «1,264», 0.000012 → «0.000012»; неизвестное — «?». */

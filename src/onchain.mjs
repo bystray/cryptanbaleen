@@ -3,6 +3,7 @@
 // Цены не запрашиваются. Последний удачный ответ по кошельку хранится: при сбое видны прежние данные и текст ошибки.
 import { readJson } from "./gate.mjs";
 import { sameSite } from "./admin.mjs";
+import { checkMarket } from "./token-check.mjs";
 import { parseWallet } from "./my-wallets.mjs";
 
 const NETWORKS = { evm: ["robinhood-mainnet", "elysium-mainnet"], solana: ["solana-mainnet"] };
@@ -103,6 +104,14 @@ export function makeMemoryHoldingBook() {
   };
 }
 
+const CHECK_MAX = 150;
+/** { chain, token } из запроса: знакомая сеть и адрес её вида; иначе null. */
+function tokenRef(t) {
+  const chain = t?.chain, a = String(t?.token ?? "");
+  if (chain === "solana") return /^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(a) ? { chain, token: a } : null;
+  return (chain === "robinhood" || chain === "elysium") && /^0x[0-9a-fA-F]{40}$/.test(a) ? { chain, token: a.toLowerCase() } : null;
+}
+
 /** Токены сайта по сети и адресу: по ним строка получает ссылку на Залив и долю эмиссии. */
 function siteTokens(tokens) {
   const out = {};
@@ -116,9 +125,10 @@ function siteTokens(tokens) {
 
 /**
  * /api/admin/holdings: GET — сохранённые остатки помеченных кошельков, POST { wallet } — запросить один кошелёк заново.
+ * POST { check: [{ chain, token }] } — проверить рынок у токенов, POST { mark: { chain, token, good } } — решение администратора.
  * Только администратору; запрашиваются только кошельки с меткой, кроме типа service. key — ключ Alchemy, без него обновление отвечает 503.
  */
-export async function handleHoldings(req, res, u, { session, isAdmin, labels, holdings, tokens, key, fetcher, sleep }, json) {
+export async function handleHoldings(req, res, u, { session, isAdmin, labels, holdings, verdicts, tokens, key, fetcher, sleep }, json) {
   if (u.pathname !== "/api/admin/holdings") return false;
   const me = session(req);
   if (!me) return json(res, 401, { error: "sign in with the admin wallet" }), true;
@@ -127,10 +137,22 @@ export async function handleHoldings(req, res, u, { session, isAdmin, labels, ho
     // Кошельки бирж и служб (локеры, пулы) не запрашиваются: там тысячи чужих токенов.
     const all = await labels.all(), service = new Set(all.filter((l) => l.category === "service").map((l) => l.wallet));
     const marked = [...new Set(all.map((l) => l.wallet))].filter((w) => !service.has(w));
-    if (req.method === "GET") return json(res, 200, { configured: !!key, wallets: await holdings.list(marked), sites: siteTokens(tokens()) }), true;
+    if (req.method === "GET") return json(res, 200, { configured: !!key, wallets: await holdings.list(marked), sites: siteTokens(tokens()), verdicts: await verdicts.list() }), true;
     if (req.method !== "POST") return json(res, 405, { error: "GET or POST required" }), true;
     if (!sameSite(req)) return json(res, 403, { error: "request not from this site" }), true;
-    const w = parseWallet((await readJson(req, 1024)).wallet);
+    const body = await readJson(req, 32768);
+    if (body.check) {
+      const list = Array.isArray(body.check) ? body.check.map(tokenRef) : [];
+      if (!list.length || list.length > CHECK_MAX || list.some((t) => !t)) throw fail(400, "a list of up to " + CHECK_MAX + " tokens expected");
+      const checked = await checkMarket(list, { fetcher, sleep });
+      return json(res, 200, { verdicts: await verdicts.save(checked), failed: list.length - checked.length }), true;
+    }
+    if (body.mark) {
+      const t = tokenRef(body.mark);
+      if (!t || typeof body.mark.good !== "boolean") throw fail(400, "a token and good: true or false expected");
+      return json(res, 200, { verdicts: await verdicts.mark({ ...t, good: body.mark.good }) }), true;
+    }
+    const w = parseWallet(body.wallet);
     if (!w || !marked.includes(w.wallet)) throw fail(404, "no label on this wallet");
     if (!key) throw fail(503, "the Alchemy key is not set on the server");
     let snapshot;

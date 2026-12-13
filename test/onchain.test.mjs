@@ -3,6 +3,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
 import { amountOf, parseTokens, fetchHoldings, makeMemoryHoldingBook, handleHoldings } from "../src/onchain.mjs";
+import { makeMemoryVerdictBook } from "../src/token-check.mjs";
 import { tokenRows, withoutServices, junkTokens, fmtAmount, fmtPct } from "../server/public/tokens-core.js";
 
 const A = "0x" + "a".repeat(40), B = "0x" + "b".repeat(40), SOL = "3RkzUvj17tpcFrWYatMCALtv6LWgALZqJiszDCwpen49";
@@ -48,7 +49,7 @@ test("/api/admin/holdings: только администратору и толь
   let user = null, answer = () => reply({ data: { tokens: [row("robinhood-mainnet", T, "0x0de0b6b3a7640000", "AAA")] } }), key = "SECRETKEY";
   const json = (res, code, body) => { res.writeHead(code, { "content-type": "application/json" }); res.end(JSON.stringify(body)); };
   const srv = createServer(async (req, res) => {
-    const ctx = { session: () => user, isAdmin: () => user === "admin", labels: { all: async () => [{ wallet: A }, { wallet: SOL, category: "service" }] }, holdings, key, sleep: noSleep, fetcher: async () => answer(),
+    const ctx = { session: () => user, isAdmin: () => user === "admin", labels: { all: async () => [{ wallet: A }, { wallet: SOL, category: "service" }] }, holdings, verdicts: makeMemoryVerdictBook(), key, sleep: noSleep, fetcher: async () => answer(),
       tokens: () => ({ aaa: { symbol: "AAA", address: T, supply: 100 } }) };
     if (!(await handleHoldings(req, res, new URL(req.url, "http://x"), ctx, json))) json(res, 404, {});
   });
@@ -64,7 +65,7 @@ test("/api/admin/holdings: только администратору и толь
     assert.equal((await call()).code, 403);
     assert.equal((await call({ wallet: A })).code, 403);
     user = "admin";
-    assert.deepEqual((await call()).body, { configured: true, wallets: {}, sites: { ["robinhood|" + T.toLowerCase()]: { key: "aaa", symbol: "AAA", supply: 100 } } });
+    assert.deepEqual((await call()).body, { configured: true, wallets: {}, sites: { ["robinhood|" + T.toLowerCase()]: { key: "aaa", symbol: "AAA", supply: 100 } }, verdicts: {} });
     assert.equal((await call({ wallet: B })).code, 404, "кошелёк без метки не запрашивается");
     assert.equal((await call({ wallet: SOL })).code, 404, "биржи и службы не запрашиваются");
     assert.equal((await call({ wallet: A }, { "content-type": "text/plain" })).code, 403);
