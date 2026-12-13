@@ -1,5 +1,5 @@
 // Раздел Tokens на /admin/wallets: что помеченные кошельки держат в сети и что у них появилось. Читает сохранённое;
-// в сеть ходит сервер — по расписанию или по кнопке Update now.
+// в сеть ходит сервер — по расписанию или по кнопке обновления.
 import { CATEGORIES, categoryColor } from "/labels-core.js";
 import { tokenRows, withoutServices, junkTokens, viewRows, withMe, mePerson, rowValue, totalValue, smallPool, NATIVE, freshness, lastCheck, fmtAmount, fmtPct, DAY_MS } from "/tokens-core.js";
 
@@ -96,7 +96,8 @@ export function makeTokensSection({ root, people, labels, networks }) {
       return job.total ? "Updating " + Math.min(job.done + 1, job.total) + " of " + job.total + " wallets…" : "Starting…";
     }
     const last = s.last;
-    const past = !last ? "No update yet" : "Last update " + when(last.at) + " · " + last.wallets + (last.wallets === 1 ? " wallet" : " wallets") +
+    const part = last && last.of > last.wallets + last.failed; // обновляли не всех
+    const past = !last ? "No update yet" : "Last update " + when(last.at) + " · " + last.wallets + (part ? " of " + last.of : "") + (last.wallets === 1 && !part ? " wallet" : " wallets") +
       (last.failed ? ", failed " + last.failed : "") + (last.unanswered ? " · no market answer for " + last.unanswered : "") + (last.error ? " · stopped: " + last.error : "");
     return past + (s.every && s.nextRun ? " · next " + when(s.nextRun) : " · auto update is off");
   }
@@ -116,8 +117,14 @@ export function makeTokensSection({ root, people, labels, networks }) {
       send({ schedule: { every: h, nextRun: h ? (h >= 24 ? d.getTime() : Date.now() + h * 3600_000) : null } });
     };
     every.addEventListener("change", save); at.addEventListener("change", save);
-    const go = el("button", "main", "Update now"); go.type = "button"; go.disabled = stored.job.running || !stored.configured;
-    go.addEventListener("click", async () => { go.disabled = true; await send({ run: true }); watch(); });
+    // кнопка следует фильтрам человека, типа и сети: без них обновляются все
+    const narrowed = !!(filter.person || filter.chain || (filter.cat && filter.person !== "me"));
+    const wallets = narrowed ? walletsOf(chosen()) : [...new Set([...walletsOf(withoutServices(people(labels()))), ...stored.mine])];
+    const job = stored.job, count = wallets.length + (wallets.length === 1 ? " wallet" : " wallets");
+    const go = el("button", "main", job.running ? (job.stage === "wallets" && job.total ? "Updating " + Math.min(job.done + 1, job.total) + " of " + job.total + "…" : "Updating…")
+      : narrowed ? "Update " + count : "Update all (" + wallets.length + ")");
+    go.type = "button"; go.disabled = job.running || !stored.configured || !wallets.length;
+    go.addEventListener("click", async () => { go.disabled = true; await send(narrowed ? { run: true, wallets } : { run: true }); watch(); });
     const row = el("div", "tok-bar");
     row.append(el("span", null, "Auto update"), every, ...(s.every >= 24 ? [el("span", null, "at"), at] : []), el("span", "spacer"), go);
     const status = el("p", "muted", statusText()); status.setAttribute("role", "status");
@@ -201,9 +208,9 @@ export function makeTokensSection({ root, people, labels, networks }) {
   }
 
   function emptyText() {
-    if (filter.person === "me" && !stored.mine.length) return "Add your addresses on the My wallets page, then press Update now.";
+    if (filter.person === "me" && !stored.mine.length) return "Add your addresses on the My wallets page, then update them.";
     if (filter.days) return "Nothing new in this period.";
-    if (filter.view === "good") return lastCheck(stored.verdicts) ? "No token from the white list here." : "The white list is empty: press Update now.";
+    if (filter.view === "good") return lastCheck(stored.verdicts) ? "No token from the white list here." : "The white list is empty: update the wallets.";
     return "Nothing found.";
   }
 
@@ -235,7 +242,7 @@ export function makeTokensSection({ root, people, labels, networks }) {
       if (s?.error) warns.append(el("p", "warn", short(w) + ": " + s.error + (s.at ? ". Showing data from " + new Date(s.at).toLocaleDateString("en-GB") + "." : ". No data yet.")));
       if (s?.truncated) warns.append(el("p", "warn", short(w) + ": too many tokens, the list is cut."));
     }
-    if (!view.length) { list.replaceChildren(el("p", "muted", !loaded.length ? "No data yet: press Update now." : emptyText())); return; }
+    if (!view.length) { list.replaceChildren(el("p", "muted", !loaded.length ? "No data yet: update the wallets." : emptyText())); return; }
 
     const t = el("table", "tbl"), cols = el("colgroup"), head = el("tr");
     for (const w of ["42%", "10%", "17%", "15%", "16%"]) { const c = el("col"); c.style.width = w; cols.append(c); }
