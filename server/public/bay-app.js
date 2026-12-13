@@ -3,7 +3,7 @@ import { openWalletModal } from "/wallet-modal.js";
 import { loadMine, orderTokens, lastSummary, getViewAs } from "/my-wallets.js";
 import { isTrade, placeTrades, tradeCell, tradeHead, sides, positionSummary, positionBlock, withOpen } from "/bay-trades.js";
 import { mountPicker } from "/token-picker.js";
-import { wallFace } from "/wall-view.js";
+import { wallFace, wallZoom, wallZoomOff } from "/wall-view.js";
 import { loadLabels, shownLabel, categoryName, categoryColor, labeledWallets, categoryCounts, categorySummary } from "/labels.js";
 
 /* Адреса страницы. Боевая bay.html живёт на «?t=ключ»; новая страница (sea-bay.html) задаёт window.BAY_ROUTE и живёт на /bay/ключ. */
@@ -1673,25 +1673,15 @@ function wallChip(main, { whales, rate, mine, medianW, medianM, fmtE }) {
   chip.type = "button"; chip.setAttribute("aria-expanded", String(ST.wallOpen));
   chip.title = face.text; chip.setAttribute("aria-label", face.text.replace(/\n/g, ". "));
   chip.append(...face.parts);
-  chip.onclick = () => { ST.wallOpen = true; wallZoom(chip); };
+  chip.onclick = () => { ST.wallOpen = true; openWall(chip); };
   bar.prepend(chip); // зебра идёт первой, затем кошельки и метки
-  if (ST.wallOpen) requestAnimationFrame(() => { if (ST.wallOpen && chip.isConnected) wallZoom(chip); });
+  if (ST.wallOpen) requestAnimationFrame(() => { if (ST.wallOpen && chip.isConnected) openWall(chip); });
 }
 
-/* Увеличенная копия лежит в body: закреплённый блок плашек прокручивается и обрезал бы её. Нажатие где угодно или Esc закрывает. */
-function wallZoomOff() { document.querySelector(".lm-wall-zoom")?.remove(); }
-function wallZoom(chip) {
-  wallZoomOff();
-  const veil = el("div", "lm-wall-zoom"), big = chip.cloneNode(true), from = chip.getBoundingClientRect();
-  const close = () => { ST.wallOpen = false; wallZoomOff(); chip.setAttribute("aria-expanded", "false"); chip.focus({ preventScroll: true }); };
-  big.setAttribute("aria-expanded", "true"); veil.appendChild(big); document.body.appendChild(veil);
-  chip.setAttribute("aria-expanded", "true");
-  const w = big.offsetWidth, h = big.offsetHeight, vw = document.documentElement.clientWidth, vh = window.innerHeight;
-  const k = Math.max(1, Math.min(2, (vw - 16) / w)), fit = (at, size, max) => Math.round(Math.max(8, Math.min(at, max - 8 - size)));
-  big.style.left = fit(from.left, w * k, vw) + "px"; big.style.top = fit(from.top, h * k, vh) + "px"; big.style.transform = "scale(" + k + ")";
-  veil.onclick = close;
-  veil.onkeydown = (e) => { if (e.key === "Escape") close(); };
-  big.focus({ preventScroll: true });
+/* увеличение по нажатию: само увеличение общее с Longs (wall-view.js), здесь — только состояние плашки Залива */
+function openWall(chip) {
+  const big = wallZoom(chip, { onClose: () => { ST.wallOpen = false; chip.setAttribute("aria-expanded", "false"); chip.focus({ preventScroll: true }); } });
+  big.setAttribute("aria-expanded", "true"); chip.setAttribute("aria-expanded", "true");
 }
 
 /* общая обёртка фигуры для круга и метки: сама фигура со своими тусклостью, свечением и наклоном не меняется */

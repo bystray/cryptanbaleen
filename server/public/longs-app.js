@@ -2,7 +2,7 @@
 // Своё берётся из «Мои кошельки», избранное — то же, что в строке токенов (звёздочка).
 import { loadFavs, saveFavs } from "/token-picker.js";
 import { loadMine } from "/my-wallets.js";
-import { wallFace } from "/wall-view.js";
+import { wallFace, wallZoom, wallZoomOff } from "/wall-view.js";
 import { MIN_WHALES } from "/wall.js";
 
 const $ = (s) => document.querySelector(s);
@@ -95,6 +95,7 @@ function render() {
   if (!shown.length && shownStale.length) $("#stale").open = true;
   $("#staleSum").textContent = `Stale · ${baseStale.length} (data older than a day)`;
   $("#tblStale tbody").innerHTML = shownStale.map(rowHtml).join("");
+  hoverOff(); /* ячейки перерисованы: увеличенной по наведению копии не от чего закрыться */
   fillWalls(document);
   $("#upd").textContent = "Updated " + ago(d.at) + " · refreshes by itself";
   $("#mineNote").hidden = S.mine;
@@ -123,6 +124,23 @@ async function toggleFav(key) {
   render();
 }
 
+/* увеличение стены: мышью — по наведению (клик ведёт в Залив, как вся строка), пальцем — по нажатию на стену */
+let pointer = "mouse";
+const hoverOff = () => { if (document.querySelector(".lm-wall-zoom.hover")) wallZoomOff(); };
+/* подпись увеличенной карточки: тикер и название (название не повторяется, если совпадает с тикером) */
+const zoomHead = (cell) => {
+  const r = S.data.tokens.find((x) => x.key === cell.dataset.k), head = document.createElement("div"), add = (cls, text) => { const e = document.createElement("span"); e.className = cls; e.textContent = text; head.appendChild(e); };
+  head.className = "lm-wall-head";
+  add("t", r.symbol);
+  if (r.name && r.name.toLowerCase() !== r.symbol.toLowerCase()) add("nm", r.name);
+  return head;
+};
+const wallAt = (t) => { const c = t instanceof Element ? t.closest("tr.lg-row .wall-cell") : null; return c?.querySelector(".lm-wl") ? c : null; };
+document.addEventListener("pointerdown", (e) => { pointer = e.pointerType; }, true);
+document.addEventListener("pointerover", (e) => { const c = e.pointerType === "mouse" && wallAt(e.target); if (c && !c.contains(e.relatedTarget)) wallZoom(c, { hover: true, head: zoomHead(c) }); });
+document.addEventListener("pointerout", (e) => { const c = e.pointerType === "mouse" && wallAt(e.target); if (c && !c.contains(e.relatedTarget)) hoverOff(); });
+window.addEventListener("scroll", hoverOff, { capture: true, passive: true });
+
 document.addEventListener("click", (e) => {
   const t = e.target;
   if (!(t instanceof Element)) return;
@@ -132,6 +150,7 @@ document.addEventListener("click", (e) => {
   else if (star) toggleFav(star.dataset.fav);
   else if (head) { const k = head.dataset.s; S.sort = { k, dir: S.sort.k === k ? -S.sort.dir : (k === "sym" || k === "toMedian" ? 1 : -1) }; render(); }
   else if (all) { S.tab = "all"; render(); }
+  else if (pointer !== "mouse" && wallAt(t)) wallZoom(wallAt(t), { head: zoomHead(wallAt(t)) });
   else if (row && !t.closest("a")) location.href = "/bay/" + encodeURIComponent(row.dataset.k);
 });
 

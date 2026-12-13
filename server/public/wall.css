@@ -8,3 +8,7 @@
   .lm-wl-side .mkt { color:var(--text-primary); } .lm-wl-side .me { color:#2F6FD0; } .lm-wl-side .med { color:var(--gold,#a87400); } .lm-wl-side .n.delta { font-size:14px; color:#7C3AED; }
   .lm-wl b { position:absolute; left:calc(50% - 3px); width:7px; height:7px; border-radius:50%; background:var(--text-primary); box-shadow:0 0 0 1.5px var(--surface-1); z-index:1; }
 @media (max-width:560px) { .lm-wl-side .n { font-size:14px; } .lm-wl-side .n.delta { font-size:12px; } .lm-wl { width:40px; } }
+/* увеличенная копия стены (wallZoom): по нажатию — с затемнением, по наведению — без него и не мешает мыши */
+.lm-wall-zoom { position:fixed; inset:0; z-index:1000; background:color-mix(in srgb, var(--bg-page, var(--bg, #fff)) 70%, transparent); }
+.lm-wall-zoom > .big { position:absolute; transform-origin:0 0; border-color:var(--accent); }
+.lm-wall-zoom.hover { background:none; pointer-events:none; }

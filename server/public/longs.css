@@ -38,6 +38,10 @@ details.stale .tbl { margin-top: 6px; opacity: .8; }
 .empty a, .empty button { color: var(--accent); background: none; border: 0; font: inherit; cursor: pointer; padding: 0; text-decoration: underline; }
 @media (max-width: 760px) { #tbl th, #tbl td, #tblStale td, #tblFew td { padding-left: 6px; padding-right: 6px; } .sym-cell { gap: 4px; } }
 .wall-cell { display: flex; align-items: center; gap: 8px; min-height: 30px; }
+.lm-wall-zoom > .lm-wall-card { padding: 6px 10px 8px; background: var(--card); border: 1px solid var(--accent); border-radius: 10px; box-shadow: 0 8px 24px -12px rgba(12, 27, 42, .35); }
+/* подпись не растягивает карточку: длинное название обрезается по ширине стены */
+.lm-wall-head { display: flex; justify-content: center; align-items: baseline; gap: 6px; width: 0; min-width: 100%; margin-bottom: 4px; padding-bottom: 4px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+.lm-wall-head .t { font-weight: 600; } .lm-wall-head .nm { min-width: 0; overflow: hidden; text-overflow: ellipsis; font-size: 11px; color: var(--mute); }
 /* обе таблицы (свежие и устаревшие) с одинаковыми колонками, а стены китов выровнены: стороны с числами одной ширины */
 #tbl, #tblStale, #tblFew { table-layout: fixed; }
 #tbl th:nth-child(1), #tbl td:nth-child(1), #tblStale td:nth-child(1), #tblFew td:nth-child(1) { width: 21%; }

@@ -50,3 +50,29 @@ export function wallFace({ whales, rate, mine, medianW, medianM, fmtE, pctFmt, f
   r.appendChild(el("span", "all", String(w.n)));
   return { w, parts: [l, ladder, r], title, text, levels };
 }
+
+export function wallZoomOff() { document.querySelector(".lm-wall-zoom")?.remove(); }
+
+/**
+ * Увеличенная копия элемента со стеной (до двух раз) поверх страницы. Копия лежит в body: прокручиваемые блоки обрезали бы её.
+ * По нажатию — с затемнением, закрывается нажатием где угодно или Esc (onClose). hover — по наведению мыши: по центру над
+ * оригиналом, без затемнения и не перехватывает мышь, убирает вызывающий. head — подпись над копией (в Longs — тикер и название).
+ */
+export function wallZoom(source, { onClose, hover = false, head } = {}) {
+  wallZoomOff();
+  const veil = el("div", hover ? "lm-wall-zoom hover" : "lm-wall-zoom"), copy = source.cloneNode(true), big = head ? el("div", "lm-wall-card") : copy, from = source.getBoundingClientRect();
+  if (head) big.append(head, copy);
+  big.classList.add("big"); big.style.font = getComputedStyle(source).font;
+  veil.appendChild(big); document.body.appendChild(veil);
+  const w = big.offsetWidth, h = big.offsetHeight, vw = document.documentElement.clientWidth, vh = window.innerHeight;
+  const k = Math.max(1, Math.min(2, (vw - 16) / w)), fit = (at, size, max) => Math.round(Math.max(8, Math.min(at, max - 8 - size)));
+  const x = hover ? from.left + from.width / 2 - (w * k) / 2 : from.left, y = hover ? from.top + from.height / 2 - (h * k) / 2 : from.top;
+  big.style.left = fit(x, w * k, vw) + "px"; big.style.top = fit(y, h * k, vh) + "px"; big.style.transform = "scale(" + k + ")";
+  if (!hover) {
+    const close = () => { wallZoomOff(); onClose?.(); };
+    veil.onclick = close;
+    veil.onkeydown = (e) => { if (e.key === "Escape") close(); };
+    big.focus({ preventScroll: true });
+  }
+  return big;
+}
