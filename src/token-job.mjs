@@ -2,7 +2,7 @@
 import { fetchHoldings, markedWallets, siteTokens } from "./onchain.mjs";
 import { checkMarket } from "./token-check.mjs";
 import { withFirstDates, solanaFirst } from "./first-seen.mjs";
-import { groupPeople, withoutServices, tokenRows, junkTokens, candidates } from "../server/public/tokens-core.js";
+import { groupPeople, withoutServices, withMe, tokenRows, junkTokens, candidates } from "../server/public/tokens-core.js";
 
 export const EVERY = [0, 6, 12, 24, 72, 168]; // часов между запусками, 0 — выключено
 const CHUNK = 150; // токенов за один шаг проверки: чтобы ход был виден и ответы сохранялись по пути
@@ -14,10 +14,11 @@ export function nextAfter(prev, every, now) {
 }
 
 /**
- * labels, holdings, verdicts, schedule — книги; tokens() — токены сайта; key — ключ Alchemy.
+ * labels, holdings, verdicts, schedule — книги; tokens() — токены сайта; key — ключ Alchemy;
+ * own() — кошельки из My wallets всех администраторов: обновляются вместе с помеченными.
  * → { run() — запустить, если не идёт; tick() — запустить по расписанию; state() — ход }.
  */
-export function makeTokenJob({ labels, holdings, verdicts, schedule, tokens, key, fetcher, sleep, now = Date.now, log = console.error }) {
+export function makeTokenJob({ labels, holdings, verdicts, schedule, tokens, key, own = async () => [], fetcher, sleep, now = Date.now, log = console.error }) {
   let state = { running: false, stage: "", done: 0, total: 0 }, current = null;
 
   /** Solana: дата — отдельный запрос на токен, поэтому только для белого списка; узнаётся один раз. */
@@ -51,7 +52,8 @@ export function makeTokenJob({ labels, holdings, verdicts, schedule, tokens, key
   async function work() {
     const out = { at: null, wallets: 0, failed: 0, checked: 0, unanswered: 0, error: null };
     try {
-      const all = await labels.all(), marked = markedWallets(all);
+      const all = await labels.all(), mine = [...new Set((await own()).map((w) => w.wallet))];
+      const marked = [...new Set([...markedWallets(all), ...mine])];
       state = { running: true, stage: "wallets", done: 0, total: marked.length };
       for (const w of marked) {
         try {
@@ -62,7 +64,7 @@ export function makeTokenJob({ labels, holdings, verdicts, schedule, tokens, key
         catch (e) { out.failed++; await holdings.failed(w, String(e.message || e).replaceAll(key, "…").slice(0, 200)); }
         state.done++;
       }
-      const stored = await holdings.list(marked), people = withoutServices(groupPeople(all)), sites = siteTokens(tokens());
+      const stored = await holdings.list(marked), people = withMe(withoutServices(groupPeople(all)), mine), sites = siteTokens(tokens());
       const rows = tokenRows(people, stored, sites), todo = candidates(rows, await verdicts.list(), junkTokens(people, stored, sites), now());
       out.checked = await market("market", todo, out);
       // цены меняются каждый день: обновляем у всех, у кого есть пул, и у белого списка; лишившийся пула из списка выпадает
