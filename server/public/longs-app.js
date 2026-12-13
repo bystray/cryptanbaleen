@@ -3,7 +3,7 @@
 import { loadFavs, saveFavs } from "/token-picker.js";
 import { loadMine } from "/my-wallets.js";
 import { wallFace, wallZoom, wallZoomOff } from "/wall-view.js";
-import { MIN_WHALES, planktonOpacity } from "/wall.js";
+import { MIN_WHALES, exitOpacity } from "/wall.js";
 
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -136,9 +136,9 @@ const zoomHead = (cell) => {
   if (r.name && r.name.toLowerCase() !== r.symbol.toLowerCase()) add("nm", r.name);
   return head;
 };
-/* фраза под увеличенной стеной: чем выше фиолетовая линия, тем она заметнее */
+/* фраза под увеличенной стеной: когда рынок в разы выше фиолетовой медианы */
 const zoomFoot = (cell) => {
-  const r = S.data.tokens.find((x) => x.key === cell.dataset.k), o = planktonOpacity(r.whales.list, r.whales.medianM);
+  const r = S.data.tokens.find((x) => x.key === cell.dataset.k), o = exitOpacity(r.price, r.whales.medianM, r.whales.median);
   if (!o) return null;
   const e = document.createElement("div");
   e.className = "lm-wall-foot"; e.textContent = "Exit liquidity is ready"; e.style.opacity = o;
