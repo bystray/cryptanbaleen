@@ -1,7 +1,7 @@
 // Раздел Tokens на /admin/wallets: что помеченные кошельки держат в сети и что у них появилось. Читает сохранённое;
 // в сеть ходит сервер — по расписанию или по кнопке Update now.
 import { CATEGORIES, categoryColor } from "/labels-core.js";
-import { tokenRows, withoutServices, junkTokens, viewRows, withMe, mePerson, rowValue, smallPool, freshness, lastCheck, fmtAmount, fmtPct, DAY_MS } from "/tokens-core.js";
+import { tokenRows, withoutServices, junkTokens, viewRows, withMe, mePerson, rowValue, totalValue, smallPool, NATIVE, freshness, lastCheck, fmtAmount, fmtPct, DAY_MS } from "/tokens-core.js";
 
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
 const short = (w) => w.slice(0, 6) + "…" + w.slice(-4);
@@ -46,11 +46,11 @@ function ago(t) {
 /** people(labels) — те же «люди», что в разделе Labels; networks — { сеть: { name, explorer } }. */
 export function makeTokensSection({ root, people, labels, networks }) {
   let stored = null, limit = PAGE, timer = 0;
-  const filter = { cat: "", person: "", chain: "", view: "", days: 0, two: true, hide: true, q: "", min: localStorage.getItem(MIN_KEY) || "" }, open = new Set();
+  const filter = { cat: "", person: "", chain: "", view: "", days: 0, q: "", min: localStorage.getItem(MIN_KEY) || "" }, open = new Set();
 
-  const sched = el("div", "tok-sched"), bar = el("div", "tok-bar"), periods = el("div", "chips"), info = el("p", "muted"), warns = el("div"), list = el("div");
+  const sched = el("div", "tok-sched"), bar = el("div", "tok-bar"), periods = el("div", "chips"), total = el("p", "tok-total"), info = el("p", "muted"), warns = el("div"), list = el("div");
   info.setAttribute("role", "status");
-  root.replaceChildren(sched, bar, periods, info, warns, list);
+  root.replaceChildren(sched, bar, periods, total, info, warns, list);
 
   async function api(body, query = "") {
     const r = await fetch("/api/admin/holdings" + query, body === undefined ? undefined : { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
@@ -155,20 +155,15 @@ export function makeTokensSection({ root, people, labels, networks }) {
     const all = withoutServices(people(labels()));
     const q = el("input"); q.type = "search"; q.placeholder = "Token or address"; q.setAttribute("aria-label", "Search tokens"); q.value = filter.q;
     q.addEventListener("input", () => { filter.q = q.value; limit = PAGE; table(); });
-    // в новинках порог «двое и больше» не действует: свежая покупка одного человека тоже новость
-    const lone = filter.days > 0 || chosen().length < 2, inAll = filter.view === "all";
-    const two = chip("Held by 2+", filter.two && !lone, () => { filter.two = !filter.two; limit = PAGE; render(); }, lone);
-    const junk = chip("Hide junk", inAll && filter.hide, () => { filter.hide = !filter.hide; limit = PAGE; render(); }, !inAll);
-    junk.title = "Airdrops and dust: the same amount at different people, round numbers, links in the name. Site tokens are never hidden.";
     const min = el("input", "tok-min"); min.type = "number"; min.min = "0"; min.step = "any"; min.inputMode = "decimal"; min.placeholder = "Min value, $";
     min.setAttribute("aria-label", "Minimum value in dollars"); min.title = "Hide tokens worth less. Tokens without a price stay."; min.value = Number(filter.min) > 0 ? filter.min : "";
     min.addEventListener("input", () => { filter.min = min.value; localStorage.setItem(MIN_KEY, filter.min); limit = PAGE; table(); });
     bar.replaceChildren(
-      select("View", "view", [["good", "White list"], ["all", "All tokens"]]),
+      select("View", "view", [["good", "White list"], ["all", "All tokens"], ["junk", "All tokens + junk"]]),
       select("Type", "cat", [["", "All types"], ...CATEGORIES.filter(([k]) => all.some((p) => p.labels.some((l) => l.category === k)))]),
       select("Person", "person", [["", "All people"], ["me", "Me (My wallets)"], ...all.map((p) => [p.key, p.labels[0].name]).sort((a, b) => a[1].localeCompare(b[1]))]),
       select("Network", "chain", [["", "All networks"], ...Object.entries(networks).map(([k, n]) => [k, n.name])]),
-      min, two, junk, q);
+      min, q);
     bar.querySelector('select[aria-label="Type"]').disabled = filter.person === "me";
   }
 
@@ -187,6 +182,7 @@ export function makeTokensSection({ root, people, labels, networks }) {
       tr.append(who, wallet, el("td", "num", fmtAmount(h.amount)), el("td", "num", fmtPct(h.pct)));
       t.append(tr);
     }
+    if (row.token === NATIVE) return t; // у монеты сети нет адреса и списка
     const box = el("div"), ca = el("div", "tok-ca"), links = el("div", "tok-links");
     ca.append(el("span", null, "CA " + row.token), copyButton(row.token));
     const out = (text, href) => { const a = el("a", null, text); a.href = href; a.target = "_blank"; a.rel = "noopener noreferrer nofollow"; links.append(a); };
@@ -204,23 +200,20 @@ export function makeTokensSection({ root, people, labels, networks }) {
     return box;
   }
 
-  function emptyText(two) {
+  function emptyText() {
     if (filter.person === "me" && !stored.mine.length) return "Add your addresses on the My wallets page, then press Update now.";
     if (filter.days) return "Nothing new in this period.";
-    if (filter.view === "good") return lastCheck(stored.verdicts) ? "No token from the white list here." + (two ? " Turn off “Held by 2+” to see more." : "") : "The white list is empty: press Update now.";
-    return two ? "No token is held by two or more people. Turn off “Held by 2+” to see all." : "Nothing found.";
+    if (filter.view === "good") return lastCheck(stored.verdicts) ? "No token from the white list here." : "The white list is empty: press Update now.";
+    return "Nothing found.";
   }
 
   function table() {
     const ps = chosen(), ws = walletsOf(ps), everyone = withoutServices(people(labels()));
     const me = filter.person === "me";
     const junk = junkTokens(me ? withMe(everyone, stored.mine) : everyone, stored.wallets, stored.sites);
-    const two = !filter.days && filter.two && ps.length > 1;
-    const all = tokenRows(ps, stored.wallets, stored.sites, { ...filter, two });
-    const rule = { view: filter.view, verdicts: stored.verdicts, junk, hide: filter.hide, min: Number(filter.min) || 0 };
-    // счётчики периодов — без порога по людям, как и сами новинки
-    const any = two ? tokenRows(ps, stored.wallets, stored.sites, { ...filter, two: false }) : all;
-    periods.replaceChildren(...PERIODS.map(([days, name]) => chip(days ? name + " (" + viewRows(any, { ...rule, from: from(days) }).length + ")" : name,
+    const all = tokenRows(ps, stored.wallets, stored.sites, filter);
+    const rule = { view: filter.view === "good" ? "good" : "all", verdicts: stored.verdicts, junk, hide: filter.view !== "junk", min: Number(filter.min) || 0 };
+    periods.replaceChildren(...PERIODS.map(([days, name]) => chip(days ? name + " (" + viewRows(all, { ...rule, from: from(days) }).length + ")" : name,
       filter.days === days, () => { filter.days = days; limit = PAGE; render(); })));
 
     const view = viewRows(all, { ...rule, from: from(filter.days) });
@@ -231,6 +224,10 @@ export function makeTokensSection({ root, people, labels, networks }) {
       (filter.view === "all" && all.length > unpriced && !filter.days ? " · " + (all.length - unpriced) + " junk hidden" : "") +
       (cheap ? " · " + cheap + " below $" + Number(filter.min).toLocaleString("en-US") + " hidden" : "") +
       (skipped ? " · " + skipped + " exchange or service not counted" : "") + (times.length ? " · oldest data " + when(Math.min(...times)) : "");
+    const money = (v) => "$" + v.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    const { sum, unpriced: noPrice } = totalValue(view, stored.verdicts);
+    total.textContent = view.length ? "Total " + money(sum) : "";
+    if (view.length && noPrice) info.textContent += " · " + noPrice + " without price not in total";
     warns.replaceChildren();
     if (!stored.configured) warns.append(el("p", "warn", "The Alchemy key is not set on the server: balances cannot be updated."));
     for (const w of ws) {
@@ -238,7 +235,7 @@ export function makeTokensSection({ root, people, labels, networks }) {
       if (s?.error) warns.append(el("p", "warn", short(w) + ": " + s.error + (s.at ? ". Showing data from " + new Date(s.at).toLocaleDateString("en-GB") + "." : ". No data yet.")));
       if (s?.truncated) warns.append(el("p", "warn", short(w) + ": too many tokens, the list is cut."));
     }
-    if (!view.length) { list.replaceChildren(el("p", "muted", !loaded.length ? "No data yet: press Update now." : emptyText(two))); return; }
+    if (!view.length) { list.replaceChildren(el("p", "muted", !loaded.length ? "No data yet: press Update now." : emptyText())); return; }
 
     const t = el("table", "tbl"), cols = el("colgroup"), head = el("tr");
     for (const w of ["42%", "10%", "17%", "15%", "16%"]) { const c = el("col"); c.style.width = w; cols.append(c); }
@@ -247,13 +244,14 @@ export function makeTokensSection({ root, people, labels, networks }) {
     const since = from(filter.days || 30);
     for (const row of view.slice(0, limit)) {
       const tr = el("tr"), name = el("td"), id = row.chain + "|" + row.token, b = el("button", "tok-btn"), f = freshness(row, since);
-      b.type = "button"; b.setAttribute("aria-expanded", String(open.has(id))); b.title = row.token;
+      b.type = "button"; b.setAttribute("aria-expanded", String(open.has(id))); b.title = row.token === NATIVE ? row.name + " — network coin" : row.token;
       b.append(el("span", null, open.has(id) ? "▾" : "▸"), icon(row, stored.verdicts[id]?.image), el("strong", null, row.symbol || short(row.token)), el("span", "muted", networks[row.chain].name));
       b.addEventListener("click", () => { if (open.has(id)) open.delete(id); else open.add(id); table(); });
-      name.append(b, copyButton(row.token));
+      name.append(b);
+      if (row.token !== NATIVE) name.append(copyButton(row.token));
       // New — токена раньше не было ни у кого; +N — взяли ещё N человек
       if (f.added) name.append(el("span", "badge", f.added === row.people ? "New" : "+" + f.added + (f.added === 1 ? " person" : " people")));
-      if (filter.view === "good" && !row.site && !stored.verdicts[id]?.good) name.append(el("span", "badge quiet", "no pool"));
+      if (filter.view === "good" && !row.site && !stored.verdicts[id]?.good && row.token !== NATIVE) name.append(el("span", "badge quiet", "no pool"));
       if (row.site) { const a = el("a", null, "Bay →"); a.href = "/bay/" + encodeURIComponent(row.site); name.append(a); }
       const balance = el("td", "num", fmtAmount(row.amount)), value = rowValue(row, stored.verdicts);
       if (row.pct != null) balance.append(el("div", "muted", fmtPct(row.pct) + " supply"));
@@ -263,6 +261,9 @@ export function makeTokensSection({ root, people, labels, networks }) {
       body.append(tr);
       if (open.has(id)) { const dt = el("tr", "dt"), td = el("td"); td.colSpan = 5; td.append(holdersOf(row)); dt.append(td); body.append(dt); }
     }
+    const foot = el("tr", "tok-foot"), label = el("td", null, "Total"); label.colSpan = 3;
+    foot.append(label, el("td", "num", money(sum)), el("td"));
+    body.append(foot);
     list.replaceChildren(t);
     if (view.length > limit) {
       const more = el("button", "more", "Show more (" + (view.length - limit) + ")"); more.type = "button";

@@ -1,5 +1,7 @@
 // Правила раздела Tokens без страницы: строки «токен → кто держит» из сохранённых остатков. Проверяются тестами.
 
+export const NATIVE = "native"; // вместо адреса у монеты сети (ETH, HYPE, SOL): она не токен, её не проверяют и в мусор не относят
+
 const profKey = (l) => "p:" + l.profile.toLowerCase().replace(/\/$/, "");
 const nameKey = (l) => l.name.trim().toLowerCase();
 
@@ -46,6 +48,7 @@ const ROUND = /^[1-9]\d?0*$/; // одна-две значащие цифры: 10
 export function junkTokens(people, wallets, sites = {}) {
   const found = new Map();
   for (const p of people) for (const l of p.labels) for (const t of wallets[l.wallet]?.tokens ?? []) {
+    if (t.token === NATIVE) continue;
     const id = t.chain + "|" + t.token;
     let r = found.get(id);
     if (!r) found.set(id, (r = { text: (t.symbol ?? "") + " " + (t.name ?? ""), by: new Map(), same: false, round: true }));
@@ -107,7 +110,7 @@ export const lastCheck = (verdicts) => Object.values(verdicts).reduce((m, v) => 
 export function candidates(rows, verdicts, junk, now = Date.now()) {
   return rows.filter((r) => {
     const id = r.chain + "|" + r.token, v = verdicts[id];
-    return !r.site && !junk.has(id) && (!v || (!v.manual && !v.good && now - v.at >= RECHECK_MS));
+    return !r.site && r.token !== NATIVE && !junk.has(id) && (!v || (!v.manual && !v.good && now - v.at >= RECHECK_MS));
   }).map((r) => ({ chain: r.chain, token: r.token }));
 }
 
@@ -124,7 +127,7 @@ export const SMALL_POOL = 1000; // долларов: в пуле меньше ц
 /** Цене токена нельзя верить на слово: пул мал, а сам токен не сайта и не добавлен в список руками. */
 export function smallPool(row, verdicts) {
   const v = verdicts[row.chain + "|" + row.token];
-  return !row.site && !(v?.manual && v.good) && v?.liquidity != null && v.liquidity < SMALL_POOL;
+  return !row.site && row.token !== NATIVE && !(v?.manual && v.good) && v?.liquidity != null && v.liquidity < SMALL_POOL;
 }
 
 /** Стоимость остатка всех держателей в долларах; из малого пула — не больше, чем в нём лежит. null — неизвестна. */
@@ -148,9 +151,16 @@ export function viewRows(rows, { view, verdicts, junk, hide, from = 0, min = 0, 
     const value = min ? rowValue(r, verdicts) : null;
     if (value != null && value < min) return false;
     if (view !== "good") return !hide || !junk.has(id);
-    return !!r.site || !!v?.good || (!v?.manual && !junk.has(id) && r.people >= 3 && freshness(r, now - 30 * DAY_MS).added > 0);
+    return !!r.site || r.token === NATIVE || !!v?.good || (!v?.manual && !junk.has(id) && r.people >= 3 && freshness(r, now - 30 * DAY_MS).added > 0);
   });
   return from ? out.sort((a, b) => freshness(b, from).at - freshness(a, from).at || b.people - a.people) : out;
+}
+
+/** Сколько всего в деньгах по отобранным строкам; unpriced — сколько строк без цены и в сумму не вошли. */
+export function totalValue(rows, verdicts) {
+  let sum = 0, unpriced = 0;
+  for (const r of rows) { const v = rowValue(r, verdicts); if (v == null) unpriced++; else sum += v; }
+  return { sum, unpriced };
 }
 
 const pct = (amount, supply) => (amount != null && supply > 0 ? (amount / supply) * 100 : null);

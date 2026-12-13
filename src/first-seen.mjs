@@ -64,7 +64,7 @@ export function keepDates(prev, tokens) {
 export async function withFirstDates(wallet, tokens, prev, opts) {
   let out = keepDates(prev, tokens);
   if (!wallet.startsWith("0x")) return out;
-  for (const chain of new Set(out.filter((t) => !t.first).map((t) => t.chain))) {
+  for (const chain of new Set(out.filter((t) => !t.first && t.token !== "native").map((t) => t.chain))) {
     let dates;
     try { dates = await firstReceipts(wallet, chain, opts); } catch { continue; }
     out = out.map((t) => (!t.first && t.chain === chain && dates.has(t.token) ? { ...t, first: dates.get(t.token) } : t));

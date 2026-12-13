@@ -1,11 +1,14 @@
 // Что кошелёк держит в сети: все токены, не только заведённые на сайте. Раздел Tokens на /admin/wallets, только администратору.
 // Источник — Alchemy Portfolio API (tokens by address): остатки с названиями на Robinhood, Elysium и Solana, по 100 на страницу.
-// Цены не запрашиваются. Последний удачный ответ по кошельку хранится: при сбое видны прежние данные и текст ошибки.
+// Вместе с токенами приходит остаток монеты сети. Последний удачный ответ по кошельку хранится: при сбое видны прежние данные и текст ошибки.
 import { readJson } from "./gate.mjs";
 import { sameSite } from "./admin.mjs";
+import { NATIVE } from "../server/public/tokens-core.js";
 
 const NETWORKS = { evm: ["robinhood-mainnet", "elysium-mainnet"], solana: ["solana-mainnet"] };
 const CHAIN_OF = { "robinhood-mainnet": "robinhood", "elysium-mainnet": "elysium", "solana-mainnet": "solana" };
+const COINS = { robinhood: ["ETH", "Ether"], elysium: ["HYPE", "HYPE"], solana: ["SOL", "Solana"] };
+const COIN_DECIMALS = { robinhood: 18, elysium: 18, solana: 9 };
 const MAX_PAGES = 150; // 15 000 токенов на кошелёк (около 40 с): у активных адресов тысячи раздач мусора, нужные токены не должны теряться за ними
 const TRIES = 4;
 
@@ -23,18 +26,20 @@ export function amountOf(raw, decimals) {
   return tail ? head + "." + tail : head;
 }
 
-/** Строки ответа Alchemy → токены кошелька: без монеты сети и нулей, счета Solana одного токена складываются. */
+/** Строки ответа Alchemy → токены кошелька: без нулей; монета сети — токеном «native», счета Solana одного токена складываются. */
 export function parseTokens(rows) {
   const by = new Map();
   for (const r of rows) {
     const chain = CHAIN_OF[r.network];
-    if (!chain || !r.tokenAddress) continue;
+    if (!chain) continue;
+    const coin = !r.tokenAddress;
     let raw;
     try { raw = BigInt(r.tokenBalance); } catch { continue; }
     if (raw <= 0n) continue;
-    const token = chain === "solana" ? r.tokenAddress : r.tokenAddress.toLowerCase(), key = chain + "|" + token, m = r.tokenMetadata ?? {};
+    const token = coin ? NATIVE : chain === "solana" ? r.tokenAddress : r.tokenAddress.toLowerCase(), key = chain + "|" + token;
+    const m = coin ? { symbol: COINS[chain][0], name: COINS[chain][1], decimals: COIN_DECIMALS[chain] } : r.tokenMetadata ?? {};
     const prev = by.get(key);
-    if (prev) { prev.raw += raw; continue; }
+    if (prev) { if (!coin) prev.raw += raw; continue; } // монета на кошельке одна: повтор на другой странице не складывается
     by.set(key, { chain, token, symbol: clean(m.symbol, 32), name: clean(m.name, 80), decimals: m.decimals ?? null, raw });
   }
   return [...by.values()].map(({ raw, decimals, ...t }) => ({ ...t, amount: amountOf(raw, decimals) }));
@@ -51,7 +56,7 @@ export async function fetchHoldings(wallet, { key, fetcher = fetch, sleep = (ms)
       let res = null;
       try {
         res = await fetcher(url, { method: "POST", headers: { "content-type": "application/json" }, signal: AbortSignal.timeout(30_000),
-          body: JSON.stringify({ addresses: [{ address: wallet, networks }], withMetadata: true, withPrices: false, includeNativeTokens: false, ...(pageKey ? { pageKey } : {}) }) });
+          body: JSON.stringify({ addresses: [{ address: wallet, networks }], withMetadata: true, withPrices: false, includeNativeTokens: true, ...(pageKey ? { pageKey } : {}) }) });
       } catch { /* сеть или время ожидания — повторить */ }
       if (res?.ok) { body = await res.json(); break; }
       const again = !res || res.status === 429 || res.status >= 500;
