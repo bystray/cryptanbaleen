@@ -140,7 +140,7 @@ const zoomFoot = (cell) => {
   const r = S.data.tokens.find((x) => x.key === cell.dataset.k), o = planktonOpacity(r.whales.list, r.whales.medianM);
   if (!o) return null;
   const e = document.createElement("div");
-  e.className = "lm-wall-foot"; e.textContent = "Plankton is ready to eat"; e.style.opacity = o;
+  e.className = "lm-wall-foot"; e.textContent = "Exit liquidity is ready"; e.style.opacity = o;
   return e;
 };
 const openZoom = (cell, opts) => wallZoom(cell, { ...opts, head: zoomHead(cell), foot: zoomFoot(cell) });
