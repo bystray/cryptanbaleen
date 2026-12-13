@@ -140,12 +140,12 @@ export function setCondition(file, condition) {
   writeRegistry(file, r);
 }
 
-/** Свой интервал защищённого токена. */
+/** Свой интервал токена; auto — снова по общему условию. */
 export function setOwnInterval(file, base, key, interval) {
   const r = readRegistry(file);
   need(Object.hasOwn(mergeTokens(base, r), key), "no such token");
-  need(["10min", "hour", "day"].includes(interval), "interval: 10min, hour or day");
-  r.intervals[key] = interval;
+  need(["auto", "10min", "hour", "day", "3days"].includes(interval), "interval: auto, 10min, hour, day or 3days");
+  if (interval === "auto") delete r.intervals[key]; else r.intervals[key] = interval;
   writeRegistry(file, r);
 }
 

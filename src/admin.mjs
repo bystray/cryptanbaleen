@@ -186,7 +186,6 @@ export async function handleAdmin(req, res, u, ctx, send) {
         const t = Object.hasOwn(ctx.tokens(), body.key ?? "") ? ctx.tokens()[body.key] : null;
         if (!t) throw new RegistryError("no such token");
         if (body.interval !== undefined) {
-          if (!isLocked(t, ctx.gateToken)) throw new RegistryError("only the access token has its own interval");
           setOwnInterval(ctx.registryFile, ctx.base(), body.key, body.interval);
         } else {
           if (isLocked(t, ctx.gateToken)) throw new RegistryError("the access token is never stopped");

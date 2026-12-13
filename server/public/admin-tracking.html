@@ -21,6 +21,7 @@
   th:last-child, td.act { text-align:right; }
   td.num { font-variant-numeric:tabular-nums; white-space:nowrap; }
   .slow { color:var(--warn); font-weight:500; }
+  .m-mode select { max-width:118px; padding:2px; font-size:12px; }
   select { min-height:36px; padding:4px 8px; border:1px solid var(--border-strong); border-radius:8px; background:var(--bg-surface); font:inherit; }
   .chips button[aria-pressed="true"] { border-color:var(--text-primary); font-weight:500; }
   /* стена китов: та же, что в Longs */
@@ -49,7 +50,7 @@
   <nav class="admin"><a href="/admin">Tokens</a><a href="/admin/tracking" aria-current="page">Tracking</a><a href="/admin/jobs">Jobs</a><a href="/admin/wallets">Wallets</a><a href="/admin/access">Access</a><a href="/admin/history">History</a></nav>
 </div>
 <main>
-  <p class="muted">How often each token is updated. The condition sets the interval for all tokens; the access token has its own. Stop: not updated and not shown in Longs; the data stays and Resume brings it back.</p>
+  <p class="muted">How often each token is updated. The condition sets the interval for all tokens; any token can have its own instead (Auto follows the condition). Stop: not updated and not shown in Longs; the data stays and Resume brings it back.</p>
   <p id="msg" role="status">Loading…</p>
   <div id="panel" hidden>
     <div class="chips" id="cond" role="group" aria-label="Condition"></div>
@@ -69,12 +70,13 @@ const button = (text, cls, onclick) => { const b = el("button", cls, text); b.ty
 const CONDITIONS = [["activity", "Activity", "Active hours", "Hours with trades in the last 7 days: 48 or more — as usual, 12 to 47 — every hour, fewer — once a day. Tokens younger than a week are not slowed down."],
   ["whales", "Whales", "Whales", "4 to 9 whales and the market at or below the first whale — every 3 days, others as usual."],
   ["silence", "Silence", "Silent for", "Hours since the last trade at the last update: under 2 — as usual, 2 to 23 — every hour, 24 or more — once a day."]];
-const OWN = { "10min": "10 min", hour: "1 hour", day: "1 day" };
+const OWN = { "10min": "10 min", hour: "1 hour", day: "1 day", "3days": "3 days" };
 const slowed = (t) => t.mode !== "stopped" && !t.slice && t.intervalMs > 0;
 const FILTERS = [["all", "All", () => true], ["slow", "Slowed down", slowed], ["stopped", "Stopped", (t) => t.mode === "stopped"]];
 let tokens = [], condition = "activity", filter = "all", busy = false, failed = "", addrs = [];
-const every = (t) => t.mode === "stopped" ? "stopped" : t.slice ? "not updated" : !t.built ? "—"
-  : t.intervalMs >= 86_400_000 ? (t.intervalMs === 86_400_000 ? "1 day" : Math.round(t.intervalMs / 86_400_000) + " days") : t.intervalMs ? "1 hour" : t.held ? "1 min" : "10 min";
+/* «как обычно»: токен с позицией обновляется раз в минуту, остальные раз в 10 минут */
+const span = (ms, held) => ms >= 86_400_000 ? (ms === 86_400_000 ? "1 day" : Math.round(ms / 86_400_000) + " days") : ms ? "1 hour" : held ? "1 min" : "10 min";
+const every = (t) => t.mode === "stopped" ? "stopped" : t.slice ? "not updated" : !t.built ? "—" : span(t.intervalMs, t.held);
 const basis = (t) => !t.built ? "—" : condition === "whales" ? String(t.whales) : condition === "silence" ? (t.silentH == null ? "—" : t.silentH + " h") : (t.hours == null ? "—" : String(t.hours));
 
 const two = new Intl.NumberFormat("en-US", { maximumFractionDigits: 2, minimumFractionDigits: 2 });
@@ -105,13 +107,15 @@ document.addEventListener("pointerout", (e) => { const c = e.pointerType === "mo
 document.addEventListener("click", (e) => { const c = pointer !== "mouse" && wallAt(e.target); if (c) openZoom(c); });
 window.addEventListener("scroll", hoverOff, { capture: true, passive: true });
 
-/* свой интервал у токена доступа, у остальных — то, что вышло по условию */
+/* выбор интервала у каждого посчитанного токена; у остановленного, среза и непосчитанного — только надпись */
 function interval(t) {
-  if (!t.locked) return el("span", slowed(t) ? "slow" : "muted", every(t));
-  const sel = el("select");
+  if (t.mode === "stopped" || t.slice || !t.built) return el("span", "muted", every(t));
+  const sel = el("select", slowed(t) ? "slow" : null);
   sel.setAttribute("aria-label", "Interval of " + t.symbol);
-  for (const [value, text] of Object.entries(OWN)) { const o = el("option", null, text); o.value = value; sel.append(o); }
-  sel.value = t.own;
+  const add = (value, text) => { const o = el("option", null, text); o.value = value; sel.append(o); };
+  if (!t.locked) add("auto", "Auto · " + span(t.autoMs, t.held));
+  for (const [value, text] of Object.entries(OWN)) add(value, value === "10min" && t.held ? "1 min" : text);
+  sel.value = t.own ?? "auto";
   sel.disabled = busy;
   sel.onchange = () => send({ key: t.key, interval: sel.value });
   return sel;
@@ -142,12 +146,13 @@ function paint() {
     title.append(link);
     const tags = [t.chain, t.public ? "" : "hidden", t.dying?.met ? "dying" : "", t.heavy.met ? "heavy" : "", t.locked ? "never stopped" : ""].filter(Boolean);
     name.append(title, el("div", "muted", tags.join(" · ")));
-    if (!t.locked) name.append(el("div", "m-mode muted", every(t)));
     wall.append(wallCell(t));
     const often = el("td");
     often.append(interval(t));
-    /* на телефоне колонка интервала скрыта: выбор токена доступа показывается под названием */
-    if (t.locked) { const m = el("div", "m-mode"); m.append(interval(t)); name.append(m); }
+    /* на телефоне колонка интервала скрыта: выбор показывается под названием */
+    const m = el("div", "m-mode");
+    m.append(interval(t));
+    name.append(m);
     if (!t.locked && !t.slice) {
       const stopped = t.mode === "stopped", b = button(stopped ? "Resume" : "Stop", null, () => send({ key: t.key, mode: stopped ? "normal" : "stopped" }));
       b.disabled = busy;
