@@ -136,7 +136,7 @@ export function markedWallets(labels) {
 
 /**
  * /api/admin/holdings: GET — остатки, токены сайта, вердикты, расписание и ход обновления (?status=1 — только два последних).
- * POST { run: true } — обновить всё сейчас, { schedule: { every, nextRun } } — расписание, { mark: { chain, token, good } } —
+ * POST { run: true } — обновить всё сейчас (с wallets: [адреса] — только эти), { schedule: { every, nextRun } } — расписание, { mark: { chain, token, good } } —
  * решение администратора. Только администратору. key — ключ Alchemy, без него обновление отвечает 503.
  * own(адрес вошедшего) — его кошельки из My wallets: приходят в mine и видны только ему.
  */
@@ -154,10 +154,12 @@ export async function handleHoldings(req, res, u, { session, isAdmin, labels, ho
     }
     if (req.method !== "POST") return json(res, 405, { error: "GET or POST required" }), true;
     if (!sameSite(req)) return json(res, 403, { error: "request not from this site" }), true;
-    const body = await readJson(req, 1024);
+    const body = await readJson(req, 65_536);
     if (body.run) {
       if (!key) throw fail(503, "the Alchemy key is not set on the server");
-      job.run();
+      const only = body.wallets;
+      if (only !== undefined && !(Array.isArray(only) && only.length && only.every((w) => typeof w === "string"))) throw fail(400, "a list of wallets expected");
+      job.run(only);
       return json(res, 200, { job: job.state() }), true;
     }
     if (body.schedule) {

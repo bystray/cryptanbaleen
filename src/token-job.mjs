@@ -16,7 +16,7 @@ export function nextAfter(prev, every, now) {
 /**
  * labels, holdings, verdicts, schedule — книги; tokens() — токены сайта; key — ключ Alchemy;
  * own() — кошельки из My wallets всех администраторов: обновляются вместе с помеченными.
- * → { run() — запустить, если не идёт; tick() — запустить по расписанию; state() — ход }.
+ * → { run(только) — запустить, если не идёт: всё или лишь названные кошельки из помеченных и своих; tick() — запустить по расписанию; state() — ход }.
  */
 export function makeTokenJob({ labels, holdings, verdicts, schedule, tokens, key, own = async () => [], fetcher, sleep, now = Date.now, log = console.error }) {
   let state = { running: false, stage: "", done: 0, total: 0 }, current = null;
@@ -49,13 +49,15 @@ export function makeTokenJob({ labels, holdings, verdicts, schedule, tokens, key
     return answers;
   }
 
-  async function work() {
-    const out = { at: null, wallets: 0, failed: 0, checked: 0, unanswered: 0, error: null };
+  async function work(only) {
+    const out = { at: null, of: 0, wallets: 0, failed: 0, checked: 0, unanswered: 0, error: null };
     try {
       const all = await labels.all(), mine = [...new Set((await own()).map((w) => w.wallet))];
       const marked = [...new Set([...markedWallets(all), ...mine])];
-      state = { running: true, stage: "wallets", done: 0, total: marked.length };
-      for (const w of marked) {
+      const picked = only ? marked.filter((w) => only.includes(w)) : marked; // посторонние адреса не запрашиваются
+      out.of = marked.length;
+      state = { running: true, stage: "wallets", done: 0, total: picked.length };
+      for (const w of picked) {
         try {
           const snap = await fetchHoldings(w, { key, fetcher, sleep }), prev = (await holdings.list([w]))[w];
           await holdings.save(w, { ...snap, tokens: await withFirstDates(w, snap.tokens, prev, { key, fetcher, sleep }) });
@@ -65,7 +67,9 @@ export function makeTokenJob({ labels, holdings, verdicts, schedule, tokens, key
         state.done++;
       }
       const stored = await holdings.list(marked), people = withMe(withoutServices(groupPeople(all)), mine), sites = siteTokens(tokens());
-      const rows = tokenRows(people, stored, sites), todo = candidates(rows, await verdicts.list(), junkTokens(people, stored, sites), now());
+      // раздачи видны только по всем кошелькам, а рынок и цены спрашиваем лишь у токенов обновляемых
+      const held = new Set(picked.flatMap((w) => (stored[w]?.tokens ?? []).map((t) => t.chain + "|" + t.token)));
+      const rows = tokenRows(people, stored, sites).filter((r) => held.has(r.chain + "|" + r.token)), todo = candidates(rows, await verdicts.list(), junkTokens(people, stored, sites), now());
       out.checked = await market("market", todo, out);
       // цены меняются каждый день: обновляем у всех, у кого есть пул, и у белого списка; лишившийся пула из списка выпадает
       const listed = await verdicts.list(), fresh = new Set(todo.map((t) => t.chain + "|" + t.token));
@@ -74,7 +78,7 @@ export function makeTokenJob({ labels, holdings, verdicts, schedule, tokens, key
       const chains = [...new Set(rows.filter((r) => r.token === NATIVE).map((r) => r.chain))], coins = await coinPrices(chains, { fetcher });
       await verdicts.save(coins);
       out.unanswered += chains.length - coins.length;
-      await solanaDates(marked, sites);
+      await solanaDates(picked, sites);
     } catch (e) {
       out.error = String(e.message || e).slice(0, 200);
       log("обновление Tokens:", out.error);
@@ -83,10 +87,10 @@ export function makeTokenJob({ labels, holdings, verdicts, schedule, tokens, key
     await schedule.finished(out).catch((e) => log("обновление Tokens, запись итога:", e.message));
   }
 
-  function run() {
+  function run(only) {
     if (!key || current) return false;
     state = { running: true, stage: "wallets", done: 0, total: 0 };
-    current = work().finally(() => { current = null; state = { running: false, stage: "", done: 0, total: 0 }; });
+    current = work(only).finally(() => { current = null; state = { running: false, stage: "", done: 0, total: 0 }; });
     return true;
   }
 

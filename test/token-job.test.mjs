@@ -77,6 +77,10 @@ test("обновление: остатки, затем рынок у новых;
   job.run(); await job.wait();
   assert.equal((await verdicts.list())["robinhood|" + T].price, 3, "цена белого списка обновляется при каждом запуске");
 
+  job.run([B, "0x" + "f".repeat(40)]); await job.wait();
+  s = await schedule.get();
+  assert.deepEqual([s.last.wallets, s.last.of], [1, 2], "только названный из своих и помеченных, посторонний не запрашивается");
+
   down = true;
   job.run(); await job.wait();
   s = await schedule.get();
@@ -86,11 +90,11 @@ test("обновление: остатки, затем рынок у новых;
 
 test("/api/admin/holdings: только администратору; запуск, расписание, отметка", async () => {
   const schedule = makeMemoryScheduleBook(), verdicts = makeMemoryVerdictBook();
-  let user = null, key = "k", runs = 0;
+  let user = null, key = "k", runs = 0, asked;
   const json = (res, code, body) => { res.writeHead(code, { "content-type": "application/json" }); res.end(JSON.stringify(body)); };
   const srv = createServer(async (req, res) => {
     const ctx = { session: () => user, isAdmin: () => user === "admin", labels: { all: async () => [] }, holdings: makeMemoryHoldingBook(), verdicts, schedule,
-      job: { run: () => runs++, state: () => ({ running: runs > 0 }) }, every: EVERY, tokens: () => ({}), key, own: async (who) => (who === "admin" ? [{ wallet: B, label: "" }] : []) };
+      job: { run: (only) => { runs++; asked = only; }, state: () => ({ running: runs > 0 }) }, every: EVERY, tokens: () => ({}), key, own: async (who) => (who === "admin" ? [{ wallet: B, label: "" }] : []) };
     if (!(await handleHoldings(req, res, new URL(req.url, "http://x"), ctx, json))) json(res, 404, {});
   });
   await new Promise((r) => srv.listen(0, "127.0.0.1", r));
@@ -109,6 +113,10 @@ test("/api/admin/holdings: только администратору; запус
     assert.equal((await call({ run: true }, "", "text/plain")).code, 403);
     assert.equal((await call({ run: true })).body.job.running, true);
     assert.equal(runs, 1);
+    assert.equal(asked, undefined);
+    assert.equal((await call({ run: true, wallets: [] })).code, 400);
+    assert.equal((await call({ run: true, wallets: [A] })).code, 200);
+    assert.deepEqual(asked, [A]);
     assert.deepEqual(Object.keys((await call(null, "?status=1")).body), ["job", "schedule"]);
     assert.equal((await call({ schedule: { every: 5, nextRun: Date.now() + 1000 } })).code, 400);
     assert.equal((await call({ schedule: { every: 24, nextRun: 1 } })).code, 400);
