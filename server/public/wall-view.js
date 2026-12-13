@@ -56,12 +56,12 @@ export function wallZoomOff() { document.querySelector(".lm-wall-zoom")?.remove(
 /**
  * Увеличенная копия элемента со стеной (до двух раз) поверх страницы. Копия лежит в body: прокручиваемые блоки обрезали бы её.
  * По нажатию — с затемнением, закрывается нажатием где угодно или Esc (onClose). hover — по наведению мыши: по центру над
- * оригиналом, без затемнения и не перехватывает мышь, убирает вызывающий. head — подпись над копией (в Longs — тикер и название).
+ * оригиналом, без затемнения и не перехватывает мышь, убирает вызывающий. head — подпись над копией (в Longs — тикер и название), foot — строка под ней (только вместе с head).
  */
-export function wallZoom(source, { onClose, hover = false, head } = {}) {
+export function wallZoom(source, { onClose, hover = false, head, foot } = {}) {
   wallZoomOff();
   const veil = el("div", hover ? "lm-wall-zoom hover" : "lm-wall-zoom"), copy = source.cloneNode(true), big = head ? el("div", "lm-wall-card") : copy, from = source.getBoundingClientRect();
-  if (head) big.append(head, copy);
+  if (head) big.append(head, copy, ...(foot ? [foot] : []));
   copy.removeAttribute("title"); /* подсказка закрывала бы увеличенную копию */
   big.classList.add("big"); big.style.font = getComputedStyle(source).font;
   veil.appendChild(big); document.body.appendChild(veil);
