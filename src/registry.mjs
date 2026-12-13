@@ -15,7 +15,7 @@ const need = (ok, text) => { if (!ok) throw new RegistryError(text); };
 
 export function readRegistry(file) {
   const r = existsSync(file) ? JSON.parse(readFileSync(file, "utf8")) : {};
-  return { added: r.added ?? {}, visible: r.visible ?? {}, removed: r.removed ?? {}, notes: r.notes ?? {}, deleted: r.deleted ?? {}, plans: r.plans ?? {} };
+  return { added: r.added ?? {}, visible: r.visible ?? {}, removed: r.removed ?? {}, notes: r.notes ?? {}, deleted: r.deleted ?? {}, plans: r.plans ?? {}, tracking: r.tracking ?? {} };
 }
 function writeRegistry(file, r) {
   mkdirSync(dirname(file), { recursive: true });
@@ -30,6 +30,8 @@ export function mergeTokens(base, registry) {
   for (const [key, t] of Object.entries(registry.added)) if (!Object.hasOwn(out, key)) out[key] = { ...t, added: true };
   /* срез с запуска — только для разбора администратором */
   for (const [key, t] of Object.entries(out)) t.public = !t.launchDays && (Object.hasOwn(registry.visible, key) ? registry.visible[key] === true : t.public === true);
+  /* режим отслеживания (src/tracking.mjs); без записи токен обычный */
+  for (const [key, t] of Object.entries(out)) if (Object.hasOwn(registry.tracking ?? {}, key)) t.tracking = registry.tracking[key].mode;
   return out;
 }
 
@@ -120,6 +122,15 @@ export function setVisible(file, base, key, visible) {
   writeRegistry(file, r);
 }
 
+/** Режим отслеживания: normal, rare или stopped; у обычного записи нет. */
+export function setTracking(file, base, key, mode) {
+  const r = readRegistry(file);
+  need(Object.hasOwn(mergeTokens(base, r), key), "no such token");
+  need(["normal", "rare", "stopped"].includes(mode), "mode: normal, rare or stopped");
+  if (mode === "normal") delete r.tracking[key]; else r.tracking[key] = { mode, at: Date.now() };
+  writeRegistry(file, r);
+}
+
 /** Окно истории токена Solana: считать только последние days дней (0 — всю историю). Только для добавленных с сайта. */
 export function setHistoryDays(file, key, days) {
   const r = readRegistry(file), t = Object.hasOwn(r.added, key) ? r.added[key] : null;
@@ -164,5 +175,6 @@ export function removeToken(file, key, confirm, base = {}) {
   delete r.visible[key];
   delete r.notes[key];
   delete r.plans[key];
+  delete r.tracking[key];
   writeRegistry(file, r);
 }

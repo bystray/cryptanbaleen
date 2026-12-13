@@ -2,9 +2,10 @@
 // не меняется. Вход тот же, что у посетителей: подпись сообщения; порог по остатку токена на администратора не действует.
 import { readFileSync, existsSync } from "node:fs";
 import { mineSummary } from "./my-wallets.mjs";
-import { addToken, setVisible, removeToken, setHistoryDays, setWindow, setPlan, readRegistry, RegistryError } from "./registry.mjs";
+import { addToken, setVisible, removeToken, setHistoryDays, setWindow, setPlan, setTracking, readRegistry, RegistryError } from "./registry.mjs";
 import { isHeavy, maxTx, selectionTx, RATE, TAIL } from "./estimate.mjs";
 import { customRpc } from "./solana-load.mjs";
+import { trackingView, isLocked } from "./tracking.mjs";
 import { makeJobs, makeMemoryJournal, makeProgress } from "./jobs.mjs";
 
 /** Окно истории для нового токена Solana, когда оценить объём не удалось; оно же стоит, пока администратор не выбрал сам. */
@@ -135,7 +136,7 @@ export function makeRefreshAll({ jobs, tokens, store, lists, log = () => {} }) {
   async function start(owner) {
     if (st?.running) throw new RegistryError("the refresh of all tokens is already running");
     const all = tokens(), keys = [];
-    for (const [key, t] of Object.entries(all)) if (!t.launchDays && (await store.cursor(t.address)) != null) keys.push(key);
+    for (const [key, t] of Object.entries(all)) if (!t.launchDays && t.tracking !== "stopped" && (await store.cursor(t.address)) != null) keys.push(key);
     if (!keys.length) throw new RegistryError("no computed tokens to update");
     let addrs = [], favs = [];
     try { ({ addrs, favs } = await lists(owner)); } catch (e) { log(JSON.stringify({ refresh_all_lists_error: String(e.message || e) })); }
@@ -168,6 +169,7 @@ export async function handleAdmin(req, res, u, ctx, send) {
   const action = u.pathname.slice("/api/admin/".length);
   try {
     if (action === "state" && req.method === "GET") return send(res, 200, { address, tokens: await describe(ctx), pending: ctx.adder.list(), refreshAll: ctx.refreshAll?.state() ?? null, held: ctx.held?.state() ?? null }), true;
+    if (action === "tracking" && req.method === "GET") return send(res, 200, { address, tokens: await trackingRows(ctx) }), true;
     /* журнал задач: последние задачи с этапами; одна задача — по id */
     if (action === "jobs" && req.method === "GET") return send(res, 200, { address, now: new Date().toISOString(), jobs: await ctx.jobs.journal.list({ limit: Math.min(200, +u.searchParams.get("limit") || 60) }) }), true;
     if (action === "access" && req.method === "GET") return send(res, 200, { address, ...(await ctx.access?.() ?? {}) }), true;
@@ -178,6 +180,13 @@ export async function handleAdmin(req, res, u, ctx, send) {
     if (req.method !== "POST") return send(res, 405, { error: "POST required" }), true;
     if (!sameSite(req)) return send(res, 403, { error: "request not from this site" }), true;
     const body = await readBody(req);
+    if (action === "tracking") {
+      const t = Object.hasOwn(ctx.tokens(), body.key ?? "") ? ctx.tokens()[body.key] : null;
+      if (!t) throw new RegistryError("no such token");
+      if (isLocked(t, ctx.gateToken)) throw new RegistryError("the access token is always tracked");
+      setTracking(ctx.registryFile, ctx.base(), body.key, body.mode);
+      return send(res, 200, { ok: true, tokens: await trackingRows(ctx) }), true;
+    }
     if (action === "add") ctx.adder.start(String(body.address ?? "").trim(), ctx, { by: address, chain: typeof body.chain === "string" && body.chain !== "auto" ? body.chain : null });
     else if (action === "dismiss") ctx.adder.dismiss(body.address);
     else if (action === "refresh-all") await ctx.refreshAll.start(address);
@@ -253,6 +262,8 @@ export async function handleAdmin(req, res, u, ctx, send) {
     return send(res, e instanceof RegistryError ? 400 : 500, { error: String(e.message || e) }), true;
   }
 }
+
+const trackingRows = (ctx) => trackingView(ctx.store, ctx.tokens(), { plans: readRegistry(ctx.registryFile).plans, gateToken: ctx.gateToken });
 
 /* токены, у которых прямо сейчас считается объём (действие estimate) */
 const counting = new Set();

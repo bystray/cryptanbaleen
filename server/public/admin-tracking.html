@@ -1,0 +1,145 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Tracking — Baleen</title>
+<link rel="stylesheet" href="/admin.css">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500;700&family=Space+Grotesk:wght@500;600;700&display=swap">
+<link rel="stylesheet" href="/site.css">
+<style>
+  .chips { display:flex; flex-wrap:wrap; gap:6px; margin:0 0 10px; }
+  .chips button[aria-pressed="true"], .modes button[aria-pressed="true"] { border-color:var(--text-primary); font-weight:500; }
+  .scroll { overflow-x:auto; background:var(--bg-surface); border:1px solid var(--border); border-radius:10px; }
+  table { width:100%; border-collapse:collapse; }
+  th { text-align:left; font-size:12px; font-weight:500; color:var(--text-muted); }
+  th, td { padding:8px 12px; border-top:1px solid var(--border); vertical-align:middle; }
+  thead th { border-top:0; }
+  th:last-child, td.rule { text-align:right; }
+  td.num { font-variant-numeric:tabular-nums; white-space:nowrap; }
+  tr.open td { background:var(--bg-page); }
+  button.dying { border-color:var(--warn); color:var(--warn); } button.heavy { border-color:var(--accent); color:var(--accent); }
+  .rules { display:flex; flex-wrap:wrap; gap:8px 32px; margin:0 0 8px; }
+  .rules b { display:block; font-weight:500; }
+  .modes { display:flex; flex-wrap:wrap; gap:6px; }
+  /* на телефоне кнопка правила должна помещаться без прокрутки: колонка капитализации убирается */
+  @media (max-width:560px) { th:nth-child(3), tr:not(.open) td:nth-child(3) { display:none; } th, td { padding:8px 6px; } }
+</style>
+</head>
+<body>
+<header class="site-top">
+  <a class="brand" href="/sea" aria-label="Baleen sea chart">
+    <svg viewBox="0 0 32 32" fill="none" aria-hidden="true"><path d="M3 18c4-9 22-11 26-2-3 6-13 9-20 6" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/><path d="M9 20v4M13 21v4M17 21v4M21 20v4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+    Baleen
+  </a>
+  <nav aria-label="Sections"><a href="/sea">Chart</a><a href="/sea#seas" data-nav="bay" id="navbay">Bay</a><a href="/sea#seas" data-nav="pos" id="navpos">Positions</a><a href="/sea#seas" data-nav="bub" id="navbub">Bubbles</a><a href="/sea#seas" data-nav="dev" id="navdev">Dev</a><a href="/longs">Longs</a><a href="/me">My wallets</a></nav>
+</header>
+<div class="adm-head"><h1>Admin</h1>
+  <nav class="admin"><a href="/admin">Tokens</a><a href="/admin/tracking" aria-current="page">Tracking</a><a href="/admin/jobs">Jobs</a><a href="/admin/wallets">Wallets</a><a href="/admin/access">Access</a><a href="/admin/history">History</a></nav>
+</div>
+<main>
+  <p class="muted">Which tokens are updated. Normal: as usual. Every 3 days: a dying or costly token. Stopped: not updated and not shown in Longs; its data stays and Normal brings it back. Rules only mark tokens, nothing switches by itself.</p>
+  <p id="msg" role="status">Loading…</p>
+  <div id="panel" hidden>
+    <div class="chips" id="chips" role="group" aria-label="Show"></div>
+    <div class="scroll"><table><thead><tr><th>Token</th><th>Whales</th><th>Market / first whale, $ K</th><th>Mode</th><th>Rule</th></tr></thead><tbody id="rows"></tbody></table></div>
+  </div>
+</main>
+<script src="/gate.js"></script>
+<script type="module">
+const $ = (s) => document.querySelector(s);
+const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+const button = (text, cls, onclick) => { const b = el("button", cls, text); b.type = "button"; b.onclick = onclick; return b; };
+const num = (v) => Math.round(v).toLocaleString("en-US");
+const K = (v) => v == null ? "—" : (v / 1000).toFixed(2);
+const NAMES = { normal: "Normal", rare: "Every 3 days", stopped: "Stopped" };
+const flagged = (t) => !!(t.dying?.met || t.heavy.met);
+const FILTERS = [["all", "All", () => true], ["decide", "Needs decision", (t) => t.mode === "normal" && flagged(t)],
+  ["rare", "Every 3 days", (t) => t.mode === "rare"], ["stopped", "Stopped", (t) => t.mode === "stopped"]];
+let tokens = [], filter = "all", open = null, busy = false, failed = "";
+
+/* условие: ✓ выполнено, ✗ нет, — не замерялось */
+const line = (value, text) => el("div", value ? "ok" : "muted", (value == null ? "—" : value ? "✓" : "✗") + " " + text);
+
+function details(t) {
+  const box = el("div"), rules = el("div", "rules");
+  if (t.dying) {
+    const d = el("div");
+    d.append(el("b", null, "Dying"), line(t.dying.count, "4 to 9 whales"), line(t.dying.below, "Market at or below first whale"));
+    rules.append(d);
+  }
+  const h = el("div");
+  h.append(el("b", null, "Heavy"), line(t.heavy.met, t.heavy.tx == null ? "Transactions not measured" : num(t.heavy.tx) + " transactions, limit " + num(t.heavy.limit)));
+  rules.append(h);
+  box.append(rules);
+  const modes = el("div", "modes");
+  for (const [mode, name] of Object.entries(NAMES)) {
+    const b = button(name, null, () => setMode(t.key, mode));
+    b.setAttribute("aria-pressed", String(t.mode === mode));
+    b.disabled = busy;
+    modes.append(b);
+  }
+  box.append(modes);
+  if (!t.built) { const a = el("a", null, "Choose a history window on Tokens"); a.href = "/admin"; box.append(el("div", "muted", "Not computed yet. "), a); }
+  if (failed) box.append(el("div", "err", failed));
+  return box;
+}
+
+function paint() {
+  $("#chips").replaceChildren(...FILTERS.map(([id, text, fn]) => {
+    const b = button(text + " · " + tokens.filter(fn).length, null, () => { filter = id; paint(); });
+    b.setAttribute("aria-pressed", String(filter === id));
+    return b;
+  }));
+  const fn = FILTERS.find((f) => f[0] === filter)[2], out = [];
+  /* сначала ждущие решения, потом остальные: по числу китов */
+  const list = tokens.filter(fn).sort((a, b) => flagged(b) - flagged(a) || (a.whales ?? 1e9) - (b.whales ?? 1e9) || a.key.localeCompare(b.key));
+  for (const t of list) {
+    const tr = el("tr"), name = el("td"), rule = el("td", "rule");
+    name.append(el("b", null, t.symbol), el("div", "muted", t.chain + (t.public ? "" : " · hidden")));
+    const mode = t.slice ? "Slice, not updated" : NAMES[t.mode];
+    if (t.locked) rule.append(el("span", "muted", "access token"));
+    else if (!t.slice) {
+      const tag = t.heavy.met ? "Heavy" : t.dying?.met ? "Dying" : "";
+      const b = button((tag ? tag + " " : "") + (open === t.key ? "▴" : "▾"), t.heavy.met ? "heavy" : t.dying?.met ? "dying" : null, () => { open = open === t.key ? null : t.key; failed = ""; paint(); });
+      b.setAttribute("aria-expanded", String(open === t.key));
+      if (!tag) b.setAttribute("aria-label", "Tracking of " + t.symbol);
+      rule.append(b);
+    }
+    tr.append(name, el("td", "num", t.whales == null ? "—" : String(t.whales)), el("td", "num", K(t.cap) + " / " + K(t.firstCap)), el("td", t.mode === "normal" ? "muted" : null, mode), rule);
+    out.push(tr);
+    if (open === t.key) { const more = el("tr", "open"), td = el("td"); td.colSpan = 5; td.append(details(t)); more.append(td); out.push(more); }
+  }
+  if (!out.length) { const tr = el("tr"), td = el("td", "muted", "No tokens here."); td.colSpan = 5; tr.append(td); out.push(tr); }
+  $("#rows").replaceChildren(...out);
+}
+
+async function api(body) {
+  const r = await fetch("/api/admin/tracking", body === undefined ? undefined : { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+  const j = await r.json();
+  if (!r.ok) throw Object.assign(new Error(j.error || r.status), { status: r.status });
+  return j;
+}
+async function setMode(key, mode) {
+  busy = true; failed = ""; paint();
+  try { ({ tokens } = await api({ key, mode })); }
+  catch (e) { failed = e.message; }
+  busy = false; paint();
+}
+
+try {
+  ({ tokens } = await api());
+  $("#msg").textContent = "";
+  $("#panel").hidden = false;
+  paint();
+} catch (e) {
+  $("#msg").className = e.status === 401 ? "muted" : "err";
+  $("#msg").textContent = e.status === 401 ? "Sign in with the admin wallet: the “Sign in with wallet” button at the top of the page." : e.message;
+}
+</script>
+<footer class="site-foot"><div><span>Baleen by Cryptan Club · baleen.fit</span><span>Public chain data · not financial advice</span></div></footer>
+<script src="/site-nav.js"></script>
+</body>
+</html>
