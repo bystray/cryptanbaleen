@@ -116,7 +116,7 @@ function siteTokens(tokens) {
 
 /**
  * /api/admin/holdings: GET — сохранённые остатки помеченных кошельков, POST { wallet } — запросить один кошелёк заново.
- * Только администратору; запрашиваются только кошельки с меткой. key — ключ Alchemy, без него обновление отвечает 503.
+ * Только администратору; запрашиваются только кошельки с меткой, кроме типа service. key — ключ Alchemy, без него обновление отвечает 503.
  */
 export async function handleHoldings(req, res, u, { session, isAdmin, labels, holdings, tokens, key, fetcher, sleep }, json) {
   if (u.pathname !== "/api/admin/holdings") return false;
@@ -124,7 +124,9 @@ export async function handleHoldings(req, res, u, { session, isAdmin, labels, ho
   if (!me) return json(res, 401, { error: "sign in with the admin wallet" }), true;
   if (!isAdmin(req)) return json(res, 403, { error: "wallet " + me + " is not an admin" }), true;
   try {
-    const marked = [...new Set((await labels.all()).map((l) => l.wallet))];
+    // Кошельки бирж и служб (локеры, пулы) не запрашиваются: там тысячи чужих токенов.
+    const all = await labels.all(), service = new Set(all.filter((l) => l.category === "service").map((l) => l.wallet));
+    const marked = [...new Set(all.map((l) => l.wallet))].filter((w) => !service.has(w));
     if (req.method === "GET") return json(res, 200, { configured: !!key, wallets: await holdings.list(marked), sites: siteTokens(tokens()) }), true;
     if (req.method !== "POST") return json(res, 405, { error: "GET or POST required" }), true;
     if (!sameSite(req)) return json(res, 403, { error: "request not from this site" }), true;
