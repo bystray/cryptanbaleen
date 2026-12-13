@@ -43,8 +43,8 @@ export async function checkMarket(tokens, { fetcher = fetch, sleep = wait, min =
       for (const t of left) {
         const id = idOf(chain, t.token);
         const liq = best.get(id)?.liq ?? 0, good = liq >= min;
-        // цене из пустого пула верить нельзя
-        if (!rest.includes(t)) out.push({ chain, token: t.token, good, liquidity: Math.round(liq), price: good ? best.get(id).price : null, image: images.get(id) ?? "" });
+        // цену запоминаем любую: верить ли ей, решается при показе
+        if (!rest.includes(t)) out.push({ chain, token: t.token, good, liquidity: Math.round(liq), price: best.get(id)?.price ?? null, image: images.get(id) ?? "" });
       }
       left = rest;
     }
@@ -56,14 +56,14 @@ export async function checkMarket(tokens, { fetcher = fetch, sleep = wait, min =
   return out;
 }
 
-const view = (good, manual, at, price = null, image = "") => ({ good, manual, at, price, image });
+const view = (good, manual, at, price = null, image = "", liquidity = null) => ({ good, manual, at, price, image, liquidity });
 
 /** Память в Postgres: строка на токен. Отметку администратора проверка не перетирает. */
 export function makeVerdictBook(sql) {
-  const asView = (r) => view(r.good, r.manual, new Date(r.checked_at).getTime(), r.price, r.image);
+  const asView = (r) => view(r.good, r.manual, new Date(r.checked_at).getTime(), r.price, r.image, r.liquidity == null ? null : Number(r.liquidity));
   return {
     async list() {
-      const rows = await sql`select chain, token, good, manual, checked_at, price, image from baleen.token_verdicts`;
+      const rows = await sql`select chain, token, good, manual, checked_at, price, image, liquidity from baleen.token_verdicts`;
       return Object.fromEntries(rows.map((r) => [r.chain + "|" + r.token, asView(r)]));
     },
     async save(list) {
@@ -93,12 +93,12 @@ export function makeMemoryVerdictBook() {
       const out = {};
       for (const t of list) {
         const id = t.chain + "|" + t.token, old = by.get(id);
-        by.set(id, (out[id] = view(old?.manual ? old.good : t.good, !!old?.manual, Date.now(), t.price ?? null, t.image || old?.image || "")));
+        by.set(id, (out[id] = view(old?.manual ? old.good : t.good, !!old?.manual, Date.now(), t.price ?? null, t.image || old?.image || "", t.liquidity ?? null)));
       }
       return out;
     },
     async mark({ chain, token, good }) {
-      const id = chain + "|" + token, old = by.get(id), v = view(good, true, old?.at ?? Date.now(), old?.price ?? null, old?.image ?? "");
+      const id = chain + "|" + token, old = by.get(id), v = view(good, true, old?.at ?? Date.now(), old?.price ?? null, old?.image ?? "", old?.liquidity ?? null);
       by.set(id, v);
       return { [id]: v };
     },
