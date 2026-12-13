@@ -3,6 +3,7 @@
 // избранное (звёздочка), недавние и остальные по морям (сетям) от A до Z.
 // Без своих кошельков строка показывает недавние токены. Избранное вошедшего хранит сервер (/api/me/favorites), без входа — браузер.
 // В режиме «смотреть как» администратору есть третий переключатель «Not on site»: позиции человека вне сайта (offsite.js).
+// В режиме «смотреть как» пустые переключатели не показываются, и свои недавние токены вместо чужих позиций не подставляются.
 // Кнопки строки — .tab[data-k]: их по-прежнему красят tintTabs (доходность) и markTabs (помеченные кошельки).
 
 const FAV_LS = "bln-fav-tokens", RECENT_LS = "bln-recent-tokens", MODE_LS = "bln-row-mode", RECENT_MAX = 5;
@@ -10,6 +11,7 @@ const SEAS = [["robinhood", "Robinhood"], ["solana", "Solana"], ["elysium", "Ely
 
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const readLs = (k) => { try { const v = JSON.parse(localStorage.getItem(k) || "[]"); return Array.isArray(v) ? v.filter((x) => typeof x === "string") : []; } catch { return []; } };
+const viewingAs = () => { try { return !!sessionStorage.getItem("bln-view-as"); } catch { return false; } };
 const writeLs = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* приватный режим: без запоминания */ } };
 
 /** Деньги коротко: $950, $12.3k, $1.4M. */
@@ -213,9 +215,11 @@ export function mountPicker(box, { list, summary = null, onPick, current = null 
     const { row, lead: l } = rowTokens(list, { summary, recent: S.rowRecent, current: S.cur }) /* недавние строки — на момент открытия страницы, чтобы кнопки не прыгали при выборе */;
     const watch = watchTokens(list, { favs: S.favs.keys });
     const hasPos = Object.keys(held()).length > 0;
-    const mode = (S.mode === "off" && !S.off ? "" : S.mode) || (hasPos || !watch.length ? "pos" : "watch");
+    const va = viewingAs(), showPos = !va || hasPos;
+    const picked = (S.mode === "off" && !S.off) || (S.mode === "pos" && !showPos) ? "" : S.mode;
+    const mode = picked || (va ? (hasPos ? "pos" : S.off ? "off" : "watch") : hasPos || !watch.length ? "pos" : "watch");
     const seg = (m, text, n) => `<button type="button" data-m="${m}" aria-pressed="${mode === m}">${text}${n == null ? "" : " · " + n}</button>`;
-    lead.innerHTML = `<span class="tp-seg" role="group" aria-label="Token row">${seg("pos", l === "Recent" ? "Recent" : "Positions", hasPos ? Object.keys(held()).length : null)}${seg("watch", "Watching", watch.length)}${S.off ? seg("off", "Not on site", S.off.tokens.length) : ""}</span>`;
+    lead.innerHTML = `<span class="tp-seg" role="group" aria-label="Token row">${showPos ? seg("pos", l === "Recent" ? "Recent" : "Positions", hasPos ? Object.keys(held()).length : null) : ""}${seg("watch", "Watching", watch.length)}${S.off ? seg("off", "Not on site", S.off.tokens.length) : ""}</span>`;
     if (mode !== "off") closeCard();
     if (mode === "off") rowBox.replaceChildren(...S.offView.row(S.off, S.card));
     else if (mode === "watch") {

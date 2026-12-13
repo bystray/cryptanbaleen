@@ -112,4 +112,9 @@ test("GET ?offsite=: только администратору, из сохра�
   assert.equal((await ask(false)).code, 403);
   const { code, body } = await ask(true);
   assert.deepEqual([code, body.loaded, body.wallets, body.tokens.map((t) => [t.symbol, t.value, t.people[0].name])], [200, 1, 1, [["NEW", 100.5, "rj"]]]);
+  /* токен, заведённый срезом, на сайте есть: в «вне сайта» не попадает */
+  const slice = { s: { address: "0x" + "d".repeat(40), chain: "robinhood", symbol: "NEW", launchDays: 8 } };
+  let got;
+  await handleHoldings({ method: "GET" }, {}, new URL("http://x/api/admin/holdings?offsite=" + A), { session: () => "admin", isAdmin: () => true, labels, holdings, verdicts, tokens: () => slice }, (res, c, b) => { got = b; });
+  assert.deepEqual(got.tokens, []);
 });
