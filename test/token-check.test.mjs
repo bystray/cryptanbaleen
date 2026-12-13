@@ -38,6 +38,14 @@ test("что проверять", () => {
   assert.equal(lastCheck({}), 0);
 });
 
+test("рынок: капитализация из самого большого пула, где токен базовый; marketCap важнее fdv", async () => {
+  const pool = (usd, more) => ({ baseToken: { address: addr(1) }, quoteToken: { address: addr(9) }, liquidity: { usd }, priceUsd: "1", priceNative: "2", ...more });
+  const out = await checkMarket([1, 9].map((n) => ({ chain: "robinhood", token: addr(n) })), {
+    sleep: noSleep, fetcher: async () => reply([pool(100, { fdv: 7 }), pool(9000, { marketCap: 500, fdv: 900 }), pool(50, { fdv: 3 })]),
+  });
+  assert.deepEqual(out.map((t) => t.cap), [500, null], "у котируемого капитализация неизвестна");
+});
+
 test("рынок: цена из лучшего пула, картинка только с DexScreener, у пустого пула цены нет", async () => {
   const img = "https://cdn.dexscreener.com/a.png";
   const full = (token, usd, priceUsd, more) => ({ baseToken: { address: token }, quoteToken: { address: addr(9) }, liquidity: { usd }, priceUsd, priceNative: "2", ...more });

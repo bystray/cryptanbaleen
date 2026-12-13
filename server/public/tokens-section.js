@@ -10,7 +10,7 @@ const PAGE = 200; // строк за раз: у активных кошельк�
 const EVERY = [[0, "Off"], [6, "Every 6 hours"], [12, "Every 12 hours"], [24, "Once a day"], [72, "Every 3 days"], [168, "Once a week"]];
 const PERIODS = [[0, "All"], [1, "24 hours"], [7, "7 days"], [30, "30 days"]];
 const POLL = 2000;
-const MIN_KEY = "baleen.tokens.min";
+const MIN_KEY = "baleen.tokens.min", MAX_KEY = "baleen.tokens.maxcap";
 
 /** Кнопка «скопировать адрес»: на секунду отвечает, получилось ли. */
 function copyButton(text) {
@@ -46,7 +46,7 @@ function ago(t) {
 /** people(labels) — те же «люди», что в разделе Labels; networks — { сеть: { name, explorer } }. */
 export function makeTokensSection({ root, people, labels, networks }) {
   let stored = null, limit = PAGE, timer = 0;
-  const filter = { cat: "", person: "", chain: "", view: "", days: 0, q: "", min: localStorage.getItem(MIN_KEY) || "" }, open = new Set();
+  const filter = { cat: "", person: "", chain: "", view: "", days: 0, q: "", min: localStorage.getItem(MIN_KEY) || "", max: localStorage.getItem(MAX_KEY) || "" }, open = new Set();
 
   const sched = el("div", "tok-sched"), bar = el("div", "tok-bar"), periods = el("div", "chips"), total = el("p", "tok-total"), info = el("p", "muted"), warns = el("div"), list = el("div");
   info.setAttribute("role", "status");
@@ -166,12 +166,15 @@ export function makeTokensSection({ root, people, labels, networks }) {
     const min = el("input", "tok-min"); min.type = "number"; min.min = "0"; min.step = "any"; min.inputMode = "decimal"; min.placeholder = "Min value, $";
     min.setAttribute("aria-label", "Minimum value in dollars"); min.title = "Hide tokens worth less, and tokens without a price."; min.value = Number(filter.min) > 0 ? filter.min : "";
     min.addEventListener("input", () => { filter.min = min.value; localStorage.setItem(MIN_KEY, filter.min); limit = PAGE; table(); });
+    const max = el("input", "tok-min"); max.type = "number"; max.min = "0"; max.step = "any"; max.inputMode = "decimal"; max.placeholder = "Max cap, $";
+    max.setAttribute("aria-label", "Maximum market cap in dollars"); max.title = "Hide tokens with a bigger market cap, and tokens with no known cap."; max.value = Number(filter.max) > 0 ? filter.max : "";
+    max.addEventListener("input", () => { filter.max = max.value; localStorage.setItem(MAX_KEY, filter.max); limit = PAGE; table(); });
     bar.replaceChildren(
       select("View", "view", [["good", "White list"], ["all", "All tokens"], ["junk", "All tokens + junk"]]),
       select("Type", "cat", [["", "All types"], ...CATEGORIES.filter(([k]) => all.some((p) => p.labels.some((l) => l.category === k)))]),
       select("Person", "person", [["", "All people"], ["me", "Me (My wallets)"], ...all.map((p) => [p.key, p.labels[0].name]).sort((a, b) => a[1].localeCompare(b[1]))]),
       select("Network", "chain", [["", "All networks"], ...Object.entries(networks).map(([k, n]) => [k, n.name])]),
-      min, q);
+      min, max, q);
     bar.querySelector('select[aria-label="Type"]').disabled = filter.person === "me";
   }
 
@@ -222,17 +225,19 @@ export function makeTokensSection({ root, people, labels, networks }) {
     const me = filter.person === "me";
     const junk = junkTokens(me ? withMe(everyone, stored.mine) : everyone, stored.wallets, stored.sites);
     const all = tokenRows(ps, stored.wallets, stored.sites, filter);
-    const rule = { view: filter.view === "good" ? "good" : "all", verdicts: stored.verdicts, junk, hide: filter.view !== "junk", min: Number(filter.min) || 0 };
+    const rule = { view: filter.view === "good" ? "good" : "all", verdicts: stored.verdicts, junk, hide: filter.view !== "junk", min: Number(filter.min) || 0, max: Number(filter.max) || 0 };
     periods.replaceChildren(...PERIODS.map(([days, name]) => chip(days ? name + " (" + viewRows(all, { ...rule, from: from(days) }).length + ")" : name,
       filter.days === days, () => { filter.days = days; limit = PAGE; render(); })));
 
     const view = viewRows(all, { ...rule, from: from(filter.days) });
-    const unpriced = viewRows(all, { ...rule, min: 0, from: from(filter.days) }).length, cheap = unpriced - view.length;
+    const unpriced = viewRows(all, { ...rule, min: 0, max: 0, from: from(filter.days) }).length, afterMin = viewRows(all, { ...rule, max: 0, from: from(filter.days) }).length;
+    const cheap = unpriced - afterMin, big = afterMin - view.length;
     const loaded = ws.filter((w) => stored.wallets[w]?.at), times = loaded.map((w) => stored.wallets[w].at);
     const skipped = me ? 0 : walletsOf(people(labels())).length - walletsOf(everyone).length;
     info.textContent = view.length + (view.length === 1 ? " token · " : " tokens · ") + loaded.length + " of " + ws.length + " wallets loaded" +
       (filter.view === "all" && all.length > unpriced && !filter.days ? " · " + (all.length - unpriced) + " junk hidden" : "") +
       (cheap ? " · " + cheap + " below $" + Number(filter.min).toLocaleString("en-US") + " or without price hidden" : "") +
+      (big ? " · " + big + " above $" + Number(filter.max).toLocaleString("en-US") + " cap or without cap hidden" : "") +
       (skipped ? " · " + skipped + " exchange or service not counted" : "") + (times.length ? " · oldest data " + when(Math.min(...times)) : "");
     const money = (v) => "$" + v.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
     const { sum, unpriced: noPrice } = totalValue(view, stored.verdicts);
@@ -250,8 +255,8 @@ export function makeTokensSection({ root, people, labels, networks }) {
     if (!view.length) { list.replaceChildren(el("p", "muted", !loaded.length ? "No data yet: update the wallets." : emptyText())); return; }
 
     const t = el("table", "tbl tok-tbl"), cols = el("colgroup"), head = el("tr");
-    for (const w of ["42%", "10%", "17%", "15%", "16%"]) { const c = el("col"); c.style.width = w; cols.append(c); }
-    for (const [text, cls] of [["Token"], ["People", "num"], ["Balance", "num"], ["Value", "num"], ["Appeared", "num"]]) head.append(el("th", cls, text));
+    for (const w of ["36%", "9%", "15%", "13%", "13%", "14%"]) { const c = el("col"); c.style.width = w; cols.append(c); }
+    for (const [text, cls] of [["Token"], ["People", "num"], ["Balance", "num"], ["Value", "num"], ["Market cap", "num"], ["Appeared", "num"]]) head.append(el("th", cls, text));
     const thead = el("thead"), body = el("tbody"); thead.append(head); t.append(cols, thead, body);
     const since = from(filter.days || 30);
     for (const row of view.slice(0, limit)) {
@@ -271,15 +276,16 @@ export function makeTokensSection({ root, people, labels, networks }) {
       const worth = el("td", "num tok-val", value == null ? "—" : fmtUsd(value));
       if (value != null && value < 1) worth.title = "$" + fmtAmount(value);
       if (value != null && smallPool(row, stored.verdicts)) worth.append(el("div", "muted", "small pool"));
-      // на телефоне колонки людей и остатка скрыты: то же — второй линией под названием
-      name.append(el("span", "tok-meta", [networks[row.chain].name, fmtAmount(row.amount), ...(row.pct == null ? [] : [fmtPct(row.pct)]), ...(row.people > 1 ? [row.people + " people"] : [])].join(" · ")));
-      tr.append(name, el("td", "num tok-people", String(row.people)), balance, worth, el("td", "num tok-when", f.at ? ago(f.at) : "—"));
+      const cap = stored.verdicts[id]?.cap;
+      // на телефоне колонки людей, остатка и капитализации скрыты: то же — второй линией под названием
+      name.append(el("span", "tok-meta", [networks[row.chain].name, fmtAmount(row.amount), ...(row.pct == null ? [] : [fmtPct(row.pct)]), ...(row.people > 1 ? [row.people + " people"] : []), ...(cap > 0 ? ["cap " + fmtUsd(cap)] : [])].join(" · ")));
+      tr.append(name, el("td", "num tok-people", String(row.people)), balance, worth, el("td", "num tok-cap", cap > 0 ? fmtUsd(cap) : "—"), el("td", "num tok-when", f.at ? ago(f.at) : "—"));
       tr.addEventListener("click", (e) => { if (!e.target.closest("a, button")) b.click(); });
       body.append(tr);
-      if (open.has(id)) { const dt = el("tr", "dt"), td = el("td"); td.colSpan = 5; td.append(holdersOf(row)); dt.append(td); body.append(dt); }
+      if (open.has(id)) { const dt = el("tr", "dt"), td = el("td"); td.colSpan = 6; td.append(holdersOf(row)); dt.append(td); body.append(dt); }
     }
     const foot = el("tr", "tok-foot"), label = el("td", null, "Total"); label.colSpan = 3;
-    foot.append(label, el("td", "num tok-val", money(sum)), el("td"));
+    foot.append(label, el("td", "num tok-val", money(sum)), el("td"), el("td"));
     body.append(foot);
     list.replaceChildren(t);
     if (view.length > limit) {

@@ -9,13 +9,13 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 const idOf = (chain, address) => chain + "|" + (chain === "solana" ? address : address.toLowerCase());
 
 /**
- * tokens — [{ chain, token }] → [{ chain, token, good, liquidity, price, image }] только по тем, на кого получен ответ:
+ * tokens — [{ chain, token }] → [{ chain, token, good, liquidity, price, image, cap }] только по тем, на кого получен ответ:
  * при отказе DexScreener токен остаётся непроверенным, а не попадает в мусор.
  */
 export async function checkMarket(tokens, { fetcher = fetch, sleep = wait, min = MIN_LIQUIDITY } = {}) {
   const out = [];
   async function ask(chain, list) {
-    const best = new Map(), images = new Map(); // лучший пул токена: ликвидность и цена в нём
+    const best = new Map(), images = new Map(), caps = new Map(); // лучший пул токена: ликвидность и цена в нём
     let left = list;
     while (left.length) {
       let res;
@@ -37,6 +37,9 @@ export async function checkMarket(tokens, { fetcher = fetch, sleep = wait, min =
         const price = base ? Number(p.priceUsd) : Number(p.priceUsd) / Number(p.priceNative);
         if (!best.has(id) || liq > best.get(id).liq) best.set(id, { liq, price: price > 0 && Number.isFinite(price) ? price : null });
         if (base && IMAGE.test(p.info?.imageUrl ?? "")) images.set(id, p.info.imageUrl);
+        // капитализацию DexScreener даёт только для базового токена пары; берём из самого большого такого пула
+        const cap = base ? Number(p.marketCap ?? p.fdv) : 0;
+        if (cap > 0 && Number.isFinite(cap) && !(caps.get(id)?.liq >= liq)) caps.set(id, { liq, cap });
       }
       // ответ обрезан по числу пар: спрашиваем тех, кто не поместился
       const rest = pairs.length >= BATCH && found.size ? left.filter((t) => !found.has(idOf(chain, t.token))) : [];
@@ -44,7 +47,7 @@ export async function checkMarket(tokens, { fetcher = fetch, sleep = wait, min =
         const id = idOf(chain, t.token);
         const liq = best.get(id)?.liq ?? 0, good = liq >= min;
         // цену запоминаем любую: верить ли ей, решается при показе
-        if (!rest.includes(t)) out.push({ chain, token: t.token, good, liquidity: Math.round(liq), price: best.get(id)?.price ?? null, image: images.get(id) ?? "" });
+        if (!rest.includes(t)) out.push({ chain, token: t.token, good, liquidity: Math.round(liq), price: best.get(id)?.price ?? null, image: images.get(id) ?? "", cap: caps.get(id)?.cap ?? null });
       }
       left = rest;
     }
@@ -71,22 +74,22 @@ export async function coinPrices(chains, { fetcher = fetch } = {}) {
   return out;
 }
 
-const view = (good, manual, at, price = null, image = "", liquidity = null) => ({ good, manual, at, price, image, liquidity });
+const view = (good, manual, at, price = null, image = "", liquidity = null, cap = null) => ({ good, manual, at, price, image, liquidity, cap });
 
 /** Память в Postgres: строка на токен. Отметку администратора проверка не перетирает. */
 export function makeVerdictBook(sql) {
-  const asView = (r) => view(r.good, r.manual, new Date(r.checked_at).getTime(), r.price, r.image, r.liquidity == null ? null : Number(r.liquidity));
+  const asView = (r) => view(r.good, r.manual, new Date(r.checked_at).getTime(), r.price, r.image, r.liquidity == null ? null : Number(r.liquidity), r.cap);
   return {
     async list() {
-      const rows = await sql`select chain, token, good, manual, checked_at, price, image, liquidity from baleen.token_verdicts`;
+      const rows = await sql`select chain, token, good, manual, checked_at, price, image, liquidity, cap from baleen.token_verdicts`;
       return Object.fromEntries(rows.map((r) => [r.chain + "|" + r.token, asView(r)]));
     },
     async save(list) {
       const out = {};
       for (const t of list) {
-        const [r] = await sql`insert into baleen.token_verdicts (chain, token, good, liquidity, price, image) values (${t.chain}, ${t.token}, ${t.good}, ${t.liquidity}, ${t.price ?? null}, ${t.image ?? ""})
+        const [r] = await sql`insert into baleen.token_verdicts (chain, token, good, liquidity, price, image, cap) values (${t.chain}, ${t.token}, ${t.good}, ${t.liquidity}, ${t.price ?? null}, ${t.image ?? ""}, ${t.cap ?? null})
           on conflict (chain, token) do update set good = case when token_verdicts.manual then token_verdicts.good else excluded.good end,
-            liquidity = excluded.liquidity, price = excluded.price, image = coalesce(nullif(excluded.image, ''), token_verdicts.image), checked_at = now() returning *`;
+            liquidity = excluded.liquidity, price = excluded.price, cap = excluded.cap, image = coalesce(nullif(excluded.image, ''), token_verdicts.image), checked_at = now() returning *`;
         out[t.chain + "|" + t.token] = asView(r);
       }
       return out;
@@ -108,12 +111,12 @@ export function makeMemoryVerdictBook() {
       const out = {};
       for (const t of list) {
         const id = t.chain + "|" + t.token, old = by.get(id);
-        by.set(id, (out[id] = view(old?.manual ? old.good : t.good, !!old?.manual, Date.now(), t.price ?? null, t.image || old?.image || "", t.liquidity ?? null)));
+        by.set(id, (out[id] = view(old?.manual ? old.good : t.good, !!old?.manual, Date.now(), t.price ?? null, t.image || old?.image || "", t.liquidity ?? null, t.cap ?? null)));
       }
       return out;
     },
     async mark({ chain, token, good }) {
-      const id = chain + "|" + token, old = by.get(id), v = view(good, true, old?.at ?? Date.now(), old?.price ?? null, old?.image ?? "", old?.liquidity ?? null);
+      const id = chain + "|" + token, old = by.get(id), v = view(good, true, old?.at ?? Date.now(), old?.price ?? null, old?.image ?? "", old?.liquidity ?? null, old?.cap ?? null);
       by.set(id, v);
       return { [id]: v };
     },
