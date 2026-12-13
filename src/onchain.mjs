@@ -70,19 +70,6 @@ export async function fetchHoldings(wallet, { key, fetcher = fetch, sleep = (ms)
   return { tokens: parseTokens(rows), truncated: true };
 }
 
-/**
- * Дата появления токена у кошелька (since): переносится из прежнего снимка, у нового токена — now.
- * Первый удачный снимок кошелька — всё считается старым. prev = { at, tokens } | undefined.
- */
-export function stamp(prev, tokens, now = Date.now()) {
-  if (!prev?.at) return tokens;
-  const old = new Map(prev.tokens.map((t) => [t.chain + "|" + t.token, t]));
-  return tokens.map((t) => {
-    const was = old.get(t.chain + "|" + t.token), since = was ? was.since : now;
-    return since ? { ...t, since } : t;
-  });
-}
-
 /** Снимки в Postgres: строка на кошелёк. */
 export function makeHoldingBook(sql) {
   const view = (r) => ({ at: r.fetched_at ? new Date(r.fetched_at).getTime() : null, tokens: r.tokens ?? [], truncated: !!r.truncated, error: r.error || null });
@@ -92,13 +79,13 @@ export function makeHoldingBook(sql) {
       const rows = await sql`select * from baleen.wallet_holdings where wallet in ${sql(wallets)}`;
       return Object.fromEntries(rows.map((r) => [r.wallet, view(r)]));
     },
-    async save(wallet, { tokens: fresh, truncated }) {
-      const [old] = await sql`select * from baleen.wallet_holdings where wallet = ${wallet}`;
-      const tokens = stamp(old && view(old), fresh);
+    async save(wallet, { tokens, truncated }) {
       const [r] = await sql`insert into baleen.wallet_holdings (wallet, tokens, truncated, fetched_at, error) values (${wallet}, ${sql.json(tokens)}, ${truncated}, now(), '')
         on conflict (wallet) do update set tokens = excluded.tokens, truncated = excluded.truncated, fetched_at = now(), error = '' returning *`;
       return view(r);
     },
+    /** Дописать даты в уже сохранённые токены: время снимка не меняется. */
+    async dates(wallet, tokens) { await sql`update baleen.wallet_holdings set tokens = ${sql.json(tokens)} where wallet = ${wallet}`; },
     async failed(wallet, error) {
       const [r] = await sql`insert into baleen.wallet_holdings (wallet, error) values (${wallet}, ${error})
         on conflict (wallet) do update set error = excluded.error returning *`;
@@ -112,7 +99,8 @@ export function makeMemoryHoldingBook() {
   const by = new Map();
   return {
     async list(wallets) { return Object.fromEntries(wallets.filter((w) => by.has(w)).map((w) => [w, by.get(w)])); },
-    async save(wallet, { tokens, truncated }) { const v = { at: Date.now(), tokens: stamp(by.get(wallet), tokens), truncated, error: null }; by.set(wallet, v); return v; },
+    async save(wallet, { tokens, truncated }) { const v = { at: Date.now(), tokens, truncated, error: null }; by.set(wallet, v); return v; },
+    async dates(wallet, tokens) { if (by.has(wallet)) by.set(wallet, { ...by.get(wallet), tokens }); },
     async failed(wallet, error) { const v = { at: null, tokens: [], truncated: false, ...by.get(wallet), error }; by.set(wallet, v); return v; },
   };
 }

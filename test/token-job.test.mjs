@@ -1,8 +1,9 @@
-// Раздел Tokens: даты появления, обновление по расписанию, доступ к API и строки с новинками.
+// Раздел Tokens: даты первого получения, обновление по расписанию, доступ к API и строки с новинками.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
-import { stamp, markedWallets, makeMemoryHoldingBook, handleHoldings } from "../src/onchain.mjs";
+import { markedWallets, makeMemoryHoldingBook, handleHoldings } from "../src/onchain.mjs";
+import { withFirstDates, solanaFirst } from "../src/first-seen.mjs";
 import { makeMemoryVerdictBook } from "../src/token-check.mjs";
 import { makeTokenJob, makeMemoryScheduleBook, nextAfter, EVERY } from "../src/token-job.mjs";
 import { tokenRows, viewRows, freshness, groupPeople, DAY_MS } from "../server/public/tokens-core.js";
@@ -12,13 +13,23 @@ const reply = (body, status = 200) => ({ ok: status === 200, status, headers: { 
 const held = (token, balance = "0x0de0b6b3a7640000") => ({ network: "robinhood-mainnet", tokenAddress: token, tokenBalance: balance, tokenMetadata: { symbol: "S", name: "S", decimals: 18 } });
 const noSleep = async () => {};
 
-test("дата появления: в первом снимке всё старое, дальше — только у новых токенов, и она не меняется", () => {
+test("дата — первое получение по блокчейну: прежняя сохраняется, история читается только ради новых, отказ не портит снимок", async () => {
   const tok = (token, more) => ({ chain: "robinhood", token, amount: "1", ...more });
-  assert.deepEqual(stamp(undefined, [tok("a")], 5), [tok("a")]);
-  assert.deepEqual(stamp({ at: null, tokens: [] }, [tok("a")], 5), [tok("a")], "после одних сбоев снимка ещё не было");
-  const second = stamp({ at: 1, tokens: [tok("a")] }, [tok("a"), tok("b")], 5);
-  assert.deepEqual(second, [tok("a"), tok("b", { since: 5 })]);
-  assert.deepEqual(stamp({ at: 5, tokens: second }, [tok("a"), tok("b")], 9), second);
+  const move = (token, at) => ({ rawContract: { address: token }, metadata: { blockTimestamp: new Date(at).toISOString() } });
+  const pages = [{ transfers: [move(T.toUpperCase().replace("0X", "0x"), 1000)], pageKey: "2" }, { transfers: [move(T, 9000), move(U, 5000)] }];
+  const sent = [];
+  const fetcher = async (url, o) => { sent.push(JSON.parse(o.body).params[0]); return reply({ result: pages.shift() }); };
+  const out = await withFirstDates(A, [tok(T), tok(U)], undefined, { key: "k", fetcher, sleep: noSleep });
+  assert.deepEqual(out.map((t) => t.first), [1000, 5000]);
+  assert.deepEqual([sent[0].order, sent[0].toAddress, sent[1].pageKey], ["asc", A, "2"]);
+  assert.deepEqual(await withFirstDates(A, [tok(T)], { tokens: out }, { key: "k", fetcher: async () => { throw new Error("не должен звать"); } }), [tok(T, { first: 1000 })]);
+  const failed = await withFirstDates(A, [tok(T), tok("0x1")], { tokens: out }, { key: "k", fetcher: async () => reply({}, 401), sleep: noSleep });
+  assert.deepEqual(failed, [tok(T, { first: 1000 }), tok("0x1")]);
+});
+
+test("Solana: самая старая операция на токен-счёте", async () => {
+  const fetcher = async (url, o) => (JSON.parse(o.body).method === "getTokenAccountsByOwner" ? reply({ result: { value: [{ pubkey: "acc" }] } }) : reply({ result: [{ blockTime: 90, signature: "b" }, { blockTime: 30, signature: "a" }] }));
+  assert.equal(await solanaFirst("So1", "Mint", { key: "k", fetcher, sleep: noSleep }), 30_000);
 });
 
 test("люди и кошельки: биржи и службы не обновляются; метка без ссылки — тот же человек по имени", () => {
@@ -36,7 +47,12 @@ test("следующий запуск: шагами от прежнего сро
 test("обновление: остатки, затем рынок у новых; по расписанию только в срок", async () => {
   const holdings = makeMemoryHoldingBook(), verdicts = makeMemoryVerdictBook(), schedule = makeMemoryScheduleBook();
   let now = 1000 * 3600_000, tokens = [held(T)], down = false;
-  const fetcher = async (url) => (url.includes("alchemy") ? (down ? reply({}, 401) : reply({ data: { tokens } })) : reply([{ baseToken: { address: T }, liquidity: { usd: 5000 } }]));
+  const fetcher = async (url) => {
+    if (!url.includes("alchemy")) return reply([{ baseToken: { address: T }, liquidity: { usd: 5000 } }]);
+    if (down) return reply({}, 401);
+    if (url.includes("/v2/")) return reply({ result: { transfers: tokens.map((t, i) => ({ rawContract: { address: t.tokenAddress }, metadata: { blockTimestamp: new Date((i + 1) * 1000).toISOString() } })) } });
+    return reply({ data: { tokens } });
+  };
   const job = makeTokenJob({ labels: { all: async () => [{ wallet: A, name: "Ann", profile: "" }] }, holdings, verdicts, schedule, tokens: () => ({}), key: "k", fetcher, sleep: noSleep, now: () => now, log: () => {} });
   assert.equal(await job.tick(), false, "расписание выключено");
   await schedule.set({ every: 24, nextRun: now + 1 });
@@ -53,7 +69,7 @@ test("обновление: остатки, затем рынок у новых;
   tokens = [held(T), held(U)];
   job.run(); await job.wait();
   const after = (await holdings.list([A]))[A].tokens;
-  assert.deepEqual(after.map((t) => !!t.since), [false, true]);
+  assert.deepEqual(after.map((t) => t.first), [1000, 2000]);
   assert.equal((await verdicts.list())["robinhood|" + U].good, false, "у нового нет пула");
 
   down = true;
@@ -104,7 +120,7 @@ test("новинки: New — не было ни у кого, +N — взяли 
   const now = 100 * DAY_MS, fresh = now - 3600_000, old = now - 40 * DAY_MS;
   const person = (key, wallet) => ({ key, labels: [{ wallet, name: key }] });
   const people = [person("one", "w1"), person("two", "w2"), person("three", "w3")];
-  const tok = (token, since) => ({ chain: "robinhood", token, symbol: token, name: token, amount: "1.5", ...(since ? { since } : {}) });
+  const tok = (token, since) => ({ chain: "robinhood", token, symbol: token, name: token, amount: "1.5", ...(since ? { first: since } : {}) });
   const wallets = {
     w1: { tokens: [tok("early", fresh), tok("joined"), tok("listed"), tok("ancient", old)] },
     w2: { tokens: [tok("early", fresh), tok("joined", fresh), tok("listed")] },

@@ -65,6 +65,7 @@ export function makeTokensSection({ root, people, labels, networks }) {
     const { job, schedule: s } = stored;
     if (job.running) {
       if (job.stage === "market") return "Checking the market " + job.done + " of " + job.total + "…";
+      if (job.stage === "dates") return "Reading first dates on Solana " + job.done + " of " + job.total + "…";
       return job.total ? "Updating " + Math.min(job.done + 1, job.total) + " of " + job.total + " wallets…" : "Starting…";
     }
     const last = s.last;
@@ -147,7 +148,7 @@ export function makeTokensSection({ root, people, labels, networks }) {
       const tr = el("tr"), who = el("td"), dot = el("span", "dot"), wallet = el("td"), a = el("a", null, short(h.wallet) + " ↗");
       dot.style.background = categoryColor(h.category);
       who.append(dot, h.name);
-      if (h.since >= since) who.append(el("span", "badge", "new " + ago(h.since)));
+      if (h.first >= since) who.append(el("span", "badge", "new " + ago(h.first)));
       a.href = networks[row.chain].explorer + h.wallet; a.target = "_blank"; a.rel = "noopener noreferrer nofollow"; a.title = h.wallet;
       wallet.append(a);
       tr.append(who, wallet, el("td", "num", fmtAmount(h.amount)), el("td", "num", fmtPct(h.pct)));
