@@ -5,6 +5,7 @@ import { createServer } from "node:http";
 import { markedWallets, makeMemoryHoldingBook, handleHoldings } from "../src/onchain.mjs";
 import { withFirstDates, solanaFirst } from "../src/first-seen.mjs";
 import { makeMemoryVerdictBook } from "../src/token-check.mjs";
+import { evmDrops, solanaDrop } from "../src/airdrop.mjs";
 import { makeTokenJob, makeMemoryScheduleBook, nextAfter, EVERY } from "../src/token-job.mjs";
 import { tokenRows, withMe, totalValue, junkTokens, candidates, viewRows, rowValue, freshness, groupPeople, DAY_MS } from "../server/public/tokens-core.js";
 
@@ -139,6 +140,49 @@ test("монета сети: в белом списке всегда, не пр�
   const verdicts = { "solana|native": { good: true, price: 58, liquidity: 0 } };
   assert.deepEqual(viewRows(rows, { view: "good", verdicts, junk }).map((r) => r.token), ["native"]);
   assert.deepEqual(totalValue(rows, verdicts), { sum: 5800, unpriced: 1 });
+});
+
+test("аирдроп на EVM: без обмена, многим, от обычного кошелька, подписали не свои", async () => {
+  const S = "0x" + "5".repeat(40), P = "0x" + "6".repeat(40), tokens = ["gift", "bought", "curve", "moved", "single", "missing"].map((n, i) => "0x" + String(i + 1).repeat(40));
+  const [gift, bought, curve, moved, single] = tokens;
+  const sends = (token, n, more = []) => ({ from: S, logs: [...more, ...Array.from({ length: n }, (_, i) => ({ address: token, topics: ["0xddf252ad" + "0".repeat(56), S, "0x" + i] }))] });
+  const move = (token, hash, from) => ({ rawContract: { address: token }, hash, from, metadata: { blockTimestamp: new Date(1000).toISOString() } });
+  const txs = { gift: sends(gift, 4), bought: sends(bought, 4, [{ address: P, topics: ["0x40e9cecb" + "0".repeat(56)] }]), curve: sends(curve, 4), moved: { ...sends(moved, 4), from: B }, single: sends(single, 1) };
+  const fetcher = async (url, o) => {
+    const { method, params } = JSON.parse(o.body);
+    if (method === "alchemy_getAssetTransfers") return reply({ result: { transfers: [move(gift, "gift", S), move(bought, "bought", S), move(curve, "curve", P), move(moved, "moved", S), move(single, "single", S)] } });
+    if (method === "eth_getCode") return reply({ result: params[0] === P ? "0x60" : "0x" });
+    return reply({ result: txs[params[0]] });
+  };
+  const out = await evmDrops(A, "robinhood", tokens, [A, B], { key: "k", fetcher, sleep: noSleep });
+  assert.deepEqual(tokens.map((t) => out.get(t)), [true, false, false, false, false, false]);
+});
+
+test("аирдроп на Solana: не подписывали, другие токены не двигались, получателей много", async () => {
+  const bal = (accountIndex, mint, amount) => ({ accountIndex, mint, uiTokenAmount: { uiAmountString: String(amount) } });
+  const ask = (signer, post) => solanaDrop("me", "M", ["me"], { key: "k", sleep: noSleep, fetcher: async (url, o) => {
+    const { method } = JSON.parse(o.body);
+    if (method === "getTokenAccountsByOwner") return reply({ result: { value: [{ pubkey: "acc" }] } });
+    if (method === "getSignaturesForAddress") return reply({ result: [{ blockTime: 30, signature: "s" }] });
+    return reply({ result: { transaction: { message: { accountKeys: [{ pubkey: signer, signer: true }] } }, meta: { preTokenBalances: [], postTokenBalances: post } } });
+  } });
+  const many = [1, 2, 3, 4].map((i) => bal(i, "M", 5));
+  assert.equal(await ask("other", many), true);
+  assert.equal(await ask("me", many), false);
+  assert.equal(await ask("other", many.slice(0, 1)), false, "один получатель может быть покупкой");
+  assert.equal(await ask("other", [...many, bal(9, "USDC", 1)]), false, "обмен");
+});
+
+test("аирдроп не в белом списке и не в итоге, пока не добавлен руками", () => {
+  const tok = (token, drop) => ({ chain: "robinhood", token, symbol: token, amount: "1", ...(drop ? { drop: true } : {}) });
+  const people = [{ key: "me", labels: [{ wallet: A, name: "Me" }] }];
+  const rows = tokenRows(people, { [A]: { tokens: [tok("gift", true), tok("bought")] } });
+  const verdicts = { "robinhood|gift": { good: true }, "robinhood|bought": { good: true } };
+  const names = (more) => viewRows(rows, { view: "good", verdicts, junk: new Set(), ...more }).map((r) => r.token).sort();
+  assert.deepEqual(names(), ["bought"]);
+  assert.deepEqual(names({ view: "all", hide: true }), ["bought"]);
+  assert.deepEqual(names({ view: "all", hide: false }), ["bought", "gift"]);
+  assert.deepEqual(names({ verdicts: { ...verdicts, "robinhood|gift": { good: true, manual: true } } }), ["bought", "gift"]);
 });
 
 test("Me: свой помеченный кошелёк не считается вторым человеком", () => {
