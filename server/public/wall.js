@@ -37,9 +37,10 @@ export const exitOpacity = (price, medianM, medianW) => {
   return k >= 2.7 ? 1 : k >= 1.9 ? 0.25 : 0;
 };
 
-/** Во сколько раз рынок выше медианы средних («×1.2»); на ней и ниже — null. */
-export const marketTimes = (rate, medianM) => {
-  if (!(medianM > 0 && rate > medianM)) return null;
+/** Во сколько раз рынок выше медианы средних («×1.2»). Только когда фиолетовая наверху стены (дороже неё вошёл не больше
+    чем один кит) и рынок выше неё; иначе null. */
+export const marketTimes = (rate, medianM, whales) => {
+  if (!(medianM > 0 && rate > medianM) || whales.filter((w) => w.e > medianM).length > 1) return null;
   const k = rate / medianM;
   return "×" + (k < 10 ? k.toFixed(1) : Math.round(k));
 };
