@@ -47,7 +47,7 @@ test("рынок: цена из лучшего пула, картинка тол
   });
   const by = Object.fromEntries(out.map((t) => [t.token, [t.price, t.image]]));
   assert.deepEqual(by[addr(1)], [3, img]);
-  assert.deepEqual(by[addr(2)], [null, ""]);
+  assert.deepEqual(by[addr(2)], [7, ""], "цена из малого пула тоже сохраняется");
   assert.deepEqual(by[addr(3)], [null, ""]);
   assert.deepEqual(by[addr(9)], [1.5, ""], "у котируемого цена = priceUsd / priceNative");
 });

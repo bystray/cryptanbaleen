@@ -65,9 +65,9 @@ export function makeTokenJob({ labels, holdings, verdicts, schedule, tokens, key
       const stored = await holdings.list(marked), people = withoutServices(groupPeople(all)), sites = siteTokens(tokens());
       const rows = tokenRows(people, stored, sites), todo = candidates(rows, await verdicts.list(), junkTokens(people, stored, sites), now());
       out.checked = await market("market", todo, out);
-      // цены белого списка и токенов сайта меняются каждый день; лишившийся пула из списка выпадает
+      // цены меняются каждый день: обновляем у всех, у кого есть пул, и у белого списка; лишившийся пула из списка выпадает
       const listed = await verdicts.list(), fresh = new Set(todo.map((t) => t.chain + "|" + t.token));
-      await market("prices", rows.filter((r) => !fresh.has(r.chain + "|" + r.token) && (r.site || listed[r.chain + "|" + r.token]?.good))
+      await market("prices", rows.filter((r) => !fresh.has(r.chain + "|" + r.token) && (r.site || listed[r.chain + "|" + r.token]?.good || listed[r.chain + "|" + r.token]?.liquidity > 0))
         .map((r) => ({ chain: r.chain, token: r.token })), out);
       await solanaDates(marked, sites);
     } catch (e) {

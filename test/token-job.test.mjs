@@ -6,7 +6,7 @@ import { markedWallets, makeMemoryHoldingBook, handleHoldings } from "../src/onc
 import { withFirstDates, solanaFirst } from "../src/first-seen.mjs";
 import { makeMemoryVerdictBook } from "../src/token-check.mjs";
 import { makeTokenJob, makeMemoryScheduleBook, nextAfter, EVERY } from "../src/token-job.mjs";
-import { tokenRows, viewRows, freshness, groupPeople, DAY_MS } from "../server/public/tokens-core.js";
+import { tokenRows, viewRows, rowValue, freshness, groupPeople, DAY_MS } from "../server/public/tokens-core.js";
 
 const A = "0x" + "a".repeat(40), B = "0x" + "b".repeat(40), T = "0x" + "d".repeat(40), U = "0x" + "e".repeat(40);
 const reply = (body, status = 200) => ({ ok: status === 200, status, headers: { get: () => null }, json: async () => body });
@@ -148,4 +148,12 @@ test("новинки: New — не было ни у кого, +N — взяли 
   const priced = { ...verdicts, "robinhood|listed": { good: true, price: 2 } };
   assert.deepEqual(names({ verdicts: priced, min: 10 }), ["early"], "дешевле порога скрыт, без цены остаётся");
   assert.deepEqual(names({ verdicts: priced, min: 1 }), ["early", "listed"]);
+
+  // из малого пула не вынуть больше, чем в нём лежит; добавленному руками верим
+  const dust = { chain: "robinhood", token: "dust", amount: 1000, site: null };
+  const v = (more) => ({ "robinhood|dust": { price: 5, liquidity: 40, ...more } });
+  assert.equal(rowValue(dust, v()), 40);
+  assert.equal(rowValue(dust, v({ liquidity: 0 })), null);
+  assert.equal(rowValue(dust, v({ liquidity: 2000 })), 5000);
+  assert.equal(rowValue(dust, v({ good: true, manual: true })), 5000);
 });

@@ -110,10 +110,21 @@ export function freshness(row, from) {
   return { added: dates.filter((a) => a >= from).length, at: dates.length ? Math.max(...dates) : null };
 }
 
-/** Стоимость остатка всех держателей в долларах; null — цены или остатка нет. */
+export const SMALL_POOL = 1000; // долларов: в пуле меньше цена часто сильно завышена
+
+/** Цене токена нельзя верить на слово: пул мал, а сам токен не сайта и не добавлен в список руками. */
+export function smallPool(row, verdicts) {
+  const v = verdicts[row.chain + "|" + row.token];
+  return !row.site && !(v?.manual && v.good) && v?.liquidity != null && v.liquidity < SMALL_POOL;
+}
+
+/** Стоимость остатка всех держателей в долларах; из малого пула — не больше, чем в нём лежит. null — неизвестна. */
 export function rowValue(row, verdicts) {
-  const price = verdicts[row.chain + "|" + row.token]?.price;
-  return price > 0 && row.amount != null ? row.amount * price : null;
+  const v = verdicts[row.chain + "|" + row.token];
+  if (!(v?.price > 0) || row.amount == null) return null;
+  const value = row.amount * v.price;
+  if (!smallPool(row, verdicts)) return value;
+  return v.liquidity > 0 ? Math.min(value, v.liquidity) : null;
 }
 
 /**
