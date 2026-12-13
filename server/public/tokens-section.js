@@ -1,7 +1,7 @@
 // Раздел Tokens на /admin/wallets: что помеченные кошельки держат в сети и что у них появилось. Читает сохранённое;
 // в сеть ходит сервер — по расписанию или по кнопке обновления.
 import { CATEGORIES, categoryColor } from "/labels-core.js";
-import { tokenRows, withoutServices, junkTokens, viewRows, withMe, mePerson, rowValue, totalValue, smallPool, NATIVE, freshness, lastCheck, fmtAmount, fmtPct, DAY_MS } from "/tokens-core.js";
+import { tokenRows, withoutServices, junkTokens, viewRows, withMe, mePerson, rowValue, totalValue, smallPool, NATIVE, freshness, lastCheck, fmtAmount, fmtUsd, fmtPct, DAY_MS } from "/tokens-core.js";
 
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
 const short = (w) => w.slice(0, 6) + "…" + w.slice(-4);
@@ -262,7 +262,8 @@ export function makeTokensSection({ root, people, labels, networks }) {
       if (row.site) { const a = el("a", null, "Bay →"); a.href = "/bay/" + encodeURIComponent(row.site); name.append(a); }
       const balance = el("td", "num", fmtAmount(row.amount)), value = rowValue(row, stored.verdicts);
       if (row.pct != null) balance.append(el("div", "muted", fmtPct(row.pct) + " supply"));
-      const worth = el("td", "num", value == null ? "—" : "$" + fmtAmount(value));
+      const worth = el("td", "num", value == null ? "—" : fmtUsd(value));
+      if (value != null && value < 1) worth.title = "$" + fmtAmount(value);
       if (value != null && smallPool(row, stored.verdicts)) worth.append(el("div", "muted", "small pool"));
       tr.append(name, el("td", "num", String(row.people)), balance, worth, el("td", "num", f.at ? ago(f.at) : "—"));
       body.append(tr);

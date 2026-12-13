@@ -172,6 +172,12 @@ export function fmtAmount(v) {
   return v >= 1 ? v.toLocaleString("en-US", { maximumFractionDigits: 2 }) : v.toLocaleString("en-US", { maximumSignificantDigits: 3 });
 }
 
+/** Стоимость в таблице: меньше цента — «<$0.01» (длинные нули не помещаются в колонку), меньше доллара — с центами. */
+export function fmtUsd(v) {
+  if (v < 0.01) return "<$0.01";
+  return "$" + (v < 1 ? v.toFixed(2) : fmtAmount(v));
+}
+
 export function fmtPct(p) {
   if (p == null) return "—";
   if (p >= 1) return p.toFixed(1) + "%";
