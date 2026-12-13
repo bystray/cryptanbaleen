@@ -56,6 +56,21 @@ export async function checkMarket(tokens, { fetcher = fetch, sleep = wait, min =
   return out;
 }
 
+const COIN_PRICE = { robinhood: "ETH-USD", elysium: "HYPE-USD", solana: "SOL-USD" };
+
+/** Цены монет сетей у Coinbase (без ключа) → записи для памяти проверенных; сеть без ответа пропускается, прежняя цена остаётся. */
+export async function coinPrices(chains, { fetcher = fetch } = {}) {
+  const out = [];
+  for (const chain of chains) {
+    try {
+      const res = await fetcher(`https://api.coinbase.com/v2/prices/${COIN_PRICE[chain]}/spot`, { signal: AbortSignal.timeout(20_000) });
+      const price = res.ok ? Number((await res.json()).data?.amount) : NaN;
+      if (price > 0) out.push({ chain, token: "native", good: true, liquidity: 0, price, image: "" });
+    } catch { /* сеть — в следующий раз */ }
+  }
+  return out;
+}
+
 const view = (good, manual, at, price = null, image = "", liquidity = null) => ({ good, manual, at, price, image, liquidity });
 
 /** Память в Postgres: строка на токен. Отметку администратора проверка не перетирает. */

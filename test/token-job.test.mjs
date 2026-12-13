@@ -6,7 +6,7 @@ import { markedWallets, makeMemoryHoldingBook, handleHoldings } from "../src/onc
 import { withFirstDates, solanaFirst } from "../src/first-seen.mjs";
 import { makeMemoryVerdictBook } from "../src/token-check.mjs";
 import { makeTokenJob, makeMemoryScheduleBook, nextAfter, EVERY } from "../src/token-job.mjs";
-import { tokenRows, withMe, viewRows, rowValue, freshness, groupPeople, DAY_MS } from "../server/public/tokens-core.js";
+import { tokenRows, withMe, totalValue, junkTokens, candidates, viewRows, rowValue, freshness, groupPeople, DAY_MS } from "../server/public/tokens-core.js";
 
 const A = "0x" + "a".repeat(40), B = "0x" + "b".repeat(40), T = "0x" + "d".repeat(40), U = "0x" + "e".repeat(40);
 const reply = (body, status = 200) => ({ ok: status === 200, status, headers: { get: () => null }, json: async () => body });
@@ -120,6 +120,17 @@ test("/api/admin/holdings: только администратору; запус
     key = "";
     assert.equal((await call({ run: true })).code, 503);
   } finally { srv.close(); }
+});
+
+test("монета сети: в белом списке всегда, не проверяется и не мусор; итог без токенов без цены", () => {
+  const coin = { chain: "solana", token: "native", symbol: "SOL", name: "Solana", amount: "100" };
+  const people = [{ key: "ann", labels: [{ wallet: "w", name: "Ann" }] }], wallets = { w: { tokens: [coin, { ...coin, token: "Mint" }] } };
+  const rows = tokenRows(people, wallets), junk = junkTokens(people, wallets);
+  assert.deepEqual(candidates(rows, {}, junk).map((t) => t.token), []);
+  assert.deepEqual([...junk], ["solana|Mint"]);
+  const verdicts = { "solana|native": { good: true, price: 58, liquidity: 0 } };
+  assert.deepEqual(viewRows(rows, { view: "good", verdicts, junk }).map((r) => r.token), ["native"]);
+  assert.deepEqual(totalValue(rows, verdicts), { sum: 5800, unpriced: 1 });
 });
 
 test("Me: свой помеченный кошелёк не считается вторым человеком", () => {

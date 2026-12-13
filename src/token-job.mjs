@@ -1,8 +1,8 @@
 // Обновление раздела Tokens целиком: остатки всех помеченных кошельков, рынок у новых токенов, свежие цены белого списка. По расписанию или кнопкой.
 import { fetchHoldings, markedWallets, siteTokens } from "./onchain.mjs";
-import { checkMarket } from "./token-check.mjs";
+import { checkMarket, coinPrices } from "./token-check.mjs";
 import { withFirstDates, solanaFirst } from "./first-seen.mjs";
-import { groupPeople, withoutServices, withMe, tokenRows, junkTokens, candidates } from "../server/public/tokens-core.js";
+import { groupPeople, withoutServices, withMe, tokenRows, junkTokens, candidates, NATIVE } from "../server/public/tokens-core.js";
 
 export const EVERY = [0, 6, 12, 24, 72, 168]; // часов между запусками, 0 — выключено
 const CHUNK = 150; // токенов за один шаг проверки: чтобы ход был виден и ответы сохранялись по пути
@@ -24,7 +24,7 @@ export function makeTokenJob({ labels, holdings, verdicts, schedule, tokens, key
   /** Solana: дата — отдельный запрос на токен, поэтому только для белого списка; узнаётся один раз. */
   async function solanaDates(marked, sites) {
     const listed = await verdicts.list(), stored = await holdings.list(marked.filter((w) => !w.startsWith("0x")));
-    const need = (t) => t.chain === "solana" && !t.first && (sites["solana|" + t.token] || listed["solana|" + t.token]?.good);
+    const need = (t) => t.chain === "solana" && t.token !== NATIVE && !t.first && (sites["solana|" + t.token] || listed["solana|" + t.token]?.good);
     state = { running: true, stage: "dates", done: 0, total: Object.values(stored).reduce((n, s) => n + s.tokens.filter(need).length, 0) };
     for (const [w, snap] of Object.entries(stored)) {
       const found = new Map();
@@ -69,8 +69,11 @@ export function makeTokenJob({ labels, holdings, verdicts, schedule, tokens, key
       out.checked = await market("market", todo, out);
       // цены меняются каждый день: обновляем у всех, у кого есть пул, и у белого списка; лишившийся пула из списка выпадает
       const listed = await verdicts.list(), fresh = new Set(todo.map((t) => t.chain + "|" + t.token));
-      await market("prices", rows.filter((r) => !fresh.has(r.chain + "|" + r.token) && (r.site || listed[r.chain + "|" + r.token]?.good || listed[r.chain + "|" + r.token]?.liquidity > 0))
+      await market("prices", rows.filter((r) => r.token !== NATIVE && !fresh.has(r.chain + "|" + r.token) && (r.site || listed[r.chain + "|" + r.token]?.good || listed[r.chain + "|" + r.token]?.liquidity > 0))
         .map((r) => ({ chain: r.chain, token: r.token })), out);
+      const chains = [...new Set(rows.filter((r) => r.token === NATIVE).map((r) => r.chain))], coins = await coinPrices(chains, { fetcher });
+      await verdicts.save(coins);
+      out.unanswered += chains.length - coins.length;
       await solanaDates(marked, sites);
     } catch (e) {
       out.error = String(e.message || e).slice(0, 200);

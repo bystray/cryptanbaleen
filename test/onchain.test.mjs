@@ -19,10 +19,12 @@ test("количество из минимальных единиц без по�
   assert.equal(amountOf("мусор", 18), null);
 });
 
-test("разбор ответа: без монеты сети и нулей, адреса EVM в нижнем регистре, счета Solana складываются", () => {
+test("разбор ответа: монета сети как native, без нулей, адреса EVM в нижнем регистре, счета Solana складываются", () => {
   const out = parseTokens([row("robinhood-mainnet", T, "0x0de0b6b3a7640000"), row("robinhood-mainnet", null, "0x1"), row("elysium-mainnet", T, "0x0"),
     row("solana-mainnet", "Mint", "1500000", "S", 6), row("solana-mainnet", "Mint", "500000", "S", 6), row("eth-mainnet", T, "0x1")]);
-  assert.deepEqual(out.map((t) => [t.chain, t.token, t.amount]), [["robinhood", T.toLowerCase(), "1"], ["solana", "Mint", "2"]]);
+  assert.deepEqual(out.map((t) => [t.chain, t.token, t.amount]), [["robinhood", T.toLowerCase(), "1"], ["robinhood", "native", "0.000000000000000001"], ["solana", "Mint", "2"]]);
+  const coins = parseTokens([row("solana-mainnet", null, "1500000000"), row("solana-mainnet", null, "1500000000")]);
+  assert.deepEqual(coins.map((t) => [t.symbol, t.amount]), [["SOL", "1.5"]], "повтор монеты не складывается");
 });
 
 test("запрос кошелька: все страницы, сети по виду адреса, повтор после отказа, ошибка вместо неполного списка", async () => {
