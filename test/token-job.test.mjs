@@ -6,7 +6,7 @@ import { markedWallets, makeMemoryHoldingBook, handleHoldings } from "../src/onc
 import { withFirstDates, solanaFirst } from "../src/first-seen.mjs";
 import { makeMemoryVerdictBook } from "../src/token-check.mjs";
 import { makeTokenJob, makeMemoryScheduleBook, nextAfter, EVERY } from "../src/token-job.mjs";
-import { tokenRows, viewRows, rowValue, freshness, groupPeople, DAY_MS } from "../server/public/tokens-core.js";
+import { tokenRows, withMe, viewRows, rowValue, freshness, groupPeople, DAY_MS } from "../server/public/tokens-core.js";
 
 const A = "0x" + "a".repeat(40), B = "0x" + "b".repeat(40), T = "0x" + "d".repeat(40), U = "0x" + "e".repeat(40);
 const reply = (body, status = 200) => ({ ok: status === 200, status, headers: { get: () => null }, json: async () => body });
@@ -53,7 +53,7 @@ test("обновление: остатки, затем рынок у новых;
     if (url.includes("/v2/")) return reply({ result: { transfers: tokens.map((t, i) => ({ rawContract: { address: t.tokenAddress }, metadata: { blockTimestamp: new Date((i + 1) * 1000).toISOString() } })) } });
     return reply({ data: { tokens } });
   };
-  const job = makeTokenJob({ labels: { all: async () => [{ wallet: A, name: "Ann", profile: "" }] }, holdings, verdicts, schedule, tokens: () => ({}), key: "k", fetcher, sleep: noSleep, now: () => now, log: () => {} });
+  const job = makeTokenJob({ labels: { all: async () => [{ wallet: A, name: "Ann", profile: "" }] }, holdings, verdicts, schedule, tokens: () => ({}), key: "k", own: async () => [{ wallet: B }, { wallet: A }], fetcher, sleep: noSleep, now: () => now, log: () => {} });
   assert.equal(await job.tick(), false, "расписание выключено");
   await schedule.set({ every: 24, nextRun: now + 1 });
   assert.equal(await job.tick(), false, "рано");
@@ -63,7 +63,7 @@ test("обновление: остатки, затем рынок у новых;
   await job.wait();
   let s = await schedule.get();
   assert.equal(s.nextRun, 1000 * 3600_000 + 1 + 24 * 3600_000);
-  assert.deepEqual([s.last.wallets, s.last.failed, s.last.checked, s.last.error], [1, 0, 1, null]);
+  assert.deepEqual([s.last.wallets, s.last.failed, s.last.checked, s.last.error], [2, 0, 1, null], "свой кошелёк обновляется вместе с помеченными, без повторов");
   assert.equal((await verdicts.list())["robinhood|" + T].good, true);
 
   tokens = [held(T), held(U)];
@@ -80,7 +80,7 @@ test("обновление: остатки, затем рынок у новых;
   down = true;
   job.run(); await job.wait();
   s = await schedule.get();
-  assert.deepEqual([s.last.wallets, s.last.failed], [0, 1]);
+  assert.deepEqual([s.last.wallets, s.last.failed], [0, 2]);
   assert.equal((await holdings.list([A]))[A].tokens.length, 2, "прежний список на месте");
 });
 
@@ -90,7 +90,7 @@ test("/api/admin/holdings: только администратору; запус
   const json = (res, code, body) => { res.writeHead(code, { "content-type": "application/json" }); res.end(JSON.stringify(body)); };
   const srv = createServer(async (req, res) => {
     const ctx = { session: () => user, isAdmin: () => user === "admin", labels: { all: async () => [] }, holdings: makeMemoryHoldingBook(), verdicts, schedule,
-      job: { run: () => runs++, state: () => ({ running: runs > 0 }) }, every: EVERY, tokens: () => ({}), key };
+      job: { run: () => runs++, state: () => ({ running: runs > 0 }) }, every: EVERY, tokens: () => ({}), key, own: async (who) => (who === "admin" ? [{ wallet: B, label: "" }] : []) };
     if (!(await handleHoldings(req, res, new URL(req.url, "http://x"), ctx, json))) json(res, 404, {});
   });
   await new Promise((r) => srv.listen(0, "127.0.0.1", r));
@@ -105,6 +105,7 @@ test("/api/admin/holdings: только администратору; запус
     assert.equal((await call({ run: true })).code, 403);
     assert.equal(runs, 0);
     user = "admin";
+    assert.deepEqual((await call()).body.mine, [B]);
     assert.equal((await call({ run: true }, "", "text/plain")).code, 403);
     assert.equal((await call({ run: true })).body.job.running, true);
     assert.equal(runs, 1);
@@ -119,6 +120,12 @@ test("/api/admin/holdings: только администратору; запус
     key = "";
     assert.equal((await call({ run: true })).code, 503);
   } finally { srv.close(); }
+});
+
+test("Me: свой помеченный кошелёк не считается вторым человеком", () => {
+  const people = [{ key: "ann", labels: [{ wallet: A, name: "Ann" }] }, { key: "bob", labels: [{ wallet: B, name: "Bob" }] }];
+  assert.deepEqual(withMe(people, [A]).map((p) => p.key), ["bob", "me"]);
+  assert.equal(withMe(people, []), people);
 });
 
 test("новинки: New — не было ни у кого, +N — взяли ещё; белый список показывает и свежие без пула у троих", () => {

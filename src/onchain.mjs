@@ -133,8 +133,9 @@ export function markedWallets(labels) {
  * /api/admin/holdings: GET — остатки, токены сайта, вердикты, расписание и ход обновления (?status=1 — только два последних).
  * POST { run: true } — обновить всё сейчас, { schedule: { every, nextRun } } — расписание, { mark: { chain, token, good } } —
  * решение администратора. Только администратору. key — ключ Alchemy, без него обновление отвечает 503.
+ * own(адрес вошедшего) — его кошельки из My wallets: приходят в mine и видны только ему.
  */
-export async function handleHoldings(req, res, u, { session, isAdmin, labels, holdings, verdicts, schedule, job, tokens, key, every }, json) {
+export async function handleHoldings(req, res, u, { session, isAdmin, labels, holdings, verdicts, schedule, job, tokens, key, every, own = async () => [] }, json) {
   if (u.pathname !== "/api/admin/holdings") return false;
   const me = session(req);
   if (!me) return json(res, 401, { error: "sign in with the admin wallet" }), true;
@@ -143,7 +144,8 @@ export async function handleHoldings(req, res, u, { session, isAdmin, labels, ho
     if (req.method === "GET") {
       const status = { job: job.state(), schedule: await schedule.get() };
       if (u.searchParams.get("status")) return json(res, 200, status), true;
-      return json(res, 200, { ...status, configured: !!key, wallets: await holdings.list(markedWallets(await labels.all())), sites: siteTokens(tokens()), verdicts: await verdicts.list() }), true;
+      const mine = (await own(me)).map((w) => w.wallet);
+      return json(res, 200, { ...status, configured: !!key, mine, wallets: await holdings.list([...new Set([...markedWallets(await labels.all()), ...mine])]), sites: siteTokens(tokens()), verdicts: await verdicts.list() }), true;
     }
     if (req.method !== "POST") return json(res, 405, { error: "GET or POST required" }), true;
     if (!sameSite(req)) return json(res, 403, { error: "request not from this site" }), true;

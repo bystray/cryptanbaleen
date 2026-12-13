@@ -26,6 +26,15 @@ export function withoutServices(people) {
   return people.map((p) => ({ ...p, labels: p.labels.filter((l) => !service.has(l.wallet)) })).filter((p) => p.labels.length);
 }
 
+/** Люди вместе с «Me» — кошельками из My wallets; у помеченных эти адреса убраны, чтобы один кошелёк не стал двумя людьми. */
+export function withMe(people, mine) {
+  if (!mine.length) return people;
+  const own = new Set(mine);
+  const rest = people.map((p) => ({ ...p, labels: p.labels.filter((l) => !own.has(l.wallet)) })).filter((p) => p.labels.length);
+  return [...rest, mePerson(mine)];
+}
+export const mePerson = (wallets) => ({ key: "me", labels: wallets.map((wallet) => ({ wallet, name: "Me", category: "" })) });
+
 const LINK = /https?:|www\.|\.(com|io|xyz|org|net|app|fun|site|vip|cc|gg|me)\b|claim|visit|reward|airdrop|voucher|t\.me/i;
 const ROUND = /^[1-9]\d?0*$/; // одна-две значащие цифры: 100, 2500, 1000000
 

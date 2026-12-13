@@ -1,7 +1,7 @@
 // Раздел Tokens на /admin/wallets: что помеченные кошельки держат в сети и что у них появилось. Читает сохранённое;
 // в сеть ходит сервер — по расписанию или по кнопке Update now.
 import { CATEGORIES, categoryColor } from "/labels-core.js";
-import { tokenRows, withoutServices, junkTokens, viewRows, rowValue, smallPool, freshness, lastCheck, fmtAmount, fmtPct, DAY_MS } from "/tokens-core.js";
+import { tokenRows, withoutServices, junkTokens, viewRows, withMe, mePerson, rowValue, smallPool, freshness, lastCheck, fmtAmount, fmtPct, DAY_MS } from "/tokens-core.js";
 
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
 const short = (w) => w.slice(0, 6) + "…" + w.slice(-4);
@@ -128,8 +128,10 @@ export function makeTokensSection({ root, people, labels, networks }) {
 
   /** Люди после фильтров по типу и человеку, у каждого — кошельки нужной сети. */
   function chosen() {
-    return withoutServices(people(labels())).filter((p) => (!filter.cat || p.labels.some((l) => l.category === filter.cat)) && (!filter.person || p.key === filter.person))
-      .map((p) => ({ ...p, labels: p.labels.filter((l) => !filter.chain || l.wallet.startsWith("0x") !== (filter.chain === "solana")) }))
+    // «Me» — только свои кошельки; в All people они не входят
+    const list = filter.person === "me" ? (stored.mine.length ? [mePerson(stored.mine)] : [])
+      : withoutServices(people(labels())).filter((p) => (!filter.cat || p.labels.some((l) => l.category === filter.cat)) && (!filter.person || p.key === filter.person));
+    return list.map((p) => ({ ...p, labels: p.labels.filter((l) => !filter.chain || l.wallet.startsWith("0x") !== (filter.chain === "solana")) }))
       .filter((p) => p.labels.length);
   }
   const walletsOf = (ps) => [...new Set(ps.flatMap((p) => p.labels.map((l) => l.wallet)))];
@@ -164,9 +166,10 @@ export function makeTokensSection({ root, people, labels, networks }) {
     bar.replaceChildren(
       select("View", "view", [["good", "White list"], ["all", "All tokens"]]),
       select("Type", "cat", [["", "All types"], ...CATEGORIES.filter(([k]) => all.some((p) => p.labels.some((l) => l.category === k)))]),
-      select("Person", "person", [["", "All people"], ...all.map((p) => [p.key, p.labels[0].name]).sort((a, b) => a[1].localeCompare(b[1]))]),
+      select("Person", "person", [["", "All people"], ["me", "Me (My wallets)"], ...all.map((p) => [p.key, p.labels[0].name]).sort((a, b) => a[1].localeCompare(b[1]))]),
       select("Network", "chain", [["", "All networks"], ...Object.entries(networks).map(([k, n]) => [k, n.name])]),
       min, two, junk, q);
+    bar.querySelector('select[aria-label="Type"]').disabled = filter.person === "me";
   }
 
   /** Держатели одного токена: человек, кошелёк со ссылкой на обозреватель, остаток и доля; ручная отметка белого списка. */
@@ -202,6 +205,7 @@ export function makeTokensSection({ root, people, labels, networks }) {
   }
 
   function emptyText(two) {
+    if (filter.person === "me" && !stored.mine.length) return "Add your addresses on the My wallets page, then press Update now.";
     if (filter.days) return "Nothing new in this period.";
     if (filter.view === "good") return lastCheck(stored.verdicts) ? "No token from the white list here." + (two ? " Turn off “Held by 2+” to see more." : "") : "The white list is empty: press Update now.";
     return two ? "No token is held by two or more people. Turn off “Held by 2+” to see all." : "Nothing found.";
@@ -209,7 +213,8 @@ export function makeTokensSection({ root, people, labels, networks }) {
 
   function table() {
     const ps = chosen(), ws = walletsOf(ps), everyone = withoutServices(people(labels()));
-    const junk = junkTokens(everyone, stored.wallets, stored.sites);
+    const me = filter.person === "me";
+    const junk = junkTokens(me ? withMe(everyone, stored.mine) : everyone, stored.wallets, stored.sites);
     const two = !filter.days && filter.two && ps.length > 1;
     const all = tokenRows(ps, stored.wallets, stored.sites, { ...filter, two });
     const rule = { view: filter.view, verdicts: stored.verdicts, junk, hide: filter.hide, min: Number(filter.min) || 0 };
@@ -221,7 +226,7 @@ export function makeTokensSection({ root, people, labels, networks }) {
     const view = viewRows(all, { ...rule, from: from(filter.days) });
     const unpriced = viewRows(all, { ...rule, min: 0, from: from(filter.days) }).length, cheap = unpriced - view.length;
     const loaded = ws.filter((w) => stored.wallets[w]?.at), times = loaded.map((w) => stored.wallets[w].at);
-    const skipped = walletsOf(people(labels())).length - walletsOf(everyone).length;
+    const skipped = me ? 0 : walletsOf(people(labels())).length - walletsOf(everyone).length;
     info.textContent = view.length + (view.length === 1 ? " token · " : " tokens · ") + loaded.length + " of " + ws.length + " wallets loaded" +
       (filter.view === "all" && all.length > unpriced && !filter.days ? " · " + (all.length - unpriced) + " junk hidden" : "") +
       (cheap ? " · " + cheap + " below $" + Number(filter.min).toLocaleString("en-US") + " hidden" : "") +
