@@ -79,7 +79,7 @@ test("стоимость: меньше цента не расписываетс�
   assert.deepEqual([0.000000413, 0.0099, 0.01, 0.7, 8.12, 1235].map(fmtUsd), ["<$0.01", "<$0.01", "$0.01", "$0.70", "$8.12", "$1,235"]);
 });
 
-test("ряд Not on site: только чужие для сайта позиции смотримого от $20; сначала те, что держат больше людей", () => {
+test("ряд Not on site: только чужие для сайта позиции смотримого от $20; по капитализации от меньшей, неизвестная в конце", () => {
   const C = "0x" + "c".repeat(40);
   const label = (wallet, name) => ({ wallet, name, category: "watch", profile: "" });
   const tok = (token, amount, symbol = token) => ({ chain: "robinhood", token, symbol, name: symbol, amount, first: 5 });
@@ -90,9 +90,13 @@ test("ряд Not on site: только чужие для сайта позици
   };
   const good = { good: true, price: 1, liquidity: 50_000 };
   const verdicts = Object.fromEntries(["solo", "both", "dust", "site", "cash", "other"].map((t) => ["robinhood|" + t, good]));
+  verdicts["robinhood|both"] = { ...good, cap: 90_000 };
+  verdicts["robinhood|solo"] = { ...good, cap: 7000 };
   verdicts["robinhood|bad"] = { good: false, price: 1, liquidity: 50_000 };
   const rows = offsiteRows([label(A, "me"), label(B, "pal"), label(C, "tiny")], wallets, { "robinhood|site": { key: "s" } }, verdicts, [A]);
-  assert.deepEqual(rows.map((r) => [r.token, r.value, r.people.map((p) => [p.name, p.viewed])]), [["both", 500.5, [["me", true], ["pal", false]]], ["solo", 1000.5, [["me", true]]]]);
+  assert.deepEqual(rows.map((r) => [r.token, r.cap, r.value, r.people.map((p) => [p.name, p.viewed])]), [["solo", 7000, 1000.5, [["me", true]]], ["both", 90_000, 500.5, [["me", true], ["pal", false]]]]);
+  delete verdicts["robinhood|solo"].cap;
+  assert.deepEqual(offsiteRows([label(A, "me")], wallets, { "robinhood|site": { key: "s" } }, verdicts, [A]).map((r) => r.token), ["both", "solo"]);
 });
 
 test("GET ?offsite=: только администратору, из сохранённых остатков, по меткам вошедшего", async () => {

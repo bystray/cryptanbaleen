@@ -13,6 +13,8 @@ const IMAGE = /^https:\/\/cdn\.dexscreener\.com\//; // другим адреса
 
 const CSS = `
 .tp-note { flex:0 0 100%; font-size:12px; color:var(--muted, #6a7280); }
+body.of-open main { display:none; }
+.tp .tab .of-mc { font-size:11px; font-weight:400; color:var(--muted, #6a7280); font-variant-numeric:tabular-nums; border-left:1px solid var(--line, #d3dde4); padding-left:7px; margin-left:-2px; }
 .tp .tab[aria-expanded="true"] { border-color:var(--accent, #2f6bff); color:var(--accent, #2f6bff); }
 .of-card { flex:0 0 100%; box-sizing:border-box; padding:14px 16px; background:var(--surface, #fff); border:1px solid var(--line, #d3dde4); border-radius:14px; font-size:13px; text-align:left; }
 .of-hd { display:flex; align-items:center; gap:12px; }
@@ -67,14 +69,14 @@ export function row(data, open) {
   const chips = data.tokens.map((t) => {
     const b = el("button", "tab tp-off"); b.type = "button"; b.dataset.off = idOf(t); b.setAttribute("aria-expanded", String(idOf(t) === open));
     b.append(icon(t, true), t.symbol || t.token.slice(0, 6), el("small", "tp-v", money(t.value)));
+    if (t.cap) b.append(el("small", "of-mc", "MC " + money(t.cap)));
     const names = "Labeled wallets now:" + t.people.length + " — " + t.people.map((p) => p.name).join(", "), badge = el("span", "tab-lb", String(t.people.length));
     badge.title = names; badge.setAttribute("aria-label", names); badge.setAttribute("role", "img");
     b.append(badge);
     return b;
   });
-  const note = !data.loaded ? "Balances of these wallets are not loaded yet: update them in Admin → Wallets → Tokens."
-    : (chips.length ? "Not on Baleen yet · value only, no entry price" : "Nothing off site worth $20 or more") +
-      (data.at ? " · balances as of " + when(data.at) : "") + (data.loaded < data.wallets ? " · " + data.loaded + " of " + data.wallets + " wallets loaded" : "");
+  const note = "Not on Baleen yet · value only, no entry price · smallest market cap first" +
+    (data.at ? " · balances as of " + when(data.at) : "") + (data.loaded < data.wallets ? " · " + data.loaded + " of " + data.wallets + " wallets loaded" : "");
   return [...chips, el("span", "tp-note", note)];
 }
 

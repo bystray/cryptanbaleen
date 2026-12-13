@@ -182,8 +182,8 @@ export const OFFSITE_MIN = 20; // долларов: дешевле — пыль,
 /**
  * Позиции смотримого человека в токенах, которых нет на сайте (ряд «Not on site»). labels — метки, которые видит вошедший;
  * viewed — кошельки смотримого. Правила белого списка те же, что в разделе Tokens.
- * → [{ chain, token, symbol, name, amount, value, people: [{ name, viewed, amount, value, first }] }],
- * сначала те, что держат больше людей, затем по стоимости у смотримого.
+ * → [{ chain, token, symbol, name, amount, value, cap, people: [{ name, viewed, amount, value, first }] }],
+ * по капитализации от меньшей к большей; с неизвестной (cap: null) — в конце, между равными сначала дороже у смотримого.
  */
 export function offsiteRows(labels, wallets, sites, verdicts, viewed, { min = OFFSITE_MIN, now = Date.now() } = {}) {
   const people = withoutServices(groupPeople(labels)), of = new Map();
@@ -206,9 +206,9 @@ export function offsiteRows(labels, wallets, sites, verdicts, viewed, { min = OF
     const mine = r.holders.filter((h) => own.has(h.wallet)).reduce((a, h) => a + (h.amount ?? 0), 0), worth = value(mine);
     if (!(worth >= min)) continue;
     const holders = [...by.values()].map((x) => ({ ...x, value: value(x.amount) })).filter((x) => x.value >= min).sort((a, b) => b.value - a.value);
-    out.push({ chain: r.chain, token: r.token, symbol: r.symbol, name: r.name, amount: mine, value: worth, people: holders });
+    out.push({ chain: r.chain, token: r.token, symbol: r.symbol, name: r.name, amount: mine, value: worth, cap: verdicts[r.chain + "|" + r.token]?.cap || null, people: holders });
   }
-  return out.sort((a, b) => b.people.length - a.people.length || b.value - a.value);
+  return out.sort((a, b) => (a.cap ?? Infinity) - (b.cap ?? Infinity) || b.value - a.value);
 }
 
 const pct = (amount, supply) => (amount != null && supply > 0 ? (amount / supply) * 100 : null);
