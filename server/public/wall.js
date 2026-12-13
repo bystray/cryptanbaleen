@@ -37,6 +37,13 @@ export const exitOpacity = (price, medianM, medianW) => {
   return k >= 2.7 ? 1 : k >= 1.9 ? 0.25 : 0;
 };
 
+/** Во сколько раз рынок выше медианы средних («×1.2»); на ней и ниже — null. */
+export const marketTimes = (rate, medianM) => {
+  if (!(medianM > 0 && rate > medianM)) return null;
+  const k = rate / medianM;
+  return "×" + (k < 10 ? k.toFixed(1) : Math.round(k));
+};
+
 /** Номер места цены p среди линий: сколько линий дороже неё (ноль — выше всех). */
 export const slotOf = (rows, p) => { const i = rows.findIndex((x) => x.p < p); return i < 0 ? rows.length : i; };
 
