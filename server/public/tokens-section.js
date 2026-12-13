@@ -1,7 +1,7 @@
 // Раздел Tokens на /admin/wallets: что помеченные кошельки держат в сети и что у них появилось. Читает сохранённое;
 // в сеть ходит сервер — по расписанию или по кнопке обновления.
 import { CATEGORIES, categoryColor } from "/labels-core.js";
-import { tokenRows, withoutServices, junkTokens, viewRows, withMe, mePerson, rowValue, totalValue, smallPool, NATIVE, freshness, lastCheck, fmtAmount, fmtUsd, fmtPct, DAY_MS } from "/tokens-core.js";
+import { tokenRows, withoutServices, junkTokens, viewRows, withMe, mePerson, rowValue, totalValue, smallPool, isAirdrop, NATIVE, freshness, lastCheck, fmtAmount, fmtUsd, fmtPct, DAY_MS } from "/tokens-core.js";
 
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
 const short = (w) => w.slice(0, 6) + "…" + w.slice(-4);
@@ -92,6 +92,7 @@ export function makeTokensSection({ root, people, labels, networks }) {
     if (job.running) {
       if (job.stage === "market") return "Checking the market " + job.done + " of " + job.total + "…";
       if (job.stage === "prices") return "Updating prices " + job.done + " of " + job.total + "…";
+      if (job.stage === "drops") return "Checking how tokens arrived " + job.done + " of " + job.total + "…";
       if (job.stage === "dates") return "Reading first dates on Solana " + job.done + " of " + job.total + "…";
       return job.total ? "Updating " + Math.min(job.done + 1, job.total) + " of " + job.total + " wallets…" : "Starting…";
     }
@@ -184,6 +185,7 @@ export function makeTokensSection({ root, people, labels, networks }) {
       dot.style.background = categoryColor(h.category);
       who.append(dot, h.name);
       if (h.first >= since) who.append(el("span", "badge", "new " + ago(h.first)));
+      if (h.drop) who.append(el("span", "badge quiet", "airdrop"));
       a.href = networks[row.chain].explorer + h.wallet; a.target = "_blank"; a.rel = "noopener noreferrer nofollow"; a.title = h.wallet;
       wallet.append(a);
       tr.append(who, wallet, el("td", "num", fmtAmount(h.amount)), el("td", "num", fmtPct(h.pct)));
@@ -201,7 +203,7 @@ export function makeTokensSection({ root, people, labels, networks }) {
     }
     box.append(ca, links, t);
     if (row.site) return box;
-    const listed = !!stored.verdicts[row.chain + "|" + row.token]?.good, b = el("button", null, listed ? "Remove from white list" : "Add to white list");
+    const listed = !!stored.verdicts[row.chain + "|" + row.token]?.good && !isAirdrop(row, stored.verdicts), b = el("button", null, listed ? "Remove from white list" : "Add to white list");
     b.type = "button"; b.addEventListener("click", () => send({ mark: { chain: row.chain, token: row.token, good: !listed } }));
     box.append(b);
     return box;
@@ -235,6 +237,8 @@ export function makeTokensSection({ root, people, labels, networks }) {
     const { sum, unpriced: noPrice } = totalValue(view, stored.verdicts);
     total.textContent = view.length ? "Total " + money(sum) : "";
     if (view.length && noPrice) info.textContent += " · " + noPrice + " without price not in total";
+    const drops = filter.view === "good" ? all.filter((r) => isAirdrop(r, stored.verdicts) && stored.verdicts[r.chain + "|" + r.token]?.good).length : 0;
+    if (drops) info.textContent += " · " + drops + (drops === 1 ? " airdrop hidden" : " airdrops hidden");
     warns.replaceChildren();
     if (!stored.configured) warns.append(el("p", "warn", "The Alchemy key is not set on the server: balances cannot be updated."));
     for (const w of ws) {
@@ -259,6 +263,7 @@ export function makeTokensSection({ root, people, labels, networks }) {
       // New — токена раньше не было ни у кого; +N — взяли ещё N человек
       if (f.added) name.append(el("span", "badge", f.added === row.people ? "New" : "+" + f.added + (f.added === 1 ? " person" : " people")));
       if (filter.view === "good" && !row.site && !stored.verdicts[id]?.good && row.token !== NATIVE) name.append(el("span", "badge quiet", "no pool"));
+      if (isAirdrop(row, stored.verdicts)) name.append(el("span", "badge quiet", "airdrop"));
       if (row.site) { const a = el("a", null, "Bay →"); a.href = "/bay/" + encodeURIComponent(row.site); name.append(a); }
       const balance = el("td", "num", fmtAmount(row.amount)), value = rowValue(row, stored.verdicts);
       if (row.pct != null) balance.append(el("div", "muted", fmtPct(row.pct) + " supply"));

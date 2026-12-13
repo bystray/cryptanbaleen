@@ -87,7 +87,7 @@ export function tokenRows(people, wallets, sites = {}, { chain = "", two = false
         const was = r.since.get(p.key);
         r.since.set(p.key, was === undefined ? t.first ?? null : was == null || !t.first ? null : Math.min(was, t.first));
         const amount = t.amount == null ? null : Number(t.amount);
-        r.holders.push({ name: l.name, category: l.category, wallet: l.wallet, amount, pct: pct(amount, r.supply), first: t.first ?? null });
+        r.holders.push({ name: l.name, category: l.category, wallet: l.wallet, amount, pct: pct(amount, r.supply), first: t.first ?? null, ...(t.drop ? { drop: true } : {}) });
       }
     }
   }
@@ -96,7 +96,8 @@ export function tokenRows(people, wallets, sites = {}, { chain = "", two = false
     .filter((r) => (!two || r.keys.size >= 2) && (!needle || [r.symbol, r.name, r.token].some((s) => (s ?? "").toLowerCase().includes(needle))))
     .map(({ keys, seen, since, supply, holders, ...r }) => {
       const known = holders.filter((h) => h.amount != null), amount = known.length ? known.reduce((a, h) => a + h.amount, 0) : null;
-      return { ...r, people: keys.size, arrivals: [...since.values()], amount, pct: pct(amount, supply), holders: holders.sort((a, b) => (b.amount ?? -1) - (a.amount ?? -1)) };
+      // аирдроп — когда так пришло всем держателям
+      return { ...r, ...(holders.every((h) => h.drop) ? { drop: true } : {}), people: keys.size, arrivals: [...since.values()], amount, pct: pct(amount, supply), holders: holders.sort((a, b) => (b.amount ?? -1) - (a.amount ?? -1)) };
     })
     .sort((a, b) => b.people - a.people || (b.pct ?? -1) - (a.pct ?? -1) || (a.symbol || "￿").localeCompare(b.symbol || "￿"));
 }
@@ -139,9 +140,15 @@ export function rowValue(row, verdicts) {
   return v.liquidity > 0 ? Math.min(value, v.liquidity) : null;
 }
 
+/** Аирдроп, который не добавляли в белый список руками. */
+export function isAirdrop(row, verdicts) {
+  const v = verdicts[row.chain + "|" + row.token];
+  return !!row.drop && !row.site && !(v?.manual && v.good);
+}
+
 /**
  * Строки вида. view: good — белый список (токены сайта в нём всегда) и свежие без пула у трёх и более людей;
- * all — всё, с hide без раздач. from > 0 — только появившиеся с этого времени, новые сверху.
+ * all — всё, с hide без раздач. Аирдропов в белом списке нет. from > 0 — только появившиеся с этого времени, новые сверху.
  * min > 0 — без токенов дешевле порога; без цены не скрываются.
  */
 export function viewRows(rows, { view, verdicts, junk, hide, from = 0, min = 0, now = Date.now() }) {
@@ -150,8 +157,9 @@ export function viewRows(rows, { view, verdicts, junk, hide, from = 0, min = 0, 
     if (from && !freshness(r, from).added) return false;
     const value = min ? rowValue(r, verdicts) : null;
     if (value != null && value < min) return false;
-    if (view !== "good") return !hide || !junk.has(id);
-    return !!r.site || r.token === NATIVE || !!v?.good || (!v?.manual && !junk.has(id) && r.people >= 3 && freshness(r, now - 30 * DAY_MS).added > 0);
+    const dropped = isAirdrop(r, verdicts);
+    if (view !== "good") return !hide || !(junk.has(id) || dropped);
+    return !!r.site || r.token === NATIVE || (!dropped && (!!v?.good || (!v?.manual && !junk.has(id) && r.people >= 3 && freshness(r, now - 30 * DAY_MS).added > 0)));
   });
   return from ? out.sort((a, b) => freshness(b, from).at - freshness(a, from).at || b.people - a.people) : out;
 }

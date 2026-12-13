@@ -2,6 +2,7 @@
 import { fetchHoldings, markedWallets, siteTokens } from "./onchain.mjs";
 import { checkMarket, coinPrices } from "./token-check.mjs";
 import { withFirstDates, solanaFirst } from "./first-seen.mjs";
+import { evmDrops, solanaDrop } from "./airdrop.mjs";
 import { groupPeople, withoutServices, withMe, tokenRows, junkTokens, candidates, NATIVE } from "../server/public/tokens-core.js";
 
 export const EVERY = [0, 6, 12, 24, 72, 168]; // часов между запусками, 0 — выключено
@@ -49,6 +50,31 @@ export function makeTokenJob({ labels, holdings, verdicts, schedule, tokens, key
     return answers;
   }
 
+  /** Отметить аирдропы среди белого списка: каждый токен кошелька проверяется один раз. */
+  async function airdrops(wallets, people, sites) {
+    const listed = await verdicts.list(), stored = await holdings.list(wallets);
+    const need = (t) => { const id = t.chain + "|" + t.token, v = listed[id]; return t.token !== NATIVE && t.drop === undefined && !sites[id] && !!v?.good && !v.manual; };
+    state = { running: true, stage: "drops", done: 0, total: Object.values(stored).reduce((n, s) => n + s.tokens.filter(need).length, 0) };
+    for (const [w, snap] of Object.entries(stored)) {
+      const todo = snap.tokens.filter(need), found = new Map();
+      if (!todo.length) continue;
+      const own = [w, ...people.filter((p) => p.labels.some((l) => l.wallet === w)).flatMap((p) => p.labels.map((l) => l.wallet))];
+      for (const chain of new Set(todo.map((t) => t.chain))) {
+        const list = todo.filter((t) => t.chain === chain);
+        try {
+          if (chain !== "solana") {
+            for (const [token, drop] of await evmDrops(w, chain, list.map((t) => t.token), own, { key, fetcher, sleep })) found.set(chain + "|" + token, drop);
+          } else for (const t of list) {
+            const drop = await solanaDrop(w, t.token, own, { key, fetcher, sleep }).catch(() => null);
+            if (drop != null) found.set(chain + "|" + t.token, drop);
+          }
+        } catch {} // без отметки до следующего раза
+        state.done += list.length;
+      }
+      if (found.size) await holdings.dates(w, snap.tokens.map((t) => (found.has(t.chain + "|" + t.token) ? { ...t, drop: found.get(t.chain + "|" + t.token) } : t)));
+    }
+  }
+
   async function work(only) {
     const out = { at: null, of: 0, wallets: 0, failed: 0, checked: 0, unanswered: 0, error: null };
     try {
@@ -79,6 +105,7 @@ export function makeTokenJob({ labels, holdings, verdicts, schedule, tokens, key
       await verdicts.save(coins);
       out.unanswered += chains.length - coins.length;
       await solanaDates(picked, sites);
+      await airdrops(picked, people, sites);
     } catch (e) {
       out.error = String(e.message || e).slice(0, 200);
       log("обновление Tokens:", out.error);
