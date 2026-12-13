@@ -228,6 +228,10 @@ test("новинки: New — не было ни у кого, +N — взяли 
   assert.deepEqual(names({ verdicts: priced, min: 1 }), ["listed"]);
   assert.deepEqual(names({ verdicts: { ...priced, "robinhood|early": { good: true, manual: true } }, min: 10 }), ["early"], "добавленный руками без цены остаётся");
 
+  const capped = { ...priced, "robinhood|listed": { good: true, price: 2, cap: 90_000 }, "robinhood|early": { good: true, cap: 5_000_000 } };
+  assert.deepEqual(names({ verdicts: capped, max: 100_000 }), ["listed"], "крупнее порога и без капитализации скрыты");
+  assert.deepEqual(names({ verdicts: capped, max: 10_000_000 }), ["early", "listed"]);
+
   // из малого пула не вынуть больше, чем в нём лежит; добавленному руками верим
   const dust = { chain: "robinhood", token: "dust", amount: 1000, site: null };
   const v = (more) => ({ "robinhood|dust": { price: 5, liquidity: 40, ...more } });
