@@ -885,6 +885,7 @@ const HELP = [
   "Figure size is the share of supply. Whales from 1 %, mid-size " + FM() + "–1 %; placed by entry price.",
   "Color and liveliness show entry relative to the market, speed shows trades in the period, tilt and fountain show buying or selling.",
   "Bar under a figure: solid — realized by sales, hatched — open part.",
+  "Bar on the Selling button: green — profit, red — loss taken by the sales of the period, in dollars.",
   "Faded figure — left during the period (held " + FM() + " % or more, now less): with a cross — sold almost everything, without a cross — a balance remains, with an arrow → — left by transfer; a cross after \"sold via an intermediary\" means the tokens were sent to a wallet that sold them within hours. Size and place are as of the start of the period; not included in medians and \"In row\".",
   LINKS_HELP,
   "\"Entered and exited during the period\" under the table — below " + FM() + " % of supply at the start of the period and now, but above it within the period. Movement filters do not apply to this section.",
@@ -1192,12 +1193,17 @@ function render() {
   const ghosts = (d.ghosts?.[ST.hours] || []).map((g) => ({ ...g, e: g.entry > 0 ? g.entry : null, pct: g.before / sup * 100 }));
   /* зашли и вышли внутри периода: четвёртая колонка лесенки (по умолчанию свёрнута), место по средней цене покупок за период, размер по наибольшему остатку */
   const passers = (d.passers?.[ST.hours] || []).map((x) => ({ wallet: x.wallet, pass: true, e: x.entry > 0 ? x.entry : null, entry: x.entry, before: x.peak, peak: x.peak, pct: x.peak / sup * 100, why: x.sold > 0 ? "sold" : "moved", full: x.left <= 0.5,
-    at: x.leftAt, enteredAt: x.enteredAt, left: x.left, bought: x.bought, boughtUsd: x.boughtUsd, sold: x.sold, soldUsd: x.soldUsd, soldPx: x.sold > 0 && x.soldUsd > 0 ? x.soldUsd / x.sold : null,
+    at: x.leftAt, enteredAt: x.enteredAt, left: x.left, bought: x.bought, boughtUsd: x.boughtUsd, sold: x.sold, soldUsd: x.soldUsd, pl: x.pl, soldPx: x.sold > 0 && x.soldUsd > 0 ? x.soldUsd / x.sold : null,
     moved: x.moved, realized: x.realized, realizedPartial: x.realizedPartial, acts: x.acts, kind: x.entry > 0 ? "avg" : "none" }));
   const goneN = { buy: 0, sell: 0, move: 0, same: 0 };
   for (const g of ghosts) { const st = g.why === "sold" ? "sell" : "move"; states.set(g.wallet, st); tally[st]++; goneN[st]++; if (g.pct >= 1) whales[st]++; }
   const passN = { buy: 0, sell: 0, move: 0, same: 0 };
   for (const g of passers) { const st = g.why === "sold" ? "sell" : "move"; states.set(g.wallet, st); tally[st]++; passN[st]++; if (g.pct >= 1) whales[st]++; }
+  /* результат продаж за период у тех, кто посчитан в «Продают»: прибыль одних и убыток других порознь */
+  const exit = { up: 0, down: 0 };
+  const addExit = (wallet, v) => { if (states.get(wallet) === "sell" && v) exit[v > 0 ? "up" : "down"] += Math.abs(v); };
+  for (const r of [...ws, ...fish, ...mechs]) addExit(r.wallet, r.pl?.[ST.hours]);
+  for (const g of [...ghosts, ...passers]) addExit(g.wallet, g.pl);
   /* скрытая фильтром фигура остаётся на месте: схема не сдвигается */
   /* скрыта ли фигура кошелька фильтром движения или выбранной свечой: кнопки «ещё N» считают только оставшиеся на экране */
   const offFlt = (r, pass) => (!pass && !ST.flt[states.get(r.wallet)]) || !activeInBar(r.wallet); /* pass: колонка «зашли и вышли» кнопками фильтра не скрывается */
@@ -1222,7 +1228,9 @@ function render() {
     const b = el("button", "lm-bay-f" + (ST.flt[k] ? " on" : ""));
     b.type = "button"; b.setAttribute("aria-pressed", String(ST.flt[k])); const rest = tally[k] - whales[k];
     b.setAttribute("aria-label", label + ": whales " + whales[k] + ", fish " + rest);
-    b.title = label + " in " + hoursTxt(ST.hours) + ": " + what + ". Whales: " + whales[k] + ". Fish and dolphins: " + rest + (dolphins[k] ? " (dolphins: " + dolphins[k] + ")" : "") + (noPrice[k] ? ". Including without entry price: " + noPrice[k] : "") + (goneN[k] ? ". Of which departed: " + goneN[k] : "") + (passN[k] ? ". Entered and exited: " + passN[k] : "") + ". Click to " + (ST.flt[k] ? "hide" : "show");
+    const sum = k === "sell" ? exit.up + exit.down : 0, exitTxt = sum >= 0.5 ? "Sales in the period: profit " + fmtMoney(exit.up) + ", loss " + fmtMoney(-exit.down) : "";
+    if (exitTxt) b.setAttribute("aria-label", b.getAttribute("aria-label") + ". " + exitTxt);
+    b.title = (exitTxt ? exitTxt + ". " : "") + label + " in " + hoursTxt(ST.hours) + ": " + what + ". Whales: " + whales[k] + ". Fish and dolphins: " + rest + (dolphins[k] ? " (dolphins: " + dolphins[k] + ")" : "") + (noPrice[k] ? ". Including without entry price: " + noPrice[k] : "") + (goneN[k] ? ". Of which departed: " + goneN[k] : "") + (passN[k] ? ". Entered and exited: " + passN[k] : "") + ". Click to " + (ST.flt[k] ? "hide" : "show");
     for (const [whale, n] of [[true, whales[k]], [false, rest]]) {
       if (!n) continue; // нуль не показывается: ни фигурки, ни цифры
       const g = el("span", "lm-bay-fa" + (whale ? "" : " fish")); g.innerHTML = countIcon(k, whale); // постоянная разметка, данных страницы в ней нет
@@ -1230,6 +1238,11 @@ function render() {
       b.append(g);
     }
     if (!tally[k]) { const ic = el("span", "lm-bay-fi"); ic.innerHTML = icon; b.append(ic); } // никого: общий значок позы
+    if (sum >= 0.5) {
+      const bar = el("span", "lm-bay-fpl");
+      for (const [v, c] of [[exit.up, "pn-ru"], [exit.down, "pn-rd"]]) { if (!v) continue; const s = el("i", c); s.style.width = (v / sum * 100) + "%"; bar.appendChild(s); }
+      b.appendChild(bar);
+    }
     b.onclick = () => { ST.flt[k] = !ST.flt[k]; render(); };
     flts.appendChild(b);
   }

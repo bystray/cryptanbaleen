@@ -26,3 +26,12 @@ test("остаток ниже порога, но не ноль, и перево�
   const x = of([[1100, 3, 2000, null], [1200, 2, 1500, 2]], 500);
   assert.deepEqual([x.peak, x.moved, x.sold, x.bought, x.entry, x.left], [2000, 2000, 1500, 0, null, 500]);
 });
+
+test("salesPnl: LIFO, переводы без цены не в счёт, только продажи периода", async () => {
+  const { salesPnl } = await import("../src/ghosts.mjs");
+  const asOf = 10 * 3_600_000; // 10-й час
+  const trades = [[0, 1, 100, 1], [3600, 1, 100, 3], [2 * 3600, 2, 50, 2], [9.5 * 3600, 2, 100, 2], [9.6 * 3600, 3, 10, 0], [9.7 * 3600, 2, 10, 5]];
+  /* в последний час: 100 из (50 по 3 + 50 по 1) дают −50 + 50 = 0; перевод без цены уходит по LIFO первым и в расчёт не входит */
+  assert.deepEqual(salesPnl(trades, asOf, [1, 24]), { 1: 0, 24: -50 });
+  assert.deepEqual(salesPnl([[0, 4, 5, 0]], asOf, [24]), {});
+});
