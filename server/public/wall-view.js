@@ -62,6 +62,7 @@ export function wallZoom(source, { onClose, hover = false, head } = {}) {
   wallZoomOff();
   const veil = el("div", hover ? "lm-wall-zoom hover" : "lm-wall-zoom"), copy = source.cloneNode(true), big = head ? el("div", "lm-wall-card") : copy, from = source.getBoundingClientRect();
   if (head) big.append(head, copy);
+  copy.removeAttribute("title"); /* подсказка закрывала бы увеличенную копию */
   big.classList.add("big"); big.style.font = getComputedStyle(source).font;
   veil.appendChild(big); document.body.appendChild(veil);
   const w = big.offsetWidth, h = big.offsetHeight, vw = document.documentElement.clientWidth, vh = window.innerHeight;
