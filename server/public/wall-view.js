@@ -19,14 +19,16 @@ export function wallFace({ whales, rate, mine, medianW, medianM, fmtE, pctFmt, f
   rows.forEach((x, i) => line(Math.round(i * step + step / 2 - lw / 2), x.me ? Math.max(lw, 2) : lw, x.me ? "me" : ""));
   if (w.medianW > 0) line(slotOf(rows, w.medianW) * step - 1, 2, "med");
   if (w.medianM > 0) line(slotOf(rows, w.medianM) * step - 1, 2, "mid");
-  if (w.rate > 0) { const d = el("b"); d.style.top = slotOf(rows, w.rate) * step - 3 + "px"; ladder.appendChild(d); }
+  const times = marketTimes(w.rate, w.medianM, whales);
+  /* с «×N» точка выходит за квадрат: постоянный отрыв над верхней чертой, высота элемента не меняется */
+  if (times) ladder.classList.add("out");
+  if (w.rate > 0) { const d = el("b"); d.style.top = (times ? -8 : slotOf(rows, w.rate) * step - 3) + "px"; ladder.appendChild(d); }
   const levels = levelsOf(w, fmtE, fishMin), title = wallTitle(w, pctFmt);
   const text = title + "\n" + levels.map((l) => l.label + " " + l.value + " · " + l.note).join("\n");
   /* по бокам зебры цифры на высоте своих линий: слева рынок (чёрный) и ваш вход (синий), справа медиана китов и под ней
      разница с медианой средних (фиолетовая); под рынком, когда он выше
      медианы средних, а она наверху стены, — во сколько раз (фиолетовое «×1.2»); единица одна на всё, в левом нижнем углу, всего китов — в правом нижнем.
      Мелкий индекс у цифры — номер кита на этом уровне при счёте снизу вверх */
-  const times = marketTimes(w.rate, w.medianM, whales);
   const lh = Math.round((rows.length + 1) * step), H = Math.max(lh, times && w.mine > 0 ? 66 : 48), off = (H - lh) / 2;
   const num = faceNumbers(w, fmtE), at = (y) => off + y - 9;
   const side = (cls, list, max) => {
