@@ -18,8 +18,11 @@
   th { text-align:left; font-size:12px; font-weight:500; color:var(--text-muted); }
   th, td { padding:8px 12px; border-top:1px solid var(--border); vertical-align:middle; }
   thead th { border-top:0; }
-  th:last-child, td.rule { text-align:right; }
+  th:last-child, td.act { text-align:right; }
   td.num { font-variant-numeric:tabular-nums; white-space:nowrap; }
+  .slow { color:var(--warn); font-weight:500; }
+  select { min-height:36px; padding:4px 8px; border:1px solid var(--border-strong); border-radius:8px; background:var(--bg-surface); font:inherit; }
+  .chips button[aria-pressed="true"] { border-color:var(--text-primary); font-weight:500; }
   /* стена китов: та же, что в Longs */
   :root { --surface-1:#fff; }
   .wall-cell { display:flex; align-items:center; gap:8px; min-height:30px; color:var(--text-primary); font-family:"JetBrains Mono",monospace; }
@@ -27,15 +30,10 @@
   .lm-wall-zoom > .lm-wall-card { padding:6px 10px 8px; background:var(--bg-surface); border:1px solid var(--accent); border-radius:10px; box-shadow:0 8px 24px -12px rgba(12,27,42,.35); }
   .lm-wall-head { text-align:center; font-weight:600; margin-bottom:4px; padding-bottom:4px; border-bottom:1px solid var(--border); }
   .m-mode { display:none; }
-  td.rule button { white-space:nowrap; } td a { color:var(--text-primary); text-decoration:none; }
-  tr.open td { background:var(--bg-page); }
-  button.dying { border-color:var(--warn); color:var(--warn); } button.heavy { border-color:var(--accent); color:var(--accent); }
-  .rules { display:flex; flex-wrap:wrap; gap:8px 32px; margin:0 0 8px; }
-  .rules b { display:block; font-weight:500; }
-  .modes { display:flex; flex-wrap:wrap; gap:6px; }
-  /* узкий экран: число китов есть на самой стене, поэтому колонка убирается; на телефоне ещё и режим уходит под название */
-  @media (max-width:720px) { th:nth-child(3), tr:not(.open) td:nth-child(3) { display:none; } th, td { padding:8px 6px; } }
-  @media (max-width:560px) { th:nth-child(4), tr:not(.open) td:nth-child(4) { display:none; }
+  td.act button { white-space:nowrap; } td a { color:var(--text-primary); text-decoration:none; }
+  /* узкий экран: убирается колонка «на чём основано»; на телефоне интервал уходит под название */
+  @media (max-width:720px) { th:nth-child(3), td:nth-child(3) { display:none; } th, td { padding:8px 6px; } }
+  @media (max-width:560px) { th:nth-child(4), td:nth-child(4) { display:none; }
     th, td { padding:8px 4px; } .m-mode { display:block; } .wall-cell { gap:4px; } .wall-cell .lm-wl-side { width:54px; } .wall-cell .lm-wl { width:40px; } }
 </style>
 </head>
@@ -51,11 +49,14 @@
   <nav class="admin"><a href="/admin">Tokens</a><a href="/admin/tracking" aria-current="page">Tracking</a><a href="/admin/jobs">Jobs</a><a href="/admin/wallets">Wallets</a><a href="/admin/access">Access</a><a href="/admin/history">History</a></nav>
 </div>
 <main>
-  <p class="muted">Which tokens are updated. Normal: as usual. Every 3 days: a dying or costly token. Stopped: not updated and not shown in Longs; its data stays and Normal brings it back. Rules only mark tokens, nothing switches by itself.</p>
+  <p class="muted">How often each token is updated. The condition sets the interval for all tokens; the access token has its own. Stop: not updated and not shown in Longs; the data stays and Resume brings it back.</p>
   <p id="msg" role="status">Loading…</p>
   <div id="panel" hidden>
+    <div class="chips" id="cond" role="group" aria-label="Condition"></div>
+    <p class="muted" id="condText"></p>
     <div class="chips" id="chips" role="group" aria-label="Show"></div>
-    <div class="scroll"><table><thead><tr><th>Token</th><th>Whales · you · market</th><th>Whales</th><th>Mode</th><th>Rule</th></tr></thead><tbody id="rows"></tbody></table></div>
+    <div id="fail" class="err" role="alert"></div>
+    <div class="scroll"><table><thead><tr><th>Token</th><th>Whales · you · market</th><th id="basis">Based on</th><th>Updates every</th><th></th></tr></thead><tbody id="rows"></tbody></table></div>
   </div>
 </main>
 <script src="/gate.js"></script>
@@ -65,13 +66,16 @@ import { loadMine } from "/my-wallets.js";
 const $ = (s) => document.querySelector(s);
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
 const button = (text, cls, onclick) => { const b = el("button", cls, text); b.type = "button"; b.onclick = onclick; return b; };
-const num = (v) => Math.round(v).toLocaleString("en-US");
-const K = (v) => v == null ? "—" : (v / 1000).toFixed(2);
-const NAMES = { normal: "Normal", rare: "Every 3 days", stopped: "Stopped" };
-const flagged = (t) => !!(t.dying?.met || t.heavy.met);
-const FILTERS = [["all", "All", () => true], ["decide", "Needs decision", (t) => t.mode === "normal" && flagged(t)],
-  ["rare", "Every 3 days", (t) => t.mode === "rare"], ["stopped", "Stopped", (t) => t.mode === "stopped"]];
-let tokens = [], filter = "all", open = null, busy = false, failed = "", addrs = [];
+const CONDITIONS = [["activity", "Activity", "Active hours", "Hours with trades in the last 7 days: 48 or more — as usual, 12 to 47 — every hour, fewer — once a day. Tokens younger than a week are not slowed down."],
+  ["whales", "Whales", "Whales", "4 to 9 whales and the market at or below the first whale — every 3 days, others as usual."],
+  ["silence", "Silence", "Silent for", "Hours since the last trade at the last update: under 2 — as usual, 2 to 23 — every hour, 24 or more — once a day."]];
+const OWN = { "10min": "10 min", hour: "1 hour", day: "1 day" };
+const slowed = (t) => t.mode !== "stopped" && t.intervalMs > 0;
+const FILTERS = [["all", "All", () => true], ["slow", "Slowed down", slowed], ["stopped", "Stopped", (t) => t.mode === "stopped"]];
+let tokens = [], condition = "activity", filter = "all", busy = false, failed = "", addrs = [];
+const every = (t) => t.mode === "stopped" ? "stopped" : t.slice ? "not updated" : !t.built ? "—"
+  : t.intervalMs >= 86_400_000 ? (t.intervalMs === 86_400_000 ? "1 day" : Math.round(t.intervalMs / 86_400_000) + " days") : t.intervalMs ? "1 hour" : t.held ? "1 min" : "10 min";
+const basis = (t) => !t.built ? "—" : condition === "whales" ? String(t.whales) : condition === "silence" ? (t.silentH == null ? "—" : t.silentH + " h") : (t.hours == null ? "—" : String(t.hours));
 
 const two = new Intl.NumberFormat("en-US", { maximumFractionDigits: 2, minimumFractionDigits: 2 });
 /* деньги на стене, как в Longs: «$437.77 K» с неразрывным пробелом */
@@ -101,65 +105,61 @@ document.addEventListener("pointerout", (e) => { const c = e.pointerType === "mo
 document.addEventListener("click", (e) => { const c = pointer !== "mouse" && wallAt(e.target); if (c) openZoom(c); });
 window.addEventListener("scroll", hoverOff, { capture: true, passive: true });
 
-/* условие: ✓ выполнено, ✗ нет, — не замерялось */
-const line = (value, text) => el("div", value ? "ok" : "muted", (value == null ? "—" : value ? "✓" : "✗") + " " + text);
-
-function details(t) {
-  const box = el("div"), rules = el("div", "rules");
-  if (t.dying) {
-    const d = el("div");
-    d.append(el("b", null, "Dying"), line(t.dying.count, "4 to 9 whales"), line(t.dying.below, "Market at or below first whale"), el("div", "muted", "market " + K(t.cap) + " · first whale " + K(t.firstCap) + ", $ K"));
-    rules.append(d);
-  }
-  const h = el("div");
-  h.append(el("b", null, "Heavy"), line(t.heavy.met, t.heavy.tx == null ? "Transactions not measured" : num(t.heavy.tx) + " transactions, limit " + num(t.heavy.limit)));
-  rules.append(h);
-  box.append(rules);
-  const modes = el("div", "modes");
-  for (const [mode, name] of Object.entries(NAMES)) {
-    const b = button(name, null, () => setMode(t.key, mode));
-    b.setAttribute("aria-pressed", String(t.mode === mode));
-    b.disabled = busy;
-    modes.append(b);
-  }
-  box.append(modes);
-  if (!t.built) { const a = el("a", null, "Choose a history window on Tokens"); a.href = "/admin"; box.append(el("div", "muted", "Not computed yet. "), a); }
-  if (failed) box.append(el("div", "err", failed));
-  return box;
+/* свой интервал у токена доступа, у остальных — то, что вышло по условию */
+function interval(t) {
+  if (!t.locked) return el("span", slowed(t) ? "slow" : "muted", every(t));
+  const sel = el("select");
+  sel.setAttribute("aria-label", "Interval of " + t.symbol);
+  for (const [value, text] of Object.entries(OWN)) { const o = el("option", null, text); o.value = value; sel.append(o); }
+  sel.value = t.own;
+  sel.disabled = busy;
+  sel.onchange = () => send({ key: t.key, interval: sel.value });
+  return sel;
 }
 
 function paint() {
+  const now = CONDITIONS.find((c) => c[0] === condition);
+  $("#cond").replaceChildren(el("span", "muted", "Condition"), ...CONDITIONS.map(([id, text]) => {
+    const b = button(text, null, () => send({ condition: id }));
+    b.setAttribute("aria-pressed", String(condition === id));
+    b.disabled = busy;
+    return b;
+  }));
+  $("#condText").textContent = now[3];
+  $("#basis").textContent = now[2];
   $("#chips").replaceChildren(...FILTERS.map(([id, text, fn]) => {
     const b = button(text + " · " + tokens.filter(fn).length, null, () => { filter = id; paint(); });
     b.setAttribute("aria-pressed", String(filter === id));
     return b;
   }));
   const fn = FILTERS.find((f) => f[0] === filter)[2], out = [];
-  /* сначала ждущие решения, потом остальные: по числу китов */
-  const list = tokens.filter(fn).sort((a, b) => flagged(b) - flagged(a) || (a.whales ?? 1e9) - (b.whales ?? 1e9) || a.key.localeCompare(b.key));
+  /* токен доступа первым, остановленные последними, между ними — самые замедленные */
+  const rank = (t) => t.locked ? 0 : t.mode === "stopped" ? 2 : 1;
+  const list = tokens.filter(fn).sort((a, b) => rank(a) - rank(b) || (b.intervalMs ?? 0) - (a.intervalMs ?? 0) || (a.whales ?? 1e9) - (b.whales ?? 1e9) || a.key.localeCompare(b.key));
   for (const t of list) {
-    const tr = el("tr"), name = el("td"), rule = el("td", "rule");
-    const mode = t.slice ? "Slice, not updated" : NAMES[t.mode], link = el("a", null, t.symbol), wall = el("td");
+    const tr = el("tr"), name = el("td"), wall = el("td"), act = el("td", "act"), link = el("a", null, t.symbol), title = el("b");
     link.href = "/bay/" + t.key;
-    name.append(el("b"), el("div", "muted", t.chain + (t.public ? "" : " · hidden")));
-    name.firstChild.append(link);
-    if (t.mode !== "normal" || t.slice) name.append(el("div", "m-mode muted", mode));
+    title.append(link);
+    const tags = [t.chain, t.public ? "" : "hidden", t.dying?.met ? "dying" : "", t.heavy.met ? "heavy" : "", t.locked ? "never stopped" : ""].filter(Boolean);
+    name.append(title, el("div", "muted", tags.join(" · ")));
+    if (!t.locked) name.append(el("div", "m-mode muted", every(t)));
     wall.append(wallCell(t));
-    if (t.locked) rule.append(el("span", "muted", "access token"));
-    else if (!t.slice) {
-      const tag = t.heavy.met ? "Heavy" : t.dying?.met ? "Dying" : "";
-      const b = button((tag ? tag + " " : "") + (open === t.key ? "▴" : "▾"), t.heavy.met ? "heavy" : t.dying?.met ? "dying" : null, () => { open = open === t.key ? null : t.key; failed = ""; paint(); });
-      b.setAttribute("aria-expanded", String(open === t.key));
-      if (!tag) b.setAttribute("aria-label", "Tracking of " + t.symbol);
-      rule.append(b);
+    const often = el("td");
+    often.append(interval(t));
+    /* на телефоне колонка интервала скрыта: выбор токена доступа показывается под названием */
+    if (t.locked) { const m = el("div", "m-mode"); m.append(interval(t)); name.append(m); }
+    if (!t.locked && !t.slice) {
+      const stopped = t.mode === "stopped", b = button(stopped ? "Resume" : "Stop", null, () => send({ key: t.key, mode: stopped ? "normal" : "stopped" }));
+      b.disabled = busy;
+      act.append(b);
     }
-    tr.append(name, wall, el("td", "num", t.whales == null ? "—" : String(t.whales)), el("td", t.mode === "normal" ? "muted" : null, mode), rule);
+    tr.append(name, wall, el("td", "num", basis(t)), often, act);
     out.push(tr);
-    if (open === t.key) { const more = el("tr", "open"), td = el("td"); td.colSpan = 5; td.append(details(t)); more.append(td); out.push(more); }
   }
   if (!out.length) { const tr = el("tr"), td = el("td", "muted", "No tokens here."); td.colSpan = 5; tr.append(td); out.push(tr); }
   hoverOff(); /* строки перерисованы: увеличенной копии не от чего закрыться */
   $("#rows").replaceChildren(...out);
+  $("#fail").textContent = failed;
 }
 
 async function api(body) {
@@ -168,16 +168,16 @@ async function api(body) {
   if (!r.ok) throw Object.assign(new Error(j.error || r.status), { status: r.status });
   return j;
 }
-async function setMode(key, mode) {
+async function send(body) {
   busy = true; failed = ""; paint();
-  try { ({ tokens } = await api({ key, mode })); }
+  try { ({ tokens, condition } = await api(body)); }
   catch (e) { failed = e.message; }
   busy = false; paint();
 }
 
 try {
   try { addrs = (await loadMine()).wallets.map((w) => w.wallet).slice(0, 20); } catch { /* без своих кошельков стена без синей линии */ }
-  ({ tokens } = await api());
+  ({ tokens, condition } = await api());
   $("#msg").textContent = "";
   $("#panel").hidden = false;
   paint();

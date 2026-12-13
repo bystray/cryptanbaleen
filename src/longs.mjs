@@ -2,7 +2,7 @@
    цена сейчас и позиция своих кошельков. Считается по тем же позициям, что Залив; расчёт один — LIFO. */
 import { parseWallet, MAX_WALLETS } from "./my-wallets.mjs";
 import { FISH_MIN } from "./changes.mjs";
-import { modeOf, RARE_MS } from "./tracking.mjs";
+import { modeOf, intervalOf } from "./tracking.mjs";
 
 const DEAD = new Set(["0x000000000000000000000000000000000000dead", "0x00000000000000000000000000000000000dead0"]);
 export const WHALE_PCT = 1;
@@ -58,26 +58,28 @@ export function longRow(t, { rows, mineRows = [], price = null, priceAt = null, 
 }
 
 /** Строка одного построенного токена из базы; mine — адреса своих кошельков. */
-export async function readRows(store, t, { mine = [], now = Date.now() } = {}) {
+export async function readRows(store, t, { mine = [], now = Date.now(), condition = "activity" } = {}) {
   const last = await store.getMeta(t.address, "last");
   const svc = new Set([...((await store.getMeta(t.address, "lockers")) ?? []), t.launchHook, t.manager, t.curve].filter(Boolean).map((a) => String(a).toLowerCase()));
   const devMeta = await store.getMeta(t.address, "dev"), dev = devMeta?.wallet ? String(devMeta.wallet).toLowerCase() : null;
   const solana = t.chain === "solana", ws = mine.filter((w) => w.startsWith("0x") !== solana);
   const mineRows = ws.length ? [...(await store.positionsOf(t.address, ws)).values()] : [];
-  return longRow(t, { rows: await store.loadPositions(t.address), mineRows, price: last ? last.px : null, priceAt: last ? last.at : null,
-    updatedAt: await store.cursorAt(t.address), svc, dev, now,
-    /* редкий токен не уходит в Stale между своими обновлениями */
-    staleMs: modeOf(t) === "rare" ? RARE_MS + STALE_MS : STALE_MS });
+  const row = longRow(t, { rows: await store.loadPositions(t.address), mineRows, price: last ? last.px : null, priceAt: last ? last.at : null,
+    updatedAt: await store.cursorAt(t.address), svc, dev, now });
+  /* замедленный токен не уходит в Stale между своими обновлениями */
+  const { ms } = intervalOf(t, { candles: await store.getMeta(t.address, "ohlc"), updatedAt: row.updatedAt, row, condition, now });
+  if (ms && row.updatedAt != null) row.stale = now - row.updatedAt > STALE_MS + ms;
+  return row;
 }
 
 /** Монитор по всем построенным токенам, кроме остановленных; скрытые — только для администратора (hidden). addrs — свои кошельки из запроса. */
-export async function longsView(store, tokens, { hidden = false, addrs = [], now = Date.now() } = {}) {
+export async function longsView(store, tokens, { hidden = false, addrs = [], now = Date.now(), condition = "activity" } = {}) {
   const mine = [...new Set(addrs.map((a) => parseWallet(a)?.wallet).filter(Boolean))].slice(0, MAX_WALLETS);
   const out = [];
   for (const t of Object.values(tokens)) {
     if (!t.public && !hidden) continue;
     if (modeOf(t) === "stopped" || (await store.cursor(t.address)) == null) continue;
-    out.push(await readRows(store, t, { mine, now }));
+    out.push(await readRows(store, t, { mine, now, condition }));
   }
   return out;
 }
