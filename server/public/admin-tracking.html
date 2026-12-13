@@ -6,6 +6,7 @@
 <meta name="robots" content="noindex">
 <title>Tracking — Baleen</title>
 <link rel="stylesheet" href="/admin.css">
+<link rel="stylesheet" href="/wall.css">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500;700&family=Space+Grotesk:wght@500;600;700&display=swap">
 <link rel="stylesheet" href="/site.css">
@@ -19,13 +20,23 @@
   thead th { border-top:0; }
   th:last-child, td.rule { text-align:right; }
   td.num { font-variant-numeric:tabular-nums; white-space:nowrap; }
+  /* стена китов: та же, что в Longs */
+  :root { --surface-1:#fff; }
+  .wall-cell { display:flex; align-items:center; gap:8px; min-height:30px; color:var(--text-primary); font-family:"JetBrains Mono",monospace; }
+  .wall-cell .lm-wl-side { width:76px; } .wall-cell .lm-wl { width:64px; }
+  .lm-wall-zoom > .lm-wall-card { padding:6px 10px 8px; background:var(--bg-surface); border:1px solid var(--accent); border-radius:10px; box-shadow:0 8px 24px -12px rgba(12,27,42,.35); }
+  .lm-wall-head { text-align:center; font-weight:600; margin-bottom:4px; padding-bottom:4px; border-bottom:1px solid var(--border); }
+  .m-mode { display:none; }
+  td.rule button { white-space:nowrap; } td a { color:var(--text-primary); text-decoration:none; }
   tr.open td { background:var(--bg-page); }
   button.dying { border-color:var(--warn); color:var(--warn); } button.heavy { border-color:var(--accent); color:var(--accent); }
   .rules { display:flex; flex-wrap:wrap; gap:8px 32px; margin:0 0 8px; }
   .rules b { display:block; font-weight:500; }
   .modes { display:flex; flex-wrap:wrap; gap:6px; }
-  /* на телефоне кнопка правила должна помещаться без прокрутки: колонка капитализации убирается */
-  @media (max-width:560px) { th:nth-child(3), tr:not(.open) td:nth-child(3) { display:none; } th, td { padding:8px 6px; } }
+  /* узкий экран: число китов есть на самой стене, поэтому колонка убирается; на телефоне ещё и режим уходит под название */
+  @media (max-width:720px) { th:nth-child(3), tr:not(.open) td:nth-child(3) { display:none; } th, td { padding:8px 6px; } }
+  @media (max-width:560px) { th:nth-child(4), tr:not(.open) td:nth-child(4) { display:none; }
+    th, td { padding:8px 4px; } .m-mode { display:block; } .wall-cell { gap:4px; } .wall-cell .lm-wl-side { width:54px; } .wall-cell .lm-wl { width:40px; } }
 </style>
 </head>
 <body>
@@ -44,11 +55,13 @@
   <p id="msg" role="status">Loading…</p>
   <div id="panel" hidden>
     <div class="chips" id="chips" role="group" aria-label="Show"></div>
-    <div class="scroll"><table><thead><tr><th>Token</th><th>Whales</th><th>Market / first whale, $ K</th><th>Mode</th><th>Rule</th></tr></thead><tbody id="rows"></tbody></table></div>
+    <div class="scroll"><table><thead><tr><th>Token</th><th>Whales · you · market</th><th>Whales</th><th>Mode</th><th>Rule</th></tr></thead><tbody id="rows"></tbody></table></div>
   </div>
 </main>
 <script src="/gate.js"></script>
 <script type="module">
+import { wallFace, wallZoom, wallZoomOff } from "/wall-view.js";
+import { loadMine } from "/my-wallets.js";
 const $ = (s) => document.querySelector(s);
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
 const button = (text, cls, onclick) => { const b = el("button", cls, text); b.type = "button"; b.onclick = onclick; return b; };
@@ -58,7 +71,35 @@ const NAMES = { normal: "Normal", rare: "Every 3 days", stopped: "Stopped" };
 const flagged = (t) => !!(t.dying?.met || t.heavy.met);
 const FILTERS = [["all", "All", () => true], ["decide", "Needs decision", (t) => t.mode === "normal" && flagged(t)],
   ["rare", "Every 3 days", (t) => t.mode === "rare"], ["stopped", "Stopped", (t) => t.mode === "stopped"]];
-let tokens = [], filter = "all", open = null, busy = false, failed = "";
+let tokens = [], filter = "all", open = null, busy = false, failed = "", addrs = [];
+
+const two = new Intl.NumberFormat("en-US", { maximumFractionDigits: 2, minimumFractionDigits: 2 });
+/* деньги на стене, как в Longs: «$437.77 K» с неразрывным пробелом */
+const fmtCap = (v) => {
+  const a = Math.abs(v), sign = v < 0 ? "−" : "";
+  for (const [base, word] of [[1e9, "B"], [1e6, "M"], [1e3, "K"]]) if (a >= base) return sign + "$" + two.format(a / base) + "\u00a0" + word;
+  return sign + "$" + Math.round(a);
+};
+function wallCell(t) {
+  const cell = el("div", "wall-cell"), w = t.wall;
+  cell.dataset.k = t.key;
+  const face = w && wallFace({ whales: w.list, rate: w.price, mine: w.mine, medianW: w.median, medianM: w.medianM,
+    fmtE: (p) => fmtCap(p * w.supply), pctFmt: (v) => two.format(v) + " %", fishMin: "0.05" });
+  if (!face) { cell.append(el("span", "muted", !w ? "not computed" : w.list.length + " whale" + (w.list.length === 1 ? "" : "s") + ", no wall")); return cell; }
+  cell.setAttribute("aria-label", face.text.replace(/\n/g, ". "));
+  cell.append(...face.parts);
+  return cell;
+}
+/* увеличение стены: мышью — по наведению, пальцем — по нажатию */
+let pointer = "mouse";
+const hoverOff = () => { if (document.querySelector(".lm-wall-zoom.hover")) wallZoomOff(); };
+const openZoom = (cell, opts) => wallZoom(cell, { ...opts, head: el("div", "lm-wall-head", tokens.find((t) => t.key === cell.dataset.k)?.symbol ?? "") });
+const wallAt = (node) => { const c = node instanceof Element ? node.closest("#rows .wall-cell") : null; return c?.querySelector(".lm-wl") ? c : null; };
+document.addEventListener("pointerdown", (e) => { pointer = e.pointerType; }, true);
+document.addEventListener("pointerover", (e) => { const c = e.pointerType === "mouse" && wallAt(e.target); if (c && !c.contains(e.relatedTarget)) openZoom(c, { hover: true }); });
+document.addEventListener("pointerout", (e) => { const c = e.pointerType === "mouse" && wallAt(e.target); if (c && !c.contains(e.relatedTarget)) hoverOff(); });
+document.addEventListener("click", (e) => { const c = pointer !== "mouse" && wallAt(e.target); if (c) openZoom(c); });
+window.addEventListener("scroll", hoverOff, { capture: true, passive: true });
 
 /* условие: ✓ выполнено, ✗ нет, — не замерялось */
 const line = (value, text) => el("div", value ? "ok" : "muted", (value == null ? "—" : value ? "✓" : "✗") + " " + text);
@@ -67,7 +108,7 @@ function details(t) {
   const box = el("div"), rules = el("div", "rules");
   if (t.dying) {
     const d = el("div");
-    d.append(el("b", null, "Dying"), line(t.dying.count, "4 to 9 whales"), line(t.dying.below, "Market at or below first whale"));
+    d.append(el("b", null, "Dying"), line(t.dying.count, "4 to 9 whales"), line(t.dying.below, "Market at or below first whale"), el("div", "muted", "market " + K(t.cap) + " · first whale " + K(t.firstCap) + ", $ K"));
     rules.append(d);
   }
   const h = el("div");
@@ -98,8 +139,12 @@ function paint() {
   const list = tokens.filter(fn).sort((a, b) => flagged(b) - flagged(a) || (a.whales ?? 1e9) - (b.whales ?? 1e9) || a.key.localeCompare(b.key));
   for (const t of list) {
     const tr = el("tr"), name = el("td"), rule = el("td", "rule");
-    name.append(el("b", null, t.symbol), el("div", "muted", t.chain + (t.public ? "" : " · hidden")));
-    const mode = t.slice ? "Slice, not updated" : NAMES[t.mode];
+    const mode = t.slice ? "Slice, not updated" : NAMES[t.mode], link = el("a", null, t.symbol), wall = el("td");
+    link.href = "/bay/" + t.key;
+    name.append(el("b"), el("div", "muted", t.chain + (t.public ? "" : " · hidden")));
+    name.firstChild.append(link);
+    if (t.mode !== "normal" || t.slice) name.append(el("div", "m-mode muted", mode));
+    wall.append(wallCell(t));
     if (t.locked) rule.append(el("span", "muted", "access token"));
     else if (!t.slice) {
       const tag = t.heavy.met ? "Heavy" : t.dying?.met ? "Dying" : "";
@@ -108,16 +153,17 @@ function paint() {
       if (!tag) b.setAttribute("aria-label", "Tracking of " + t.symbol);
       rule.append(b);
     }
-    tr.append(name, el("td", "num", t.whales == null ? "—" : String(t.whales)), el("td", "num", K(t.cap) + " / " + K(t.firstCap)), el("td", t.mode === "normal" ? "muted" : null, mode), rule);
+    tr.append(name, wall, el("td", "num", t.whales == null ? "—" : String(t.whales)), el("td", t.mode === "normal" ? "muted" : null, mode), rule);
     out.push(tr);
     if (open === t.key) { const more = el("tr", "open"), td = el("td"); td.colSpan = 5; td.append(details(t)); more.append(td); out.push(more); }
   }
   if (!out.length) { const tr = el("tr"), td = el("td", "muted", "No tokens here."); td.colSpan = 5; tr.append(td); out.push(tr); }
+  hoverOff(); /* строки перерисованы: увеличенной копии не от чего закрыться */
   $("#rows").replaceChildren(...out);
 }
 
 async function api(body) {
-  const r = await fetch("/api/admin/tracking", body === undefined ? undefined : { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+  const r = await fetch("/api/admin/tracking" + (body === undefined && addrs.length ? "?addrs=" + encodeURIComponent(addrs.join(",")) : ""), body === undefined ? undefined : { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ ...body, addrs }) });
   const j = await r.json();
   if (!r.ok) throw Object.assign(new Error(j.error || r.status), { status: r.status });
   return j;
@@ -130,6 +176,7 @@ async function setMode(key, mode) {
 }
 
 try {
+  try { addrs = (await loadMine()).wallets.map((w) => w.wallet).slice(0, 20); } catch { /* без своих кошельков стена без синей линии */ }
   ({ tokens } = await api());
   $("#msg").textContent = "";
   $("#panel").hidden = false;
