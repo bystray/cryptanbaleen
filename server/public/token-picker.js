@@ -2,6 +2,7 @@
 // поиск по символу, названию и адресу контракта и панель «All tokens» с группами: свои позиции, закрытые позиции с результатом,
 // избранное (звёздочка), недавние и остальные по морям (сетям) от A до Z.
 // Без своих кошельков строка показывает недавние токены. Избранное вошедшего хранит сервер (/api/me/favorites), без входа — браузер.
+// В режиме «смотреть как» администратору есть третий переключатель «Not on site»: позиции человека вне сайта (offsite.js).
 // Кнопки строки — .tab[data-k]: их по-прежнему красят tintTabs (доходность) и markTabs (помеченные кошельки).
 
 const FAV_LS = "bln-fav-tokens", RECENT_LS = "bln-recent-tokens", MODE_LS = "bln-row-mode", RECENT_MAX = 5;
@@ -123,7 +124,7 @@ const CSS = `
 .tp-seg button:hover { color:var(--fg, var(--text-primary, #0c1b2a)); }
 .tp-seg button[aria-pressed="true"] { background:color-mix(in srgb, var(--accent, #2f6bff) 12%, transparent); color:var(--accent, #2f6bff); }
 .tp-seg button:focus-visible { outline:2px solid var(--accent, #2f6bff); outline-offset:-2px; }
-.tp .tab.tp-watch { border-style:dashed; }
+.tp .tab.tp-watch, .tp .tab.tp-off { border-style:dashed; }
 .tp-hint { font-size:12.5px; color:var(--muted, var(--text-muted, #6a7280)); }
 .tp .tab .tp-v { font-size:11.5px; font-weight:400; font-variant-numeric:tabular-nums; color:var(--muted, var(--text-muted, #6a7280)); margin-left:-2px; }
 .tp .tab .tp-v.up { color:var(--up, #12865a); } .tp .tab .tp-v.down { color:var(--down, #c43c3c); }
@@ -171,7 +172,7 @@ const SEARCH_IC = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" st
  */
 export function mountPicker(box, { list, summary = null, onPick, current = null }) {
   if (!document.getElementById("tp-css")) { const st = document.createElement("style"); st.id = "tp-css"; st.textContent = CSS; document.head.appendChild(st); }
-  const S = { cur: current, recent: readLs(RECENT_LS), rowRecent: readLs(RECENT_LS), favs: { keys: readLs(FAV_LS), where: "local" }, mode: ["pos", "watch"].find((m) => m === readLs(MODE_LS)[0]) || "", open: false, q: "", hot: 0 };
+  const S = { cur: current, recent: readLs(RECENT_LS), rowRecent: readLs(RECENT_LS), favs: { keys: readLs(FAV_LS), where: "local" }, off: null, card: "", mode: ["pos", "watch", "off"].find((m) => m === readLs(MODE_LS)[0]) || "", open: false, q: "", hot: 0 };
   const byKey = new Map(list.map((t) => [t.key, t]));
   const held = () => summary?.tokens ?? {}, rets = () => summary?.returns ?? {};
   const symCount = {}; list.forEach((t) => { symCount[t.symbol] = (symCount[t.symbol] || 0) + 1; });
@@ -212,10 +213,12 @@ export function mountPicker(box, { list, summary = null, onPick, current = null 
     const { row, lead: l } = rowTokens(list, { summary, recent: S.rowRecent, current: S.cur }) /* недавние строки — на момент открытия страницы, чтобы кнопки не прыгали при выборе */;
     const watch = watchTokens(list, { favs: S.favs.keys });
     const hasPos = Object.keys(held()).length > 0;
-    const mode = S.mode || (hasPos || !watch.length ? "pos" : "watch");
+    const mode = (S.mode === "off" && !S.off ? "" : S.mode) || (hasPos || !watch.length ? "pos" : "watch");
     const seg = (m, text, n) => `<button type="button" data-m="${m}" aria-pressed="${mode === m}">${text}${n == null ? "" : " · " + n}</button>`;
-    lead.innerHTML = `<span class="tp-seg" role="group" aria-label="Token row">${seg("pos", l === "Recent" ? "Recent" : "Positions", hasPos ? Object.keys(held()).length : null)}${seg("watch", "Watching", watch.length)}</span>`;
-    if (mode === "watch") {
+    lead.innerHTML = `<span class="tp-seg" role="group" aria-label="Token row">${seg("pos", l === "Recent" ? "Recent" : "Positions", hasPos ? Object.keys(held()).length : null)}${seg("watch", "Watching", watch.length)}${S.off ? seg("off", "Not on site", S.off.tokens.length) : ""}</span>`;
+    if (mode !== "off") closeCard();
+    if (mode === "off") rowBox.replaceChildren(...S.offView.row(S.off, S.card));
+    else if (mode === "watch") {
       const chips = watch.map((t) => { const b = chip(t); b.classList.add("tp-watch"); return b; });
       if (!chips.length) { const h = document.createElement("span"); h.className = "tp-hint"; h.textContent = "Star a token (☆ in All tokens) to watch it here."; rowBox.replaceChildren(h); }
       else rowBox.replaceChildren(...chips);
@@ -223,6 +226,17 @@ export function mountPicker(box, { list, summary = null, onPick, current = null 
     /* оформление вкладок, как раньше: цвет по доходности и число помеченных кошельков */
     import("/my-wallets.js").then((m) => m.tintTabs(box, summary?.returns), () => {});
     import("/labels.js").then((m) => m.markTabs(box), () => {});
+  }
+
+  /* карточка токена вне сайта под строкой: повторное нажатие, крестик или Esc закрывают */
+  let card = null;
+  function closeCard() { S.card = ""; card?.remove(); card = null; rowBox.querySelectorAll("[data-off]").forEach((b) => b.setAttribute("aria-expanded", "false")); }
+  function toggleCard(id) {
+    const was = S.card; closeCard();
+    const t = S.off.tokens.find((x) => S.offView.idOf(x) === id);
+    if (!t || was === id) return;
+    S.card = id; card = S.offView.card(t, closeCard); box.append(card);
+    rowBox.querySelector(`[data-off="${window.CSS.escape(id)}"]`)?.setAttribute("aria-expanded", "true");
   }
 
   function itemHtml(t, gid) {
@@ -259,12 +273,12 @@ export function mountPicker(box, { list, summary = null, onPick, current = null 
   }
   function choose(key) {
     const t = byKey.get(key); if (!t || !t.built) return;
-    setOpen(false); input.value = ""; S.q = ""; input.blur();
+    setOpen(false); closeCard(); input.value = ""; S.q = ""; input.blur();
     onPick(key);
   }
 
   lead.addEventListener("click", (e) => { const b = e.target.closest("button[data-m]"); if (!b) return; S.mode = b.dataset.m; writeLs(MODE_LS, [S.mode]); renderRow(); });
-  rowBox.addEventListener("click", (e) => { const b = e.target.closest(".tab"); if (b && !b.disabled) choose(b.dataset.k); });
+  rowBox.addEventListener("click", (e) => { const b = e.target.closest(".tab"); if (!b || b.disabled) return; if (b.dataset.off) toggleCard(b.dataset.off); else choose(b.dataset.k); });
   allBtn.onclick = () => { S.q = input.value = ""; S.hot = 0; setOpen(!S.open); };
   input.addEventListener("input", () => { S.q = input.value; S.hot = 0; setOpen(true); });
   input.addEventListener("focus", () => { if (input.value) setOpen(true); });
@@ -289,6 +303,7 @@ export function mountPicker(box, { list, summary = null, onPick, current = null 
   });
   document.addEventListener("click", (e) => { if (S.open && !box.contains(e.target)) setOpen(false); });
   document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && S.card && !S.open) { closeCard(); return; }
     if (e.key === "Escape" && S.open && document.activeElement !== input) { setOpen(false); allBtn.focus(); return; }
     if (e.key !== "/" || e.ctrlKey || e.metaKey || e.altKey) return;
     const a = document.activeElement;
@@ -305,6 +320,7 @@ export function mountPicker(box, { list, summary = null, onPick, current = null 
     if (S.open) renderPanel();
   }
   renderRow();
+  import("/offsite.js").then(async (m) => { const d = await m.loadOffsite(); if (d) { S.off = d; S.offView = m; renderRow(); } }).catch(() => {});
 
   /* Сводка позиций (стоимость, результат, порядок кнопок) берётся при открытии страницы; сервер дочитывает «мои» токены каждую минуту,
      поэтому кнопки раз в минуту обновляются сами. Открытая панель «All tokens» не перерисовывается под рукой: она обновится при следующем открытии. */

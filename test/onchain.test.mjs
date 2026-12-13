@@ -1,8 +1,10 @@
 // Раздел Tokens: разбор ответа Alchemy, страницы и сбои, доступ только администратору, строки таблицы.
+import { makeMemoryLabelBook } from "../src/wallet-labels.mjs";
+import { makeMemoryVerdictBook } from "../src/token-check.mjs";
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { amountOf, parseTokens, fetchHoldings } from "../src/onchain.mjs";
-import { tokenRows, withoutServices, junkTokens, fmtAmount, fmtUsd, fmtPct } from "../server/public/tokens-core.js";
+import { amountOf, parseTokens, fetchHoldings, handleHoldings, makeMemoryHoldingBook } from "../src/onchain.mjs";
+import { offsiteRows, tokenRows, withoutServices, junkTokens, fmtAmount, fmtUsd, fmtPct } from "../server/public/tokens-core.js";
 
 const A = "0x" + "a".repeat(40), B = "0x" + "b".repeat(40), SOL = "3RkzUvj17tpcFrWYatMCALtv6LWgALZqJiszDCwpen49";
 const T = "0x" + "D".repeat(40);
@@ -75,4 +77,35 @@ test("раздачи: одинаковое количество у разных 
 
 test("стоимость: меньше цента не расписывается", () => {
   assert.deepEqual([0.000000413, 0.0099, 0.01, 0.7, 8.12, 1235].map(fmtUsd), ["<$0.01", "<$0.01", "$0.01", "$0.70", "$8.12", "$1,235"]);
+});
+
+test("ряд Not on site: только чужие для сайта позиции смотримого от $20; сначала те, что держат больше людей", () => {
+  const C = "0x" + "c".repeat(40);
+  const label = (wallet, name) => ({ wallet, name, category: "watch", profile: "" });
+  const tok = (token, amount, symbol = token) => ({ chain: "robinhood", token, symbol, name: symbol, amount, first: 5 });
+  const wallets = {
+    [A]: { tokens: [tok("solo", "1000.5"), tok("both", "500.5"), tok("dust", "1.5"), tok("site", "900.5"), tok("cash", "900.5", "USDC"), tok("bad", "700.5")] },
+    [B]: { tokens: [tok("both", "100.5"), tok("other", "800.5")] },
+    [C]: { tokens: [tok("both", "0.5")] },
+  };
+  const good = { good: true, price: 1, liquidity: 50_000 };
+  const verdicts = Object.fromEntries(["solo", "both", "dust", "site", "cash", "other"].map((t) => ["robinhood|" + t, good]));
+  verdicts["robinhood|bad"] = { good: false, price: 1, liquidity: 50_000 };
+  const rows = offsiteRows([label(A, "me"), label(B, "pal"), label(C, "tiny")], wallets, { "robinhood|site": { key: "s" } }, verdicts, [A]);
+  assert.deepEqual(rows.map((r) => [r.token, r.value, r.people.map((p) => [p.name, p.viewed])]), [["both", 500.5, [["me", true], ["pal", false]]], ["solo", 1000.5, [["me", true]]]]);
+});
+
+test("GET ?offsite=: только администратору, из сохранённых остатков, по меткам вошедшего", async () => {
+  const labels = makeMemoryLabelBook(), holdings = makeMemoryHoldingBook(), verdicts = makeMemoryVerdictBook();
+  await labels.save("admin", { wallet: A, token: null, name: "rj", category: "watch", note: "", link: "", profile: "", public: false }, { max: 5 });
+  await holdings.save(A, { tokens: [{ chain: "robinhood", token: "0x" + "d".repeat(40), symbol: "NEW", name: "New", amount: "100.5" }], truncated: false });
+  await verdicts.save([{ chain: "robinhood", token: "0x" + "d".repeat(40), good: true, liquidity: 9000, price: 1, image: "" }]);
+  const ask = async (admin) => {
+    let out;
+    await handleHoldings({ method: "GET" }, {}, new URL("http://x/api/admin/holdings?offsite=" + A), { session: () => "admin", isAdmin: () => admin, labels, holdings, verdicts, tokens: () => ({}) }, (res, code, body) => { out = { code, body }; });
+    return out;
+  };
+  assert.equal((await ask(false)).code, 403);
+  const { code, body } = await ask(true);
+  assert.deepEqual([code, body.loaded, body.wallets, body.tokens.map((t) => [t.symbol, t.value, t.people[0].name])], [200, 1, 1, [["NEW", 100.5, "rj"]]]);
 });

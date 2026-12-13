@@ -3,7 +3,7 @@
 // Вместе с токенами приходит остаток монеты сети. Последний удачный ответ по кошельку хранится: при сбое видны прежние данные и текст ошибки.
 import { readJson } from "./gate.mjs";
 import { sameSite } from "./admin.mjs";
-import { NATIVE } from "../server/public/tokens-core.js";
+import { NATIVE, offsiteRows } from "../server/public/tokens-core.js";
 
 const NETWORKS = { evm: ["robinhood-mainnet", "elysium-mainnet"], solana: ["solana-mainnet"] };
 const CHAIN_OF = { "robinhood-mainnet": "robinhood", "elysium-mainnet": "elysium", "solana-mainnet": "solana" };
@@ -134,8 +134,19 @@ export function markedWallets(labels) {
   return [...new Set(labels.map((l) => l.wallet))].filter((w) => !service.has(w));
 }
 
+/** Из сохранённого, без запросов в сеть. Люди — по тем меткам, что видит вошедший: те же, чьими глазами он может смотреть. */
+async function offsiteView(viewed, me, { labels, holdings, verdicts, tokens }) {
+  const { own, shared } = await labels.list(me), mine = [...own, ...shared];
+  const stored = await holdings.list(markedWallets(mine)), marks = await verdicts.list();
+  const rows = offsiteRows(mine, stored, siteTokens(tokens()), marks, viewed);
+  const times = viewed.map((w) => stored[w]?.at).filter(Boolean);
+  return { at: times.length ? Math.min(...times) : null, loaded: times.length, wallets: viewed.length,
+    tokens: rows.map((r) => ({ ...r, image: marks[r.chain + "|" + r.token]?.image ?? "" })) };
+}
+
 /**
  * /api/admin/holdings: GET — остатки, токены сайта, вердикты, расписание и ход обновления (?status=1 — только два последних).
+ * GET ?offsite=адрес,адрес — позиции этих кошельков вне сайта для ряда «Not on site» в режиме «смотреть как».
  * POST { run: true } — обновить всё сейчас (с wallets: [адреса] — только эти), { schedule: { every, nextRun } } — расписание, { mark: { chain, token, good } } —
  * решение администратора. Только администратору. key — ключ Alchemy, без него обновление отвечает 503.
  * own(адрес вошедшего) — его кошельки из My wallets: приходят в mine и видны только ему.
@@ -147,6 +158,8 @@ export async function handleHoldings(req, res, u, { session, isAdmin, labels, ho
   if (!isAdmin(req)) return json(res, 403, { error: "wallet " + me + " is not an admin" }), true;
   try {
     if (req.method === "GET") {
+      const offsite = u.searchParams.get("offsite");
+      if (offsite) return json(res, 200, await offsiteView(offsite.split(",").slice(0, 20), me, { labels, holdings, verdicts, tokens })), true;
       const status = { job: job.state(), schedule: await schedule.get() };
       if (u.searchParams.get("status")) return json(res, 200, status), true;
       const mine = (await own(me)).map((w) => w.wallet);
