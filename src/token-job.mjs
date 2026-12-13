@@ -1,6 +1,7 @@
 // Обновление раздела Tokens целиком: остатки всех помеченных кошельков, затем рынок у новых токенов. По расписанию или кнопкой.
 import { fetchHoldings, markedWallets, siteTokens } from "./onchain.mjs";
 import { checkMarket } from "./token-check.mjs";
+import { withFirstDates, solanaFirst } from "./first-seen.mjs";
 import { groupPeople, withoutServices, tokenRows, junkTokens, candidates } from "../server/public/tokens-core.js";
 
 export const EVERY = [0, 6, 12, 24, 72, 168]; // часов между запусками, 0 — выключено
@@ -19,13 +20,32 @@ export function nextAfter(prev, every, now) {
 export function makeTokenJob({ labels, holdings, verdicts, schedule, tokens, key, fetcher, sleep, now = Date.now, log = console.error }) {
   let state = { running: false, stage: "", done: 0, total: 0 }, current = null;
 
+  /** Solana: дата — отдельный запрос на токен, поэтому только для белого списка; узнаётся один раз. */
+  async function solanaDates(marked, sites) {
+    const listed = await verdicts.list(), stored = await holdings.list(marked.filter((w) => !w.startsWith("0x")));
+    const need = (t) => t.chain === "solana" && !t.first && (sites["solana|" + t.token] || listed["solana|" + t.token]?.good);
+    state = { running: true, stage: "dates", done: 0, total: Object.values(stored).reduce((n, s) => n + s.tokens.filter(need).length, 0) };
+    for (const [w, snap] of Object.entries(stored)) {
+      const found = new Map();
+      for (const t of snap.tokens.filter(need)) {
+        try { const at = await solanaFirst(w, t.token, { key, fetcher, sleep }); if (at) found.set(t.token, at); } catch {} // без даты до следующего раза
+        state.done++;
+      }
+      if (found.size) await holdings.dates(w, snap.tokens.map((t) => (found.has(t.token) ? { ...t, first: found.get(t.token) } : t)));
+    }
+  }
+
   async function work() {
     const out = { at: null, wallets: 0, failed: 0, checked: 0, unanswered: 0, error: null };
     try {
       const all = await labels.all(), marked = markedWallets(all);
       state = { running: true, stage: "wallets", done: 0, total: marked.length };
       for (const w of marked) {
-        try { await holdings.save(w, await fetchHoldings(w, { key, fetcher, sleep })); out.wallets++; }
+        try {
+          const snap = await fetchHoldings(w, { key, fetcher, sleep }), prev = (await holdings.list([w]))[w];
+          await holdings.save(w, { ...snap, tokens: await withFirstDates(w, snap.tokens, prev, { key, fetcher, sleep }) });
+          out.wallets++;
+        }
         catch (e) { out.failed++; await holdings.failed(w, String(e.message || e).replaceAll(key, "…").slice(0, 200)); }
         state.done++;
       }
@@ -38,6 +58,7 @@ export function makeTokenJob({ labels, holdings, verdicts, schedule, tokens, key
         out.checked += answered.length; out.unanswered += part.length - answered.length;
         state.done += part.length;
       }
+      await solanaDates(marked, sites);
     } catch (e) {
       out.error = String(e.message || e).slice(0, 200);
       log("обновление Tokens:", out.error);

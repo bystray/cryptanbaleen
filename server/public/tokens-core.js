@@ -71,11 +71,11 @@ export function tokenRows(people, wallets, sites = {}, { chain = "", two = false
         if (r.seen.has(l.wallet)) continue; // один адрес у двух людей не складывается дважды
         r.seen.add(l.wallet);
         r.keys.add(p.key);
-        // когда токен появился у человека: самая ранняя дата по его кошелькам, null — был до начала наблюдения
+        // когда человек впервые получил токен: самая ранняя дата по его кошелькам, null — по какому-то из них неизвестна
         const was = r.since.get(p.key);
-        r.since.set(p.key, was === undefined ? t.since ?? null : was == null || !t.since ? null : Math.min(was, t.since));
+        r.since.set(p.key, was === undefined ? t.first ?? null : was == null || !t.first ? null : Math.min(was, t.first));
         const amount = t.amount == null ? null : Number(t.amount);
-        r.holders.push({ name: l.name, category: l.category, wallet: l.wallet, amount, pct: pct(amount, r.supply), since: t.since ?? null });
+        r.holders.push({ name: l.name, category: l.category, wallet: l.wallet, amount, pct: pct(amount, r.supply), first: t.first ?? null });
       }
     }
   }
@@ -104,7 +104,7 @@ export function candidates(rows, verdicts, junk, now = Date.now()) {
 
 export const DAY_MS = 24 * 3600 * 1000;
 
-/** added — у скольких человек токен появился не раньше from, at — когда пришёл последний из всех (null — все старые). */
+/** added — у скольких человек токен появился не раньше from, at — когда пришёл последний из всех (null — дат нет). */
 export function freshness(row, from) {
   const dates = row.arrivals.filter((a) => a != null);
   return { added: dates.filter((a) => a >= from).length, at: dates.length ? Math.max(...dates) : null };
