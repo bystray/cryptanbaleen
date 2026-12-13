@@ -50,28 +50,33 @@ export function makeTokenJob({ labels, holdings, verdicts, schedule, tokens, key
     return answers;
   }
 
-  /** Отметить аирдропы среди белого списка: каждый токен кошелька проверяется один раз. */
-  async function airdrops(wallets, people, sites) {
+  /** Отметить аирдропы среди всех токенов, кроме мусора и решённых руками: каждый токен кошелька проверяется один раз. */
+  async function airdrops(wallets, people, sites, junk) {
     const listed = await verdicts.list(), stored = await holdings.list(wallets);
-    const need = (t) => { const id = t.chain + "|" + t.token, v = listed[id]; return t.token !== NATIVE && t.drop === undefined && !sites[id] && !!v?.good && !v.manual; };
+    const need = (t) => { const id = t.chain + "|" + t.token; return t.token !== NATIVE && t.drop === undefined && !sites[id] && !junk.has(id) && !listed[id]?.manual; };
     state = { running: true, stage: "drops", done: 0, total: Object.values(stored).reduce((n, s) => n + s.tokens.filter(need).length, 0) };
     for (const [w, snap] of Object.entries(stored)) {
       const todo = snap.tokens.filter(need), found = new Map();
       if (!todo.length) continue;
+      const save = () => holdings.dates(w, snap.tokens.map((t) => (found.has(t.chain + "|" + t.token) ? { ...t, drop: found.get(t.chain + "|" + t.token) } : t)));
+      let unsaved = 0;
       const own = [w, ...people.filter((p) => p.labels.some((l) => l.wallet === w)).flatMap((p) => p.labels.map((l) => l.wallet))];
       for (const chain of new Set(todo.map((t) => t.chain))) {
         const list = todo.filter((t) => t.chain === chain);
+        const step = async (part, seen) => {
+          for (const [token, drop] of part) found.set(chain + "|" + token, drop);
+          state.done += seen; unsaved += part.size;
+          if (unsaved >= CHUNK) { await save(); unsaved = 0; } // перезапуск службы не теряет проверенное
+        };
         try {
-          if (chain !== "solana") {
-            for (const [token, drop] of await evmDrops(w, chain, list.map((t) => t.token), own, { key, fetcher, sleep })) found.set(chain + "|" + token, drop);
-          } else for (const t of list) {
+          if (chain !== "solana") await evmDrops(w, chain, list.map((t) => t.token), own, { key, fetcher, sleep, step });
+          else for (const t of list) {
             const drop = await solanaDrop(w, t.token, own, { key, fetcher, sleep }).catch(() => null);
-            if (drop != null) found.set(chain + "|" + t.token, drop);
+            await step(new Map(drop == null ? [] : [[t.token, drop]]), 1);
           }
         } catch {} // без отметки до следующего раза
-        state.done += list.length;
       }
-      if (found.size) await holdings.dates(w, snap.tokens.map((t) => (found.has(t.chain + "|" + t.token) ? { ...t, drop: found.get(t.chain + "|" + t.token) } : t)));
+      if (found.size) await save();
     }
   }
 
@@ -95,7 +100,8 @@ export function makeTokenJob({ labels, holdings, verdicts, schedule, tokens, key
       const stored = await holdings.list(marked), people = withMe(withoutServices(groupPeople(all)), mine), sites = siteTokens(tokens());
       // раздачи видны только по всем кошелькам, а рынок и цены спрашиваем лишь у токенов обновляемых
       const held = new Set(picked.flatMap((w) => (stored[w]?.tokens ?? []).map((t) => t.chain + "|" + t.token)));
-      const rows = tokenRows(people, stored, sites).filter((r) => held.has(r.chain + "|" + r.token)), todo = candidates(rows, await verdicts.list(), junkTokens(people, stored, sites), now());
+      const junk = junkTokens(people, stored, sites);
+      const rows = tokenRows(people, stored, sites).filter((r) => held.has(r.chain + "|" + r.token)), todo = candidates(rows, await verdicts.list(), junk, now());
       out.checked = await market("market", todo, out);
       // цены меняются каждый день: обновляем у всех, у кого есть пул, и у белого списка; лишившийся пула из списка выпадает
       const listed = await verdicts.list(), fresh = new Set(todo.map((t) => t.chain + "|" + t.token));
@@ -105,7 +111,7 @@ export function makeTokenJob({ labels, holdings, verdicts, schedule, tokens, key
       await verdicts.save(coins);
       out.unanswered += chains.length - coins.length;
       await solanaDates(picked, sites);
-      await airdrops(picked, people, sites);
+      await airdrops(picked, people, sites, junk);
     } catch (e) {
       out.error = String(e.message || e).slice(0, 200);
       log("обновление Tokens:", out.error);
