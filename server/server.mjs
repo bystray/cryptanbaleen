@@ -6,7 +6,8 @@ import { loadConfig, openDb, quoteUsd, refreshToken, tokenView, walletView, bayV
 import { oldRedirect } from "../src/redirects.mjs";
 import { seaView } from "../src/sea.mjs";
 import { longsView } from "../src/longs.mjs";
-import { due, modeOf } from "../src/tracking.mjs";
+import { due, modeOf, intervalFor } from "../src/tracking.mjs";
+import { readRegistry } from "../src/registry.mjs";
 import { adminList, handleAdmin, makeJobs, makeAdder, makeRefreshAll } from "../src/admin.mjs";
 import { makeMemoryJournal } from "../src/jobs.mjs";
 import { estimateSolana } from "../src/estimate.mjs";
@@ -79,10 +80,12 @@ const refreshAll = makeRefreshAll({ jobs, tokens, store, log: (l) => console.log
   lists: async (owner) => ({ addrs: (await walletBook.list(owner)).map((w) => w.wallet), favs: await favoriteBook.list(owner) }) });
 /* частый цикл для токенов с позицией администратора (BALEEN_HELD_REFRESH_SEC, 0 — выключен); остальных дочитывает таймер раз в 10 минут */
 const heldSec = process.env.BALEEN_HELD_REFRESH_SEC == null ? 60 : +process.env.BALEEN_HELD_REFRESH_SEC;
+const trackingCondition = () => readRegistry(REGISTRY_FILE).condition;
 /* дочитка по таймеру не встаёт в очередь за долгим расчётом Solana: за ней стояли бы и токены других сетей */
 const solanaTaken = (t) => t?.chain === "solana" && solanaBusySec() > 30;
 const held = makeHeldRefresh({ jobs, tokens: working, store, owners: () => [...admins()], lists: (owner) => walletBook.list(owner),
-  busy: () => !!refreshAll.state()?.running, skip: (key) => { const t = findToken(key); return solanaTaken(t) || modeOf(t, gate.token) !== "normal"; }, everyMs: Math.max(10, heldSec) * 1000, log: (l) => console.log(l) });
+  busy: () => !!refreshAll.state()?.running, /* в частом цикле остаются только токены без замедляющего интервала */
+  skip: async (key) => { const t = findToken(key); return solanaTaken(t) || modeOf(t, gate.token) === "stopped" || (await intervalFor(store, t, { condition: trackingCondition(), gateToken: gate.token })).ms > 0; }, everyMs: Math.max(10, heldSec) * 1000, log: (l) => console.log(l) });
 const adminCtx = { gateToken: gate.token, gate, isAdmin: gate.isAdmin, tokens, base: baseTokens, registryFile: REGISTRY_FILE, store, jobs, devJobs, adder, access, refreshAll, held, estimate: estimateSolana };
 jobs.recover({ exists: (key) => !!findToken(key),
   resumeDev: (j) => devJobs.start(j.token_key, { source: "resume", resumedFrom: j.id, attempt: j.attempt + 1 }).catch(() => {}),
@@ -165,7 +168,7 @@ createServer(async (req, res) => {
       if (!hit || now - hit.at > LONGS_TTL_MS) {
         for (const [k, v] of longsCache) if (now - v.at > LONGS_TTL_MS) longsCache.delete(k);
         if (longsCache.size >= LONGS_CACHE_MAX) longsCache.delete(longsCache.keys().next().value);
-        longsCache.set(slot, { at: now, list: await longsView(store, working(), { hidden: admin, addrs, now }) });
+        longsCache.set(slot, { at: now, list: await longsView(store, working(), { hidden: admin, addrs, now, condition: trackingCondition() }) });
       }
       const got = longsCache.get(slot);
       return json(res, 200, { at: got.at, tokens: got.list });
@@ -254,8 +257,9 @@ createServer(async (req, res) => {
       let failed = [];
       for (const t of Object.values(working())) {
         if ((await store.cursor(t.address)) == null || solanaTaken(t)) continue;
-        /* остановленные не обновляются, редкие — раз в три дня */
-        if (!due(t, await store.cursorAt(t.address), { gateToken: gate.token })) continue;
+        /* остановленные не обновляются, остальные — по интервалу из Tracking */
+        const { ms } = await intervalFor(store, t, { condition: trackingCondition(), gateToken: gate.token });
+        if (!due(ms, modeOf(t, gate.token), await store.cursorAt(t.address))) continue;
         if (!(await once(t))) failed.push(t);
       }
       /* узел ответил «слишком часто» (429): отказавшие токены повторяются в конце, пока остальные уже посчитаны, до двух раз с паузой */

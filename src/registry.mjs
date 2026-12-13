@@ -15,7 +15,7 @@ const need = (ok, text) => { if (!ok) throw new RegistryError(text); };
 
 export function readRegistry(file) {
   const r = existsSync(file) ? JSON.parse(readFileSync(file, "utf8")) : {};
-  return { added: r.added ?? {}, visible: r.visible ?? {}, removed: r.removed ?? {}, notes: r.notes ?? {}, deleted: r.deleted ?? {}, plans: r.plans ?? {}, tracking: r.tracking ?? {} };
+  return { added: r.added ?? {}, visible: r.visible ?? {}, removed: r.removed ?? {}, notes: r.notes ?? {}, deleted: r.deleted ?? {}, plans: r.plans ?? {}, tracking: r.tracking ?? {}, intervals: r.intervals ?? {}, condition: r.condition ?? "activity" };
 }
 function writeRegistry(file, r) {
   mkdirSync(dirname(file), { recursive: true });
@@ -32,6 +32,7 @@ export function mergeTokens(base, registry) {
   for (const [key, t] of Object.entries(out)) t.public = !t.launchDays && (Object.hasOwn(registry.visible, key) ? registry.visible[key] === true : t.public === true);
   /* режим отслеживания (src/tracking.mjs); без записи токен обычный */
   for (const [key, t] of Object.entries(out)) if (Object.hasOwn(registry.tracking ?? {}, key)) t.tracking = registry.tracking[key].mode;
+  for (const [key, t] of Object.entries(out)) if (Object.hasOwn(registry.intervals ?? {}, key)) t.interval = registry.intervals[key];
   return out;
 }
 
@@ -122,12 +123,29 @@ export function setVisible(file, base, key, visible) {
   writeRegistry(file, r);
 }
 
-/** Режим отслеживания: normal, rare или stopped; у обычного записи нет. */
+/** Режим отслеживания: normal или stopped; у обычного записи нет. */
 export function setTracking(file, base, key, mode) {
   const r = readRegistry(file);
   need(Object.hasOwn(mergeTokens(base, r), key), "no such token");
-  need(["normal", "rare", "stopped"].includes(mode), "mode: normal, rare or stopped");
+  need(["normal", "stopped"].includes(mode), "mode: normal or stopped");
   if (mode === "normal") delete r.tracking[key]; else r.tracking[key] = { mode, at: Date.now() };
+  writeRegistry(file, r);
+}
+
+/** Общее условие интервала обновления (src/tracking.mjs). */
+export function setCondition(file, condition) {
+  const r = readRegistry(file);
+  need(["activity", "whales", "silence"].includes(condition), "condition: activity, whales or silence");
+  r.condition = condition;
+  writeRegistry(file, r);
+}
+
+/** Свой интервал защищённого токена. */
+export function setOwnInterval(file, base, key, interval) {
+  const r = readRegistry(file);
+  need(Object.hasOwn(mergeTokens(base, r), key), "no such token");
+  need(["10min", "hour", "day"].includes(interval), "interval: 10min, hour or day");
+  r.intervals[key] = interval;
   writeRegistry(file, r);
 }
 
@@ -176,5 +194,6 @@ export function removeToken(file, key, confirm, base = {}) {
   delete r.notes[key];
   delete r.plans[key];
   delete r.tracking[key];
+  delete r.intervals[key];
   writeRegistry(file, r);
 }

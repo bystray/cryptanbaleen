@@ -2,7 +2,7 @@
 // не меняется. Вход тот же, что у посетителей: подпись сообщения; порог по остатку токена на администратора не действует.
 import { readFileSync, existsSync } from "node:fs";
 import { mineSummary } from "./my-wallets.mjs";
-import { addToken, setVisible, removeToken, setHistoryDays, setWindow, setPlan, setTracking, readRegistry, RegistryError } from "./registry.mjs";
+import { addToken, setVisible, removeToken, setHistoryDays, setWindow, setPlan, setTracking, setCondition, setOwnInterval, readRegistry, RegistryError } from "./registry.mjs";
 import { isHeavy, maxTx, selectionTx, RATE, TAIL } from "./estimate.mjs";
 import { customRpc } from "./solana-load.mjs";
 import { trackingView, isLocked } from "./tracking.mjs";
@@ -169,7 +169,7 @@ export async function handleAdmin(req, res, u, ctx, send) {
   const action = u.pathname.slice("/api/admin/".length);
   try {
     if (action === "state" && req.method === "GET") return send(res, 200, { address, tokens: await describe(ctx), pending: ctx.adder.list(), refreshAll: ctx.refreshAll?.state() ?? null, held: ctx.held?.state() ?? null }), true;
-    if (action === "tracking" && req.method === "GET") return send(res, 200, { address, tokens: await trackingRows(ctx, (u.searchParams.get("addrs") || "").split(",").filter(Boolean)) }), true;
+    if (action === "tracking" && req.method === "GET") return send(res, 200, { address, ...(await trackingState(ctx, (u.searchParams.get("addrs") || "").split(",").filter(Boolean))) }), true;
     /* журнал задач: последние задачи с этапами; одна задача — по id */
     if (action === "jobs" && req.method === "GET") return send(res, 200, { address, now: new Date().toISOString(), jobs: await ctx.jobs.journal.list({ limit: Math.min(200, +u.searchParams.get("limit") || 60) }) }), true;
     if (action === "access" && req.method === "GET") return send(res, 200, { address, ...(await ctx.access?.() ?? {}) }), true;
@@ -181,11 +181,19 @@ export async function handleAdmin(req, res, u, ctx, send) {
     if (!sameSite(req)) return send(res, 403, { error: "request not from this site" }), true;
     const body = await readBody(req);
     if (action === "tracking") {
-      const t = Object.hasOwn(ctx.tokens(), body.key ?? "") ? ctx.tokens()[body.key] : null;
-      if (!t) throw new RegistryError("no such token");
-      if (isLocked(t, ctx.gateToken)) throw new RegistryError("the access token is always tracked");
-      setTracking(ctx.registryFile, ctx.base(), body.key, body.mode);
-      return send(res, 200, { ok: true, tokens: await trackingRows(ctx, Array.isArray(body.addrs) ? body.addrs.map(String) : []) }), true;
+      if (body.condition !== undefined) setCondition(ctx.registryFile, body.condition);
+      else {
+        const t = Object.hasOwn(ctx.tokens(), body.key ?? "") ? ctx.tokens()[body.key] : null;
+        if (!t) throw new RegistryError("no such token");
+        if (body.interval !== undefined) {
+          if (!isLocked(t, ctx.gateToken)) throw new RegistryError("only the access token has its own interval");
+          setOwnInterval(ctx.registryFile, ctx.base(), body.key, body.interval);
+        } else {
+          if (isLocked(t, ctx.gateToken)) throw new RegistryError("the access token is never stopped");
+          setTracking(ctx.registryFile, ctx.base(), body.key, body.mode);
+        }
+      }
+      return send(res, 200, { ok: true, ...(await trackingState(ctx, Array.isArray(body.addrs) ? body.addrs.map(String) : [])) }), true;
     }
     if (action === "add") ctx.adder.start(String(body.address ?? "").trim(), ctx, { by: address, chain: typeof body.chain === "string" && body.chain !== "auto" ? body.chain : null });
     else if (action === "dismiss") ctx.adder.dismiss(body.address);
@@ -263,7 +271,10 @@ export async function handleAdmin(req, res, u, ctx, send) {
   }
 }
 
-const trackingRows = (ctx, addrs) => trackingView(ctx.store, ctx.tokens(), { plans: readRegistry(ctx.registryFile).plans, gateToken: ctx.gateToken, addrs });
+async function trackingState(ctx, addrs) {
+  const { plans, condition } = readRegistry(ctx.registryFile);
+  return { condition, tokens: await trackingView(ctx.store, ctx.tokens(), { plans, condition, gateToken: ctx.gateToken, addrs, held: ctx.held?.state().keys ?? [] }) };
+}
 
 /* токены, у которых прямо сейчас считается объём (действие estimate) */
 const counting = new Set();

@@ -32,7 +32,7 @@ export function makeHeldRefresh({ jobs, tokens, store, owners, lists, busy = () 
       st.failed = [];
       for (const key of st.keys) {
         if (halted) break;
-        if (skip(key)) continue;
+        if (await skip(key)) continue;
         try { await jobs.start(key, { source: "timer" }); wait = everyMs; }
         catch (e) {
           st.failed.push({ key, error: String(e.message || e).slice(0, 200) });
