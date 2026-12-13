@@ -3,6 +3,7 @@
    Правила «умирающий» и «тяжёлый» ничего не переключают сами: они только помечают токен. */
 import { readRows } from "./longs.mjs";
 import { maxTx } from "./estimate.mjs";
+import { parseWallet, MAX_WALLETS } from "./my-wallets.mjs";
 
 export const MODES = ["normal", "rare", "stopped"];
 export const RARE_MS = 3 * 24 * 3_600_000;
@@ -34,11 +35,11 @@ export function dyingRule(row) {
 }
 
 /** Строки вкладки Tracking по всем токенам, включая скрытые, остановленные и ещё не посчитанные. */
-export async function trackingView(store, tokens, { plans = {}, gateToken = null, limit = maxTx() } = {}) {
-  const out = [];
+export async function trackingView(store, tokens, { plans = {}, gateToken = null, limit = maxTx(), addrs = [] } = {}) {
+  const mine = [...new Set(addrs.map((a) => parseWallet(a)?.wallet).filter(Boolean))].slice(0, MAX_WALLETS), out = [];
   for (const [key, t] of Object.entries(tokens)) {
     const built = (await store.cursor(t.address)) != null, locked = isLocked(t, gateToken), slice = t.launchDays ?? null;
-    const row = built ? await readRows(store, t) : null;
+    const row = built ? await readRows(store, t, { mine }) : null;
     /* объём известен только из оценки при добавлении токена Solana; у остальных он не замерялся */
     const tx = plans[key]?.est?.total ?? null;
     const judged = !locked && !slice;
@@ -46,6 +47,8 @@ export async function trackingView(store, tokens, { plans = {}, gateToken = null
     out.push({ key, symbol: t.symbol, name: t.name, chain: t.chain ?? "robinhood", public: t.public, built, locked, slice,
       mode: modeOf(t, gateToken), updatedAt: row?.updatedAt ?? null, whales: row?.whales.n ?? null,
       cap: row?.cap ?? null, firstCap: first != null ? first * t.supply : null,
+      /* то же, из чего Longs строит стену китов */
+      wall: row ? { list: row.whales.list, price: row.price, median: row.whales.median, medianM: row.whales.medianM, supply: t.supply, mine: row.me?.held ? row.me.entry : null } : null,
       dying: judged && row ? dyingRule(row) : null,
       heavy: { tx, limit, met: judged && tx != null ? tx > limit : null } });
   }
