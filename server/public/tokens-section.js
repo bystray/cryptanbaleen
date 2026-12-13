@@ -95,7 +95,8 @@ export function makeTokensSection({ root, people, labels, networks }) {
   }
 
   function table() {
-    const ps = chosen(), ws = walletsOf(ps), view = tokenRows(ps, stored.wallets, stored.sites, filter);
+    const ps = chosen(), ws = walletsOf(ps), two = filter.two && ps.length > 1, view = tokenRows(ps, stored.wallets, stored.sites, { ...filter, two });
+    const chip = bar.querySelector(".chip"); chip.disabled = ps.length < 2; chip.setAttribute("aria-pressed", String(two));
     const loaded = ws.filter((w) => stored.wallets[w]?.at), times = loaded.map((w) => stored.wallets[w].at);
     if (!busy) info.textContent = view.length + (view.length === 1 ? " token · " : " tokens · ") + loaded.length + " of " + ws.length + " wallets loaded" + skipped() +
       (times.length ? " · oldest data " + new Date(Math.min(...times)).toLocaleString("en-GB", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }) : "");
@@ -106,7 +107,7 @@ export function makeTokensSection({ root, people, labels, networks }) {
       if (s?.error) warns.append(el("p", "warn", short(w) + ": " + s.error + (s.at ? ". Showing data from " + new Date(s.at).toLocaleDateString("en-GB") + "." : ". No data yet.")));
       if (s?.truncated) warns.append(el("p", "warn", short(w) + ": too many tokens, the list is cut."));
     }
-    if (!view.length) { list.replaceChildren(el("p", "muted", !loaded.length ? "No data yet: press Update." : filter.two ? "No token is held by two or more people. Turn off “Held by 2+” to see all." : "Nothing found.")); return; }
+    if (!view.length) { list.replaceChildren(el("p", "muted", !loaded.length ? "No data yet: press Update." : two ? "No token is held by two or more people. Turn off “Held by 2+” to see all." : "Nothing found.")); return; }
     const t = el("table", "tbl"), cols = el("colgroup"), head = el("tr");
     for (const w of ["46%", "12%", "24%", "18%"]) { const c = el("col"); c.style.width = w; cols.append(c); }
     for (const [text, cls] of [["Token"], ["People", "num"], ["Balance", "num"], ["% supply", "num"]]) head.append(el("th", cls, text));
