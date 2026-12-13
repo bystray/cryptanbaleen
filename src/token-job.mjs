@@ -1,4 +1,4 @@
-// Обновление раздела Tokens целиком: остатки всех помеченных кошельков, затем рынок у новых токенов. По расписанию или кнопкой.
+// Обновление раздела Tokens целиком: остатки всех помеченных кошельков, рынок у новых токенов, свежие цены белого списка. По расписанию или кнопкой.
 import { fetchHoldings, markedWallets, siteTokens } from "./onchain.mjs";
 import { checkMarket } from "./token-check.mjs";
 import { withFirstDates, solanaFirst } from "./first-seen.mjs";
@@ -35,6 +35,19 @@ export function makeTokenJob({ labels, holdings, verdicts, schedule, tokens, key
     }
   }
 
+  /** Спросить DexScreener порциями и запомнить ответы → сколько токенов ответило. */
+  async function market(stage, list, out) {
+    let answers = 0;
+    state = { running: true, stage, done: 0, total: list.length };
+    for (let i = 0; i < list.length; i += CHUNK) {
+      const part = list.slice(i, i + CHUNK), answered = await checkMarket(part, { fetcher, sleep });
+      await verdicts.save(answered);
+      answers += answered.length; out.unanswered += part.length - answered.length;
+      state.done += part.length;
+    }
+    return answers;
+  }
+
   async function work() {
     const out = { at: null, wallets: 0, failed: 0, checked: 0, unanswered: 0, error: null };
     try {
@@ -50,14 +63,12 @@ export function makeTokenJob({ labels, holdings, verdicts, schedule, tokens, key
         state.done++;
       }
       const stored = await holdings.list(marked), people = withoutServices(groupPeople(all)), sites = siteTokens(tokens());
-      const todo = candidates(tokenRows(people, stored, sites), await verdicts.list(), junkTokens(people, stored, sites), now());
-      state = { running: true, stage: "market", done: 0, total: todo.length };
-      for (let i = 0; i < todo.length; i += CHUNK) {
-        const part = todo.slice(i, i + CHUNK), answered = await checkMarket(part, { fetcher, sleep });
-        await verdicts.save(answered);
-        out.checked += answered.length; out.unanswered += part.length - answered.length;
-        state.done += part.length;
-      }
+      const rows = tokenRows(people, stored, sites), todo = candidates(rows, await verdicts.list(), junkTokens(people, stored, sites), now());
+      out.checked = await market("market", todo, out);
+      // цены белого списка и токенов сайта меняются каждый день; лишившийся пула из списка выпадает
+      const listed = await verdicts.list(), fresh = new Set(todo.map((t) => t.chain + "|" + t.token));
+      await market("prices", rows.filter((r) => !fresh.has(r.chain + "|" + r.token) && (r.site || listed[r.chain + "|" + r.token]?.good))
+        .map((r) => ({ chain: r.chain, token: r.token })), out);
       await solanaDates(marked, sites);
     } catch (e) {
       out.error = String(e.message || e).slice(0, 200);

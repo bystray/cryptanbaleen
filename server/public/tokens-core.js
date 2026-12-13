@@ -110,14 +110,23 @@ export function freshness(row, from) {
   return { added: dates.filter((a) => a >= from).length, at: dates.length ? Math.max(...dates) : null };
 }
 
+/** Стоимость остатка всех держателей в долларах; null — цены или остатка нет. */
+export function rowValue(row, verdicts) {
+  const price = verdicts[row.chain + "|" + row.token]?.price;
+  return price > 0 && row.amount != null ? row.amount * price : null;
+}
+
 /**
  * Строки вида. view: good — белый список (токены сайта в нём всегда) и свежие без пула у трёх и более людей;
  * all — всё, с hide без раздач. from > 0 — только появившиеся с этого времени, новые сверху.
+ * min > 0 — без токенов дешевле порога; без цены не скрываются.
  */
-export function viewRows(rows, { view, verdicts, junk, hide, from = 0, now = Date.now() }) {
+export function viewRows(rows, { view, verdicts, junk, hide, from = 0, min = 0, now = Date.now() }) {
   const out = rows.filter((r) => {
     const id = r.chain + "|" + r.token, v = verdicts[id];
     if (from && !freshness(r, from).added) return false;
+    const value = min ? rowValue(r, verdicts) : null;
+    if (value != null && value < min) return false;
     if (view !== "good") return !hide || !junk.has(id);
     return !!r.site || !!v?.good || (!v?.manual && !junk.has(id) && r.people >= 3 && freshness(r, now - 30 * DAY_MS).added > 0);
   });
