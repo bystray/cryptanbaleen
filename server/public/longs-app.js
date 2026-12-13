@@ -29,7 +29,7 @@ const chipOf = {
 };
 /* разница медиан в долларах капитализации: средние минус киты, то же число, что фиолетовое на стене */
 const gapOf = (r) => r.whales.median > 0 && r.whales.medianM > 0 ? (r.whales.medianM - r.whales.median) * r.supply : null;
-const keyOf = { toMedian: (r) => r.toMedian, gap: (r) => { const v = gapOf(r); return v == null ? null : Math.abs(v); }, /* по модулю: важна величина разрыва, не знак */
+const keyOf = { toMedian: (r) => r.toMedian, whales: (r) => r.whales.list.length, gap: (r) => { const v = gapOf(r); return v == null ? null : Math.abs(v); }, /* по модулю: важна величина разрыва, не знак */
   pl: (r) => r.me?.held ? r.me.open : null, sym: (r) => r.symbol.toLowerCase() };
 const sorted = (list) => {
   const f = keyOf[S.sort.k], d = S.sort.dir;
@@ -66,6 +66,7 @@ function rowHtml(r) {
     <td><div class="sym-cell"><button type="button" class="star" data-fav="${esc(r.key)}" aria-pressed="${fav}" aria-label="${fav ? "Remove from" : "Add to"} favourites: ${esc(r.symbol)}" title="${fav ? "Remove from favourites" : "Add to favourites"}">${fav ? "★" : "☆"}</button>
       <span><a class="sym" href="/bay/${encodeURIComponent(r.key)}">${esc(r.symbol)}</a><span class="age">data ${ago(r.updatedAt)}</span></span></div></td>
     <td><div class="wall-cell" data-k="${esc(r.key)}"></div></td>
+    <td>${r.whales.list.length}</td>
     <td class="${gapOf(r) == null ? "mute" : "gap"}">${fmtGap(gapOf(r))}</td>
     <td class="${cls(r.me?.held ? r.me.open : null)}">${r.me?.held ? usd(r.me.open) : "—"}${r.me?.held && r.me.entry ? `<span class="sub">entry ${px(r.me.entry)}</span>` : ""}</td></tr>`;
 }
@@ -79,12 +80,12 @@ function render() {
   $("#chips").innerHTML = CHIPS.map(([id, label]) => `<button type="button" class="chip" data-c="${id}" aria-pressed="${S.chip === id}">${label} · ${base.filter(chipOf[id]).length}</button>`).join("");
   const shown = sorted(base.filter(chipOf[S.chip])), shownFew = sorted(baseFew.filter(chipOf[S.chip])), shownStale = sorted(baseStale.filter(chipOf[S.chip]));
   const th = (k, label, sortable = true) => `<th ${sortable ? `data-s="${k}"` : 'class="nosort"'}${S.sort.k === k ? ` class="sorted" data-dir="${S.sort.dir > 0 ? "↑" : "↓"}"` : ""}>${label}</th>`;
-  $("#tbl thead").innerHTML = `<tr>${th("sym", "Token")}${th("toMedian", "Whales · you · market")}${th("gap", "Median gap, $ K")}${th("pl", "Your open result")}</tr>`;
+  $("#tbl thead").innerHTML = `<tr>${th("sym", "Token")}${th("toMedian", "Whales · you · market")}${th("whales", "Whales")}${th("gap", "Median gap, $ K")}${th("pl", "Your open result")}</tr>`;
   const empty = S.tab === "fav" && !S.favs.keys.length
-    ? `<tr><td colspan="4" class="empty">No favourites yet. Star a token to watch it here, or <button type="button" data-all>show all tokens</button>.</td></tr>`
-    : S.tab === "pos" && !S.mine ? `<tr><td colspan="4" class="empty">Add your wallets in <a href="/me">My wallets</a> to see the tokens you hold.</td></tr>`
-    : shownStale.length || shownFew.length ? `<tr><td colspan="4" class="empty">No tokens with fresh data and a wall here. See the groups below.</td></tr>`
-    : `<tr><td colspan="4" class="empty">Nothing matches.</td></tr>`;
+    ? `<tr><td colspan="5" class="empty">No favourites yet. Star a token to watch it here, or <button type="button" data-all>show all tokens</button>.</td></tr>`
+    : S.tab === "pos" && !S.mine ? `<tr><td colspan="5" class="empty">Add your wallets in <a href="/me">My wallets</a> to see the tokens you hold.</td></tr>`
+    : shownStale.length || shownFew.length ? `<tr><td colspan="5" class="empty">No tokens with fresh data and a wall here. See the groups below.</td></tr>`
+    : `<tr><td colspan="5" class="empty">Nothing matches.</td></tr>`;
   $("#tbl tbody").innerHTML = shown.length ? shown.map(rowHtml).join("") : empty;
   $("#count").textContent = `${shown.length} of ${base.length} token${base.length === 1 ? "" : "s"}` + (baseFew.length ? ` · ${baseFew.length} with few whales` : "") + (baseStale.length ? ` · ${baseStale.length} stale` : "");
   $("#few").hidden = !baseFew.length;
@@ -112,7 +113,7 @@ async function load() {
     S.data = j;
     render();
   } catch (e) {
-    if (!S.data) $("#tbl tbody").innerHTML = `<tr><td colspan="4" class="empty err">Couldn't load tokens: ${esc(e.message)}</td></tr>`;
+    if (!S.data) $("#tbl tbody").innerHTML = `<tr><td colspan="5" class="empty err">Couldn't load tokens: ${esc(e.message)}</td></tr>`;
   }
 }
 
