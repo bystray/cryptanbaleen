@@ -70,7 +70,7 @@ const CONDITIONS = [["activity", "Activity", "Active hours", "Hours with trades 
   ["whales", "Whales", "Whales", "4 to 9 whales and the market at or below the first whale — every 3 days, others as usual."],
   ["silence", "Silence", "Silent for", "Hours since the last trade at the last update: under 2 — as usual, 2 to 23 — every hour, 24 or more — once a day."]];
 const OWN = { "10min": "10 min", hour: "1 hour", day: "1 day" };
-const slowed = (t) => t.mode !== "stopped" && t.intervalMs > 0;
+const slowed = (t) => t.mode !== "stopped" && !t.slice && t.intervalMs > 0;
 const FILTERS = [["all", "All", () => true], ["slow", "Slowed down", slowed], ["stopped", "Stopped", (t) => t.mode === "stopped"]];
 let tokens = [], condition = "activity", filter = "all", busy = false, failed = "", addrs = [];
 const every = (t) => t.mode === "stopped" ? "stopped" : t.slice ? "not updated" : !t.built ? "—"
@@ -135,7 +135,7 @@ function paint() {
   const fn = FILTERS.find((f) => f[0] === filter)[2], out = [];
   /* токен доступа первым, остановленные последними, между ними — самые замедленные */
   const rank = (t) => t.locked ? 0 : t.mode === "stopped" ? 2 : 1;
-  const list = tokens.filter(fn).sort((a, b) => rank(a) - rank(b) || (b.intervalMs ?? 0) - (a.intervalMs ?? 0) || (a.whales ?? 1e9) - (b.whales ?? 1e9) || a.key.localeCompare(b.key));
+  const list = tokens.filter(fn).sort((a, b) => rank(a) - rank(b) || (slowed(b) ? b.intervalMs : 0) - (slowed(a) ? a.intervalMs : 0) || (a.whales ?? 1e9) - (b.whales ?? 1e9) || a.key.localeCompare(b.key));
   for (const t of list) {
     const tr = el("tr"), name = el("td"), wall = el("td"), act = el("td", "act"), link = el("a", null, t.symbol), title = el("b");
     link.href = "/bay/" + t.key;
