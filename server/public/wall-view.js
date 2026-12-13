@@ -1,7 +1,7 @@
 // «Стена китов» как картинка: слева рынок сейчас, посередине лесенка (серая линия на каждого кита от 1 % эмиссии, сверху вошли дороже,
 // жёлтая медиана китов, фиолетовая медиана средних, точка рынка, синяя линия ваш вход), справа медиана китов.
 // Одна и та же сборка для плашки Залива (bay-app.js) и таблицы Longs (longs-app.js); числа считает wall.js, стили лежат в wall.css.
-import { wallOf, ladderRows, slotOf, levelsOf, wallTitle, faceNumbers, spread, belowOf } from "/wall.js";
+import { wallOf, ladderRows, slotOf, levelsOf, wallTitle, faceNumbers, spread, belowOf, marketTimes } from "/wall.js";
 
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
 
@@ -23,21 +23,25 @@ export function wallFace({ whales, rate, mine, medianW, medianM, fmtE, pctFmt, f
   const levels = levelsOf(w, fmtE, fishMin), title = wallTitle(w, pctFmt);
   const text = title + "\n" + levels.map((l) => l.label + " " + l.value + " · " + l.note).join("\n");
   /* по бокам зебры цифры на высоте своих линий: слева рынок (чёрный) и ваш вход (синий), справа медиана китов и под ней
-     разница с медианой средних (фиолетовая); единица одна на всё, в левом нижнем углу, всего китов — в правом нижнем.
+     разница с медианой средних (фиолетовая); под рынком, когда он выше
+     медианы средних, — во сколько раз (фиолетовое «×1.2»); единица одна на всё, в левом нижнем углу, всего китов — в правом нижнем.
      Мелкий индекс у цифры — номер кита на этом уровне при счёте снизу вверх */
-  const lh = Math.round((rows.length + 1) * step), H = Math.max(lh, 48), off = (H - lh) / 2;
+  const times = marketTimes(w.rate, w.medianM);
+  const lh = Math.round((rows.length + 1) * step), H = Math.max(lh, times && w.mine > 0 ? 66 : 48), off = (H - lh) / 2;
   const num = faceNumbers(w, fmtE), at = (y) => off + y - 9;
   const side = (cls, list, max) => {
     const box = el("div", "lm-wl-side " + cls), tops = spread(list.map((x) => x.top), 18, max);
     box.style.height = H + "px"; box.setAttribute("aria-hidden", "true");
     let end = 0;
-    list.forEach((x, i) => { const n = el("span", "n " + x.cls, x.text); n.appendChild(el("sup", "i", String(belowOf(whales, x.price)))); const top = Math.round(tops[i]); n.style.marginTop = top - end + "px"; end = top + 17; box.appendChild(n); });
+    list.forEach((x, i) => { const n = el("span", "n " + x.cls, x.text); if (x.price != null) n.appendChild(el("sup", "i", String(belowOf(whales, x.price)))); const top = Math.round(tops[i]); n.style.marginTop = top - end + "px"; end = top + 17; box.appendChild(n); });
     return box;
   };
   const left = [
     num.mkt != null && { cls: "mkt", text: num.mkt, price: w.rate, top: at(slotOf(rows, w.rate) * step) },
     num.me != null && { cls: "me", text: num.me, price: w.mine, top: at(rows.findIndex((x) => x.me) * step + step / 2) },
   ].filter(Boolean).sort((a, b) => b.price - a.price);
+  const mktAt = left.findIndex((x) => x.cls === "mkt");
+  if (times && mktAt >= 0) left.splice(mktAt + 1, 0, { cls: "times", text: times, price: null, top: left[mktAt].top + 18 }); /* без индекса: это не уровень на стене */
   const l = side("l", left, H - 29); /* снизу остаётся место под единицу */
   if (num.unit) l.appendChild(el("span", "u", num.unit));
   const right = [];
