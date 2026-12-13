@@ -69,6 +69,8 @@
     return box;
   }
 
+  /* название, обозреватель и значок сети: для токенов, которых нет на сайте (offsite.js) */
+  window.tokenNet = (chain) => NETS[chain] || NETS.robinhood;
   window.tokenChainName = (chain) => (NETS[chain] || NETS.robinhood).name;
   /* у токенов с одинаковым символом в разных сетях (например, два BELL) на кнопке подписана сеть */
   window.tokenTabNets = (box, list) => {

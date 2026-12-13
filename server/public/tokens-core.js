@@ -175,6 +175,42 @@ export function totalValue(rows, verdicts) {
   return { sum, unpriced };
 }
 
+/** Стейблкоины и обёртки монет сетей: это деньги на кошельке, а не позиция. */
+const CASH = /^(USDC|USDT|USDT0|USD₮0|USDG|USDE|USDH|USDHL|DAI|PYUSD|WETH|WHYPE|WSOL)$/i;
+export const OFFSITE_MIN = 20; // долларов: дешевле — пыль, такую долю не показываем и человека по ней не считаем
+
+/**
+ * Позиции смотримого человека в токенах, которых нет на сайте (ряд «Not on site»). labels — метки, которые видит вошедший;
+ * viewed — кошельки смотримого. Правила белого списка те же, что в разделе Tokens.
+ * → [{ chain, token, symbol, name, amount, value, people: [{ name, viewed, amount, value, first }] }],
+ * сначала те, что держат больше людей, затем по стоимости у смотримого.
+ */
+export function offsiteRows(labels, wallets, sites, verdicts, viewed, { min = OFFSITE_MIN, now = Date.now() } = {}) {
+  const people = withoutServices(groupPeople(labels)), of = new Map();
+  for (const p of people) for (const l of p.labels) if (!of.has(l.wallet)) of.set(l.wallet, { key: p.key, name: p.labels[0].name });
+  const own = new Set(viewed);
+  const rows = viewRows(tokenRows(people, wallets, sites), { view: "good", verdicts, junk: junkTokens(people, wallets, sites), hide: true, now });
+  const out = [];
+  for (const r of rows) {
+    if (r.site || r.token === NATIVE || CASH.test(r.symbol ?? "")) continue;
+    const by = new Map();
+    for (const h of r.holders) {
+      const who = of.get(h.wallet);
+      let x = by.get(who.key);
+      if (!x) by.set(who.key, (x = { name: who.name, viewed: false, amount: 0, first: null }));
+      x.viewed ||= own.has(h.wallet);
+      x.amount += h.amount ?? 0;
+      if (h.first && (!x.first || h.first < x.first)) x.first = h.first;
+    }
+    const value = (amount) => rowValue({ ...r, amount }, verdicts);
+    const mine = r.holders.filter((h) => own.has(h.wallet)).reduce((a, h) => a + (h.amount ?? 0), 0), worth = value(mine);
+    if (!(worth >= min)) continue;
+    const holders = [...by.values()].map((x) => ({ ...x, value: value(x.amount) })).filter((x) => x.value >= min).sort((a, b) => b.value - a.value);
+    out.push({ chain: r.chain, token: r.token, symbol: r.symbol, name: r.name, amount: mine, value: worth, people: holders });
+  }
+  return out.sort((a, b) => b.people.length - a.people.length || b.value - a.value);
+}
+
 const pct = (amount, supply) => (amount != null && supply > 0 ? (amount / supply) * 100 : null);
 
 /** 1234567 → «1.23M», 1264 → «1,264», 0.000012 → «0.000012»; неизвестное — «?». */
