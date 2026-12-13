@@ -10,7 +10,7 @@ import { nullProgress } from "./jobs.mjs";
 import { refreshSolana } from "./solana-service.mjs";
 export { solanaBusySec } from "./solana-service.mjs";
 import { PERIOD_HOURS, DUST, FISH_MIN, walletPeriod, addToTotals, markOf, emptyChanges } from "./changes.mjs";
-import { ghostOf } from "./ghosts.mjs";
+import { ghostOf, salesPnl } from "./ghosts.mjs";
 import { relayedSales, RELAY_MIN } from "./relay.mjs";
 import { candleDeals, actsOf, serviceKind } from "./candle.mjs";
 import { buildBubbles, BUBBLE_KEEP_MAX } from "./bubbles.mjs";
@@ -322,7 +322,7 @@ export async function bayView(key, store, mineAddrs = [], { now = Date.now(), at
     const extra = pct < FISH_MIN * 100 && !(r.entry_usd == null && r.buys === 0 && peakPct >= 1) && r.remaining > 0.001 && mine.has(r.wallet);
     if (pct < FISH_MIN * 100 && !(r.entry_usd == null && r.buys === 0 && peakPct >= 1) && !extra) { if (r.remaining > 0.001) { hiddenPct += pct; hiddenN++; } continue; }
     rows.push({ extra, svc: svc.has(r.wallet), wallet: r.wallet, remaining: r.remaining, peak: Math.max(r.peak, r.remaining), buys: r.buys, entry: r.entry_usd, cost: r.cost_usd, priced: r.priced_amount,
-      realized: r.realized_usd, entryAt: r.entry_at, acts: JSON.parse(r.acts), xferAt: lastTransfer(r.trades), marks: marks.get(r.wallet) ?? null });
+      realized: r.realized_usd, entryAt: r.entry_at, acts: JSON.parse(r.acts), xferAt: lastTransfer(r.trades), marks: marks.get(r.wallet) ?? null, pl: salesPnl(w.trades, asOf, PERIOD_HOURS) });
   }
   /* ушедшие за каждый период: только те, кого сейчас нет на Заливе ни фигурой, ни среди механических хищников */
   const drawn = new Set(rows.map((r) => r.wallet));
@@ -333,7 +333,7 @@ export async function bayView(key, store, mineAddrs = [], { now = Date.now(), at
     for (const h of PERIOD_HOURS) {
       const g = ghostOf(w, asOf - h * 3_600_000, t.supply);
       /* все сделки ушедшего за период: по ним график находит его фигуру в свече */
-      if (g) ghosts[h].push({ wallet: r.wallet, ...g, acts: actsOf(w.trades, asOf - h * 3_600_000), realized: r.realized_usd, realizedPartial: r.realized_unknown > 0.001 });
+      if (g) ghosts[h].push({ wallet: r.wallet, ...g, pl: salesPnl(w.trades, asOf, [h])[h] ?? null, acts: actsOf(w.trades, asOf - h * 3_600_000), realized: r.realized_usd, realizedPartial: r.realized_unknown > 0.001 });
     }
   }
   /* продажа через посредника: перевод на кошелёк, который сразу продал; такой выход считается продажей, а не переводом */
@@ -357,7 +357,7 @@ export async function bayView(key, store, mineAddrs = [], { now = Date.now(), at
     const w = { balance: r.balance, trades: JSON.parse(r.trades), ntr: r.ntr };
     for (const h of PERIOD_HOURS) {
       const x = passerOf(w, asOf - h * 3_600_000, t.supply);
-      if (x) passers[h].push({ wallet: r.wallet, ...x, realized: r.realized_usd, realizedPartial: r.realized_unknown > 0.001 });
+      if (x) passers[h].push({ wallet: r.wallet, ...x, pl: salesPnl(w.trades, asOf, [h])[h] ?? null, realized: r.realized_usd, realizedPartial: r.realized_unknown > 0.001 });
     }
   }
   for (const list of Object.values(passers)) list.sort((a, b) => b.peak - a.peak);

@@ -6,19 +6,34 @@ const EPS = 0.001;
 /* доля позиции из переводов меньше 0,1 % (пыль и остатки округления) не мешает считать цену входа точной */
 const EXACT = 0.999;
 
-/** Партии после операций ops по LIFO. px === null — партия из перевода: унаследованная цена в операциях не сохраняется. */
-function replay(ops) {
+/** Партии после операций ops по LIFO. px === null — партия из перевода: унаследованная цена в операциях не сохраняется.
+ * onSale(секунды, результат) — прибыль или убыток продажи по партиям с известной ценой. */
+function replay(ops, onSale) {
   const lots = [];
-  for (const [, code, tokens, px] of ops) {
+  for (const [sec, code, tokens, px] of ops) {
     if (code === 1 || code === 3) { lots.push({ amt: tokens, px: code === 1 ? px : null }); continue; }
-    let need = tokens;
+    let need = tokens, pnl = null;
     while (need > EPS && lots.length) {
       const l = lots[lots.length - 1], take = Math.min(need, l.amt);
       l.amt -= take; need -= take;
+      if (code === 2 && px > 0 && l.px > 0) pnl = (pnl ?? 0) + take * (px - l.px);
       if (l.amt <= EPS) lots.pop();
     }
+    if (pnl != null) onSale?.(sec, pnl);
   }
   return lots;
+}
+
+/** Результат продаж по периодам: { часы: доллары }. Периода нет — продаж с известной ценой входа в нём не было.
+ * Обрезанная история не мешает: LIFO расходует самые новые партии, а что было раньше сохранённых операций, в расчёт не входит. */
+export function salesPnl(trades, asOf, periods) {
+  const sales = [], out = {};
+  replay(trades, (sec, pnl) => sales.push([sec * 1000, pnl]));
+  for (const h of periods) {
+    const inside = sales.filter(([t]) => t >= asOf - h * 3_600_000);
+    if (inside.length) out[h] = inside.reduce((a, [, v]) => a + v, 0);
+  }
+  return out;
 }
 
 const weighted = (list) => {
