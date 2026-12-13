@@ -6,6 +6,7 @@ import { loadConfig, openDb, quoteUsd, refreshToken, tokenView, walletView, bayV
 import { oldRedirect } from "../src/redirects.mjs";
 import { seaView } from "../src/sea.mjs";
 import { longsView } from "../src/longs.mjs";
+import { due, modeOf } from "../src/tracking.mjs";
 import { adminList, handleAdmin, makeJobs, makeAdder, makeRefreshAll } from "../src/admin.mjs";
 import { makeMemoryJournal } from "../src/jobs.mjs";
 import { estimateSolana } from "../src/estimate.mjs";
@@ -81,15 +82,15 @@ const heldSec = process.env.BALEEN_HELD_REFRESH_SEC == null ? 60 : +process.env.
 /* дочитка по таймеру не встаёт в очередь за долгим расчётом Solana: за ней стояли бы и токены других сетей */
 const solanaTaken = (t) => t?.chain === "solana" && solanaBusySec() > 30;
 const held = makeHeldRefresh({ jobs, tokens: working, store, owners: () => [...admins()], lists: (owner) => walletBook.list(owner),
-  busy: () => !!refreshAll.state()?.running, skip: (key) => solanaTaken(findToken(key)), everyMs: Math.max(10, heldSec) * 1000, log: (l) => console.log(l) });
-const adminCtx = { gate, isAdmin: gate.isAdmin, tokens, base: baseTokens, registryFile: REGISTRY_FILE, store, jobs, devJobs, adder, access, refreshAll, held, estimate: estimateSolana };
+  busy: () => !!refreshAll.state()?.running, skip: (key) => { const t = findToken(key); return solanaTaken(t) || modeOf(t, gate.token) !== "normal"; }, everyMs: Math.max(10, heldSec) * 1000, log: (l) => console.log(l) });
+const adminCtx = { gateToken: gate.token, gate, isAdmin: gate.isAdmin, tokens, base: baseTokens, registryFile: REGISTRY_FILE, store, jobs, devJobs, adder, access, refreshAll, held, estimate: estimateSolana };
 jobs.recover({ exists: (key) => !!findToken(key),
   resumeDev: (j) => devJobs.start(j.token_key, { source: "resume", resumedFrom: j.id, attempt: j.attempt + 1 }).catch(() => {}),
   resumeDiscover: (j) => { try { adder.start(j.address, adminCtx, { source: "resume", resumedFrom: j.id, attempt: j.attempt + 1 }); } catch { /* уже в списке */ } } })
   .then((r) => r.interrupted && console.log(JSON.stringify({ recovered: r })))
   .catch((e) => console.error(JSON.stringify({ recover_error: String(e.message || e) })));
 /* страницы администратора: короткие адреса вместо имён файлов */
-const ADMIN_PAGES = { "/admin": "admin.html", "/admin/": "admin.html", "/admin/jobs": "admin-jobs.html", "/admin/access": "admin-access.html", "/admin/wallets": "admin-wallets.html", "/admin/history": "admin-history.html", "/me": "me.html" };
+const ADMIN_PAGES = { "/admin": "admin.html", "/admin/": "admin.html", "/admin/jobs": "admin-jobs.html", "/admin/access": "admin-access.html", "/admin/wallets": "admin-wallets.html", "/admin/history": "admin-history.html", "/admin/tracking": "admin-tracking.html", "/me": "me.html" };
 /* адреса, отдающие или меняющие данные одного токена из ?key= */
 const TOKEN_API = new Set(["/api/icon", "/api/token", "/api/bay", "/api/bay-traders", "/api/candles", "/api/candle", "/api/candle-wallets", "/api/trades", "/api/wallet-tokens", "/api/wallet", "/api/mine", "/api/refresh", "/api/walkback", "/api/bubbles", "/api/bay-clusters", "/api/wallets-tokens", "/api/dev"]);
 
@@ -253,6 +254,8 @@ createServer(async (req, res) => {
       let failed = [];
       for (const t of Object.values(working())) {
         if ((await store.cursor(t.address)) == null || solanaTaken(t)) continue;
+        /* остановленные не обновляются, редкие — раз в три дня */
+        if (!due(t, await store.cursorAt(t.address), { gateToken: gate.token })) continue;
         if (!(await once(t))) failed.push(t);
       }
       /* узел ответил «слишком часто» (429): отказавшие токены повторяются в конце, пока остальные уже посчитаны, до двух раз с паузой */

@@ -47,7 +47,7 @@
   <nav aria-label="Sections"><a href="/sea">Chart</a><a href="/sea#seas" data-nav="bay" id="navbay">Bay</a><a href="/sea#seas" data-nav="pos" id="navpos">Positions</a><a href="/sea#seas" data-nav="bub" id="navbub">Bubbles</a><a href="/sea#seas" data-nav="dev" id="navdev">Dev</a><a href="/longs">Longs</a><a href="/me">My wallets</a></nav>
 </header>
 <div class="adm-head"><h1>Admin</h1>
-  <nav class="admin"><a href="/admin" aria-current="page">Tokens</a><a href="/admin/jobs">Jobs</a><a href="/admin/wallets">Wallets</a><a href="/admin/access">Access</a><a href="/admin/history">History</a></nav>
+  <nav class="admin"><a href="/admin" aria-current="page">Tokens</a><a href="/admin/tracking">Tracking</a><a href="/admin/jobs">Jobs</a><a href="/admin/wallets">Wallets</a><a href="/admin/access">Access</a><a href="/admin/history">History</a></nav>
 </div>
 <main>
   <p id="msg" role="status">Loading…</p>
@@ -62,7 +62,7 @@
     </form>
     <div id="pending"></div>
     <h2>Tokens</h2>
-    <div class="row" id="all"><button class="main" type="button" id="allBtn">Update all</button><span class="muted" id="allMsg" role="status">The token with your biggest position goes first, then your favourites, then the rest. Only computed tokens are updated.</span></div>
+    <div class="row" id="all"><button class="main" type="button" id="allBtn">Update all</button><span class="muted" id="allMsg" role="status">The token with your biggest position goes first, then your favourites, then the rest. Only computed tokens are updated; stopped ones are skipped.</span></div>
     <div id="list"></div>
   </div>
 </main>
