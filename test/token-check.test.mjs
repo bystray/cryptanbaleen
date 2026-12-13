@@ -37,3 +37,17 @@ test("что проверять", () => {
   assert.equal(lastCheck(verdicts), now - 1000);
   assert.equal(lastCheck({}), 0);
 });
+
+test("рынок: цена из лучшего пула, картинка только с DexScreener, у пустого пула цены нет", async () => {
+  const img = "https://cdn.dexscreener.com/a.png";
+  const full = (token, usd, priceUsd, more) => ({ baseToken: { address: token }, quoteToken: { address: addr(9) }, liquidity: { usd }, priceUsd, priceNative: "2", ...more });
+  const out = await checkMarket([1, 2, 3, 9].map((n) => ({ chain: "robinhood", token: addr(n) })), {
+    sleep: noSleep,
+    fetcher: async () => reply([full(addr(1), 2000, "1"), full(addr(1), 9000, "3", { info: { imageUrl: img } }), full(addr(2), 10, "7", { info: { imageUrl: "https://evil.example/x.png" } })]),
+  });
+  const by = Object.fromEntries(out.map((t) => [t.token, [t.price, t.image]]));
+  assert.deepEqual(by[addr(1)], [3, img]);
+  assert.deepEqual(by[addr(2)], [null, ""]);
+  assert.deepEqual(by[addr(3)], [null, ""]);
+  assert.deepEqual(by[addr(9)], [1.5, ""], "у котируемого цена = priceUsd / priceNative");
+});

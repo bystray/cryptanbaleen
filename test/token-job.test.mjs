@@ -46,9 +46,9 @@ test("следующий запуск: шагами от прежнего сро
 
 test("обновление: остатки, затем рынок у новых; по расписанию только в срок", async () => {
   const holdings = makeMemoryHoldingBook(), verdicts = makeMemoryVerdictBook(), schedule = makeMemoryScheduleBook();
-  let now = 1000 * 3600_000, tokens = [held(T)], down = false;
+  let now = 1000 * 3600_000, tokens = [held(T)], down = false, price = 2;
   const fetcher = async (url) => {
-    if (!url.includes("alchemy")) return reply([{ baseToken: { address: T }, liquidity: { usd: 5000 } }]);
+    if (!url.includes("alchemy")) return reply([{ baseToken: { address: T }, liquidity: { usd: 5000 }, priceUsd: String(price) }]);
     if (down) return reply({}, 401);
     if (url.includes("/v2/")) return reply({ result: { transfers: tokens.map((t, i) => ({ rawContract: { address: t.tokenAddress }, metadata: { blockTimestamp: new Date((i + 1) * 1000).toISOString() } })) } });
     return reply({ data: { tokens } });
@@ -71,6 +71,11 @@ test("обновление: остатки, затем рынок у новых;
   const after = (await holdings.list([A]))[A].tokens;
   assert.deepEqual(after.map((t) => t.first), [1000, 2000]);
   assert.equal((await verdicts.list())["robinhood|" + U].good, false, "у нового нет пула");
+
+  assert.equal((await verdicts.list())["robinhood|" + T].price, 2);
+  price = 3;
+  job.run(); await job.wait();
+  assert.equal((await verdicts.list())["robinhood|" + T].price, 3, "цена белого списка обновляется при каждом запуске");
 
   down = true;
   job.run(); await job.wait();
@@ -139,4 +144,8 @@ test("новинки: New — не было ни у кого, +N — взяли 
   assert.deepEqual(names({ junk: new Set(["robinhood|early"]) }), ["listed"]);
   assert.deepEqual(names({ verdicts: { ...verdicts, "robinhood|early": { good: false, manual: true } } }), ["listed"], "убранное вручную не возвращается");
   assert.deepEqual(names({ view: "all", from: now - 7 * DAY_MS }), ["early", "joined", "lonely"]);
+
+  const priced = { ...verdicts, "robinhood|listed": { good: true, price: 2 } };
+  assert.deepEqual(names({ verdicts: priced, min: 10 }), ["early"], "дешевле порога скрыт, без цены остаётся");
+  assert.deepEqual(names({ verdicts: priced, min: 1 }), ["early", "listed"]);
 });

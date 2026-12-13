@@ -313,6 +313,9 @@ async function load() {
 }
 
 $("#allBtn").onclick = () => act("refresh-all", {}, $("#allMsg"));
+// ссылка «Add to Baleen» из раздела Tokens приносит адрес и сеть
+const asked = new URLSearchParams(location.search);
+if (asked.get("ca")) { $("#address").value = asked.get("ca"); if (asked.get("chain")) $("#chain").value = asked.get("chain"); }
 $("#add").onsubmit = async (e) => {
   e.preventDefault();
   const form = e.target, note = $("#addmsg");
