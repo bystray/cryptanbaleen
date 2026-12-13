@@ -22,6 +22,7 @@ import { makeWalletBook, makeMemoryBook, handleMyWallets, mineView, mineSummary 
 import { makeFavoriteBook, makeMemoryFavoriteBook, handleFavorites } from "../src/favorites.mjs";
 import { makeLabelBook, makeMemoryLabelBook, handleLabels, handleLabelCounts, handleAdminWallets } from "../src/wallet-labels.mjs";
 import { makeHoldingBook, makeMemoryHoldingBook, handleHoldings } from "../src/onchain.mjs";
+import { makeVerdictBook, makeMemoryVerdictBook } from "../src/token-check.mjs";
 
 const PORT = +(process.argv[2] || process.env.PORT || 8788);
 const pub = (p) => fileURLToPath(new URL("./public/" + p, import.meta.url));
@@ -68,6 +69,7 @@ const walletBook = pgSql ? makeWalletBook(pgSql) : makeMemoryBook();
 const favoriteBook = pgSql ? makeFavoriteBook(pgSql) : makeMemoryFavoriteBook();
 const labelBook = pgSql ? makeLabelBook(pgSql) : makeMemoryLabelBook();
 const holdingBook = pgSql ? makeHoldingBook(pgSql) : makeMemoryHoldingBook();
+const verdictBook = pgSql ? makeVerdictBook(pgSql) : makeMemoryVerdictBook();
 const refreshAll = makeRefreshAll({ jobs, tokens, store, log: (l) => console.log(l),
   lists: async (owner) => ({ addrs: (await walletBook.list(owner)).map((w) => w.wallet), favs: await favoriteBook.list(owner) }) });
 /* частый цикл для токенов с позицией администратора (BALEEN_HELD_REFRESH_SEC, 0 — выключен); остальных дочитывает таймер раз в 10 минут */
@@ -119,7 +121,7 @@ createServer(async (req, res) => {
   try {
     if (await gate.handle(req, res, u)) return;
     if (await handleAdminWallets(req, res, u, { session: gate.session, isAdmin: gate.isAdmin, book: labelBook, tokens, store }, json)) return;
-    if (await handleHoldings(req, res, u, { session: gate.session, isAdmin: gate.isAdmin, labels: labelBook, holdings: holdingBook, tokens, key: process.env.ALCHEMY_API_KEY || "" }, json)) return;
+    if (await handleHoldings(req, res, u, { session: gate.session, isAdmin: gate.isAdmin, labels: labelBook, holdings: holdingBook, verdicts: verdictBook, tokens, key: process.env.ALCHEMY_API_KEY || "" }, json)) return;
     /* история стены китов: только администратору, до общего разбора /api/admin/* */
     if (u.pathname === "/api/admin/history" && req.method === "GET") {
       if (!gate.isAdmin(req)) return json(res, 403, { error: "admin only" });
