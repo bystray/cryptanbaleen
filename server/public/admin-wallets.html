@@ -44,6 +44,31 @@
   .tok-bar input.tok-min { flex:0 0 140px; width:140px; min-width:0; }
   .tok-total { font-size:20px; font-weight:600; margin:10px 0 0; }
   .tbl tr.tok-foot td { font-weight:600; border-top:2px solid var(--border-strong); }
+  .tok-meta { display:none; }
+  .tok-row { cursor:pointer; }
+  /* телефон: строка токена в две линии — название и остаток слева, стоимость и дата справа */
+  @media (max-width:600px) {
+    .tok-tbl, .tok-tbl > tbody, .tok-tbl > tbody > tr.dt, .tok-tbl > tbody > tr.dt > td { display:block; }
+    .tok-tbl > colgroup, .tok-tbl > thead { display:none; }
+    .tok-tbl > tbody > tr.tok-row, .tok-tbl > tbody > tr.tok-foot { display:grid; grid-template-columns:minmax(0,1fr) auto; column-gap:10px; align-content:center; min-height:56px; padding:6px 12px; border-bottom:1px solid var(--border); }
+    .tok-tbl > tbody > tr.tok-row > td, .tok-tbl > tbody > tr.tok-foot > td { display:block; padding:0; border:0; }
+    .tok-tbl > tbody > tr > td.tok-people, .tok-tbl > tbody > tr > td.tok-bal, .tok-tbl > tbody > tr.tok-foot > td:last-child { display:none; }
+    .tok-tbl td.tok-name { grid-column:1; grid-row:1 / span 2; align-self:center; }
+    .tok-tbl td.tok-val { grid-column:2; grid-row:1; align-self:end; font-weight:600; font-size:14px; }
+    .tok-tbl td.tok-when { grid-column:2; grid-row:2; font-size:12px; color:var(--text-muted); }
+    .tok-tbl td.tok-name .tok-btn .muted, .tok-tbl td.tok-name > .tok-cp, .tok-tbl td.tok-name > a { display:none; }
+    .tok-tbl .tok-btn { font-size:14px; }
+    .tok-tbl .tok-ic { width:28px; height:28px; font-size:12px; }
+    .tok-tbl .tok-meta { display:block; font-size:12px; color:var(--text-muted); margin-top:-2px; padding-left:54px; }
+    .tok-tbl .tok-ca { display:flex; align-items:center; gap:4px; }
+    .tok-tbl .tok-ca span { min-width:0; }
+    .tok-tbl .tok-links { gap:8px; }
+    .tok-tbl .tok-links a { display:inline-flex; align-items:center; min-height:44px; padding:0 12px; border:1px solid var(--border-strong); border-radius:8px; background:var(--bg-surface); }
+    .tok-tbl .tok-ca .tok-cp { min-width:44px; min-height:44px; margin:0; font-size:18px; }
+    .tok-tbl .sub th:last-child, .tok-tbl .sub td:last-child { display:none; }
+    #tokensBox > .tok-bar select, #tokensBox > .tok-bar input, #tokensBox > .tok-bar input.tok-min { flex:1 1 calc(50% - 4px); width:auto; min-width:0; min-height:40px; }
+    #tokensBox > .tok-bar select:disabled { display:none; }
+  }
   .tok-links { display:flex; flex-wrap:wrap; gap:14px; font-size:13px; margin-bottom:6px; }
   .badge.quiet { border-color:var(--sell); color:var(--sell); }
   .tok-sched { border:1px solid var(--border-strong); border-radius:10px; padding:2px 12px; margin:10px 0; }

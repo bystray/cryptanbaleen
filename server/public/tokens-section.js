@@ -197,6 +197,7 @@ export function makeTokensSection({ root, people, labels, networks }) {
     const out = (text, href) => { const a = el("a", null, text); a.href = href; a.target = "_blank"; a.rel = "noopener noreferrer nofollow"; links.append(a); };
     out("DexScreener ↗", "https://dexscreener.com/" + row.chain + "/" + encodeURIComponent(row.token));
     out("Explorer ↗", networks[row.chain].explorer + row.token);
+    if (row.site) { const bay = el("a", null, "Bay →"); bay.href = "/bay/" + encodeURIComponent(row.site); links.append(bay); }
     if (!row.site) {
       const add = el("a", null, "Add to Baleen →"); add.href = "/admin?ca=" + encodeURIComponent(row.token) + (row.chain === "solana" ? "" : "&chain=" + row.chain);
       links.append(add);
@@ -248,13 +249,13 @@ export function makeTokensSection({ root, people, labels, networks }) {
     }
     if (!view.length) { list.replaceChildren(el("p", "muted", !loaded.length ? "No data yet: update the wallets." : emptyText())); return; }
 
-    const t = el("table", "tbl"), cols = el("colgroup"), head = el("tr");
+    const t = el("table", "tbl tok-tbl"), cols = el("colgroup"), head = el("tr");
     for (const w of ["42%", "10%", "17%", "15%", "16%"]) { const c = el("col"); c.style.width = w; cols.append(c); }
     for (const [text, cls] of [["Token"], ["People", "num"], ["Balance", "num"], ["Value", "num"], ["Appeared", "num"]]) head.append(el("th", cls, text));
     const thead = el("thead"), body = el("tbody"); thead.append(head); t.append(cols, thead, body);
     const since = from(filter.days || 30);
     for (const row of view.slice(0, limit)) {
-      const tr = el("tr"), name = el("td"), id = row.chain + "|" + row.token, b = el("button", "tok-btn"), f = freshness(row, since);
+      const tr = el("tr", "tok-row"), name = el("td", "tok-name"), id = row.chain + "|" + row.token, b = el("button", "tok-btn"), f = freshness(row, since);
       b.type = "button"; b.setAttribute("aria-expanded", String(open.has(id))); b.title = row.token === NATIVE ? row.name + " — network coin" : row.token;
       b.append(el("span", null, open.has(id) ? "▾" : "▸"), icon(row, stored.verdicts[id]?.image), el("strong", null, row.symbol || short(row.token)), el("span", "muted", networks[row.chain].name));
       b.addEventListener("click", () => { if (open.has(id)) open.delete(id); else open.add(id); table(); });
@@ -265,17 +266,20 @@ export function makeTokensSection({ root, people, labels, networks }) {
       if (filter.view === "good" && !row.site && !stored.verdicts[id]?.good && row.token !== NATIVE) name.append(el("span", "badge quiet", "no pool"));
       if (isAirdrop(row, stored.verdicts)) name.append(el("span", "badge quiet", "airdrop"));
       if (row.site) { const a = el("a", null, "Bay →"); a.href = "/bay/" + encodeURIComponent(row.site); name.append(a); }
-      const balance = el("td", "num", fmtAmount(row.amount)), value = rowValue(row, stored.verdicts);
+      const balance = el("td", "num tok-bal", fmtAmount(row.amount)), value = rowValue(row, stored.verdicts);
       if (row.pct != null) balance.append(el("div", "muted", fmtPct(row.pct) + " supply"));
-      const worth = el("td", "num", value == null ? "—" : fmtUsd(value));
+      const worth = el("td", "num tok-val", value == null ? "—" : fmtUsd(value));
       if (value != null && value < 1) worth.title = "$" + fmtAmount(value);
       if (value != null && smallPool(row, stored.verdicts)) worth.append(el("div", "muted", "small pool"));
-      tr.append(name, el("td", "num", String(row.people)), balance, worth, el("td", "num", f.at ? ago(f.at) : "—"));
+      // на телефоне колонки людей и остатка скрыты: то же — второй линией под названием
+      name.append(el("span", "tok-meta", [networks[row.chain].name, fmtAmount(row.amount), ...(row.pct == null ? [] : [fmtPct(row.pct)]), ...(row.people > 1 ? [row.people + " people"] : [])].join(" · ")));
+      tr.append(name, el("td", "num tok-people", String(row.people)), balance, worth, el("td", "num tok-when", f.at ? ago(f.at) : "—"));
+      tr.addEventListener("click", (e) => { if (!e.target.closest("a, button")) b.click(); });
       body.append(tr);
       if (open.has(id)) { const dt = el("tr", "dt"), td = el("td"); td.colSpan = 5; td.append(holdersOf(row)); dt.append(td); body.append(dt); }
     }
     const foot = el("tr", "tok-foot"), label = el("td", null, "Total"); label.colSpan = 3;
-    foot.append(label, el("td", "num", money(sum)), el("td"));
+    foot.append(label, el("td", "num tok-val", money(sum)), el("td"));
     body.append(foot);
     list.replaceChildren(t);
     if (view.length > limit) {
