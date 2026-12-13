@@ -173,6 +173,14 @@ test("аирдроп на Solana: не подписывали, другие то
   assert.equal(await ask("other", [...many, bal(9, "USDC", 1)]), false, "обмен");
 });
 
+test("аирдропы на EVM проверяются порциями: ход виден по пути", async () => {
+  const tokens = Array.from({ length: 12 }, (_, i) => "0xab" + String(i).padStart(38, "0")), steps = [];
+  const fetcher = async (_, init) => ({ ok: true, status: 200, json: async () => (JSON.parse(init.body).method === "alchemy_getAssetTransfers" ? { result: { transfers: [] } } : {}) });
+  const out = await evmDrops(A, "robinhood", tokens, [A], { key: "k", fetcher, step: (part, seen) => steps.push([part.size, seen]) });
+  assert.equal(out.size, 12);
+  assert.deepEqual(steps, [[5, 5], [5, 5], [2, 2]]);
+});
+
 test("аирдроп не в белом списке и не в итоге, пока не добавлен руками", () => {
   const tok = (token, drop) => ({ chain: "robinhood", token, symbol: token, amount: "1", ...(drop ? { drop: true } : {}) });
   const people = [{ key: "me", labels: [{ wallet: A, name: "Me" }] }];
