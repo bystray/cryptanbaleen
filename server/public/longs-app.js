@@ -30,7 +30,8 @@ const chipOf = {
 };
 /* разница медиан в долларах капитализации: средние минус киты, то же число, что фиолетовое на стене */
 const gapOf = (r) => r.whales.median > 0 && r.whales.medianM > 0 ? (r.whales.medianM - r.whales.median) * r.supply : null;
-const keyOf = { toMedian: (r) => r.toMedian, gap: gapOf, pl: (r) => r.me?.held ? r.me.open : null, sym: (r) => r.symbol.toLowerCase() };
+const keyOf = { toMedian: (r) => r.toMedian, gap: (r) => { const v = gapOf(r); return v == null ? null : Math.abs(v); }, /* по модулю: важна величина разрыва, не знак */
+  pl: (r) => r.me?.held ? r.me.open : null, sym: (r) => r.symbol.toLowerCase() };
 const sorted = (list) => {
   const f = keyOf[S.sort.k], d = S.sort.dir;
   return [...list].sort((a, b) => { const x = f(a), y = f(b); if (x == null || y == null) return x == null && y == null ? 0 : x == null ? 1 : -1; return (x < y ? -1 : x > y ? 1 : 0) * d; });
