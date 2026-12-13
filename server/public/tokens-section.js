@@ -1,121 +1,153 @@
-// Раздел Tokens на /admin/wallets: что помеченные кошельки держат в сети. Открытие читает сохранённое, в сеть ходит только кнопка.
+// Раздел Tokens на /admin/wallets: что помеченные кошельки держат в сети и что у них появилось. Читает сохранённое;
+// в сеть ходит сервер — по расписанию или по кнопке Update now.
 import { CATEGORIES, categoryColor } from "/labels-core.js";
-import { tokenRows, withoutServices, junkTokens, viewRows, candidates, lastCheck, RECHECK_MS, fmtAmount, fmtPct } from "/tokens-core.js";
+import { tokenRows, withoutServices, junkTokens, viewRows, freshness, lastCheck, fmtAmount, fmtPct, DAY_MS } from "/tokens-core.js";
 
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
 const short = (w) => w.slice(0, 6) + "…" + w.slice(-4);
+const when = (t) => new Date(t).toLocaleString("en-GB", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
 const PAGE = 200; // строк за раз: у активных кошельков тысячи раздач
-const CHUNK = 150; // токенов в одном запросе проверки: пять обращений сервера к DexScreener
+const EVERY = [[0, "Off"], [6, "Every 6 hours"], [12, "Every 12 hours"], [24, "Once a day"], [72, "Every 3 days"], [168, "Once a week"]];
+const PERIODS = [[0, "All"], [1, "24 hours"], [7, "7 days"], [30, "30 days"]];
+const POLL = 2000;
+
+/** «today», «yesterday», «5 days ago» по местным суткам. */
+function ago(t) {
+  const day = (x) => new Date(x).setHours(0, 0, 0, 0), n = Math.round((day(Date.now()) - day(t)) / DAY_MS);
+  return n <= 0 ? "today" : n === 1 ? "yesterday" : n + " days ago";
+}
 
 /** people(labels) — те же «люди», что в разделе Labels; networks — { сеть: { name, explorer } }. */
 export function makeTokensSection({ root, people, labels, networks }) {
-  let stored = null, busy = false, limit = PAGE;
-  const filter = { cat: "", person: "", chain: "", view: "", two: true, hide: true, q: "" }, open = new Set();
+  let stored = null, limit = PAGE, timer = 0;
+  const filter = { cat: "", person: "", chain: "", view: "", days: 0, two: true, hide: true, q: "" }, open = new Set();
 
-  const select = (label, key, list) => {
-    const s = el("select"); s.setAttribute("aria-label", label);
-    for (const [v, t] of list) { const o = el("option", null, t); o.value = v; s.append(o); }
-    s.value = list.some(([v]) => v === filter[key]) ? filter[key] : "";
-    filter[key] = s.value;
-    s.addEventListener("change", () => { filter[key] = s.value; limit = PAGE; render(); });
-    return s;
-  };
-
-  const bar = el("div", "tok-bar"), info = el("p", "muted"), warns = el("div"), list = el("div");
+  const sched = el("div", "tok-sched"), bar = el("div", "tok-bar"), periods = el("div", "chips"), info = el("p", "muted"), warns = el("div"), list = el("div");
   info.setAttribute("role", "status");
-  root.replaceChildren(bar, info, warns, list);
+  root.replaceChildren(sched, bar, periods, info, warns, list);
 
-  async function api(body) {
-    const r = await fetch("/api/admin/holdings", body === undefined ? undefined : { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+  async function api(body, query = "") {
+    const r = await fetch("/api/admin/holdings" + query, body === undefined ? undefined : { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
     const j = await r.json().catch(() => ({}));
     if (!r.ok) throw new Error(j.error || r.status);
     return j;
   }
+  /** Отправить и перерисовать; отказ — строкой над таблицей. */
+  async function send(body) {
+    try {
+      const r = await api(body);
+      Object.assign(stored, r.verdicts ? { verdicts: { ...stored.verdicts, ...r.verdicts } } : r);
+      render();
+    } catch (e) { render(); info.textContent = "Not saved: " + e.message + "."; }
+  }
 
-  /** Люди после фильтров по типу и человеку, у каждого — кошельки нужной сети: их читает таблица и обновляет кнопка. */
+  /** Пока сервер обновляет, спрашиваем ход; по окончании забираем всё заново. */
+  function watch() {
+    clearTimeout(timer);
+    if (!stored.job.running) return;
+    timer = setTimeout(async () => {
+      try {
+        const s = await api(undefined, "?status=1");
+        if (s.job.running) { Object.assign(stored, s); schedule(); } else {
+          const first = !lastCheck(stored.verdicts);
+          stored = await api();
+          if (first && lastCheck(stored.verdicts)) filter.view = "good"; // первая проверка прошла: показываем белый список
+          render();
+        }
+      } catch {} // сеть моргнула: спросим ещё раз
+      watch();
+    }, POLL);
+  }
+
+  /* ---------- расписание ---------- */
+
+  function statusText() {
+    const { job, schedule: s } = stored;
+    if (job.running) {
+      if (job.stage === "market") return "Checking the market " + job.done + " of " + job.total + "…";
+      return job.total ? "Updating " + Math.min(job.done + 1, job.total) + " of " + job.total + " wallets…" : "Starting…";
+    }
+    const last = s.last;
+    const past = !last ? "No update yet" : "Last update " + when(last.at) + " · " + last.wallets + (last.wallets === 1 ? " wallet" : " wallets") +
+      (last.failed ? ", failed " + last.failed : "") + (last.unanswered ? " · no market answer for " + last.unanswered : "") + (last.error ? " · stopped: " + last.error : "");
+    return past + (s.every && s.nextRun ? " · next " + when(s.nextRun) : " · auto update is off");
+  }
+
+  function schedule() {
+    const s = stored.schedule, hour = s.nextRun ? new Date(s.nextRun).getHours() : 7;
+    const pick = (label, value, options) => {
+      const x = el("select"); x.setAttribute("aria-label", label);
+      for (const [v, t] of options) { const o = el("option", null, t); o.value = String(v); x.append(o); }
+      x.value = String(value);
+      return x;
+    };
+    const every = pick("Auto update", s.every, EVERY), at = pick("Time of day", hour, [...Array(24).keys()].map((h) => [h, String(h).padStart(2, "0") + ":00"]));
+    const save = () => {
+      const h = Number(every.value), d = new Date();
+      if (h >= 24) { d.setHours(Number(at.value), 0, 0, 0); if (d.getTime() <= Date.now()) d.setDate(d.getDate() + 1); }
+      send({ schedule: { every: h, nextRun: h ? (h >= 24 ? d.getTime() : Date.now() + h * 3600_000) : null } });
+    };
+    every.addEventListener("change", save); at.addEventListener("change", save);
+    const go = el("button", "main", "Update now"); go.type = "button"; go.disabled = stored.job.running || !stored.configured;
+    go.addEventListener("click", async () => { go.disabled = true; await send({ run: true }); watch(); });
+    const row = el("div", "tok-bar");
+    row.append(el("span", null, "Auto update"), every, ...(s.every >= 24 ? [el("span", null, "at"), at] : []), el("span", "spacer"), go);
+    const status = el("p", "muted", statusText()); status.setAttribute("role", "status");
+    sched.replaceChildren(row, status);
+  }
+
+  /* ---------- отбор ---------- */
+
+  /** Люди после фильтров по типу и человеку, у каждого — кошельки нужной сети. */
   function chosen() {
     return withoutServices(people(labels())).filter((p) => (!filter.cat || p.labels.some((l) => l.category === filter.cat)) && (!filter.person || p.key === filter.person))
       .map((p) => ({ ...p, labels: p.labels.filter((l) => !filter.chain || l.wallet.startsWith("0x") !== (filter.chain === "solana")) }))
       .filter((p) => p.labels.length);
   }
   const walletsOf = (ps) => [...new Set(ps.flatMap((p) => p.labels.map((l) => l.wallet)))];
+  const from = (days) => (days ? Date.now() - days * DAY_MS : 0);
 
-  async function update() {
-    const ws = walletsOf(chosen());
-    busy = true; let done = 0, failed = 0;
-    for (const w of ws) {
-      render("Updating " + (done + 1) + " of " + ws.length + " · " + short(w) + "…");
-      try {
-        const r = await api({ wallet: w });
-        stored.wallets[w] = r.snapshot;
-        if (r.snapshot.error) failed++;
-      } catch (e) { failed++; stored.wallets[w] = { at: null, tokens: [], ...stored.wallets[w], error: e.message }; }
-      done++;
-    }
-    busy = false;
-    render("Updated " + (done - failed) + " of " + ws.length + (failed ? ", failed " + failed : "") + ".");
-  }
-
-  /** Все люди без служб, все их токены и раздачи среди них: по этому считаются белый список и новые. */
-  function everything() {
-    const ps = withoutServices(people(labels()));
-    return { rows: tokenRows(ps, stored.wallets, stored.sites), junk: junkTokens(ps, stored.wallets, stored.sites) };
-  }
-  const unchecked = () => { const { rows, junk } = everything(); return candidates(rows, stored.verdicts, junk); };
-
-  async function check() {
-    const list = unchecked();
-    busy = true; let done = 0, failed = 0, error = "";
-    for (let i = 0; i < list.length && !error; i += CHUNK) {
-      render("Checking the market " + done + " of " + list.length + "…");
-      try {
-        const r = await api({ check: list.slice(i, i + CHUNK) });
-        Object.assign(stored.verdicts, r.verdicts); failed += r.failed; done += Math.min(CHUNK, list.length - i);
-      } catch (e) { error = e.message; }
-    }
-    busy = false;
-    if (!error && filter.view === "all") filter.view = "good"; // после проверки показываем, что прошло
-    render(error ? "Check stopped: " + error + "." : "Checked " + (done - failed) + " tokens" + (failed ? ", no answer for " + failed : "") + ".");
-  }
-
-  async function mark(row, good) {
-    try { Object.assign(stored.verdicts, (await api({ mark: { chain: row.chain, token: row.token, good } })).verdicts); render(); }
-    catch (e) { render("Not saved: " + e.message + "."); }
-  }
+  const select = (label, key, options) => {
+    const s = el("select"); s.setAttribute("aria-label", label);
+    for (const [v, t] of options) { const o = el("option", null, t); o.value = v; s.append(o); }
+    s.value = options.some(([v]) => v === filter[key]) ? filter[key] : "";
+    filter[key] = s.value;
+    s.addEventListener("change", () => { filter[key] = s.value; limit = PAGE; render(); });
+    return s;
+  };
+  const chip = (text, pressed, click, disabled = false) => {
+    const b = el("button", "chip", text); b.type = "button"; b.disabled = disabled; b.setAttribute("aria-pressed", String(pressed));
+    b.addEventListener("click", click);
+    return b;
+  };
 
   function controls() {
     const all = withoutServices(people(labels()));
-    const two = el("button", "chip", "Held by 2+"); two.type = "button"; two.setAttribute("aria-pressed", String(filter.two));
-    two.addEventListener("click", () => { filter.two = !filter.two; limit = PAGE; render(); });
-    const junk = el("button", "chip", "Hide junk"); junk.type = "button"; junk.setAttribute("aria-pressed", String(filter.hide));
-    junk.title = "Airdrops and dust: the same amount at different people, round numbers, links in the name. Site tokens are never hidden.";
-    junk.addEventListener("click", () => { filter.hide = !filter.hide; limit = PAGE; render(); });
     const q = el("input"); q.type = "search"; q.placeholder = "Token or address"; q.setAttribute("aria-label", "Search tokens"); q.value = filter.q;
     q.addEventListener("input", () => { filter.q = q.value; limit = PAGE; table(); });
-    const pending = unchecked().length;
-    const scan = el("button", null, "Check new tokens (" + pending + ")"); scan.type = "button"; scan.disabled = busy || !pending;
-    scan.title = "Ask DexScreener which of the new tokens have a market. Runs by itself once a month.";
-    scan.addEventListener("click", check);
-    const n = walletsOf(chosen()).length;
-    const go = el("button", "main", "Update (" + n + (n === 1 ? " wallet)" : " wallets)")); go.type = "button"; go.disabled = busy || !n || !stored.configured;
-    go.addEventListener("click", update);
+    // в новинках порог «двое и больше» не действует: свежая покупка одного человека тоже новость
+    const lone = filter.days > 0 || chosen().length < 2, inAll = filter.view === "all";
+    const two = chip("Held by 2+", filter.two && !lone, () => { filter.two = !filter.two; limit = PAGE; render(); }, lone);
+    const junk = chip("Hide junk", inAll && filter.hide, () => { filter.hide = !filter.hide; limit = PAGE; render(); }, !inAll);
+    junk.title = "Airdrops and dust: the same amount at different people, round numbers, links in the name. Site tokens are never hidden.";
     bar.replaceChildren(
-      select("View", "view", [["good", "White list"], ["new", "New"], ["all", "All tokens"]]),
+      select("View", "view", [["good", "White list"], ["all", "All tokens"]]),
       select("Type", "cat", [["", "All types"], ...CATEGORIES.filter(([k]) => all.some((p) => p.labels.some((l) => l.category === k)))]),
       select("Person", "person", [["", "All people"], ...all.map((p) => [p.key, p.labels[0].name]).sort((a, b) => a[1].localeCompare(b[1]))]),
       select("Network", "chain", [["", "All networks"], ...Object.entries(networks).map(([k, n]) => [k, n.name])]),
-      two, junk, q, el("span", "spacer"), scan, go);
+      two, junk, q);
   }
 
-  /** Держатели одного токена: человек, кошелёк со ссылкой на обозреватель, остаток и доля. */
+  /** Держатели одного токена: человек, кошелёк со ссылкой на обозреватель, остаток и доля; ручная отметка белого списка. */
   function holdersOf(row) {
-    const t = el("table", "sub"), head = el("tr");
+    const t = el("table", "sub"), head = el("tr"), since = from(filter.days || 30);
     for (const [text, cls] of [["Who holds"], ["Wallet"], ["Balance", "num"], ["% supply", "num"]]) head.append(el("th", cls, text));
     t.append(head);
     for (const h of row.holders) {
       const tr = el("tr"), who = el("td"), dot = el("span", "dot"), wallet = el("td"), a = el("a", null, short(h.wallet) + " ↗");
       dot.style.background = categoryColor(h.category);
       who.append(dot, h.name);
+      if (h.since >= since) who.append(el("span", "badge", "new " + ago(h.since)));
       a.href = networks[row.chain].explorer + h.wallet; a.target = "_blank"; a.rel = "noopener noreferrer nofollow"; a.title = h.wallet;
       wallet.append(a);
       tr.append(who, wallet, el("td", "num", fmtAmount(h.amount)), el("td", "num", fmtPct(h.pct)));
@@ -123,36 +155,34 @@ export function makeTokensSection({ root, people, labels, networks }) {
     }
     if (row.site) return t;
     const listed = !!stored.verdicts[row.chain + "|" + row.token]?.good, box = el("div"), b = el("button", null, listed ? "Remove from white list" : "Add to white list");
-    b.type = "button"; b.addEventListener("click", () => mark(row, !listed));
+    b.type = "button"; b.addEventListener("click", () => send({ mark: { chain: row.chain, token: row.token, good: !listed } }));
     box.append(t, b);
     return box;
   }
 
-  /** Сколько помеченных кошельков не считается из-за типа Exchange or service. */
-  function skipped() {
-    const all = people(labels()), n = walletsOf(all).length - walletsOf(withoutServices(all)).length;
-    return n ? " · " + n + " exchange or service not counted" : "";
-  }
-
-  const checkedAt = () => { const t = lastCheck(stored.verdicts); return t ? " · market checked " + new Date(t).toLocaleDateString("en-GB") : ""; };
-  function emptyText(total, two, newAt) {
-    if (filter.view === "good") return lastCheck(stored.verdicts) ? "No token from the white list here." + (two ? " Turn off “Held by 2+” to see more." : "") : "The white list is empty: press Check new tokens.";
-    if (filter.view === "new") return "No unchecked token is held by " + newAt + " or more people.";
-    if (total) return "Everything here looks like junk. Turn off “Hide junk” to see it.";
+  function emptyText(two) {
+    if (filter.days) return "Nothing new in this period.";
+    if (filter.view === "good") return lastCheck(stored.verdicts) ? "No token from the white list here." + (two ? " Turn off “Held by 2+” to see more." : "") : "The white list is empty: press Update now.";
     return two ? "No token is held by two or more people. Turn off “Held by 2+” to see all." : "Nothing found.";
   }
 
   function table() {
-    // в New свой порог по числу людей, поэтому «двое и больше» там не участвует; раздачи в белом списке не прячутся
-    const ps = chosen(), ws = walletsOf(ps), two = filter.view !== "new" && filter.two && ps.length > 1, newAt = Math.min(3, ps.length);
-    const [chip, hideChip] = bar.querySelectorAll(".chip");
-    chip.disabled = filter.view === "new" || ps.length < 2; chip.setAttribute("aria-pressed", String(two));
-    hideChip.disabled = filter.view !== "all"; hideChip.setAttribute("aria-pressed", String(filter.view === "new" || (filter.view === "all" && filter.hide)));
+    const ps = chosen(), ws = walletsOf(ps), everyone = withoutServices(people(labels()));
+    const junk = junkTokens(everyone, stored.wallets, stored.sites);
+    const two = !filter.days && filter.two && ps.length > 1;
     const all = tokenRows(ps, stored.wallets, stored.sites, { ...filter, two });
-    const view = viewRows(all, { view: filter.view, verdicts: stored.verdicts, junk: everything().junk, hide: filter.hide, newAt });
+    const rule = { view: filter.view, verdicts: stored.verdicts, junk, hide: filter.hide };
+    // счётчики периодов — без порога по людям, как и сами новинки
+    const any = two ? tokenRows(ps, stored.wallets, stored.sites, { ...filter, two: false }) : all;
+    periods.replaceChildren(...PERIODS.map(([days, name]) => chip(days ? name + " (" + viewRows(any, { ...rule, from: from(days) }).length + ")" : name,
+      filter.days === days, () => { filter.days = days; limit = PAGE; render(); })));
+
+    const view = viewRows(all, { ...rule, from: from(filter.days) });
     const loaded = ws.filter((w) => stored.wallets[w]?.at), times = loaded.map((w) => stored.wallets[w].at);
-    if (!busy) info.textContent = view.length + (view.length === 1 ? " token · " : " tokens · ") + loaded.length + " of " + ws.length + " wallets loaded" + (filter.view === "all" && all.length > view.length ? " · " + (all.length - view.length) + " junk hidden" : "") + checkedAt() + skipped() +
-      (times.length ? " · oldest data " + new Date(Math.min(...times)).toLocaleString("en-GB", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }) : "");
+    const skipped = walletsOf(people(labels())).length - walletsOf(everyone).length;
+    info.textContent = view.length + (view.length === 1 ? " token · " : " tokens · ") + loaded.length + " of " + ws.length + " wallets loaded" +
+      (filter.view === "all" && all.length > view.length && !filter.days ? " · " + (all.length - view.length) + " junk hidden" : "") +
+      (skipped ? " · " + skipped + " exchange or service not counted" : "") + (times.length ? " · oldest data " + when(Math.min(...times)) : "");
     warns.replaceChildren();
     if (!stored.configured) warns.append(el("p", "warn", "The Alchemy key is not set on the server: balances cannot be updated."));
     for (const w of ws) {
@@ -160,21 +190,26 @@ export function makeTokensSection({ root, people, labels, networks }) {
       if (s?.error) warns.append(el("p", "warn", short(w) + ": " + s.error + (s.at ? ". Showing data from " + new Date(s.at).toLocaleDateString("en-GB") + "." : ". No data yet.")));
       if (s?.truncated) warns.append(el("p", "warn", short(w) + ": too many tokens, the list is cut."));
     }
-    if (!view.length) { list.replaceChildren(el("p", "muted", !loaded.length ? "No data yet: press Update." : emptyText(all.length, two, newAt))); return; }
+    if (!view.length) { list.replaceChildren(el("p", "muted", !loaded.length ? "No data yet: press Update now." : emptyText(two))); return; }
+
     const t = el("table", "tbl"), cols = el("colgroup"), head = el("tr");
-    for (const w of ["46%", "12%", "24%", "18%"]) { const c = el("col"); c.style.width = w; cols.append(c); }
-    for (const [text, cls] of [["Token"], ["People", "num"], ["Balance", "num"], ["% supply", "num"]]) head.append(el("th", cls, text));
+    for (const w of ["38%", "11%", "19%", "15%", "17%"]) { const c = el("col"); c.style.width = w; cols.append(c); }
+    for (const [text, cls] of [["Token"], ["People", "num"], ["Balance", "num"], ["% supply", "num"], ["Appeared", "num"]]) head.append(el("th", cls, text));
     const thead = el("thead"), body = el("tbody"); thead.append(head); t.append(cols, thead, body);
+    const since = from(filter.days || 30);
     for (const row of view.slice(0, limit)) {
-      const tr = el("tr"), name = el("td"), id = row.chain + "|" + row.token, b = el("button", "tok-btn");
+      const tr = el("tr"), name = el("td"), id = row.chain + "|" + row.token, b = el("button", "tok-btn"), f = freshness(row, since);
       b.type = "button"; b.setAttribute("aria-expanded", String(open.has(id))); b.title = row.token;
       b.append(el("span", null, open.has(id) ? "▾" : "▸"), el("strong", null, row.symbol || short(row.token)), el("span", "muted", networks[row.chain].name));
       b.addEventListener("click", () => { if (open.has(id)) open.delete(id); else open.add(id); table(); });
       name.append(b);
+      // New — токена раньше не было ни у кого; +N — взяли ещё N человек
+      if (f.added) name.append(el("span", "badge", f.added === row.people ? "New" : "+" + f.added + (f.added === 1 ? " person" : " people")));
+      if (filter.view === "good" && !row.site && !stored.verdicts[id]?.good) name.append(el("span", "badge quiet", "no pool"));
       if (row.site) { const a = el("a", null, "Bay →"); a.href = "/bay/" + encodeURIComponent(row.site); name.append(a); }
-      tr.append(name, el("td", "num", String(row.people)), el("td", "num", fmtAmount(row.amount)), el("td", "num", fmtPct(row.pct)));
+      tr.append(name, el("td", "num", String(row.people)), el("td", "num", fmtAmount(row.amount)), el("td", "num", fmtPct(row.pct)), el("td", "num", f.at ? ago(f.at) : "—"));
       body.append(tr);
-      if (open.has(id)) { const dt = el("tr", "dt"), td = el("td"); td.colSpan = 4; td.append(holdersOf(row)); dt.append(td); body.append(dt); }
+      if (open.has(id)) { const dt = el("tr", "dt"), td = el("td"); td.colSpan = 5; td.append(holdersOf(row)); dt.append(td); body.append(dt); }
     }
     list.replaceChildren(t);
     if (view.length > limit) {
@@ -184,25 +219,16 @@ export function makeTokensSection({ root, people, labels, networks }) {
     }
   }
 
-  function render(status) {
-    controls();
-    if (status) info.textContent = status;
-    table();
-    if (status && !busy) info.textContent = status + " " + info.textContent;
-  }
+  function render() { schedule(); controls(); table(); }
 
   return {
     async show() {
-      if (busy) return;
       try {
         if (!stored) {
           info.textContent = "Loading…"; stored = await api();
           filter.view = lastCheck(stored.verdicts) ? "good" : "all";
         }
-        render();
-        // раз в месяц белый список пополняется сам, при открытии раздела; первую проверку запускают кнопкой
-        const last = lastCheck(stored.verdicts);
-        if (last && Date.now() - last >= RECHECK_MS && unchecked().length) await check();
+        render(); watch();
       }
       catch (e) { info.textContent = "Failed to load: " + e.message; }
     },

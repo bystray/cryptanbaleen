@@ -1,0 +1,92 @@
+// Обновление раздела Tokens целиком: остатки всех помеченных кошельков, затем рынок у новых токенов. По расписанию или кнопкой.
+import { fetchHoldings, markedWallets, siteTokens } from "./onchain.mjs";
+import { checkMarket } from "./token-check.mjs";
+import { groupPeople, withoutServices, tokenRows, junkTokens, candidates } from "../server/public/tokens-core.js";
+
+export const EVERY = [0, 6, 12, 24, 72, 168]; // часов между запусками, 0 — выключено
+const CHUNK = 150; // токенов за один шаг проверки: чтобы ход был виден и ответы сохранялись по пути
+
+/** Следующий запуск: от прежнего срока шагами по every часов до первого в будущем. */
+export function nextAfter(prev, every, now) {
+  const step = every * 3600_000;
+  return prev > now ? prev : prev + step * (Math.floor((now - prev) / step) + 1);
+}
+
+/**
+ * labels, holdings, verdicts, schedule — книги; tokens() — токены сайта; key — ключ Alchemy.
+ * → { run() — запустить, если не идёт; tick() — запустить по расписанию; state() — ход }.
+ */
+export function makeTokenJob({ labels, holdings, verdicts, schedule, tokens, key, fetcher, sleep, now = Date.now, log = console.error }) {
+  let state = { running: false, stage: "", done: 0, total: 0 }, current = null;
+
+  async function work() {
+    const out = { at: null, wallets: 0, failed: 0, checked: 0, unanswered: 0, error: null };
+    try {
+      const all = await labels.all(), marked = markedWallets(all);
+      state = { running: true, stage: "wallets", done: 0, total: marked.length };
+      for (const w of marked) {
+        try { await holdings.save(w, await fetchHoldings(w, { key, fetcher, sleep })); out.wallets++; }
+        catch (e) { out.failed++; await holdings.failed(w, String(e.message || e).replaceAll(key, "…").slice(0, 200)); }
+        state.done++;
+      }
+      const stored = await holdings.list(marked), people = withoutServices(groupPeople(all)), sites = siteTokens(tokens());
+      const todo = candidates(tokenRows(people, stored, sites), await verdicts.list(), junkTokens(people, stored, sites), now());
+      state = { running: true, stage: "market", done: 0, total: todo.length };
+      for (let i = 0; i < todo.length; i += CHUNK) {
+        const part = todo.slice(i, i + CHUNK), answered = await checkMarket(part, { fetcher, sleep });
+        await verdicts.save(answered);
+        out.checked += answered.length; out.unanswered += part.length - answered.length;
+        state.done += part.length;
+      }
+    } catch (e) {
+      out.error = String(e.message || e).slice(0, 200);
+      log("обновление Tokens:", out.error);
+    }
+    out.at = now();
+    await schedule.finished(out).catch((e) => log("обновление Tokens, запись итога:", e.message));
+  }
+
+  function run() {
+    if (!key || current) return false;
+    state = { running: true, stage: "wallets", done: 0, total: 0 };
+    current = work().finally(() => { current = null; state = { running: false, stage: "", done: 0, total: 0 }; });
+    return true;
+  }
+
+  return {
+    run,
+    async tick() {
+      const s = await schedule.get();
+      if (!key || current || !s.every || !s.nextRun || s.nextRun > now()) return false;
+      await schedule.set({ every: s.every, nextRun: nextAfter(s.nextRun, s.every, now()) });
+      return run();
+    },
+    state: () => ({ ...state }),
+    wait: () => current ?? Promise.resolve(),
+  };
+}
+
+export function makeScheduleBook(sql) {
+  return {
+    async get() {
+      const [r] = await sql`select * from baleen.token_schedule`;
+      return { every: r?.every_hours ?? 0, nextRun: r?.next_run ? new Date(r.next_run).getTime() : null, last: r?.last_run ?? null };
+    },
+    async set({ every, nextRun }) {
+      const at = nextRun ? new Date(nextRun) : null;
+      await sql`insert into baleen.token_schedule (every_hours, next_run) values (${every}, ${at})
+        on conflict (id) do update set every_hours = excluded.every_hours, next_run = excluded.next_run`;
+    },
+    async finished(last) { await sql`update baleen.token_schedule set last_run = ${sql.json(last)}`; },
+  };
+}
+
+/** Без Postgres: в памяти процесса, расписание выключено. */
+export function makeMemoryScheduleBook() {
+  let s = { every: 0, nextRun: null, last: null };
+  return {
+    async get() { return { ...s }; },
+    async set({ every, nextRun }) { s = { ...s, every, nextRun: nextRun || null }; },
+    async finished(last) { s = { ...s, last }; },
+  };
+}

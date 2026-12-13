@@ -3,8 +3,6 @@
 // Цены не запрашиваются. Последний удачный ответ по кошельку хранится: при сбое видны прежние данные и текст ошибки.
 import { readJson } from "./gate.mjs";
 import { sameSite } from "./admin.mjs";
-import { checkMarket } from "./token-check.mjs";
-import { parseWallet } from "./my-wallets.mjs";
 
 const NETWORKS = { evm: ["robinhood-mainnet", "elysium-mainnet"], solana: ["solana-mainnet"] };
 const CHAIN_OF = { "robinhood-mainnet": "robinhood", "elysium-mainnet": "elysium", "solana-mainnet": "solana" };
@@ -72,6 +70,19 @@ export async function fetchHoldings(wallet, { key, fetcher = fetch, sleep = (ms)
   return { tokens: parseTokens(rows), truncated: true };
 }
 
+/**
+ * Дата появления токена у кошелька (since): переносится из прежнего снимка, у нового токена — now.
+ * Первый удачный снимок кошелька — всё считается старым. prev = { at, tokens } | undefined.
+ */
+export function stamp(prev, tokens, now = Date.now()) {
+  if (!prev?.at) return tokens;
+  const old = new Map(prev.tokens.map((t) => [t.chain + "|" + t.token, t]));
+  return tokens.map((t) => {
+    const was = old.get(t.chain + "|" + t.token), since = was ? was.since : now;
+    return since ? { ...t, since } : t;
+  });
+}
+
 /** Снимки в Postgres: строка на кошелёк. */
 export function makeHoldingBook(sql) {
   const view = (r) => ({ at: r.fetched_at ? new Date(r.fetched_at).getTime() : null, tokens: r.tokens ?? [], truncated: !!r.truncated, error: r.error || null });
@@ -81,7 +92,9 @@ export function makeHoldingBook(sql) {
       const rows = await sql`select * from baleen.wallet_holdings where wallet in ${sql(wallets)}`;
       return Object.fromEntries(rows.map((r) => [r.wallet, view(r)]));
     },
-    async save(wallet, { tokens, truncated }) {
+    async save(wallet, { tokens: fresh, truncated }) {
+      const [old] = await sql`select * from baleen.wallet_holdings where wallet = ${wallet}`;
+      const tokens = stamp(old && view(old), fresh);
       const [r] = await sql`insert into baleen.wallet_holdings (wallet, tokens, truncated, fetched_at, error) values (${wallet}, ${sql.json(tokens)}, ${truncated}, now(), '')
         on conflict (wallet) do update set tokens = excluded.tokens, truncated = excluded.truncated, fetched_at = now(), error = '' returning *`;
       return view(r);
@@ -99,12 +112,11 @@ export function makeMemoryHoldingBook() {
   const by = new Map();
   return {
     async list(wallets) { return Object.fromEntries(wallets.filter((w) => by.has(w)).map((w) => [w, by.get(w)])); },
-    async save(wallet, { tokens, truncated }) { const v = { at: Date.now(), tokens, truncated, error: null }; by.set(wallet, v); return v; },
+    async save(wallet, { tokens, truncated }) { const v = { at: Date.now(), tokens: stamp(by.get(wallet), tokens), truncated, error: null }; by.set(wallet, v); return v; },
     async failed(wallet, error) { const v = { at: null, tokens: [], truncated: false, ...by.get(wallet), error }; by.set(wallet, v); return v; },
   };
 }
 
-const CHECK_MAX = 150;
 /** { chain, token } из запроса: знакомая сеть и адрес её вида; иначе null. */
 function tokenRef(t) {
   const chain = t?.chain, a = String(t?.token ?? "");
@@ -113,7 +125,7 @@ function tokenRef(t) {
 }
 
 /** Токены сайта по сети и адресу: по ним строка получает ссылку на Залив и долю эмиссии. */
-function siteTokens(tokens) {
+export function siteTokens(tokens) {
   const out = {};
   for (const [key, t] of Object.entries(tokens)) {
     if (t.launchDays) continue;
@@ -123,42 +135,48 @@ function siteTokens(tokens) {
   return out;
 }
 
+/** Кошельки с меткой, кроме бирж и служб (локеры, пулы): там тысячи чужих токенов. */
+export function markedWallets(labels) {
+  const service = new Set(labels.filter((l) => l.category === "service").map((l) => l.wallet));
+  return [...new Set(labels.map((l) => l.wallet))].filter((w) => !service.has(w));
+}
+
 /**
- * /api/admin/holdings: GET — сохранённые остатки помеченных кошельков, POST { wallet } — запросить один кошелёк заново.
- * POST { check: [{ chain, token }] } — проверить рынок у токенов, POST { mark: { chain, token, good } } — решение администратора.
- * Только администратору; запрашиваются только кошельки с меткой, кроме типа service. key — ключ Alchemy, без него обновление отвечает 503.
+ * /api/admin/holdings: GET — остатки, токены сайта, вердикты, расписание и ход обновления (?status=1 — только два последних).
+ * POST { run: true } — обновить всё сейчас, { schedule: { every, nextRun } } — расписание, { mark: { chain, token, good } } —
+ * решение администратора. Только администратору. key — ключ Alchemy, без него обновление отвечает 503.
  */
-export async function handleHoldings(req, res, u, { session, isAdmin, labels, holdings, verdicts, tokens, key, fetcher, sleep }, json) {
+export async function handleHoldings(req, res, u, { session, isAdmin, labels, holdings, verdicts, schedule, job, tokens, key, every }, json) {
   if (u.pathname !== "/api/admin/holdings") return false;
   const me = session(req);
   if (!me) return json(res, 401, { error: "sign in with the admin wallet" }), true;
   if (!isAdmin(req)) return json(res, 403, { error: "wallet " + me + " is not an admin" }), true;
   try {
-    // Кошельки бирж и служб (локеры, пулы) не запрашиваются: там тысячи чужих токенов.
-    const all = await labels.all(), service = new Set(all.filter((l) => l.category === "service").map((l) => l.wallet));
-    const marked = [...new Set(all.map((l) => l.wallet))].filter((w) => !service.has(w));
-    if (req.method === "GET") return json(res, 200, { configured: !!key, wallets: await holdings.list(marked), sites: siteTokens(tokens()), verdicts: await verdicts.list() }), true;
+    if (req.method === "GET") {
+      const status = { job: job.state(), schedule: await schedule.get() };
+      if (u.searchParams.get("status")) return json(res, 200, status), true;
+      return json(res, 200, { ...status, configured: !!key, wallets: await holdings.list(markedWallets(await labels.all())), sites: siteTokens(tokens()), verdicts: await verdicts.list() }), true;
+    }
     if (req.method !== "POST") return json(res, 405, { error: "GET or POST required" }), true;
     if (!sameSite(req)) return json(res, 403, { error: "request not from this site" }), true;
-    const body = await readJson(req, 32768);
-    if (body.check) {
-      const list = Array.isArray(body.check) ? body.check.map(tokenRef) : [];
-      if (!list.length || list.length > CHECK_MAX || list.some((t) => !t)) throw fail(400, "a list of up to " + CHECK_MAX + " tokens expected");
-      const checked = await checkMarket(list, { fetcher, sleep });
-      return json(res, 200, { verdicts: await verdicts.save(checked), failed: list.length - checked.length }), true;
+    const body = await readJson(req, 1024);
+    if (body.run) {
+      if (!key) throw fail(503, "the Alchemy key is not set on the server");
+      job.run();
+      return json(res, 200, { job: job.state() }), true;
+    }
+    if (body.schedule) {
+      const hours = body.schedule.every, at = hours ? body.schedule.nextRun : null;
+      if (!every.includes(hours) || (hours && !(at > Date.now() - 3600_000 && at < Date.now() + 8 * 86400_000))) throw fail(400, "unknown period or time of the next update");
+      await schedule.set({ every: hours, nextRun: at });
+      return json(res, 200, { schedule: await schedule.get() }), true;
     }
     if (body.mark) {
       const t = tokenRef(body.mark);
       if (!t || typeof body.mark.good !== "boolean") throw fail(400, "a token and good: true or false expected");
       return json(res, 200, { verdicts: await verdicts.mark({ ...t, good: body.mark.good }) }), true;
     }
-    const w = parseWallet(body.wallet);
-    if (!w || !marked.includes(w.wallet)) throw fail(404, "no label on this wallet");
-    if (!key) throw fail(503, "the Alchemy key is not set on the server");
-    let snapshot;
-    try { snapshot = await holdings.save(w.wallet, await fetchHoldings(w.wallet, { key, fetcher, sleep })); }
-    catch (e) { snapshot = await holdings.failed(w.wallet, clean(e.message || e, 200).replaceAll(key, "…")); }
-    return json(res, 200, { wallet: w.wallet, snapshot }), true;
+    throw fail(400, "run, schedule or mark expected");
   } catch (e) {
     return json(res, e.code >= 400 && e.code < 600 ? e.code : 500, { error: String(e.message || e) }), true;
   }

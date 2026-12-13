@@ -23,6 +23,7 @@ import { makeFavoriteBook, makeMemoryFavoriteBook, handleFavorites } from "../sr
 import { makeLabelBook, makeMemoryLabelBook, handleLabels, handleLabelCounts, handleAdminWallets } from "../src/wallet-labels.mjs";
 import { makeHoldingBook, makeMemoryHoldingBook, handleHoldings } from "../src/onchain.mjs";
 import { makeVerdictBook, makeMemoryVerdictBook } from "../src/token-check.mjs";
+import { makeTokenJob, makeScheduleBook, makeMemoryScheduleBook, EVERY } from "../src/token-job.mjs";
 
 const PORT = +(process.argv[2] || process.env.PORT || 8788);
 const pub = (p) => fileURLToPath(new URL("./public/" + p, import.meta.url));
@@ -70,6 +71,8 @@ const favoriteBook = pgSql ? makeFavoriteBook(pgSql) : makeMemoryFavoriteBook();
 const labelBook = pgSql ? makeLabelBook(pgSql) : makeMemoryLabelBook();
 const holdingBook = pgSql ? makeHoldingBook(pgSql) : makeMemoryHoldingBook();
 const verdictBook = pgSql ? makeVerdictBook(pgSql) : makeMemoryVerdictBook();
+const scheduleBook = pgSql ? makeScheduleBook(pgSql) : makeMemoryScheduleBook();
+const tokenJob = makeTokenJob({ labels: labelBook, holdings: holdingBook, verdicts: verdictBook, schedule: scheduleBook, tokens, key: process.env.ALCHEMY_API_KEY || "" });
 const refreshAll = makeRefreshAll({ jobs, tokens, store, log: (l) => console.log(l),
   lists: async (owner) => ({ addrs: (await walletBook.list(owner)).map((w) => w.wallet), favs: await favoriteBook.list(owner) }) });
 /* частый цикл для токенов с позицией администратора (BALEEN_HELD_REFRESH_SEC, 0 — выключен); остальных дочитывает таймер раз в 10 минут */
@@ -121,7 +124,7 @@ createServer(async (req, res) => {
   try {
     if (await gate.handle(req, res, u)) return;
     if (await handleAdminWallets(req, res, u, { session: gate.session, isAdmin: gate.isAdmin, book: labelBook, tokens, store }, json)) return;
-    if (await handleHoldings(req, res, u, { session: gate.session, isAdmin: gate.isAdmin, labels: labelBook, holdings: holdingBook, verdicts: verdictBook, tokens, key: process.env.ALCHEMY_API_KEY || "" }, json)) return;
+    if (await handleHoldings(req, res, u, { session: gate.session, isAdmin: gate.isAdmin, labels: labelBook, holdings: holdingBook, verdicts: verdictBook, schedule: scheduleBook, job: tokenJob, every: EVERY, tokens, key: process.env.ALCHEMY_API_KEY || "" }, json)) return;
     /* история стены китов: только администратору, до общего разбора /api/admin/* */
     if (u.pathname === "/api/admin/history" && req.method === "GET") {
       if (!gate.isAdmin(req)) return json(res, 403, { error: "admin only" });
@@ -275,4 +278,4 @@ createServer(async (req, res) => {
   } catch (e) {
     json(res, 500, { error: String(e.message || e) });
   }
-}).listen(PORT, "127.0.0.1", () => { console.log(`http://127.0.0.1:${PORT}`); if (heldSec > 0) held.start(); });
+}).listen(PORT, "127.0.0.1", () => { console.log(`http://127.0.0.1:${PORT}`); if (heldSec > 0) held.start(); setInterval(() => tokenJob.tick().catch((e) => console.error("расписание Tokens:", e.message)), 60_000).unref(); });
