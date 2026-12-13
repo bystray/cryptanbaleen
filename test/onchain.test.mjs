@@ -3,7 +3,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
 import { amountOf, parseTokens, fetchHoldings, makeMemoryHoldingBook, handleHoldings } from "../src/onchain.mjs";
-import { tokenRows, withoutServices, fmtAmount, fmtPct } from "../server/public/tokens-core.js";
+import { tokenRows, withoutServices, junkTokens, fmtAmount, fmtPct } from "../server/public/tokens-core.js";
 
 const A = "0x" + "a".repeat(40), B = "0x" + "b".repeat(40), SOL = "3RkzUvj17tpcFrWYatMCALtv6LWgALZqJiszDCwpen49";
 const T = "0x" + "D".repeat(40);
@@ -97,4 +97,15 @@ test("строки таблицы: люди, а не кошельки; филь�
 test("кошельки бирж и служб не считаются, в том числе по метке другого автора", () => {
   const people = [{ key: "one", labels: [{ wallet: A, category: "team" }, { wallet: B, category: "team" }] }, { key: "locker", labels: [{ wallet: B, category: "service" }] }];
   assert.deepEqual(withoutServices(people).map((p) => [p.key, p.labels.map((l) => l.wallet)]), [["one", [A]]]);
+});
+
+test("раздачи: одинаковое количество у разных людей, круглые числа, ссылка в названии; токены сайта не скрываются", () => {
+  const people = [{ key: "one", labels: [{ wallet: A }, { wallet: B }] }, { key: "two", labels: [{ wallet: SOL }] }];
+  const tok = (token, amount, symbol = token) => ({ chain: "robinhood", token, symbol, name: symbol, amount });
+  const wallets = {
+    [A]: { tokens: [tok("same", "12.5"), tok("own", "7.25"), tok("round", "1000"), tok("link", "3.1", "Visit x.com"), tok("site", "1000"), tok("bought", "1234.5678"), tok("small", "50"), tok("none", null)] },
+    [B]: { tokens: [tok("own", "7.25")] },
+    [SOL]: { tokens: [tok("same", "12.5"), tok("site", "1000"), tok("bought", "999.1"), tok("none", null)] },
+  };
+  assert.deepEqual([...junkTokens(people, wallets, { "robinhood|site": { key: "s" } })].sort(), ["robinhood|link", "robinhood|round", "robinhood|same"]);
 });

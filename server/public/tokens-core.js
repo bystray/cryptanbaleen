@@ -1,17 +1,41 @@
 // Правила раздела Tokens без страницы: строки «токен → кто держит» из сохранённых остатков. Проверяются тестами.
 
-/**
- * people — [{ key, labels: [{ wallet, name, category }] }] после фильтров; wallets — { адрес: { tokens } };
- * sites — { «сеть|адрес»: { key, supply } } токенов сайта. filter: chain, two (держат двое и больше), q.
- * → [{ chain, token, symbol, people, amount, pct, site, holders: [{ name, category, wallet, amount, pct }] }],
- * сначала те, что держат больше людей, затем по доле эмиссии и по тикеру.
- */
 /** Люди без кошельков бирж и служб: в локерах и пулах тысячи чужих токенов, это не чьи-то остатки. */
 export function withoutServices(people) {
   const service = new Set(people.flatMap((p) => p.labels.filter((l) => l.category === "service").map((l) => l.wallet)));
   return people.map((p) => ({ ...p, labels: p.labels.filter((l) => !service.has(l.wallet)) })).filter((p) => p.labels.length);
 }
 
+const LINK = /https?:|www\.|\.(com|io|xyz|org|net|app|fun|site|vip|cc|gg|me)\b|claim|visit|reward|airdrop|voucher|t\.me/i;
+const ROUND = /^[1-9]\d?0*$/; // одна-две значащие цифры: 100, 2500, 1000000
+
+/**
+ * Раздачи и пыль по самим остаткам, без внешних запросов → Set «сеть|адрес». Считать по всем людям, не по отобранным:
+ * одинаковое количество у разных людей; у всех держателей круглое целое от 100; ссылка или «claim» в названии.
+ * Токены сайта не скрываются.
+ */
+export function junkTokens(people, wallets, sites = {}) {
+  const found = new Map();
+  for (const p of people) for (const l of p.labels) for (const t of wallets[l.wallet]?.tokens ?? []) {
+    const id = t.chain + "|" + t.token;
+    let r = found.get(id);
+    if (!r) found.set(id, (r = { text: (t.symbol ?? "") + " " + (t.name ?? ""), by: new Map(), same: false, round: true }));
+    const amount = t.amount == null ? null : String(t.amount);
+    r.round &&= amount != null && Number(amount) >= 100 && ROUND.test(amount);
+    if (amount == null) continue;
+    const who = r.by.get(amount);
+    if (who === undefined) r.by.set(amount, p.key);
+    else if (who !== p.key) r.same = true;
+  }
+  return new Set([...found].filter(([id, r]) => !sites[id] && (r.same || r.round || LINK.test(r.text))).map(([id]) => id));
+}
+
+/**
+ * people — [{ key, labels: [{ wallet, name, category }] }] после фильтров; wallets — { адрес: { tokens } };
+ * sites — { «сеть|адрес»: { key, supply } } токенов сайта. filter: chain, two (держат двое и больше), q.
+ * → [{ chain, token, symbol, people, amount, pct, site, holders: [{ name, category, wallet, amount, pct }] }],
+ * сначала те, что держат больше людей, затем по доле эмиссии и по тикеру.
+ */
 export function tokenRows(people, wallets, sites = {}, { chain = "", two = false, q = "" } = {}) {
   const rows = new Map();
   for (const p of people) {
