@@ -3,7 +3,7 @@ import { fetchHoldings, markedWallets, siteTokens } from "./onchain.mjs";
 import { checkMarket, coinPrices } from "./token-check.mjs";
 import { withFirstDates, solanaFirst } from "./first-seen.mjs";
 import { evmDrops, solanaDrop } from "./airdrop.mjs";
-import { groupPeople, withoutServices, withMe, tokenRows, junkTokens, candidates, NATIVE } from "../server/public/tokens-core.js";
+import { groupPeople, withoutServices, withMe, tokenRows, junkTokens, candidates, viewRows, NATIVE } from "../server/public/tokens-core.js";
 
 export const EVERY = [0, 6, 12, 24, 72, 168]; // часов между запусками, 0 — выключено
 const CHUNK = 150; // токенов за один шаг проверки: чтобы ход был виден и ответы сохранялись по пути
@@ -50,10 +50,12 @@ export function makeTokenJob({ labels, holdings, verdicts, schedule, tokens, key
     return answers;
   }
 
-  /** Отметить аирдропы среди всех токенов, кроме мусора и решённых руками: каждый токен кошелька проверяется один раз. */
+  /** Отметить аирдропы среди того, что видно в White list (остальное там и так скрыто): каждый токен кошелька проверяется один раз. */
   async function airdrops(wallets, people, sites, junk) {
     const listed = await verdicts.list(), stored = await holdings.list(wallets);
-    const need = (t) => { const id = t.chain + "|" + t.token; return t.token !== NATIVE && t.drop === undefined && !sites[id] && !junk.has(id) && !listed[id]?.manual; };
+    const everyone = await holdings.list(people.flatMap((p) => p.labels.map((l) => l.wallet)));
+    const white = new Set(viewRows(tokenRows(people, everyone, sites), { view: "good", verdicts: listed, junk, now: now() }).map((r) => r.chain + "|" + r.token));
+    const need = (t) => { const id = t.chain + "|" + t.token; return t.token !== NATIVE && t.drop === undefined && !sites[id] && white.has(id) && !listed[id]?.manual; };
     state = { running: true, stage: "drops", done: 0, total: Object.values(stored).reduce((n, s) => n + s.tokens.filter(need).length, 0) };
     for (const [w, snap] of Object.entries(stored)) {
       const todo = snap.tokens.filter(need), found = new Map();

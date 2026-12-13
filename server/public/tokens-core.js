@@ -149,14 +149,16 @@ export function isAirdrop(row, verdicts) {
 /**
  * Строки вида. view: good — белый список (токены сайта в нём всегда) и свежие без пула у трёх и более людей;
  * all — всё, с hide без раздач. Аирдропов в белом списке нет. from > 0 — только появившиеся с этого времени, новые сверху.
- * min > 0 — без токенов дешевле порога; без цены не скрываются.
+ * min > 0 — без токенов дешевле порога и без цены; токены сайта, монеты сети и добавленные руками без цены остаются.
  */
 export function viewRows(rows, { view, verdicts, junk, hide, from = 0, min = 0, now = Date.now() }) {
   const out = rows.filter((r) => {
     const id = r.chain + "|" + r.token, v = verdicts[id];
     if (from && !freshness(r, from).added) return false;
-    const value = min ? rowValue(r, verdicts) : null;
-    if (value != null && value < min) return false;
+    if (min) {
+      const value = rowValue(r, verdicts);
+      if (value == null ? !(r.site || r.token === NATIVE || (v?.manual && v.good)) : value < min) return false;
+    }
     const dropped = isAirdrop(r, verdicts);
     if (view !== "good") return !hide || !(junk.has(id) || dropped);
     return !!r.site || r.token === NATIVE || (!dropped && (!!v?.good || (!v?.manual && !junk.has(id) && r.people >= 3 && freshness(r, now - 30 * DAY_MS).added > 0)));

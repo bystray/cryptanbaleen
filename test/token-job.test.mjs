@@ -224,8 +224,9 @@ test("новинки: New — не было ни у кого, +N — взяли 
   assert.deepEqual(names({ view: "all", from: now - 7 * DAY_MS }), ["early", "joined", "lonely"]);
 
   const priced = { ...verdicts, "robinhood|listed": { good: true, price: 2 } };
-  assert.deepEqual(names({ verdicts: priced, min: 10 }), ["early"], "дешевле порога скрыт, без цены остаётся");
-  assert.deepEqual(names({ verdicts: priced, min: 1 }), ["early", "listed"]);
+  assert.deepEqual(names({ verdicts: priced, min: 10 }), [], "при пороге скрыты и дешёвые, и без цены");
+  assert.deepEqual(names({ verdicts: priced, min: 1 }), ["listed"]);
+  assert.deepEqual(names({ verdicts: { ...priced, "robinhood|early": { good: true, manual: true } }, min: 10 }), ["early"], "добавленный руками без цены остаётся");
 
   // из малого пула не вынуть больше, чем в нём лежит; добавленному руками верим
   const dust = { chain: "robinhood", token: "dust", amount: 1000, site: null };
