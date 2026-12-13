@@ -10,7 +10,6 @@ const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "
 const nf = (d = 0) => new Intl.NumberFormat("en-US", { maximumFractionDigits: d, minimumFractionDigits: d });
 const usd = (v) => v == null ? "—" : (v < 0 ? "−" : "") + "$" + (Math.abs(v) >= 1000 ? nf(0).format(Math.abs(v)) : nf(2).format(Math.abs(v)));
 const px = (v) => v == null ? "—" : "$" + (v >= 0.01 ? nf(4).format(v) : Number(v.toPrecision(3)).toString());
-const pct = (v) => v == null ? "—" : (v > 0 ? "+" : v < 0 ? "−" : "") + nf(1).format(Math.abs(v) * 100) + " %";
 const cls = (v) => v == null ? "mute" : v > 0 ? "up" : v < 0 ? "down" : "mute";
 const ago = (ms) => { if (ms == null) return "no data"; const m = Math.round((Date.now() - ms) / 60000); return m < 1 ? "just now" : m < 90 ? m + " min ago" : m < 2880 ? Math.round(m / 60) + " h ago" : Math.round(m / 1440) + " d ago"; };
 
@@ -55,7 +54,8 @@ function fillWalls(root) {
     const face = wallFace({ whales: r.whales.list, rate: r.price, mine: r.me?.held ? r.me.entry : null, medianW: r.whales.median, medianM: r.whales.medianM,
       fmtE: (p) => fmtCap(p * r.supply), pctFmt: pct2, fishMin: "0.05" });
     if (!face) { const n = r.whales.list.length; cell.innerHTML = '<span class="mute" title="The wall needs at least 3 whales with a known entry price">' + (n ? n + " whale" + (n === 1 ? "" : "s") + " with a known entry" : "no whales with a known entry") + "</span>"; continue; }
-    cell.title = face.text + String.fromCharCode(10) + "Price against the median whale entry: " + pct(r.toMedian); cell.setAttribute("aria-label", face.text.replace(/\n/g, ". "));
+    /* без title: всплывающая подсказка ложилась поверх увеличенной стены */
+    cell.setAttribute("aria-label", face.text.replace(/\n/g, ". "));
     cell.replaceChildren(...face.parts);
   }
 }
