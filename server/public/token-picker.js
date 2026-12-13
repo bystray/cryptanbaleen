@@ -230,12 +230,18 @@ export function mountPicker(box, { list, summary = null, onPick, current = null 
 
   /* карточка токена вне сайта под строкой: повторное нажатие, крестик или Esc закрывают */
   let card = null;
-  function closeCard() { S.card = ""; card?.remove(); card = null; rowBox.querySelectorAll("[data-off]").forEach((b) => b.setAttribute("aria-expanded", "false")); }
+  /* пока карточка открыта, страница другого токена под ней скрыта: иначе два токена читаются как один */
+  function hidePage(v) {
+    if (document.body.classList.contains("of-open") === v) return;
+    document.body.classList.toggle("of-open", v);
+    if (!v) window.dispatchEvent(new Event("resize")); // графики могли перерисоваться скрытыми, с нулевой шириной
+  }
+  function closeCard() { hidePage(false); S.card = ""; card?.remove(); card = null; rowBox.querySelectorAll("[data-off]").forEach((b) => b.setAttribute("aria-expanded", "false")); }
   function toggleCard(id) {
     const was = S.card; closeCard();
     const t = S.off.tokens.find((x) => S.offView.idOf(x) === id);
     if (!t || was === id) return;
-    S.card = id; card = S.offView.card(t, closeCard); box.append(card);
+    S.card = id; card = S.offView.card(t, closeCard); box.append(card); hidePage(true);
     rowBox.querySelector(`[data-off="${window.CSS.escape(id)}"]`)?.setAttribute("aria-expanded", "true");
   }
 
@@ -315,12 +321,13 @@ export function mountPicker(box, { list, summary = null, onPick, current = null 
 
   function setCurrent(key) {
     if (!byKey.has(key)) return;
+    if (key !== S.cur) closeCard();
     S.cur = key; S.recent = pushRecent(key);
     renderRow();
     if (S.open) renderPanel();
   }
   renderRow();
-  import("/offsite.js").then(async (m) => { const d = await m.loadOffsite(); if (d) { S.off = d; S.offView = m; renderRow(); } }).catch(() => {});
+  import("/offsite.js").then(async (m) => { const d = await m.loadOffsite(); if (d?.tokens.length) { S.off = d; S.offView = m; renderRow(); } }).catch(() => {});
 
   /* Сводка позиций (стоимость, результат, порядок кнопок) берётся при открытии страницы; сервер дочитывает «мои» токены каждую минуту,
      поэтому кнопки раз в минуту обновляются сами. Открытая панель «All tokens» не перерисовывается под рукой: она обновится при следующем открытии. */
