@@ -1,9 +1,7 @@
 // Раздел Tokens: разбор ответа Alchemy, страницы и сбои, доступ только администратору, строки таблицы.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { createServer } from "node:http";
-import { amountOf, parseTokens, fetchHoldings, makeMemoryHoldingBook, handleHoldings } from "../src/onchain.mjs";
-import { makeMemoryVerdictBook } from "../src/token-check.mjs";
+import { amountOf, parseTokens, fetchHoldings } from "../src/onchain.mjs";
 import { tokenRows, withoutServices, junkTokens, fmtAmount, fmtPct } from "../server/public/tokens-core.js";
 
 const A = "0x" + "a".repeat(40), B = "0x" + "b".repeat(40), SOL = "3RkzUvj17tpcFrWYatMCALtv6LWgALZqJiszDCwpen49";
@@ -42,44 +40,6 @@ test("запрос кошелька: все страницы, сети по ви
   await assert.rejects(fetchHoldings(A, { key: "k", sleep: noSleep, fetcher: async () => reply({ data: { tokens: [{ network: "elysium-mainnet", error: "down" }] } }) }), /elysium: down/);
   const cut = await fetchHoldings(A, { key: "k", fetcher: async () => reply({ data: { tokens: [], pageKey: "again" } }) });
   assert.equal(cut.truncated, true);
-});
-
-test("/api/admin/holdings: только администратору и только помеченные; при сбое остаются прежние данные, ключ не виден", async () => {
-  const holdings = makeMemoryHoldingBook();
-  let user = null, answer = () => reply({ data: { tokens: [row("robinhood-mainnet", T, "0x0de0b6b3a7640000", "AAA")] } }), key = "SECRETKEY";
-  const json = (res, code, body) => { res.writeHead(code, { "content-type": "application/json" }); res.end(JSON.stringify(body)); };
-  const srv = createServer(async (req, res) => {
-    const ctx = { session: () => user, isAdmin: () => user === "admin", labels: { all: async () => [{ wallet: A }, { wallet: SOL, category: "service" }] }, holdings, verdicts: makeMemoryVerdictBook(), key, sleep: noSleep, fetcher: async () => answer(),
-      tokens: () => ({ aaa: { symbol: "AAA", address: T, supply: 100 } }) };
-    if (!(await handleHoldings(req, res, new URL(req.url, "http://x"), ctx, json))) json(res, 404, {});
-  });
-  await new Promise((r) => srv.listen(0, "127.0.0.1", r));
-  const url = `http://127.0.0.1:${srv.address().port}/api/admin/holdings`;
-  const call = async (body, headers = { "content-type": "application/json" }) => {
-    const r = await fetch(url, body ? { method: "POST", headers, body: JSON.stringify(body) } : undefined);
-    return { code: r.status, body: await r.json() };
-  };
-  try {
-    assert.equal((await call()).code, 401);
-    user = "someone";
-    assert.equal((await call()).code, 403);
-    assert.equal((await call({ wallet: A })).code, 403);
-    user = "admin";
-    assert.deepEqual((await call()).body, { configured: true, wallets: {}, sites: { ["robinhood|" + T.toLowerCase()]: { key: "aaa", symbol: "AAA", supply: 100 } }, verdicts: {} });
-    assert.equal((await call({ wallet: B })).code, 404, "кошелёк без метки не запрашивается");
-    assert.equal((await call({ wallet: SOL })).code, 404, "биржи и службы не запрашиваются");
-    assert.equal((await call({ wallet: A }, { "content-type": "text/plain" })).code, 403);
-    const ok = (await call({ wallet: A })).body.snapshot;
-    assert.deepEqual([ok.tokens[0].amount, ok.error], ["1", null]);
-    answer = () => reply({ error: { message: "bad SECRETKEY" } });
-    const bad = (await call({ wallet: A })).body.snapshot;
-    assert.equal(bad.tokens.length, 1, "прежний список на месте");
-    assert.equal(bad.at, ok.at);
-    assert.ok(bad.error && !bad.error.includes("SECRETKEY"));
-    key = "";
-    assert.equal((await call({ wallet: A })).code, 503);
-    assert.equal((await call()).body.configured, false);
-  } finally { srv.close(); }
 });
 
 test("строки таблицы: люди, а не кошельки; фильтр «двое и больше»; доля только у токенов сайта", () => {

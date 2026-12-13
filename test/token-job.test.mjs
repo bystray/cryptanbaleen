@@ -1,0 +1,126 @@
+// Раздел Tokens: даты появления, обновление по расписанию, доступ к API и строки с новинками.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { createServer } from "node:http";
+import { stamp, markedWallets, makeMemoryHoldingBook, handleHoldings } from "../src/onchain.mjs";
+import { makeMemoryVerdictBook } from "../src/token-check.mjs";
+import { makeTokenJob, makeMemoryScheduleBook, nextAfter, EVERY } from "../src/token-job.mjs";
+import { tokenRows, viewRows, freshness, groupPeople, DAY_MS } from "../server/public/tokens-core.js";
+
+const A = "0x" + "a".repeat(40), B = "0x" + "b".repeat(40), T = "0x" + "d".repeat(40), U = "0x" + "e".repeat(40);
+const reply = (body, status = 200) => ({ ok: status === 200, status, headers: { get: () => null }, json: async () => body });
+const held = (token, balance = "0x0de0b6b3a7640000") => ({ network: "robinhood-mainnet", tokenAddress: token, tokenBalance: balance, tokenMetadata: { symbol: "S", name: "S", decimals: 18 } });
+const noSleep = async () => {};
+
+test("дата появления: в первом снимке всё старое, дальше — только у новых токенов, и она не меняется", () => {
+  const tok = (token, more) => ({ chain: "robinhood", token, amount: "1", ...more });
+  assert.deepEqual(stamp(undefined, [tok("a")], 5), [tok("a")]);
+  assert.deepEqual(stamp({ at: null, tokens: [] }, [tok("a")], 5), [tok("a")], "после одних сбоев снимка ещё не было");
+  const second = stamp({ at: 1, tokens: [tok("a")] }, [tok("a"), tok("b")], 5);
+  assert.deepEqual(second, [tok("a"), tok("b", { since: 5 })]);
+  assert.deepEqual(stamp({ at: 5, tokens: second }, [tok("a"), tok("b")], 9), second);
+});
+
+test("люди и кошельки: биржи и службы не обновляются; метка без ссылки — тот же человек по имени", () => {
+  const labels = [{ wallet: A, name: "Ann", profile: "https://x.com/ann/" }, { wallet: B, name: "ann", profile: "" }, { wallet: T, name: "L", category: "service" }];
+  assert.deepEqual(markedWallets(labels), [A, B]);
+  assert.equal(groupPeople(labels).length, 2);
+});
+
+test("следующий запуск: шагами от прежнего срока, без гонки за пропущенными", () => {
+  const h = 3600_000;
+  assert.equal(nextAfter(100 * h, 24, 100 * h), 124 * h);
+  assert.equal(nextAfter(100 * h, 6, 119 * h), 124 * h);
+});
+
+test("обновление: остатки, затем рынок у новых; по расписанию только в срок", async () => {
+  const holdings = makeMemoryHoldingBook(), verdicts = makeMemoryVerdictBook(), schedule = makeMemoryScheduleBook();
+  let now = 1000 * 3600_000, tokens = [held(T)], down = false;
+  const fetcher = async (url) => (url.includes("alchemy") ? (down ? reply({}, 401) : reply({ data: { tokens } })) : reply([{ baseToken: { address: T }, liquidity: { usd: 5000 } }]));
+  const job = makeTokenJob({ labels: { all: async () => [{ wallet: A, name: "Ann", profile: "" }] }, holdings, verdicts, schedule, tokens: () => ({}), key: "k", fetcher, sleep: noSleep, now: () => now, log: () => {} });
+  assert.equal(await job.tick(), false, "расписание выключено");
+  await schedule.set({ every: 24, nextRun: now + 1 });
+  assert.equal(await job.tick(), false, "рано");
+  now += 2;
+  assert.equal(await job.tick(), true);
+  assert.equal(job.run(), false, "пока идёт, второй не запускается");
+  await job.wait();
+  let s = await schedule.get();
+  assert.equal(s.nextRun, 1000 * 3600_000 + 1 + 24 * 3600_000);
+  assert.deepEqual([s.last.wallets, s.last.failed, s.last.checked, s.last.error], [1, 0, 1, null]);
+  assert.equal((await verdicts.list())["robinhood|" + T].good, true);
+
+  tokens = [held(T), held(U)];
+  job.run(); await job.wait();
+  const after = (await holdings.list([A]))[A].tokens;
+  assert.deepEqual(after.map((t) => !!t.since), [false, true]);
+  assert.equal((await verdicts.list())["robinhood|" + U].good, false, "у нового нет пула");
+
+  down = true;
+  job.run(); await job.wait();
+  s = await schedule.get();
+  assert.deepEqual([s.last.wallets, s.last.failed], [0, 1]);
+  assert.equal((await holdings.list([A]))[A].tokens.length, 2, "прежний список на месте");
+});
+
+test("/api/admin/holdings: только администратору; запуск, расписание, отметка", async () => {
+  const schedule = makeMemoryScheduleBook(), verdicts = makeMemoryVerdictBook();
+  let user = null, key = "k", runs = 0;
+  const json = (res, code, body) => { res.writeHead(code, { "content-type": "application/json" }); res.end(JSON.stringify(body)); };
+  const srv = createServer(async (req, res) => {
+    const ctx = { session: () => user, isAdmin: () => user === "admin", labels: { all: async () => [] }, holdings: makeMemoryHoldingBook(), verdicts, schedule,
+      job: { run: () => runs++, state: () => ({ running: runs > 0 }) }, every: EVERY, tokens: () => ({}), key };
+    if (!(await handleHoldings(req, res, new URL(req.url, "http://x"), ctx, json))) json(res, 404, {});
+  });
+  await new Promise((r) => srv.listen(0, "127.0.0.1", r));
+  const url = `http://127.0.0.1:${srv.address().port}/api/admin/holdings`;
+  const call = async (body, query = "", type = "application/json") => {
+    const r = await fetch(url + query, body ? { method: "POST", headers: { "content-type": type }, body: JSON.stringify(body) } : undefined);
+    return { code: r.status, body: await r.json() };
+  };
+  try {
+    assert.equal((await call()).code, 401);
+    user = "someone";
+    assert.equal((await call({ run: true })).code, 403);
+    assert.equal(runs, 0);
+    user = "admin";
+    assert.equal((await call({ run: true }, "", "text/plain")).code, 403);
+    assert.equal((await call({ run: true })).body.job.running, true);
+    assert.equal(runs, 1);
+    assert.deepEqual(Object.keys((await call(null, "?status=1")).body), ["job", "schedule"]);
+    assert.equal((await call({ schedule: { every: 5, nextRun: Date.now() + 1000 } })).code, 400);
+    assert.equal((await call({ schedule: { every: 24, nextRun: 1 } })).code, 400);
+    assert.equal((await call({ schedule: { every: 6, nextRun: Date.now() + 1000 } })).body.schedule.every, 6);
+    assert.equal((await call({ schedule: { every: 0 } })).body.schedule.nextRun, null);
+    assert.equal((await call({ mark: { chain: "robinhood", token: "x" } })).code, 400);
+    assert.equal((await call({ mark: { chain: "robinhood", token: T, good: true } })).body.verdicts["robinhood|" + T].manual, true);
+    assert.equal((await call({ wallet: A })).code, 400);
+    key = "";
+    assert.equal((await call({ run: true })).code, 503);
+  } finally { srv.close(); }
+});
+
+test("новинки: New — не было ни у кого, +N — взяли ещё; белый список показывает и свежие без пула у троих", () => {
+  const now = 100 * DAY_MS, fresh = now - 3600_000, old = now - 40 * DAY_MS;
+  const person = (key, wallet) => ({ key, labels: [{ wallet, name: key }] });
+  const people = [person("one", "w1"), person("two", "w2"), person("three", "w3")];
+  const tok = (token, since) => ({ chain: "robinhood", token, symbol: token, name: token, amount: "1.5", ...(since ? { since } : {}) });
+  const wallets = {
+    w1: { tokens: [tok("early", fresh), tok("joined"), tok("listed"), tok("ancient", old)] },
+    w2: { tokens: [tok("early", fresh), tok("joined", fresh), tok("listed")] },
+    w3: { tokens: [tok("early", now - 2 * DAY_MS), tok("lonely", fresh)] },
+  };
+  const rows = tokenRows(people, wallets);
+  const by = (name) => rows.find((r) => r.token === name);
+  assert.deepEqual(freshness(by("early"), now - DAY_MS), { added: 2, at: fresh });
+  assert.deepEqual([freshness(by("joined"), now - DAY_MS).added, by("joined").people], [1, 2]);
+  assert.deepEqual(freshness(by("listed"), 0), { added: 0, at: null });
+
+  const verdicts = { "robinhood|listed": { good: true }, "robinhood|early": { good: false } };
+  const names = (more) => viewRows(rows, { view: "good", verdicts, junk: new Set(), now, ...more }).map((r) => r.token).sort();
+  assert.deepEqual(names(), ["early", "listed"]);
+  assert.deepEqual(names({ from: now - 7 * DAY_MS }), ["early"]);
+  assert.deepEqual(names({ junk: new Set(["robinhood|early"]) }), ["listed"]);
+  assert.deepEqual(names({ verdicts: { ...verdicts, "robinhood|early": { good: false, manual: true } } }), ["listed"], "убранное вручную не возвращается");
+  assert.deepEqual(names({ view: "all", from: now - 7 * DAY_MS }), ["early", "joined", "lonely"]);
+});

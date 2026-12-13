@@ -36,6 +36,10 @@
   .tok-btn:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
   .tok-bar { display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin:8px 0; }
   .tok-bar .spacer { flex:1; }
+  .badge { display:inline-block; font-size:11px; line-height:16px; border:1px solid var(--accent); color:var(--accent); border-radius:6px; padding:0 6px; margin-left:6px; white-space:nowrap; }
+  .badge.quiet { border-color:var(--sell); color:var(--sell); }
+  .tok-sched { border:1px solid var(--border-strong); border-radius:10px; padding:2px 12px; margin:10px 0; }
+  .tok-sched p { margin:4px 0 8px; font-size:13px; }
   .tbl .sub { width:100%; border-collapse:collapse; table-layout:fixed; }
   .tbl .sub td, .tbl .sub th { padding:5px 8px 5px 0; background:none; border-bottom:1px solid var(--border); overflow-wrap:anywhere; }
   .wallet { border-top:1px solid var(--border); margin-top:10px; padding-top:10px; display:grid; gap:4px; }
@@ -155,6 +159,7 @@
 import { CATEGORIES, categoryName, categoryColor } from "/labels-core.js";
 import { openWalletModal } from "/wallet-modal.js";
 import { makeTokensSection } from "/tokens-section.js";
+import { groupPeople as people } from "/tokens-core.js";
 const $ = (s) => document.querySelector(s);
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
 const NET = {
@@ -196,23 +201,7 @@ function chainsOf(l) {
   return l.wallet.startsWith("0x") ? [] : ["solana"];
 }
 
-/**
- * Люди: метки с одной ссылкой на профиль — одна карточка. Метка без ссылки присоединяется к человеку с таким же именем (без учёта регистра),
- * у которого ссылка есть; метки без ссылки с одним именем тоже вместе. Остальные — карточка на адрес. Порядок — по последней добавленной.
- */
-const profKey = (l) => "p:" + l.profile.toLowerCase().replace(/\/$/, "");
-const nameKey = (l) => l.name.trim().toLowerCase();
-function people(labels) {
-  const byName = new Map();
-  for (const l of labels) if (l.profile && !byName.has(nameKey(l))) byName.set(nameKey(l), profKey(l));
-  const map = new Map();
-  for (const l of labels) {
-    const key = l.profile ? profKey(l) : byName.get(nameKey(l)) ?? (nameKey(l) ? "n:" + nameKey(l) : "w:" + l.wallet);
-    if (!map.has(key)) map.set(key, { key, labels: [] });
-    map.get(key).labels.push(l);
-  }
-  return [...map.values()];
-}
+// Люди — groupPeople из tokens-core.js, порядок — по последней добавленной метке.
 
 function matches(p) {
   const q = $("#q").value.trim().toLowerCase(), ch = $("#fChain").value, tk = $("#fToken").value, au = $("#fAuthor").value;

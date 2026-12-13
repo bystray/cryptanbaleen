@@ -1,5 +1,25 @@
 // Правила раздела Tokens без страницы: строки «токен → кто держит» из сохранённых остатков. Проверяются тестами.
 
+const profKey = (l) => "p:" + l.profile.toLowerCase().replace(/\/$/, "");
+const nameKey = (l) => l.name.trim().toLowerCase();
+
+/**
+ * Люди: метки с одной ссылкой на профиль — одна карточка. Метка без ссылки присоединяется к человеку с таким же именем (без учёта регистра),
+ * у которого ссылка есть; метки без ссылки с одним именем тоже вместе. Остальные — карточка на адрес.
+ */
+export function groupPeople(labels) {
+  const byName = new Map();
+  for (const l of labels) if (l.profile && l.name && !byName.has(nameKey(l))) byName.set(nameKey(l), profKey(l));
+  const map = new Map();
+  for (const l of labels) {
+    const name = l.name ? nameKey(l) : "";
+    const key = l.profile ? profKey(l) : byName.get(name) ?? (name ? "n:" + name : "w:" + l.wallet);
+    if (!map.has(key)) map.set(key, { key, labels: [] });
+    map.get(key).labels.push(l);
+  }
+  return [...map.values()];
+}
+
 /** Люди без кошельков бирж и служб: в локерах и пулах тысячи чужих токенов, это не чьи-то остатки. */
 export function withoutServices(people) {
   const service = new Set(people.flatMap((p) => p.labels.filter((l) => l.category === "service").map((l) => l.wallet)));
@@ -47,21 +67,24 @@ export function tokenRows(people, wallets, sites = {}, { chain = "", two = false
         if (chain && t.chain !== chain) continue;
         const id = t.chain + "|" + t.token, site = sites[id];
         let r = rows.get(id);
-        if (!r) rows.set(id, (r = { chain: t.chain, token: t.token, symbol: t.symbol, name: t.name, site: site?.key ?? null, supply: site?.supply ?? null, keys: new Set(), holders: [], seen: new Set() }));
+        if (!r) rows.set(id, (r = { chain: t.chain, token: t.token, symbol: t.symbol, name: t.name, site: site?.key ?? null, supply: site?.supply ?? null, keys: new Set(), holders: [], seen: new Set(), since: new Map() }));
         if (r.seen.has(l.wallet)) continue; // один адрес у двух людей не складывается дважды
         r.seen.add(l.wallet);
         r.keys.add(p.key);
+        // когда токен появился у человека: самая ранняя дата по его кошелькам, null — был до начала наблюдения
+        const was = r.since.get(p.key);
+        r.since.set(p.key, was === undefined ? t.since ?? null : was == null || !t.since ? null : Math.min(was, t.since));
         const amount = t.amount == null ? null : Number(t.amount);
-        r.holders.push({ name: l.name, category: l.category, wallet: l.wallet, amount, pct: pct(amount, r.supply) });
+        r.holders.push({ name: l.name, category: l.category, wallet: l.wallet, amount, pct: pct(amount, r.supply), since: t.since ?? null });
       }
     }
   }
   const needle = q.trim().toLowerCase();
   return [...rows.values()]
     .filter((r) => (!two || r.keys.size >= 2) && (!needle || [r.symbol, r.name, r.token].some((s) => (s ?? "").toLowerCase().includes(needle))))
-    .map(({ keys, seen, supply, holders, ...r }) => {
+    .map(({ keys, seen, since, supply, holders, ...r }) => {
       const known = holders.filter((h) => h.amount != null), amount = known.length ? known.reduce((a, h) => a + h.amount, 0) : null;
-      return { ...r, people: keys.size, amount, pct: pct(amount, supply), holders: holders.sort((a, b) => (b.amount ?? -1) - (a.amount ?? -1)) };
+      return { ...r, people: keys.size, arrivals: [...since.values()], amount, pct: pct(amount, supply), holders: holders.sort((a, b) => (b.amount ?? -1) - (a.amount ?? -1)) };
     })
     .sort((a, b) => b.people - a.people || (b.pct ?? -1) - (a.pct ?? -1) || (a.symbol || "￿").localeCompare(b.symbol || "￿"));
 }
@@ -79,17 +102,26 @@ export function candidates(rows, verdicts, junk, now = Date.now()) {
   }).map((r) => ({ chain: r.chain, token: r.token }));
 }
 
+export const DAY_MS = 24 * 3600 * 1000;
+
+/** added — у скольких человек токен появился не раньше from, at — когда пришёл последний из всех (null — все старые). */
+export function freshness(row, from) {
+  const dates = row.arrivals.filter((a) => a != null);
+  return { added: dates.filter((a) => a >= from).length, at: dates.length ? Math.max(...dates) : null };
+}
+
 /**
- * Строки вида: good — белый список (токены сайта в нём всегда); new — ещё не проверенные, без раздач,
- * которые держат не меньше newAt человек; all — всё, с hide без раздач.
+ * Строки вида. view: good — белый список (токены сайта в нём всегда) и свежие без пула у трёх и более людей;
+ * all — всё, с hide без раздач. from > 0 — только появившиеся с этого времени, новые сверху.
  */
-export function viewRows(rows, { view, verdicts, junk, hide, newAt = 3 }) {
-  return rows.filter((r) => {
-    const id = r.chain + "|" + r.token;
-    if (view === "good") return !!r.site || !!verdicts[id]?.good;
-    if (view === "new") return !r.site && !verdicts[id] && !junk.has(id) && r.people >= newAt;
-    return !hide || !junk.has(id);
+export function viewRows(rows, { view, verdicts, junk, hide, from = 0, now = Date.now() }) {
+  const out = rows.filter((r) => {
+    const id = r.chain + "|" + r.token, v = verdicts[id];
+    if (from && !freshness(r, from).added) return false;
+    if (view !== "good") return !hide || !junk.has(id);
+    return !!r.site || !!v?.good || (!v?.manual && !junk.has(id) && r.people >= 3 && freshness(r, now - 30 * DAY_MS).added > 0);
   });
+  return from ? out.sort((a, b) => freshness(b, from).at - freshness(a, from).at || b.people - a.people) : out;
 }
 
 const pct = (amount, supply) => (amount != null && supply > 0 ? (amount / supply) * 100 : null);
