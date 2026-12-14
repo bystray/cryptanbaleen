@@ -380,14 +380,18 @@ async function init() {
   const mine = loadMine().then((m) => { ST.mine = new Map(m.wallets.map((w) => [w.wallet, w.label])); }, () => { /* без своих кошельков */ });
   const [, tokens] = await Promise.all([mine, api("/api/tokens")]);
   ST.list = tokens;
-  /* ключ из адреса: Залив грузится сразу, не дожидаясь порядка кнопок (для него нужна позиция своих кошельков во всех токенах) */
-  const first = ST.key;
+  /* ряд токенов и Залив (ключ из адреса) не ждут mine-all: во время тяжёлой дочитки он отвечает секундами. Порядок кнопок и проценты
+     подставляются, когда придёт; под ряд пока оставлено место прошлого раза, чтобы страница не съезжала */
+  const box = $("#tabs"), first = ST.key, order = orderTokens(tokens, [...ST.mine.keys()]); // кнопки токенов по значимости позиции своих кошельков
+  if (ST.mine.size) { box.style.minHeight = (Number(localStorage.getItem("bay-tabs-h")) || 0) + "px"; box.style.alignContent = "flex-start"; }
+  ST.picker = mountPicker(box, { list: tokens, onPick: load }); // свои позиции, поиск и все токены по группам (token-picker.js)
   if (first) load(first);
-  const list = await orderTokens(tokens, [...ST.mine.keys()]); // кнопки токенов по значимости позиции своих кошельков
+  const list = await order;
   ST.list = list;
-  ST.picker = mountPicker($("#tabs"), { list, summary: lastSummary, onPick: load }); // свои позиции, поиск и все токены по группам (token-picker.js)
-  if (first) ST.picker?.setCurrent(ST.key);
-  else load((list.find((t) => t.built) || {}).key);
+  ST.picker.update({ list, summary: lastSummary });
+  box.style.minHeight = box.style.alignContent = "";
+  if (lastSummary) try { localStorage.setItem("bay-tabs-h", box.offsetHeight); } catch { /* без запоминания */ }
+  if (!first) load((list.find((t) => t.built) || {}).key);
 }
 let loadSeq = 0; // номер последней загрузки: ответы для уже покинутого токена не применяются
 async function load(key) {

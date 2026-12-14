@@ -172,6 +172,7 @@ const SEARCH_IC = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" st
 /**
  * Ставит выбор токена в box (#tabs). list — /api/tokens, summary — /api/mine-all или null, onPick(key) — открыть токен.
  * Возвращает { setCurrent(key) }: страница зовёт его при каждой смене токена (в том числе из адреса страницы).
+ * update({ list, summary }) — сводка позиций пришла позже самого ряда: те же токены в новом порядке.
  */
 export function mountPicker(box, { list, summary = null, onPick, current = null }) {
   if (!document.getElementById("tp-css")) { const st = document.createElement("style"); st.id = "tp-css"; st.textContent = CSS; document.head.appendChild(st); }
@@ -359,6 +360,8 @@ export function mountPicker(box, { list, summary = null, onPick, current = null 
     renderRow();
     if (S.open) renderPanel();
   }
+  /* открытая панель не перерисовывается под рукой, как и при опросе сводки */
+  function update(next) { list = next.list; summary = next.summary ?? null; renderRow(); }
   renderRow();
   import("/offsite.js").then(async (m) => { const d = await m.loadOffsite(); if (d?.tokens.length) { S.off = d; S.offView = m; renderRow(); } }).catch(() => {});
 
@@ -386,5 +389,5 @@ export function mountPicker(box, { list, summary = null, onPick, current = null 
   pollCash();
   setInterval(pollCash, SUMMARY_POLL_MS);
   document.addEventListener("visibilitychange", pollCash);
-  return { setCurrent, pollSummary };
+  return { setCurrent, pollSummary, update };
 }
