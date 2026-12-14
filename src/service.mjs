@@ -396,7 +396,9 @@ export async function bayView(key, store, mineAddrs = [], { now = Date.now(), at
       out.push([x, o.has(x) && i.has(x) ? "both" : i.has(x) ? "from" : "to", sent + got]);
     }
     const rank = { from: 0, both: 1, to: 2 }; // порядок как у точек под фигурой: приходы, оба, уходы
-    return out.sort((a, b) => rank[a[1]] - rank[b[1]] || b[2] - a[2]).slice(0, 6);
+    const order = (a, b) => rank[a[1]] - rank[b[1]] || b[2] - a[2];
+    /* в список из шести сначала берутся кошельки с фигурой: к ним ведут стрелки и кнопка «show» */
+    return out.sort((a, b) => set.has(b[0]) - set.has(a[0]) || order(a, b)).slice(0, 6).sort(order);
   };
   for (const r of rows) { const w = lkwOf(r.wallet); if (w.length) r.lkw = w; }
   for (const list of Object.values(ghosts)) for (const g of list) { const w = lkwOf(g.wallet); if (w.length) g.lkw = w; }

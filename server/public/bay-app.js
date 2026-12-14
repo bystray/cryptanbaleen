@@ -957,10 +957,14 @@ const unfoldRow = (f) => f.closest(".lk-fold")?.classList.remove("lk-fold");
 /* нижний край прилипшей шапки списка: выше него фигуру не видно */
 const stickyBottom = () => { const h = $(".lm-bay-head"); return h ? (parseFloat(getComputedStyle(h).top) || 0) + h.offsetHeight : 0; };
 
-/* у кошелька без фигуры на странице кнопки «show» нет; visibility, чтобы суммы в строках остались на одной линии */
+/* кошельки с фигурой в списке связей идут первыми; у кошелька без фигуры кнопки «show» нет (visibility, чтобы суммы остались на одной линии) */
 function hideDeadShow(root) {
   const drawn = new Set([...root.querySelectorAll(".bay-fig[data-wallet]")].map((f) => f.dataset.wallet));
-  for (const li of root.querySelectorAll(".lm-lkw-i")) if (!drawn.has(li.dataset.peer)) li.querySelector("button.go").style.visibility = "hidden";
+  for (const li of root.querySelectorAll(".lm-lkw-i")) {
+    if (drawn.has(li.dataset.peer)) continue;
+    li.querySelector("button.go").style.visibility = "hidden";
+    li.parentElement.appendChild(li); // в конец списка, взаимный порядок сохраняется
+  }
 }
 
 /* прокрутка к фигуре кошелька и краткая подсветка; false, если такой фигуры на странице нет */
