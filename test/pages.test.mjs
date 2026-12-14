@@ -133,3 +133,14 @@ test("стена китов: Залив и Longs строят её одним м
   assert.ok(!readFileSync(pub("bay.css"), "utf8").includes(".lm-wl"));
   assert.ok(readFileSync(pub("wall.css"), "utf8").includes(".lm-wl-side"));
 });
+
+test("sea-bay.html: modulepreload перечисляет ровно те модули, что bay-app.js импортирует статически", () => {
+  const seen = new Set(), walk = (f) => {
+    if (seen.has(f)) return;
+    seen.add(f);
+    for (const m of readFileSync(pub(f.slice(1)), "utf8").matchAll(/^import [^;]*? from "(\/[\w.-]+\.js)";/gm)) walk(m[1]);
+  };
+  walk("/bay-app.js");
+  const preload = [...readFileSync(pub("sea-bay.html"), "utf8").matchAll(/rel="modulepreload" href="([^"]+)"/g)].map((m) => m[1]);
+  assert.deepEqual(preload.sort(), [...seen].sort());
+});
