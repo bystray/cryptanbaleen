@@ -308,7 +308,7 @@ async function load() {
   } catch (e) {
     $("#panel").hidden = true;
     $("#msg").className = e.status === 401 ? "muted" : "err";
-    $("#msg").textContent = e.status === 401 ? "Sign in with the admin wallet: the “Sign in with wallet” button at the top of the page." : e.message;
+    $("#msg").textContent = e.status === 401 ? "Sign in with the admin wallet: the “Connect wallet” button at the top of the page." : e.message;
   }
 }
 

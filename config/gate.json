@@ -12,6 +12,6 @@
   "sessionHours": 24,
   "gated": ["/api/wallet", "/api/trades", "/api/walkback", "/api/refresh", "/api/refresh-all", "/api/candle-wallets"],
   "tokenPaths": ["/api/wallet", "/api/trades", "/api/candle-wallets"],
-  "loginButton": false,
+  "loginButton": true,
   "walletConnectProjectId": "e45bfb417f9da20297297bfeedc75f62"
 }
