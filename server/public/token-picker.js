@@ -228,10 +228,10 @@ export function mountPicker(box, { list, summary = null, onPick, current = null 
       if (!chips.length) { const h = document.createElement("span"); h.className = "tp-hint"; h.textContent = "Star a token (☆ in All tokens) to watch it here."; rowBox.replaceChildren(h); }
       else rowBox.replaceChildren(...chips);
     } else rowBox.replaceChildren(...row.filter((t) => !hasPos || held()[t.key]).map(chip)) /* «Positions» — только открытые позиции; закрытый текущий токен сюда не добавляется */;
-    renderCash(mode === "pos" || !hasPos);
     /* оформление вкладок, как раньше: цвет по доходности и число помеченных кошельков */
     import("/my-wallets.js").then((m) => m.tintTabs(box, summary?.returns), () => {});
     import("/labels.js").then((m) => m.markTabs(box), () => {});
+    renderCash(mode === "pos" || !hasPos); // последним: сбой кнопки Cash не должен лишать ряд цвета и значков
   }
 
   /* кнопка Cash в начале ряда и разбивка под ним; в ряду «Watching» при открытых позициях её нет */
