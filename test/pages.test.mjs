@@ -16,6 +16,12 @@ for (const [page, shared] of Object.entries(SHARED)) {
   });
 }
 
+test("guide.html: подключаемые файлы существуют, Залив и карта ведут на /guide", () => {
+  for (const r of localRefs(readFileSync(pub("guide.html"), "utf8"))) assert.ok(existsSync(pub(r.slice(1))), r);
+  assert.ok(readFileSync(pub("bay-app.js"), "utf8").includes('a.href = "/guide"'));
+  assert.ok(readFileSync(pub("sea.html"), "utf8").includes('href="/guide"'));
+});
+
 test("bay-app.js: адреса страницы идут через ROUTE, а не вшиты", () => {
   const js = readFileSync(pub("bay-app.js"), "utf8");
   assert.ok(js.includes("window.BAY_ROUTE"));

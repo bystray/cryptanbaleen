@@ -1,0 +1,31 @@
+/* Страница /guide «How to read the bay» */
+.gd h2 { margin: 32px 0 10px; font: 600 20px var(--font-display); }
+.gd-card { border: 1px solid var(--line); border-radius: 14px; background: var(--surface); }
+.gd-anat { display: grid; grid-template-columns: minmax(0, 1fr) minmax(190px, 240px) minmax(0, 1fr); gap: 16px; align-items: center; padding: 20px; }
+.gd-anat dl { display: grid; gap: 18px; margin: 0; }
+.gd-anat dl:first-child { text-align: right; }
+.gd-anat dt { font-weight: 600; }
+.gd-anat dd { margin: 2px 0 0; color: var(--muted); font-size: 14px; }
+.gd-hero { display: flex; flex-direction: column; align-items: center; gap: 10px; padding-top: 34px; }
+.gd-bar { display: flex; width: 130px; height: 6px; }
+.gd-bar i:first-child { width: 40%; background: var(--accent); }
+.gd-bar i:last-child { width: 60%; background: repeating-linear-gradient(90deg, var(--accent) 0 3px, transparent 3px 6px); }
+.gd-badges { color: var(--muted); letter-spacing: 4px; }
+.gd-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 12px; }
+.gd-item { display: flex; flex-direction: column; gap: 4px; padding: 12px 14px 14px; }
+.gd-item span:last-child { color: var(--muted); font-size: 13px; }
+.gd-stage { display: flex; align-items: center; justify-content: center; min-height: 120px; }
+.gd-marks { padding-left: 18px; color: var(--muted); }
+.gd-marks li { margin: 6px 0; }
+.gd-marks b { color: var(--fg); }
+.bay-fig.lm-bay-ghost, .bay-fig.lm-bay-ghost * { animation-play-state: paused !important; }
+.lm-bay-gh { position: relative; display: inline-block; }
+.lm-bay-gh .bay-x { position: absolute; left: 20%; top: 14%; width: 60%; height: 72%; pointer-events: none; z-index: 3; overflow: visible; }
+.lm-bay-gh .bay-x line { stroke: var(--fg); stroke-opacity: .7; stroke-width: 2.4; stroke-linecap: round; vector-effect: non-scaling-stroke; }
+.lm-bay-gh-mv { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); font: 700 14px/1 system-ui, sans-serif; color: var(--fg); opacity: .75; pointer-events: none; z-index: 3; }
+@media (max-width: 720px) {
+  .gd-anat { grid-template-columns: minmax(0, 1fr); }
+  .gd-anat dl:first-child { text-align: left; }
+  .gd-hero { order: -1; }
+  .gd-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}

@@ -874,26 +874,10 @@ function pastBar() {
 }
 
 /* ── Справка по обозначениям, открывается кнопкой «?» в шапке ── */
-const LINKS_HELP = "Badges under a figure are linked wallets (token transfers outside the pool). Click the badges to see transfer arrows. ";
-const LINK_ICONS = [["from", "received"], ["to", "sent"], ["both", "both ways"], ["hub", "received from a hub contract"]];
-function linkLegend() {
-  const leg = el("span", "lk-legend");
-  for (const [cls, text] of LINK_ICONS) { const item = el("span"); item.append(el("i", "dot " + cls), text); leg.appendChild(item); }
-  return leg;
-}
 const HELP = [
-  "Figure size is the share of supply. Whales from 1 %, mid-size " + FM() + "–1 %; placed by entry price.",
-  "Color and liveliness show entry relative to the market, speed shows trades in the period, tilt and fountain show buying or selling.",
+  "Figure size is the share of supply; figures stand in rows by entry price.",
+  "A green glow is profit, a dim body is loss. Speed shows trades in the period, a fountain buying, a nose down selling.",
   "Bar under a figure: solid — realized by sales, hatched — open part.",
-  "Bar on the Selling button: green — profit, red — loss taken by the sales of the period, in dollars.",
-  "Faded figure — left during the period (held " + FM() + " % or more, now less): with a cross — sold almost everything, without a cross — a balance remains, with an arrow → — left by transfer; a cross after \"sold via an intermediary\" means the tokens were sent to a wallet that sold them within hours. Size and place are as of the start of the period; not included in medians and \"In row\".",
-  LINKS_HELP,
-  "\"Entered and exited during the period\" under the table — below " + FM() + " % of supply at the start of the period and now, but above it within the period. Movement filters do not apply to this section.",
-  "Mechanical predators at the bottom — tokens obtained without a purchase, no entry price.",
-  "Under a candle the burn address and the venue contract are not counted as buyers or sellers: their volumes are named separately. An address is copied on click.",
-  "A diamond above a candle is a group of similar trades: at least 4 different wallets within 60 seconds, in one direction, for amounts within ±2 %. This is a coincidence in trades, not proof of a single owner.",
-  "Chart: clicking a candle shows below it the buys and sells of all wallets, even those not in the Bay, with a list of those wallets, and the chart keeps the ones that traded at that time. Tilt and fountain of figures refer to the whole period, not to the candle.",
-  "Periods are counted back from the current time: if nobody traded in the period, no figure moves — pick a longer period. \"updated\" is when the server last caught up with the chain. The page loads new data by itself.",
 ];
 const fmtFee = (r) => +(r * 100).toFixed(2) + "%";
 /* Панель комиссии: пример на $100 вместо формул. Свёрнута, пока не нажат чип */
@@ -907,11 +891,18 @@ function feePanel(fee) {
   return box;
 }
 
+/* страница с разбором фигурок: ссылка над ними и в панели «?» */
+function guideLink(text) {
+  const a = el("a", "lm-guide", text + " →");
+  a.href = "/guide";
+  return a;
+}
+
 function helpPanel() {
   const box = el("div", "lm-help"), ul = el("ul");
   box.id = "help"; box.hidden = !ST.helpOpen;
-  for (const t of HELP) { const li = el("li", null, t); if (t === LINKS_HELP) li.appendChild(linkLegend()); ul.appendChild(li); }
-  box.appendChild(ul);
+  for (const t of HELP) ul.appendChild(el("li", null, t));
+  box.append(ul, guideLink("All figures and marks explained"));
   return box;
 }
 
@@ -1605,10 +1596,11 @@ function circlesBar() {
   btn.title = "A circle by a figure is the wallet's result across all tokens in the database: the green part is the sum of gains, the red part the sum of losses";
   btn.onclick = () => { ST.circles = !ST.circles; localStorage.setItem("bay-circles", ST.circles ? "1" : "0"); render(); };
   bar.appendChild(btn);
-  if (!ST.circles) return bar;
+  if (!ST.circles) { bar.appendChild(guideLink("How to read the bay")); return bar; }
   for (const [cls, text] of [["", "2 tokens"], [" lm-tc-big", "3 or more"]]) { const item = el("span"); item.append(el("i", "lm-tc" + cls), text); bar.appendChild(item); }
   bar.appendChild(el("span", null, "no circle — too little data"));
   if (ST.labels?.signedIn && (ST.labels.own.length || ST.labels.shared.length)) { const item = el("span"); item.append(el("i", "lm-lb"), "colored square — wallet label"); bar.appendChild(item); }
+  bar.appendChild(guideLink("How to read the bay"));
   return bar;
 }
 
