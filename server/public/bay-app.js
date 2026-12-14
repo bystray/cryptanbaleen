@@ -1340,7 +1340,7 @@ function render() {
   }
   /* кнопка ценового графика */
   if (d.built) {
-    const chartBtn = el("button", "lm-chart-btn");
+    const chartBtn = el("button", "lm-chart-btn lm-graph-btn");
     chartBtn.type = "button";
     chartBtn.setAttribute("aria-pressed", String(ST.chartOpen));
     chartBtn.setAttribute("aria-label", "Price chart");
