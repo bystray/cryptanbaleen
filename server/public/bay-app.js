@@ -1059,12 +1059,17 @@ function wireLinks(list, links, rows) {
     }
     flush();
   };
-  /* список связей выпадает под фигурой: у нижнего ряда список залива его обрезал бы */
+  /* список связей выпадает под фигурой по центру: список залива обрезает всё, что за его краями, — у крайней фигуры сдвигаем внутрь, у нижнего ряда добавляем место снизу */
   const showList = () => {
     list.style.paddingBottom = "";
     let open = null;
-    list.querySelectorAll(".lm-lkw").forEach((b) => { b.hidden = !ST.pin || b.dataset.w !== ST.pin; if (!b.hidden) open = b; });
-    const over = open ? open.getBoundingClientRect().bottom - list.getBoundingClientRect().bottom : 0;
+    list.querySelectorAll(".lm-lkw").forEach((b) => { b.hidden = !ST.pin || b.dataset.w !== ST.pin; b.style.marginLeft = ""; if (!b.hidden) open = b; });
+    if (!open) return;
+    const box = open.getBoundingClientRect(), lr = list.getBoundingClientRect();
+    const dx = box.right > lr.right - 6 ? lr.right - 6 - box.right : 0;
+    const shift = box.left + dx < lr.left + 6 ? lr.left + 6 - box.left : dx;
+    if (shift) open.style.marginLeft = shift + "px";
+    const over = box.bottom - lr.bottom;
     if (over > 0) list.style.paddingBottom = over + 8 + "px";
   };
   /* перестроить список так, чтобы опорный элемент остался на том же месте экрана */
