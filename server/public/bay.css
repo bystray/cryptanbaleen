@@ -30,6 +30,8 @@
   .lm-bay-fish .bay-fig { display:block; } .lm-bay-fish .bay-fig[tabindex] { cursor:pointer; }
   .lm-bay-fish .bay-fig[tabindex]:focus-visible { outline:2px solid var(--accent); outline-offset:2px; border-radius:4px; }
   .lm-bay-wh { display:flex; flex-direction:column; align-items:flex-start; gap:3px; }
+  .lm-mine-named { display:flex; flex-direction:column; align-items:center; gap:2px; }
+  .lm-mine-name { font-size:11px; font-weight:500; line-height:1.2; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
   .lm-bay-pnl { display:flex; height:5px; border-radius:3px; overflow:hidden; background:var(--border); }
   .lm-bay-pnl i { display:block; height:100%; } .pn-ru { background:#1D9E75; } .pn-rd { background:#E24B4A; }
   .pn-ou { background:repeating-linear-gradient(45deg,#1D9E75 0 2px,#9FE1CB 2px 4px); } .pn-od { background:repeating-linear-gradient(45deg,#E24B4A 0 2px,#F7C1C1 2px 4px); }
