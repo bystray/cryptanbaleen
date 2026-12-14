@@ -681,7 +681,7 @@ async function showHover(wallet, fig) {
   hideHover();
   const seq = hoverSeq, rows = await tradesOf(ST.key, wallet);
   if (seq !== hoverSeq || !rows || !fig.isConnected) return;
-  const { now, fmtE } = hoverCtx, span = ST.hours * 3_600_000;
+  const { now, fmtPxShort, fmtUsd } = hoverCtx, span = ST.hours * 3_600_000;
   const trades = periodTrades(rows).slice(0, HOVER_MAX_N);
   const title = "Trades in " + hoursTxt(ST.hours) + (trades.length ? ": " + trades.length : " none");
   setExtra(fig, title);
@@ -703,19 +703,35 @@ async function showHover(wallet, fig) {
     if (card && ys[i].y > card.offsetTop - STEP / 2 && ys[i].y < card.offsetTop + card.offsetHeight + STEP / 2) ys[i].y = card.offsetTop + card.offsetHeight + STEP / 2;
   }
   const ov = el("div", "lm-bay-ov"); ov.setAttribute("aria-hidden", "true");
+  /* плашка читается как строка колонки сделок: Tokens / Price / Paid/Rcv, плюс время */
+  const rowOf = (cls, cells) => { const row = el("div", "lm-bay-tr " + cls); for (const c of cells) row.appendChild(el("span", null, c)); return row; };
   const items = ys.map(({ tr, y }) => {
     /* возраст подписан от настоящего времени, насыщенность плашки — по периоду от asOf (момент ответа сервера) */
-    const text = (tr.kind === "buy" ? "+ " : "− ") + fmtE(tr.px) + " · " + fmtTok(tr.tokens) + " · " + hoverAge(clock() - tr.t);
-    const pill = el("div", "lm-bay-tr", text), f = (now - tr.t) / span;
+    const buy = tr.kind === "buy", f = (now - tr.t) / span;
+    const pill = rowOf("lm-tr-" + tr.kind, [(buy ? "+" : "−") + fmtTok(tr.tokens), fmtPxShort(tr.px), fmtUsd(tr.tokens * tr.px), hoverAge(clock() - tr.t)]);
     pill.dataset.lv = String(f < 1 / 72 ? 0 : f < 1 / 3 ? 1 : f < 1 ? 2 : 3);
     ov.appendChild(pill);
-    return { pill, text, y };
+    return { pill, y };
   });
+  const names = rowOf("lm-bay-tr-hd", ["Tokens", "Price", "Paid/Rcv", "Time"]);
   const upMore = el("div", "lm-bay-tr lm-bay-tr-more"), downMore = el("div", "lm-bay-tr lm-bay-tr-more");
-  ov.append(upMore, downMore); list.appendChild(ov);
+  ov.append(names, upMore, downMore); list.appendChild(ov);
+  /* по горизонтали — от колонки фигур, чтобы не закрывать цены рядов; если там сама фигура или её пузырь, то правее них */
+  const place = () => {
+    const lr = list.getBoundingClientRect(), cell = list.querySelector(".lm-bay-row[data-p]:not(.lk-fold) > .lm-bay-fish");
+    const w = names.offsetWidth, max = Math.max(6, list.clientWidth - w - 6), home = Math.min(max, cell ? cell.getBoundingClientRect().left - lr.left : 6);
+    const fr = fig.getBoundingClientRect(), hint = document.querySelector(".bay-hint.is-on")?.getBoundingClientRect();
+    let left = home;
+    for (const busy of hint ? [[fr, hint], [fr]] : [[fr]]) {
+      const a = Math.min(...busy.map((r) => r.left)) - lr.left, b = Math.max(...busy.map((r) => r.right)) - lr.left;
+      const x = [home, b + 10, a - w - 10].find((v) => v >= 6 && v <= max && (v + w <= a || v >= b));
+      if (x != null) { left = x; break; }
+    }
+    for (const n of ov.children) n.style.left = Math.round(left) + "px";
+  };
   const layout = () => {
     const lr = list.getBoundingClientRect(), stick = Math.max($(".lm-bay-hd")?.getBoundingClientRect().bottom ?? 0, $(".lm-bay-flt")?.getBoundingClientRect().bottom ?? 0, $(".lm-chg-sticky")?.getBoundingClientRect().bottom ?? 0, $(".lm-bay-head")?.getBoundingClientRect().bottom ?? 0);
-    let lo = Math.max(0, stick - lr.top + 6), hi = Math.min(lr.height, innerHeight - lr.top - 8);
+    let lo = Math.max(0, stick - lr.top + 6) + STEP, hi = Math.min(lr.height, innerHeight - lr.top - 8); /* STEP сверху — под названия колонок */
     /* карточка связей у края экрана: стопки «ещё» встают перед ней, а не на неё */
     if (card) {
       const top = card.offsetTop, bottom = top + card.offsetHeight, reach = (EDGE_MAX + 1) * STEP;
@@ -733,7 +749,7 @@ async function showHover(wallet, fig) {
       su = nu; sd = nd;
     }
     for (const it of items) {
-      it.pill.style.display = ""; it.pill.textContent = it.text;
+      it.pill.style.display = ""; delete it.pill.dataset.arrow;
       if (!above.includes(it) && !below.includes(it)) it.pill.style.top = Math.round(it.y - 10) + "px";
     }
     upMore.style.display = downMore.style.display = "none";
@@ -743,11 +759,13 @@ async function showHover(wallet, fig) {
       let y = atTop ? lo + 4 : hi - 2 - (shown.length + (hidden > 0 ? 1 : 0)) * STEP;
       const putMore = () => { more.style.display = "flex"; more.textContent = arrow + " more " + hidden; more.style.top = Math.round(y) + "px"; y += STEP; };
       if (hidden > 0 && atTop) putMore();
-      for (const it of shown) { it.pill.textContent = arrow + " " + it.text; it.pill.style.top = Math.round(y) + "px"; y += STEP; }
+      for (const it of shown) { it.pill.dataset.arrow = arrow; it.pill.style.top = Math.round(y) + "px"; y += STEP; }
       if (hidden > 0 && !atTop) putMore();
     };
     stack(above, upMore, "↑", true); stack(below, downMore, "↓", false);
     setExtra(fig, title + (above.length || below.length ? " · off screen" + (above.length ? " ↑" + above.length : "") + (below.length ? " ↓" + below.length : "") : ""));
+    names.style.top = Math.round(Math.min(...[...ov.children].filter((n) => n !== names && n.style.display !== "none").map((n) => parseFloat(n.style.top))) - STEP) + "px";
+    place();
   };
   let raf = 0;
   const again = () => { if (!raf) raf = requestAnimationFrame(() => { raf = 0; layout(); }); };
@@ -1629,6 +1647,7 @@ function render() {
   const fmtShort = (p) => { if (unit !== "cap") return price(p).slice(1); const v = p * sup; return v >= 1e9 ? nf(2).format(v / 1e9) + "B" : v >= 1e6 ? nf(2).format(v / 1e6) + "M" : v >= 10 ? nf(2).format(v / 1e3) : "<0.01"; };
   const trFmt = { fmtUsd: fmtCap, fmtTok, fmtPx: fmtE, fmtPxShort: fmtShort, nameOf: (w) => ST.mine.get(w) || short(w) };
   const trCell = (items) => tradeCell(items, trFmt);
+  Object.assign(hoverCtx, { fmtPxShort: fmtShort, fmtUsd: fmtCap }); /* плашки при наведении читаются так же, как колонка */
   let aboveMk = [], aboveG = [], aboveP = [];
   if (mkLine) {
     const srcG = mkLine.at < ws.length ? flocksG[mkLine.at] : endG;

@@ -47,9 +47,9 @@ function showTip(chip, head, lines) {
   tip.setAttribute("role", "tooltip");
   const h = document.createElement("div");
   h.className = "h"; h.textContent = head; tip.appendChild(h);
-  for (const cols of lines) {
+  for (const [i, cols] of [["Tokens", "Price", "Paid/Rcv", "Time", "Wallet"], ...lines].entries()) {
     const r = document.createElement("div");
-    r.className = "r";
+    r.className = i ? "r" : "r n";
     for (const c of cols) { const d = document.createElement("span"); d.textContent = c; r.appendChild(d); }
     tip.appendChild(r);
   }
@@ -132,11 +132,11 @@ function line({ side, tokens, price, usd }, { fmtUsd, fmtTok, fmtPx, fmtPxShort 
 
 /**
  * Ячейка колонки в ряду: по строке на покупки и на продажи, цена средняя по сделкам ряда, дорогая выше.
- * Наведение, фокус или касание строки открывают сделки: дата и время, количество, цена, сумма, кошелёк.
+ * Наведение, фокус или касание строки открывают сделки: количество, цена, сумма, дата и время, кошелёк.
  * fmtUsd, fmtTok, fmtPx, nameOf — форматы страницы; fmtPxShort — цена в самой таблице без «$» и «K».
  */
 export function tradeCell(items, fmt) {
-  const { fmtUsd, fmtTok, fmtPx, nameOf } = fmt;
+  const { fmtUsd, fmtTok, fmtPx, fmtPxShort = fmtPx, nameOf } = fmt;
   const cell = document.createElement("div");
   cell.className = "lm-tr-c";
   for (const s of parts(items)) {
@@ -144,7 +144,7 @@ export function tradeCell(items, fmt) {
     if (s.closed) row.classList.add("lm-tr-done");
     row.tabIndex = 0;
     const open = () => showTip(row, (!buy ? "Sold, USD received" : s.closed ? "Bought and already sold (LIFO)" : "Bought, still held") + " in this row: " + s.items.length,
-      [...s.items].sort((a, b) => a.t - b.t).map((x) => [when(x.t), sign + fmtTok(x.tokens) + " at " + fmtPx(x.px), fmtUsd(x.tokens * x.px), nameOf(x.wallet)]).concat(s.items.length > 1 ? [["Total", sign + fmtTok(s.tokens), fmtUsd(s.usd), ""]] : []));
+      [...s.items].sort((a, b) => a.t - b.t).map((x) => [sign + fmtTok(x.tokens), fmtPxShort(x.px), fmtUsd(x.tokens * x.px), when(x.t), nameOf(x.wallet)]).concat(s.items.length > 1 ? [[sign + fmtTok(s.tokens), fmtPxShort(s.price), fmtUsd(s.usd), "Total", ""]] : []));
     row.addEventListener("pointerenter", (e) => { if (e.pointerType === "mouse") open(); });
     row.addEventListener("pointerleave", (e) => { if (e.pointerType === "mouse") hideTip(); });
     row.addEventListener("focus", open); row.addEventListener("blur", hideTip);

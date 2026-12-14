@@ -171,11 +171,14 @@
   @media (prefers-reduced-motion:reduce) { .bay-find-ring { animation:none; } }
   /* пилюли сделок при наведении: давность показывает плашка (сплошная с заливкой → пунктир → точки), текст всегда непрозрачный */
   .lm-bay-ov { position:absolute; inset:0; pointer-events:none; overflow:hidden; z-index:7; }
-  .lm-bay-tr { --k:#6B7683; position:absolute; left:104px; height:20px; display:flex; align-items:center; padding:0 8px; border-radius:10px; border:1px solid var(--k); color:var(--k); background:linear-gradient(color-mix(in srgb,var(--k) var(--fl,0%),transparent),color-mix(in srgb,var(--k) var(--fl,0%),transparent)),color-mix(in srgb,var(--surface-1) 88%,transparent); font-size:11px; white-space:nowrap; }
+  .lm-bay-tr { --k:#6B7683; position:absolute; height:20px; display:flex; align-items:center; padding:0 8px; border-radius:10px; border:1px solid var(--k); color:var(--k); background:linear-gradient(color-mix(in srgb,var(--k) var(--fl,0%),transparent),color-mix(in srgb,var(--k) var(--fl,0%),transparent)),color-mix(in srgb,var(--surface-1) 88%,transparent); font-size:11px; white-space:nowrap; }
+  .lm-bay-tr { display:grid; grid-template-columns:52px 52px 56px 40px; gap:0 8px; align-items:center; padding:0 8px 0 18px; text-align:right; font-variant-numeric:tabular-nums; }
+  .lm-bay-tr[data-arrow]::before { content:attr(data-arrow); position:absolute; left:6px; }
+  .lm-bay-tr.lm-tr-buy { --k:var(--up, #12865a); } .lm-bay-tr.lm-tr-sell { --k:var(--down, #c43c3c); }
+  .lm-bay-tr-hd { --k:var(--border-strong); --fl:0%; color:var(--text-muted); }
   .lm-bay-tr-more { --k:#888; --fl:0%; color:var(--text-secondary); border-color:var(--border-strong); display:none; }
   .lm-bay-tr[data-lv="0"] { --fl:30%; } .lm-bay-tr[data-lv="1"] { --fl:18%; } .lm-bay-tr[data-lv="2"] { --fl:8%; border-style:dashed; } .lm-bay-tr[data-lv="3"] { --fl:0%; border-style:dotted; border-color:color-mix(in srgb,var(--k) 45%,transparent); }
   
-  @media (max-width:560px) { .lm-bay-tr { left:120px; } }
   .err { color:var(--sell); }
   /* круг «результат в токенах базы» в углу фигуры: сама фигура со своими тусклостью, свечением и наклоном не меняется */
   .lm-tc-w { position:relative; display:inline-block; padding:7px 6px 0 0; }
@@ -314,7 +317,7 @@ html.bay-past header.sea-top { position:static !important; }
   .lm-tr-buy { color:var(--up, #12865a); } .lm-tr-sell { color:var(--down, #c43c3c); }
   .lm-tr-tip { position:fixed; z-index:60; min-width:270px; max-width:calc(100vw - 16px); padding:8px 10px; border:1px solid var(--border-strong, var(--border)); border-radius:8px; background:var(--bg-surface, #fff); color:var(--text-primary, #15181d); font-size:12px; line-height:1.6; box-shadow:0 4px 14px rgba(20,30,60,.18); pointer-events:none; }
   .lm-tr-tip .h { font-size:11px; color:var(--text-muted); margin-bottom:2px; }
-  .lm-tr-tip { display:grid; grid-template-columns:repeat(4, auto); gap:0 12px; white-space:nowrap; font-variant-numeric:tabular-nums; } .lm-tr-tip .h { grid-column:1 / -1; } .lm-tr-tip .r { display:contents; } .lm-tr-tip .r span:last-child { color:var(--text-muted); }
+  .lm-tr-tip { display:grid; grid-template-columns:repeat(5, auto); gap:0 12px; white-space:nowrap; font-variant-numeric:tabular-nums; } .lm-tr-tip .h { grid-column:1 / -1; } .lm-tr-tip .r { display:contents; } .lm-tr-tip .r span:last-child, .lm-tr-tip .r.n span { color:var(--text-muted); }
   .lm-tr-only .lm-bay-fish { opacity:.22; transition:opacity .15s; } .lm-tr-only .lm-bay-fish:hover { opacity:1; }
   @media (max-width:560px) {
     /* телефон: узкая колонка сделок слева в одной строке со своим уровнем; вход и «в ряду» — один столбец в два этажа */
