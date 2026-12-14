@@ -4,6 +4,7 @@
 // Без своих кошельков строка показывает недавние токены. Избранное вошедшего хранит сервер (/api/me/favorites), без входа — браузер.
 // В режиме «смотреть как» администратору есть третий переключатель «Not on site»: позиции человека вне сайта (offsite.js).
 // В режиме «смотреть как» пустые переключатели не показываются, и свои недавние токены вместо чужих позиций не подставляются.
+// Администратору в конце ряда позиций — кнопка Cash: стейблкоины на кошельках (cash.js).
 // Кнопки строки — .tab[data-k]: их по-прежнему красят tintTabs (доходность) и markTabs (помеченные кошельки).
 
 const FAV_LS = "bln-fav-tokens", RECENT_LS = "bln-recent-tokens", MODE_LS = "bln-row-mode", RECENT_MAX = 5;
@@ -174,7 +175,7 @@ const SEARCH_IC = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" st
  */
 export function mountPicker(box, { list, summary = null, onPick, current = null }) {
   if (!document.getElementById("tp-css")) { const st = document.createElement("style"); st.id = "tp-css"; st.textContent = CSS; document.head.appendChild(st); }
-  const S = { cur: current, recent: readLs(RECENT_LS), rowRecent: readLs(RECENT_LS), favs: { keys: readLs(FAV_LS), where: "local" }, off: null, card: "", mode: ["pos", "watch", "off"].find((m) => m === readLs(MODE_LS)[0]) || "", open: false, q: "", hot: 0 };
+  const S = { cur: current, recent: readLs(RECENT_LS), rowRecent: readLs(RECENT_LS), favs: { keys: readLs(FAV_LS), where: "local" }, off: null, card: "", cash: null, cashOpen: false, mode: ["pos", "watch", "off"].find((m) => m === readLs(MODE_LS)[0]) || "", open: false, q: "", hot: 0 };
   const byKey = new Map(list.map((t) => [t.key, t]));
   const held = () => summary?.tokens ?? {}, rets = () => summary?.returns ?? {};
   const symCount = {}; list.forEach((t) => { symCount[t.symbol] = (symCount[t.symbol] || 0) + 1; });
@@ -227,9 +228,35 @@ export function mountPicker(box, { list, summary = null, onPick, current = null 
       if (!chips.length) { const h = document.createElement("span"); h.className = "tp-hint"; h.textContent = "Star a token (☆ in All tokens) to watch it here."; rowBox.replaceChildren(h); }
       else rowBox.replaceChildren(...chips);
     } else rowBox.replaceChildren(...row.filter((t) => !hasPos || held()[t.key]).map(chip)) /* «Positions» — только открытые позиции; закрытый текущий токен сюда не добавляется */;
+    renderCash(mode === "pos" || !hasPos);
     /* оформление вкладок, как раньше: цвет по доходности и число помеченных кошельков */
     import("/my-wallets.js").then((m) => m.tintTabs(box, summary?.returns), () => {});
     import("/labels.js").then((m) => m.markTabs(box), () => {});
+  }
+
+  /* кнопка Cash в конце ряда и разбивка под ним; в ряду «Watching» при открытых позициях её нет */
+  let cashCard = null;
+  const inTokens = () => (summary || S.off ? [...Object.values(held()), ...(S.off?.tokens ?? [])].reduce((n, x) => n + (x.value ?? 0), 0) : null);
+  function renderCash(shown) {
+    cashCard?.remove(); cashCard = null;
+    if (!shown || !S.cash || !(S.cash.total >= 1)) { S.cashOpen = false; return; }
+    rowBox.append(S.cashView.chip(S.cash, inTokens(), S.cashOpen, money));
+    if (S.cashOpen) { cashCard = S.cashView.card(S.cash, inTokens()); box.append(cashCard); }
+  }
+  function toggleCash(v) {
+    if (v) closeCard();
+    S.cashOpen = v; renderRow();
+  }
+  let cashStopped = false, cashBusy = false;
+  async function pollCash() {
+    if (cashStopped || cashBusy || document.hidden) return;
+    cashBusy = true;
+    try {
+      const m = await import("/cash.js"), d = await m.loadCash();
+      if (d?.stop) cashStopped = true;
+      else if (d && JSON.stringify(d) !== JSON.stringify(S.cash)) { S.cash = d; S.cashView = m; renderRow(); }
+    } catch { /* нет связи: остаются прежние значения */ }
+    finally { cashBusy = false; }
   }
 
   /* карточка токена вне сайта под строкой: повторное нажатие, крестик или Esc закрывают */
@@ -245,6 +272,7 @@ export function mountPicker(box, { list, summary = null, onPick, current = null 
     const was = S.card; closeCard();
     const t = S.off.tokens.find((x) => S.offView.idOf(x) === id);
     if (!t || was === id) return;
+    if (S.cashOpen) toggleCash(false);
     S.card = id; card = S.offView.card(t, closeCard); box.append(card); hidePage(true);
     rowBox.querySelector(`[data-off="${window.CSS.escape(id)}"]`)?.setAttribute("aria-expanded", "true");
   }
@@ -283,12 +311,12 @@ export function mountPicker(box, { list, summary = null, onPick, current = null 
   }
   function choose(key) {
     const t = byKey.get(key); if (!t || !t.built) return;
-    setOpen(false); closeCard(); input.value = ""; S.q = ""; input.blur();
+    setOpen(false); closeCard(); S.cashOpen = false; input.value = ""; S.q = ""; input.blur();
     onPick(key);
   }
 
   lead.addEventListener("click", (e) => { const b = e.target.closest("button[data-m]"); if (!b) return; S.mode = b.dataset.m; writeLs(MODE_LS, [S.mode]); renderRow(); });
-  rowBox.addEventListener("click", (e) => { const b = e.target.closest(".tab"); if (!b || b.disabled) return; if (b.dataset.off) toggleCard(b.dataset.off); else choose(b.dataset.k); });
+  rowBox.addEventListener("click", (e) => { const b = e.target.closest(".tab"); if (!b || b.disabled) return; if (b.dataset.cash) toggleCash(!S.cashOpen); else if (b.dataset.off) toggleCard(b.dataset.off); else choose(b.dataset.k); });
   allBtn.onclick = () => { S.q = input.value = ""; S.hot = 0; setOpen(!S.open); };
   input.addEventListener("input", () => { S.q = input.value; S.hot = 0; setOpen(true); });
   input.addEventListener("focus", () => { if (input.value) setOpen(true); });
@@ -314,6 +342,7 @@ export function mountPicker(box, { list, summary = null, onPick, current = null 
   document.addEventListener("click", (e) => { if (S.open && !box.contains(e.target)) setOpen(false); });
   document.addEventListener("keydown", (e) => {
     if (e.key === "Escape" && S.card && !S.open) { closeCard(); return; }
+    if (e.key === "Escape" && S.cashOpen && !S.open) { toggleCash(false); return; }
     if (e.key === "Escape" && S.open && document.activeElement !== input) { setOpen(false); allBtn.focus(); return; }
     if (e.key !== "/" || e.ctrlKey || e.metaKey || e.altKey) return;
     const a = document.activeElement;
@@ -354,5 +383,8 @@ export function mountPicker(box, { list, summary = null, onPick, current = null 
   }
   setInterval(pollSummary, SUMMARY_POLL_MS);
   document.addEventListener("visibilitychange", pollSummary);
+  pollCash();
+  setInterval(pollCash, SUMMARY_POLL_MS);
+  document.addEventListener("visibilitychange", pollCash);
   return { setCurrent, pollSummary };
 }

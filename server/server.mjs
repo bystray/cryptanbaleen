@@ -24,6 +24,7 @@ import { makeWalletBook, makeMemoryBook, handleMyWallets, mineView, mineSummary 
 import { makeFavoriteBook, makeMemoryFavoriteBook, handleFavorites } from "../src/favorites.mjs";
 import { makeLabelBook, makeMemoryLabelBook, handleLabels, handleLabelCounts, handleAdminWallets } from "../src/wallet-labels.mjs";
 import { makeHoldingBook, makeMemoryHoldingBook, handleHoldings } from "../src/onchain.mjs";
+import { makeCashReader, handleCash } from "../src/cash.mjs";
 import { makeVerdictBook, makeMemoryVerdictBook } from "../src/token-check.mjs";
 import { makeTokenJob, makeScheduleBook, makeMemoryScheduleBook, EVERY } from "../src/token-job.mjs";
 
@@ -121,6 +122,7 @@ async function walkBack(key, wallet) {
 }
 
 const seaCache = {};
+const cashReader = makeCashReader();
 /* монитор лонгов читает позиции всех токенов, поэтому ответ держится минуту; кэш свой для администратора и для всех и для каждого набора своих кошельков */
 const longsCache = new Map(), LONGS_TTL_MS = 60_000, LONGS_CACHE_MAX = 50;
 
@@ -130,6 +132,7 @@ createServer(async (req, res) => {
     if (await gate.handle(req, res, u)) return;
     if (await handleAdminWallets(req, res, u, { session: gate.session, isAdmin: gate.isAdmin, book: labelBook, tokens, store }, json)) return;
     if (await handleHoldings(req, res, u, { session: gate.session, isAdmin: gate.isAdmin, labels: labelBook, holdings: holdingBook, verdicts: verdictBook, schedule: scheduleBook, job: tokenJob, every: EVERY, tokens, key: process.env.ALCHEMY_API_KEY || "", own: (a) => walletBook.list(a) }, json)) return;
+    if (await handleCash(req, res, u, { session: gate.session, isAdmin: gate.isAdmin, reader: cashReader }, json)) return;
     /* история стены китов: только администратору, до общего разбора /api/admin/* */
     if (u.pathname === "/api/admin/history" && req.method === "GET") {
       if (!gate.isAdmin(req)) return json(res, 403, { error: "admin only" });
