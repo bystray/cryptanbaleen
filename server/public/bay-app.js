@@ -1207,7 +1207,17 @@ function render() {
   /* скрытая фильтром фигура остаётся на месте: схема не сдвигается */
   /* скрыта ли фигура кошелька фильтром движения или выбранной свечой: кнопки «ещё N» считают только оставшиеся на экране */
   const offFlt = (r, pass) => (!pass && !ST.flt[states.get(r.wallet)]) || !activeInBar(r.wallet); /* pass: колонка «зашли и вышли» кнопками фильтра не скрывается */
-  const filtered = (node, r, pass) => {
+  /* под своей рыбой — название кошелька из My wallets: обёртка общая, чтобы фильтр прятал и название */
+  const named = (node, wallet) => {
+    const name = isMine(wallet) && ST.mine.get(wallet);
+    if (!name) return node;
+    const box = el("div", "lm-mine-named"), cap = el("span", "lm-mine-name", name), fig = node.classList.contains("bay-fig") ? node : node.querySelector(".bay-fig");
+    cap.title = name; cap.style.maxWidth = Math.max(parseFloat(fig?.style.width) || 0, 84) + "px";
+    box.append(node, cap);
+    return box;
+  };
+  const filtered = (inner, r, pass) => {
+    const node = named(inner, r.wallet);
     const baseHidden = !pass && !ST.flt[states.get(r.wallet)];
     walletBaseHidden.set(r.wallet, baseHidden);
     node.dataset.fw = r.wallet;
@@ -1706,7 +1716,7 @@ function addLabels(box) {
     wrap.classList.add("lm-lb-w");
     dot.style.background = categoryColor(l.category); dot.setAttribute("aria-hidden", "true");
     wrap.append(dot);
-    if (parseFloat(fig.style.width) >= 56) { const cap = el("span", "lm-lb-cap", l.name); cap.style.maxWidth = fig.style.width; wrap.append(cap); }
+    if (parseFloat(fig.style.width) >= 56 && !ST.mine.get(fig.dataset.wallet)) { const cap = el("span", "lm-lb-cap", l.name); cap.style.maxWidth = fig.style.width; wrap.append(cap); }
   }
 }
 
