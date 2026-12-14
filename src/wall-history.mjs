@@ -228,3 +228,33 @@ export function buildHistory({ rows, supply, svc = new Set(), skip = new Set(), 
   }
   return { wallets, points, current, minutes: minuteCandles(events, hours, recent, fee), check: { whales, matched }, partial };
 }
+
+/**
+ * Медианы входов китов и средних во времени: [[сек, киты|0, средние|0], …], строка — когда значение изменилось, не чаще раза
+ * в минуту. points — ряды buildHistory. Правило то же, что у элемента «стены»: киты от 1 % эмиссии, средние от fishMin до 1 %,
+ * без цены входа не считаются; меньше трёх китов — линий нет (0).
+ */
+export function medianSeries(points, { fishMin = 0.05 } = {}) {
+  const changes = [];
+  points.forEach((list, w) => { for (const [sec, pct, e] of list) changes.push([sec, w, pct, e]); });
+  changes.sort((a, b) => a[0] - b[0]);
+  const whales = [], mids = [], held = new Array(points.length).fill(null), out = [];
+  const place = (a, v) => { let lo = 0, hi = a.length; while (lo < hi) { const m = (lo + hi) >> 1; if (a[m] < v) lo = m + 1; else hi = m; } return lo; };
+  const median = (a) => { const m = a.length >> 1; return !a.length ? 0 : a.length % 2 ? a[m] : (a[m - 1] + a[m]) / 2; };
+  let med = 0, mid = 0;
+  for (let k = 0; k < changes.length;) {
+    const minute = Math.floor(changes[k][0] / 60);
+    let sec = changes[k][0];
+    for (; k < changes.length && Math.floor(changes[k][0] / 60) === minute; k++) {
+      const [at, w, pct, e] = changes[k], old = held[w];
+      if (old) old[0].splice(place(old[0], old[1]), 1);
+      const list = !(e > 0) ? null : pct >= 1 ? whales : pct >= fishMin ? mids : null;
+      held[w] = list ? [list, e] : null;
+      if (list) list.splice(place(list, e), 0, e);
+      sec = at;
+    }
+    const a = whales.length >= 3 ? round(median(whales), 6) : 0, b = whales.length >= 3 ? round(median(mids), 6) : 0;
+    if (a !== med || b !== mid) { out.push([sec, a, b]); med = a; mid = b; }
+  }
+  return out;
+}

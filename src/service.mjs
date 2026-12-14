@@ -19,7 +19,8 @@ import { findDev, devKnown, launchRoles, EARLY_WINDOW_SEC } from "./launch.mjs";
 import { tokenLeaders, crossLeaders, LEADERS_RULE } from "./leaders.mjs";
 import { findGroups, groupMarks, groupsInCandle } from "./groups.mjs";
 import { passerOf } from "./passers.mjs";
-import { buildHistory, dealSeries, holderSeries, positionsAt } from "./wall-history.mjs";
+import { buildHistory, dealSeries, holderSeries, medianSeries, positionsAt } from "./wall-history.mjs";
+import { makeQueue } from "./one-at-a-time.mjs";
 import { onCurve } from "./solana-stream.mjs";
 import { readRegistry, mergeTokens, setPool } from "./registry.mjs";
 import { findLaunchPool, findLaunchHolders } from "./discover.mjs";
@@ -240,23 +241,42 @@ export async function feeInfo(t, store) {
   return { rate, source: set ? "set" : solana ? "pool" : "measured", n: saved?.n ?? null, applied: applied === rate };
 }
 
+/** Что нужно для восстановления прошлого: все кошельки токена, служебные адреса и признак программы. */
+async function historyInputs(t, store) {
+  const codes = new Map((await store.getMeta(t.address, "codes")) ?? []);
+  const svc = new Set([...((await store.getMeta(t.address, "lockers")) ?? []), t.launchHook, t.manager, t.curve].filter(Boolean).map((a) => a.toLowerCase()));
+  const rows = await store.loadPositions(t.address);
+  return { rows, inputs: { rows, supply: t.supply, svc, skip: DEAD, isContract: t.chain === "solana" ? (a) => !onCurve(a) : (a) => !!codes.get(a), fishMin: FISH_MIN * 100 } };
+}
+
+/* Линии медиан на графике Залива. Расчёт проигрывает всю историю токена, поэтому ответ держится, пока данные не обновились
+   (и не меньше минуты), а крупные токены считаются по одному, чтобы не переполнить память. */
+const medianCache = new Map(), medianQueue = makeQueue();
+export async function medianHistoryView(key, store, { tokens = loadConfig().tokens, now = Date.now() } = {}) {
+  const t = tokens[key];
+  if (!t) return null;
+  if (!(await store.cursor(t.address))) return { key, points: [] };
+  const stamp = String(await store.cursorAt(t.address)), hit = medianCache.get(key);
+  if (hit && (hit.stamp === stamp || now - hit.at < 60_000)) return hit.value;
+  const value = medianQueue.run(async () => {
+    const { inputs } = await historyInputs(t, store);
+    return { key, points: medianSeries(buildHistory(inputs).points, { fishMin: inputs.fishMin }) };
+  });
+  medianCache.set(key, { stamp, at: now, value });
+  value.catch(() => medianCache.delete(key));
+  return value;
+}
+
 /** История «стены китов» для администратора: свечи и ряды состояний кошельков. Служебные адреса — как в Заливе. */
 export async function wallHistoryView(key, store, { tokens = loadConfig().tokens } = {}) {
   const t = tokens[key];
   if (!t) return null;
   const head = { key, symbol: t.symbol, name: t.name, chain: t.chain ?? "robinhood", supply: t.supply };
   if (!(await store.cursor(t.address))) return { ...head, built: false };
-  const solana = t.chain === "solana";
   const last = await store.getMeta(t.address, "last");
   const hours = (await store.getMeta(t.address, "ohlc")) ?? [];
-  const codes = new Map((await store.getMeta(t.address, "codes")) ?? []);
-  const svc = new Set([...((await store.getMeta(t.address, "lockers")) ?? []), t.launchHook, t.manager, t.curve].filter(Boolean).map((a) => a.toLowerCase()));
-  const rows = await store.loadPositions(t.address);
-  const h = buildHistory({
-    rows, supply: t.supply, svc, skip: DEAD,
-    isContract: solana ? (a) => !onCurve(a) : (a) => !!codes.get(a),
-    hours, recent: (await store.getMeta(t.address, "ohlc1m")) ?? [], fee: t.chain === "solana" ? 0 : (await feeInfo(t, store))?.rate ?? 0, fishMin: FISH_MIN * 100,
-  });
+  const { rows, inputs } = await historyInputs(t, store);
+  const h = buildHistory({ ...inputs, hours, recent: (await store.getMeta(t.address, "ohlc1m")) ?? [], fee: t.chain === "solana" ? 0 : (await feeInfo(t, store))?.rate ?? 0 });
   return { ...head, built: true, fishMinPct: FISH_MIN * 100, price: last ? last.px : null, priceAt: last ? last.at : null,
     window: await store.getMeta(t.address, "window"), hours, ...h, deals: dealSeries({ rows, wallets: h.wallets, supply: t.supply, fishMin: FISH_MIN * 100 }), holders: holderSeries({ rows, supply: t.supply, skip: DEAD }) };
 }
