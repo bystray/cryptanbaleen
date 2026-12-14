@@ -681,7 +681,7 @@ async function showHover(wallet, fig) {
   hideHover();
   const seq = hoverSeq, rows = await tradesOf(ST.key, wallet);
   if (seq !== hoverSeq || !rows || !fig.isConnected) return;
-  const { now, fmtE } = hoverCtx;
+  const { now, fmtE } = hoverCtx, span = ST.hours * 3_600_000;
   const trades = periodTrades(rows).slice(0, HOVER_MAX_N);
   const title = "Trades in " + hoursTxt(ST.hours) + (trades.length ? ": " + trades.length : " none");
   setExtra(fig, title);
