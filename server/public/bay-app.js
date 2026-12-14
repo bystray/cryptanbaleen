@@ -1113,12 +1113,16 @@ function wireLinks(list, links, rows) {
   /* карточка связей стоит отдельной полосой сразу под рядом выбранной фигуры: фигуры и плашки сделок не закрывает.
      Закрытая карточка возвращается к своей фигуре. */
   const parkCards = () => list.querySelectorAll(":scope > .lm-lkw").forEach((b) => { b.hidden = true; b.home.appendChild(b); });
+  /* пока открыты связи, колонка сделок убрана: фигурам нужна ширина, иначе ряд встаёт столбиком и связанные ряды уезжают за экран */
+  const trades = ["lm-tr-on", "lm-tr-only"].filter((c) => list.classList.contains(c));
+  const tradeColumn = (show) => { for (const c of trades) list.classList.toggle(c, show); list.classList.toggle("lk-notr", !show && trades.length > 0); };
   const showList = () => {
     parkCards();
     let open = null;
     list.querySelectorAll(".lm-lkw").forEach((b) => { b.hidden = !ST.pin || b.dataset.w !== ST.pin; if (!b.hidden) open = b; });
     list.querySelectorAll(".bay-fig.lm-card").forEach((f) => f.classList.remove("lm-card"));
     const fig = figs.get(ST.pin);
+    tradeColumn(!(open && fig));
     if (!open || !fig) return;
     fig.classList.add("lm-card"); hideBayHint(fig); fillCard(open, fig, ST.pin);
     open.home = open.parentElement;
@@ -1145,30 +1149,31 @@ function wireLinks(list, links, rows) {
      и непонятно, что произошло. Новые части проявляются (полоски — с подсветкой, карточка раскрывается), стрелки рисуются в done, когда всё встало.
      При «уменьшить движение» всё переключается мгновенно. */
   const calm = matchMedia("(prefers-reduced-motion: reduce)");
-  let moving = 0, anims = [];
+  let anims = [];
   const parts = () => [...list.children].filter((c) => !c.matches("svg, .lm-bay-head, .lm-bay-ov") && c.offsetParent);
+  const fishOf = (c) => c.querySelector(":scope > .lm-bay-fish");
   const morph = (fn, ms, done) => {
-    clearTimeout(moving);
-    const old = calm.matches ? null : new Map(parts().map((c) => [c, c.getBoundingClientRect().top]));
+    const old = calm.matches ? null : new Map(parts().map((c) => [c, { top: c.getBoundingClientRect().top, x: fishOf(c)?.getBoundingClientRect().left }]));
     anims.forEach((a) => a.cancel()); anims = [];
     fn();
     if (!old) return done();
-    const run = (c, frames, opts) => anims.push(c.animate(frames, { fill: "backwards", ...opts }));
-    let wait = ms;
+    const settled = []; // done ждёт конца самого переезда, а не таймера: на тяжёлой странице анимация стартует позже, и стрелки вставали мимо фигур
+    const run = (c, frames, opts, glow) => { const a = c.animate(frames, { fill: "backwards", ...opts }); anims.push(a); if (!glow) settled.push(a.finished); };
     for (const c of parts()) {
       const was = old.get(c);
       if (was !== undefined) {
-        const d = Math.max(-innerHeight, Math.min(innerHeight, was - c.getBoundingClientRect().top)); // издалека — из-за края экрана, а не через всю страницу
-        if (Math.abs(d) > 1) run(c, [{ transform: "translateY(" + d + "px)" }, { transform: "none" }], { duration: ms, easing: "cubic-bezier(.2,.7,.2,1)" });
+        const easing = "cubic-bezier(.2,.7,.2,1)", fish = fishOf(c), dx = fish ? was.x - fish.getBoundingClientRect().left : 0;
+        const d = Math.max(-innerHeight, Math.min(innerHeight, was.top - c.getBoundingClientRect().top)); // издалека — из-за края экрана, а не через всю страницу
+        if (Math.abs(d) > 1) run(c, [{ transform: "translateY(" + d + "px)" }, { transform: "none" }], { duration: ms, easing });
+        if (Math.abs(dx) > 1) run(fish, [{ transform: "translateX(" + dx + "px)" }, { transform: "none" }], { duration: ms, easing });
       } else if (c.classList.contains("lm-lkw")) {
         run(c, [{ clipPath: "inset(0 0 100% 0)", opacity: 0 }, { clipPath: "inset(0 0 0 0)", opacity: 1 }], { duration: 220, delay: ms * 0.6 });
-        wait = ms * 0.6 + 220;
       } else if (c.classList.contains("lm-fold")) {
         const hi = "color-mix(in srgb, var(--accent) 18%, transparent)";
-        run(c, [{ opacity: 0, background: hi }, { opacity: 1, background: hi, offset: 0.5 }, { opacity: 1, background: "transparent" }], { duration: ms + 500 });
+        run(c, [{ opacity: 0, background: hi }, { opacity: 1, background: hi, offset: 0.5 }, { opacity: 1, background: "transparent" }], { duration: ms + 500 }, true); // подсветка гаснет дольше, стрелки её не ждут
       } else run(c, [{ opacity: 0 }, { opacity: 1 }], { duration: ms });
     }
-    moving = setTimeout(done, wait);
+    Promise.all(settled).then(done, () => {}); // отменённый переезд ничего не рисует: это сделает следующий
   };
   const draw = (w) => {
     if (!w || ST.pin !== w) return;
