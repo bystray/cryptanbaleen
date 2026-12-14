@@ -93,6 +93,19 @@ async function historyWindow(t, store) {
 }
 
 /**
+ * Что запомнить про окно. asked — окно из настроек (historyWindow), prev — записанное раньше.
+ * unused — считается вся история: токен моложе окна или окно убрано из настроек. Это тоже записывается: пустое значение
+ * хранилище не пишет, старая запись осталась бы, и каждый прогон видел бы «окно изменилось» и считал всё с начала.
+ * Начало окна при этом сохраняется, чтобы оно не отсчиталось заново от сегодняшнего дня и не обрезало историю.
+ */
+export function windowMeta({ slice, h, asked, prev }) {
+  if (slice) return { first: slice, since: h.since, until: h.until };
+  if (asked) return { days: asked.days, since: asked.since, ...(h.uncut ? { unused: true } : {}) };
+  return prev ? { unused: true } : null;
+}
+export const sameWindow = (a, b) => ["first", "days", "since", "until", "unused"].every((k) => (a?.[k] ?? null) === (b?.[k] ?? null));
+
+/**
  * Остатки на начало окна: баланс на цепи сейчас минус всё, что пришло и ушло внутри окна. Положительный остаток
  * входит в расчёт одной записью-«открытием» на начало окна без цены: себестоимость купленного раньше окна неизвестна.
  */
@@ -131,6 +144,7 @@ async function compute(t, store, { log = () => {}, progress }) {
   let win = slice ? null : await historyWindow(t, store);
   const h = await loadHistory(t.address, { log: (o) => log(JSON.stringify(o)), sinceSec: win?.since ?? null, launchSec: slice ? slice * 86400 : null, progress });
   // токен моложе окна: история прочитана с самого начала, окно ничего не отрезает — считаем как полную (с дозагрузкой и ценами входа)
+  const asked = win;
   if (win && h.uncut) { log(JSON.stringify({ window: "not needed", days: win.days, note: "token is younger than the window" })); win = null; }
   // с дырой в истории LIFO молча даст неверные числа: считать только полную
   if (h.missing) throw new Error(`transactions not loaded: ${h.missing}. Run the update again, loading will continue`);
@@ -164,8 +178,9 @@ async function compute(t, store, { log = () => {}, progress }) {
   // новая площадка меняет смысл прошлых транзакций, поэтому тогда пересчёт с начала
   // дозагруженная старая транзакция тоже меняет прошлое
   // смена окна истории тоже: меняются остатки на его начало
-  const winMeta = slice ? { first: slice, since: h.since, until: h.until } : win ? { days: win.days, since: win.since } : null;
-  const winChanged = JSON.stringify((await store.getMeta(t.address, "window")) ?? null) !== JSON.stringify(winMeta);
+  const prevWindow = (await store.getMeta(t.address, "window")) ?? null;
+  const winMeta = windowMeta({ slice, h, asked, prev: prevWindow });
+  const winChanged = !sameWindow(prevWindow, winMeta);
   const lastSig = newVenue || repair.added || winChanged ? null : await store.getMeta(t.address, "lastSig");
   const start = lastSig ? order.indexOf(lastSig) + 1 : 0;
   const full = start <= 0;
@@ -219,7 +234,7 @@ async function compute(t, store, { log = () => {}, progress }) {
   } });
   await refreshPoolFee(t, store, { newVenue, log });
   progress.done("save", "rows " + all.length + ", written " + rows.length);
-  const res = { mode: full ? "full" : "incremental", ...(winMeta ? { window: winMeta } : {}), transactions: todo.length, sec: +((Date.now() - t0) / 1000).toFixed(1), venues: [...venues], ...stats, rows: all.length, written: rows.length,
+  const res = { mode: full ? "full" : "incremental", ...(winMeta && !winMeta.unused ? { window: winMeta } : {}), transactions: todo.length, sec: +((Date.now() - t0) / 1000).toFixed(1), venues: [...venues], ...stats, rows: all.length, written: rows.length,
     holders_positive: all.filter((r) => r.remaining > 0.001).length, programHolders: all.filter((r) => r.remaining > 0.001 && !onCurve(r.wallet)).length, verify };
   log(JSON.stringify(res));
   return res;

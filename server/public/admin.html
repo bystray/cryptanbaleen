@@ -175,14 +175,14 @@ function card(t) {
   if (t.onCurve) state.push("trading on the launch curve, no pool yet");
   if (t.verify) state.push("balances checked against the chain: " + t.verify.matched + " of " + t.verify.holders);
   if (t.window?.first) state.push("slice: first " + t.window.first + " d, until " + stamp(t.window.until * 1000) + " · not updated, not checked against the chain");
-  else if (t.window) state.push("history window " + t.window.days + " d, since " + stamp(t.window.since * 1000));
+  else if (t.window && !t.window.unused) state.push("history window " + t.window.days + " d, since " + stamp(t.window.since * 1000));
   box.appendChild(el("div", "muted", state.join(" · ")));
   if (t.plan) box.append(...planRows(t, note));
   const lj = t.lastJob;
   if (lj && (lj.status === "running" || lj.status === "queued")) box.appendChild(stageView(lj));
   else if (lj?.status === "interrupted" && !t.job?.running) box.appendChild(el("div", "warn", "Calculation interrupted by a service restart " + stamp(lj.finished_at) + ". Press “Compute” and it will resume where it stopped."));
   else if (lj?.status === "cancelled" && !t.built) box.appendChild(el("div", "muted", "Calculation cancelled " + stamp(lj.finished_at) + "."));
-  if (t.window && !t.window.first) box.appendChild(el("div", "muted", "Entry prices for those who held the token before the history window began are unknown: those balances are counted without a price."));
+  if (t.window && !t.window.first && !t.window.unused) box.appendChild(el("div", "muted", "Entry prices for those who held the token before the history window began are unknown: those balances are counted without a price."));
   if (t.settings) {
     const found = el("details", "muted"), ul = el("ul");
     found.appendChild(el("summary", null, "Settings found" + (t.notes.length ? " and notes: " + t.notes.length : "")));
