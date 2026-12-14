@@ -176,6 +176,8 @@
   .lm-bay-tr[data-arrow]::before { content:attr(data-arrow); position:absolute; left:6px; }
   .lm-bay-tr.lm-tr-buy { --k:var(--up, #12865a); } .lm-bay-tr.lm-tr-sell { --k:var(--down, #c43c3c); }
   .lm-bay-tr-hd { --k:var(--border-strong); --fl:0%; color:var(--text-muted); }
+  .lm-bay-ov.is-narrow .lm-bay-tr { grid-template-columns:40px 38px 44px 26px; gap:0 4px; padding:0 4px 0 14px; font-size:10px; }
+  .lm-bay-ov.is-narrow .lm-bay-tr[data-arrow]::before { left:4px; }
   .lm-bay-tr-more { --k:#888; --fl:0%; color:var(--text-secondary); border-color:var(--border-strong); display:none; }
   .lm-bay-tr[data-lv="0"] { --fl:30%; } .lm-bay-tr[data-lv="1"] { --fl:18%; } .lm-bay-tr[data-lv="2"] { --fl:8%; border-style:dashed; } .lm-bay-tr[data-lv="3"] { --fl:0%; border-style:dotted; border-color:color-mix(in srgb,var(--k) 45%,transparent); }
   

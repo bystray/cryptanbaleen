@@ -716,15 +716,19 @@ async function showHover(wallet, fig) {
   const names = rowOf("lm-bay-tr-hd", ["Tokens", "Price", "Paid/Rcv", "Time"]);
   const upMore = el("div", "lm-bay-tr lm-bay-tr-more"), downMore = el("div", "lm-bay-tr lm-bay-tr-more");
   ov.append(names, upMore, downMore); list.appendChild(ov);
-  /* по горизонтали — от колонки фигур, чтобы не закрывать цены рядов; если там сама фигура или её пузырь, то правее них */
+  /* по горизонтали — от колонки фигур, чтобы не закрывать цены рядов; если там сама фигура или её пузырь, то правее них или левее цен */
   const place = () => {
     const lr = list.getBoundingClientRect(), cell = list.querySelector(".lm-bay-row[data-p]:not(.lk-fold) > .lm-bay-fish");
-    const w = names.offsetWidth, max = Math.max(6, list.clientWidth - w - 6), home = Math.min(max, cell ? cell.getBoundingClientRect().left - lr.left : 6);
+    const col = cell ? cell.getBoundingClientRect().left - lr.left : 6;
+    ov.classList.remove("is-narrow");
+    ov.classList.toggle("is-narrow", list.clientWidth - col - 6 < names.offsetWidth); /* от колонки фигур обычная плашка не влезает — сжатая */
+    const w = names.offsetWidth, max = Math.max(6, list.clientWidth - w - 6), home = Math.min(max, col);
+    const price = (list.querySelector(".lm-bay-row[data-p]:not(.lk-fold) > .lm-bay-c")?.getBoundingClientRect().left ?? lr.left) - lr.left; /* левее цен — только колонка сделок */
     const fr = fig.getBoundingClientRect(), hint = document.querySelector(".bay-hint.is-on")?.getBoundingClientRect();
     let left = home;
     for (const busy of hint ? [[fr, hint], [fr]] : [[fr]]) {
       const a = Math.min(...busy.map((r) => r.left)) - lr.left, b = Math.max(...busy.map((r) => r.right)) - lr.left;
-      const x = [home, b + 10, a - w - 10].find((v) => v >= 6 && v <= max && (v + w <= a || v >= b));
+      const x = [home, b + 10, price - w - 6].find((v) => v >= 6 && v <= max && (v + w <= a || v >= b));
       if (x != null) { left = x; break; }
     }
     for (const n of ov.children) n.style.left = Math.round(left) + "px";
