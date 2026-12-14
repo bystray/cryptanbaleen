@@ -170,6 +170,7 @@
   @keyframes lm-find { 0%,100% { opacity:1; } 50% { opacity:.2; } }
   @media (prefers-reduced-motion:reduce) { .bay-find-ring { animation:none; } }
   /* пилюли сделок при наведении: давность показывает плашка (сплошная с заливкой → пунктир → точки), текст всегда непрозрачный */
+  .lm-tr-faded { filter:grayscale(.6) opacity(.2) !important; transition:filter .15s; }
   .lm-bay-ov { position:absolute; inset:0; pointer-events:none; overflow:hidden; z-index:7; }
   .lm-bay-tr { --k:#6B7683; position:absolute; height:20px; display:flex; align-items:center; padding:0 8px; border-radius:10px; border:1px solid var(--k); color:var(--k); background:linear-gradient(color-mix(in srgb,var(--k) var(--fl,0%),transparent),color-mix(in srgb,var(--k) var(--fl,0%),transparent)),color-mix(in srgb,var(--surface-1) 88%,transparent); font-size:11px; white-space:nowrap; }
   .lm-bay-tr { display:grid; grid-template-columns:52px 52px 56px 40px; gap:0 8px; align-items:center; padding:0 8px 0 18px; text-align:right; font-variant-numeric:tabular-nums; }
