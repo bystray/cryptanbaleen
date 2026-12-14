@@ -1,10 +1,10 @@
-// Кнопка Cash в конце ряда позиций и разбивка по стейблкоинам под рядом. Свои кошельки или смотримого человека; пока только администратору.
+// Кнопка Cash в начале ряда позиций и разбивка по стейблкоинам под рядом. Свои кошельки или смотримого человека; пока только администратору.
 import { loadMine } from "/my-wallets.js";
 
 const CSS = `
 .tp .tab.tp-cash { border-style:dashed; }
 .tp .tab.tp-cash[aria-expanded="true"] { border-color:var(--accent, #2f6bff); color:var(--accent, #2f6bff); }
-.tp-cash-card { flex:0 0 100%; display:flex; justify-content:flex-end; }
+.tp-cash-card { flex:0 0 100%; display:flex; justify-content:flex-start; }
 .tp-cash-card div { width:min(340px, 100%); box-sizing:border-box; padding:10px 14px; background:var(--surface, #fff); border:1px solid var(--line, #d3dde4); border-radius:14px; font-size:13px; text-align:left; }
 .tp-cash-card p { display:flex; justify-content:space-between; gap:12px; margin:0; padding:4px 0; font-variant-numeric:tabular-nums; }
 .tp-cash-card span, .tp-cash-card small { color:var(--muted, #6a7280); }
