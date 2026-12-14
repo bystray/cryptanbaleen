@@ -1,17 +1,20 @@
 /**
- * Кнопка «Войти кошельком» в шапке и окно доступа к полному деску. Подключается на обеих страницах обычным <script>.
+ * Кнопка кошелька («Connect wallet») в шапке и окно доступа к полному деску. Подключается на обеих страницах обычным <script>.
  * Вход: eth_requestAccounts → /api/gate/nonce → personal_sign → /api/gate/login. Кошелёк берётся из браузера
  * (window.ethereum), а где его нет (Safari на телефоне) — через WalletConnect. Остаток и доступ решает сервер,
  * здесь только показ. Если закрытый адрес API ответил отказом (поле gate в ответе), окно открывается само.
  * Рядом кнопка «Get API Key»: всем она открывает страницу-заглушку /api-key, вошедшему администратору — /admin.
+ * Обе стоят вместе в правом верхнем углу: сначала кошелёк; на телефоне подписи короче.
  */
 (() => {
   const css = `
-  .gt-btn { margin-left:auto; padding:6px 12px; border:1px solid var(--accent); border-radius:8px; background:transparent; color:var(--accent); font:inherit; cursor:pointer; white-space:nowrap; }
-  .gt-key { margin-left:auto; display:inline-flex; align-items:center; box-sizing:border-box; min-height:36px; padding:6px 14px; border:1px solid var(--accent); border-radius:10px; background:var(--accent); color:#fff; font:600 14px/1.2 system-ui,sans-serif; text-decoration:none; white-space:nowrap; }
-  .gt-key + .gt-btn { margin-left:0; }
-  header.sea-top .gt-key, .site-top .gt-key { order:2; margin-left:auto; }
-  @media (max-width:720px) { header.sea-top .gt-key, .site-top .gt-key { order:0; } header.top .gt-key { order:1; } header.top .gt-btn { order:2; } }
+  .gt-actions { margin-left:auto; display:flex; align-items:center; gap:8px; }
+  .gt-btn { box-sizing:border-box; min-height:36px; padding:6px 12px; border:1px solid var(--accent); border-radius:8px; background:transparent; color:var(--accent); font:inherit; cursor:pointer; white-space:nowrap; }
+  .gt-key { display:inline-flex; align-items:center; box-sizing:border-box; min-height:36px; padding:6px 14px; border:1px solid var(--accent); border-radius:10px; background:var(--accent); color:#fff; font:600 14px/1.2 system-ui,sans-serif; text-decoration:none; white-space:nowrap; }
+  .gt-btn[hidden], .gt-mini { display:none; }
+  header.sea-top .gt-actions, .site-top .gt-actions { order:2; }
+  @media (max-width:720px) { header.sea-top .gt-actions, .site-top .gt-actions { order:0; } header.top .gt-actions { order:1; } }
+  @media (max-width:480px) { .gt-full { display:none; } .gt-mini { display:inline; } .gt-actions { gap:6px; } .gt-btn { padding:6px 9px; } .gt-key { padding:6px 10px; } }
   .gt-btn.full { border-color:var(--up, var(--buy, #0e9f6e)); color:var(--up, var(--buy, #0e9f6e)); }
   .gt-pop { position:fixed; top:64px; right:24px; z-index:100; width:min(360px, calc(100vw - 32px)); padding:16px; border-radius:12px; border:1px solid var(--line, var(--border, #e3e6eb));
     background:var(--card, var(--bg-surface, #fff)); color:var(--ink, var(--text-primary, #15181d)); box-shadow:0 6px 24px rgba(0,0,0,.18); font:14px/1.45 system-ui,sans-serif; max-height:calc(100vh - 80px); overflow:auto; }
@@ -43,7 +46,7 @@
 
   const key = document.createElement("a");
   key.className = "gt-key";
-  key.textContent = "Get API Key";
+  key.innerHTML = '<span class="gt-full">Get API Key</span><span class="gt-mini">API Key</span>';
   key.href = "/api-key";
   const btn = document.createElement("button");
   btn.className = "gt-btn";
@@ -56,7 +59,10 @@
   if (document.readyState !== "loading") mount();
   function mount() {
     if (btn.isConnected) return;
-    (document.querySelector("header .wrap") || document.querySelector("header") || document.body).append(key, btn);
+    const actions = document.createElement("span");
+    actions.className = "gt-actions";
+    actions.append(btn, key);
+    (document.querySelector("header .wrap") || document.querySelector("header") || document.body).append(actions);
     document.body.appendChild(pop);
   }
 
@@ -68,10 +74,13 @@
   function paint(reason) {
     key.href = S?.admin ? "/admin" : "/api-key";
     if (!S || !S.enabled) { btn.hidden = true; return; }
-    /* пока на сайте нечего открывать входом, кнопки нет; вошедшему она нужна, чтобы выйти */
+    /* loginButton: false в настройках убирает кнопку у невошедших; вошедшему она нужна, чтобы выйти */
     btn.hidden = !S.loginButton && !S.address && !onAdmin && !onMe;
     btn.classList.toggle("full", !!S.full);
-    btn.textContent = !S.address ? "Sign in with wallet" : `${short(S.address)} · ${nf(S.held)} ${S.symbol}` + (S.full ? " ✓" : "");
+    const full = !S.address ? "Connect wallet" : `${short(S.address)} · ${nf(S.held)} ${S.symbol}` + (S.full ? " ✓" : "");
+    const mini = !S.address ? "Connect" : "…" + S.address.slice(-4) + (S.full ? " ✓" : "");
+    btn.innerHTML = `<span class="gt-full">${esc(full)}</span><span class="gt-mini">${esc(mini)}</span>`;
+    btn.title = S.address ? full : "Sign in with your wallet";
     const need = `${nf(S.threshold)} ${S.symbol}`;
     let h = `<h3>${onAdmin ? "Admin sign-in" : (onMe || onKey) && !S.address ? "Wallet sign-in" : "Full desk"}</h3>`;
     if (reason) h += `<p>${esc(reason)}</p>`;
