@@ -3,7 +3,7 @@ import { openWalletModal } from "/wallet-modal.js";
 import { loadMine, orderTokens, lastSummary, getViewAs } from "/my-wallets.js";
 import { isTrade, placeTrades, tradeCell, tradeHead, sides, positionSummary, positionBlock, withOpen } from "/bay-trades.js";
 import { mountPicker } from "/token-picker.js";
-import { wallFace, wallZoom, wallZoomOff } from "/wall-view.js";
+import { wallFace, wallExpand, wallZoomOff } from "/wall-view.js";
 import { loadLabels, shownLabel, categoryName, categoryColor, labeledWallets, categoryCounts, categorySummary } from "/labels.js";
 
 /* Адреса страницы. Боевая bay.html живёт на «?t=ключ»; новая страница (sea-bay.html) задаёт window.BAY_ROUTE и живёт на /bay/ключ. */
@@ -2157,9 +2157,11 @@ function labelsChip(main) {
 }
 
 /* Плашка «стена китов»: мини-лесенка из cryptan.club. Серая линия на каждого кита от 1 % of supply (сверху вошли дороже), жёлтая медиана китов,
-   фиолетовая медиана средних, точка рынок, синяя линия ваш вход. Уровни словами — в подсказке; по нажатию плашка увеличивается поверх страницы,
-   как кластер в Bubbles. */
-function wallChip(main, { whales, rate, mine, medianW, medianM, fmtE }) {
+   фиолетовая медиана средних, точка рынок, синяя линия ваш вход. Уровни словами — в подсказке; по нажатию она разворачивается в размер экрана
+   с дополнительными цифрами (wallExpand). */
+function wallChip(main, data) {
+  const { whales, rate, mine, medianW, medianM, fmtE } = data;
+  data = { ...data, pctFmt: pct2, fishMin: FM() };
   const bar = main.querySelector(".lm-chg-bar"), face = bar && wallFace({ whales, rate, mine, medianW, medianM, fmtE, pctFmt: pct2, fishMin: FM() });
   wallZoomOff(); /* плашка перерисовывается вместе со страницей: увеличенная копия строится заново из новой */
   if (!face) return;
@@ -2167,15 +2169,15 @@ function wallChip(main, { whales, rate, mine, medianW, medianM, fmtE }) {
   chip.type = "button"; chip.setAttribute("aria-expanded", String(ST.wallOpen));
   chip.title = face.text; chip.setAttribute("aria-label", face.text.replace(/\n/g, ". "));
   chip.append(...face.parts);
-  chip.onclick = () => { ST.wallOpen = true; openWall(chip); };
+  chip.onclick = () => { ST.wallOpen = true; openWall(chip, data); };
   bar.prepend(chip); // зебра идёт первой, затем кошельки и метки
-  if (ST.wallOpen) requestAnimationFrame(() => { if (ST.wallOpen && chip.isConnected) openWall(chip); });
+  if (ST.wallOpen) requestAnimationFrame(() => { if (ST.wallOpen && chip.isConnected) openWall(chip, data); });
 }
 
 /* увеличение по нажатию: само увеличение общее с Longs (wall-view.js), здесь — только состояние плашки Залива */
-function openWall(chip) {
-  const big = wallZoom(chip, { onClose: () => { ST.wallOpen = false; chip.setAttribute("aria-expanded", "false"); chip.focus({ preventScroll: true }); } });
-  big.setAttribute("aria-expanded", "true"); chip.setAttribute("aria-expanded", "true");
+function openWall(chip, data) {
+  const big = wallExpand(data, { onClose: () => { ST.wallOpen = false; chip.setAttribute("aria-expanded", "false"); chip.focus({ preventScroll: true }); } });
+  if (big) chip.setAttribute("aria-expanded", "true");
 }
 
 /* общая обёртка фигуры для круга и метки: сама фигура со своими тусклостью, свечением и наклоном не меняется */

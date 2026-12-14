@@ -73,7 +73,7 @@ const amountOf = (text) => {
  * Цифры плашки в одной общей единице (самой мелкой из рынка, вашего входа и медианы китов): единица пишется один раз.
  * delta — медиана средних минус медиана китов со знаком «+» или «−».
  */
-export function faceNumbers(w, fmt) {
+const unitOf = (w, fmt) => {
   const main = { mkt: w.rate, me: w.mine, med: w.medianW };
   const got = Object.entries(main).filter(([, p]) => p > 0).map(([k, p]) => [k, amountOf(fmt(p)), p]);
   const known = got.map((x) => x[1]).filter(Boolean);
@@ -83,11 +83,23 @@ export function faceNumbers(w, fmt) {
     const v = a.v / SCALE[base], digits = v >= 1000 ? 0 : 2;
     return v.toLocaleString("en-US", { minimumFractionDigits: digits, maximumFractionDigits: digits });
   };
-  const out = { unit: [known[0]?.d, base].filter(Boolean).join(" "), mkt: null, me: null, med: null, delta: null };
+  return { got, show, unit: [known[0]?.d, base].filter(Boolean).join(" ") };
+};
+
+export function faceNumbers(w, fmt) {
+  const { got, show, unit } = unitOf(w, fmt);
+  const out = { unit, mkt: null, me: null, med: null, delta: null };
   for (const [k, a, p] of got) out[k] = a ? show(a) : String(fmt(p));
   const diff = w.medianW > 0 && w.medianM > 0 ? w.medianM - w.medianW : null, a = diff == null ? null : amountOf(fmt(Math.abs(diff)));
   if (a) { const text = show(a); out.delta = (/[1-9]/.test(text) ? (diff > 0 ? "+" : "−") : "") + text; }
   return out;
+}
+
+/** Цифры развёрнутой стены в той же единице, что на плашке, плюс медиана средних и входы самого дорогого и самого дешёвого кита. */
+export function expandedNumbers(w, whales, fmt) {
+  const { show } = unitOf(w, fmt), es = whales.filter((x) => x.e > 0).map((x) => x.e);
+  const one = (p) => { if (!(p > 0)) return null; const a = amountOf(fmt(p)); return a ? show(a) : String(fmt(p)); };
+  return { ...faceNumbers(w, fmt), mid: one(w.medianM), top: one(Math.max(...es)), bottom: one(Math.min(...es)) };
 }
 
 /** Расставить цифры по высоте: желаемые верхние края по порядку сверху вниз, шаг не меньше gap, всё между 0 и max. */

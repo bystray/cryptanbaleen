@@ -15,3 +15,9 @@
 /* точка над квадратом: в плашке Залива лесенка с цифрами опускается в пределах той же высоты, в увеличенной карточке Longs — место над стеной */
 .lm-chip.lm-wall:has(.lm-wl.out) { padding-top:10px; padding-bottom:2px; }
 .lm-wall-zoom .wall-cell:has(.lm-wl.out) { padding-top:8px; }
+/* развёрнутая стена Залива (wallExpand): SVG в размер экрана по центру */
+.lm-wall-zoom > .lm-wall-big { position:absolute; left:50%; top:50%; transform:translate(-50%,-50%); background:var(--surface-1, #fff); border:1px solid var(--accent); border-radius:18px; cursor:pointer; line-height:0; font-variant-numeric:tabular-nums; }
+.lm-wall-big text { font-weight:500; fill:var(--text-primary); } .lm-wall-big .i { font-weight:400; fill:var(--text-primary); opacity:.6; }
+.lm-wall-big rect.w { fill:var(--text-muted); opacity:.6; } .lm-wall-big rect.me { fill:#378ADD; } .lm-wall-big rect.med { fill:#F2B705; } .lm-wall-big rect.mid { fill:#8B5CF6; } .lm-wall-big .dot { fill:var(--text-primary); }
+.lm-wall-big text.me { fill:#2F6FD0; } .lm-wall-big text.med { fill:var(--gold,#a87400); } .lm-wall-big text.mid, .lm-wall-big text.times { fill:#7C3AED; }
+.lm-wall-big .br { fill:none; stroke:var(--text-muted); stroke-width:1.5; }
