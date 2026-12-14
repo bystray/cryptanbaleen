@@ -288,8 +288,12 @@ function renderChart(panel, raw, hours) {
   for (const x of my?.list ?? []) {
     const i = byStart.get(Math.floor(x.t / stepMs) * stepMs);
     if (i == null || x.t > asOf) continue;
-    const m = (marks[i] ??= { buy: 0, sell: 0 }); m[x.kind]++;
+    const m = (marks[i] ??= { buy: [], sell: [] }); m[x.kind].push(x);
   }
+  let hits = []; // кружки сделок на холсте: по ним наведение показывает карточку
+  const tip = el("div", "lm-chart-tip");
+  tip.hidden = true;
+  panel.append(tip);
 
   let points = null, hover = null;
   /* медиана в свече — значение на её конец; в последней свече — то же число, что на странице (с учётом ваших меток) */
@@ -359,11 +363,12 @@ function renderChart(panel, raw, hours) {
 
     // горизонтальные линии сетки и метки цены справа
     ctx.font = "11px system-ui,sans-serif"; ctx.textAlign = "left"; ctx.textBaseline = "middle";
+    const gridLabels = []; // подписи сетки пишутся позже: там, где встанет цветная метка, подписи нет
     for (const p of ticks(Math.max(pOf(PAD.t + ch), plo * 0.5), pOf(PAD.t), log)) {
       const y = yOf(p);
       ctx.strokeStyle = C.grid; ctx.lineWidth = 0.5;
       ctx.beginPath(); ctx.moveTo(PAD.l, y); ctx.lineTo(W - PAD.r, y); ctx.stroke();
-      ctx.fillStyle = C.text; ctx.fillText(fmtAxis(p), W - PAD.r + 6, y);
+      gridLabels.push({ p, y });
     }
 
     // метки времени: дата один раз при смене дня
@@ -417,33 +422,40 @@ function renderChart(panel, raw, hours) {
     if (mine) dashed(yOf(mine), "#2f6bff", [6, 4]);
 
     // свои сделки: B под свечой, S над ней; несколько в свече — число рядом
+    hits = [];
     if (chartLines.deals) marks.forEach((m, i) => {
       for (const [side, letter, color] of [["buy", "B", C.buy], ["sell", "S", C.sell]]) {
-        if (!m[side]) continue;
+        if (!m[side].length) continue;
         const x = xOf(i), y = Math.max(PAD.t + 8, Math.min(PAD.t + ch - 8, side === "buy" ? yOf(candles[i].lo) + 12 : yOf(candles[i].hi) - (groupSides[i] ? 24 : 12)));
         ctx.beginPath(); ctx.arc(x, y, 8, 0, Math.PI * 2); ctx.fillStyle = color; ctx.fill(); ctx.strokeStyle = C.bg; ctx.lineWidth = 1.5; ctx.stroke();
         ctx.fillStyle = "#fff"; ctx.font = "bold 10px system-ui,sans-serif"; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillText(letter, x, y + 0.5);
-        if (m[side] > 1) { ctx.fillStyle = C.text; ctx.textAlign = "left"; ctx.fillText(String(m[side]), x + 9, y - 6); }
+        if (m[side].length > 1) { ctx.fillStyle = C.text; ctx.textAlign = "left"; ctx.fillText(String(m[side].length), x + 9, y - 6); }
+        hits.push({ x, y, side, items: m[side] });
       }
     });
 
-    // цветные метки на шкале: цена сейчас, медианы и свой вход; близкие раздвигаются
-    const tag = (y, color, text, ink = "#fff") => {
-      ctx.fillStyle = color; ctx.fillRect(W - PAD.r + 2, y - 8, PAD.r - 3, 16);
-      ctx.fillStyle = ink; ctx.font = "11px system-ui,sans-serif"; ctx.textAlign = "left"; ctx.textBaseline = "middle"; ctx.fillText(text, W - PAD.r + 6, y + 0.5);
+    // числа на шкале цветом своей линии, без подложки: цена сейчас, медианы и свой вход; близкие раздвигаются
+    const label = (y, color, text, bold) => {
+      ctx.fillStyle = color; ctx.font = (bold ? "bold " : "") + "11px system-ui,sans-serif"; ctx.textAlign = "left"; ctx.textBaseline = "middle"; ctx.fillText(text, W - PAD.r + 6, y);
     };
-    const tags = series.map((l) => ({ p: l.values[n - 1], color: l.color, ink: l.name === "med" ? "#1f1700" : "#fff" }))
+    /* жёлтый и фиолетовый линий темнее в тексте: светлые на белом читаются плохо */
+    const tags = series.map((l) => ({ p: l.values[n - 1], color: l.name === "med" ? "#8a6a00" : "#6d3fe0" }))
       .concat({ p: mine, color: "#2f6bff" }, { p: last.c, color: lastColor }).filter((t) => t.p > 0).map((t) => ({ ...t, y: yOf(t.p) })).sort((a, b) => a.y - b.y);
-    tags.forEach((t, i) => { if (i && t.y - tags[i - 1].y < 17) t.y = tags[i - 1].y + 17; });
-    for (let i = tags.length - 1, max = PAD.t + ch - 8; i >= 0; i--, max -= 17) if (tags[i].y > max) tags[i].y = max;
-    for (const t of tags) tag(t.y, t.color, fmtAxis(t.p), t.ink);
+    tags.forEach((t, i) => { if (i && t.y - tags[i - 1].y < 14) t.y = tags[i - 1].y + 14; });
+    for (let i = tags.length - 1, max = PAD.t + ch - 7; i >= 0; i--, max -= 14) if (tags[i].y > max) tags[i].y = max;
+    /* числа на оси не наползают друг на друга: цена под перекрестием главнее, потом цветные, потом деления сетки */
+    const free = (y) => !hover || Math.abs(hover.y - y) >= 15;
+    for (const t of gridLabels) if (free(t.y) && tags.every((x) => Math.abs(x.y - t.y) >= 14)) label(t.y, C.text, fmtAxis(t.p));
+    for (const t of tags) if (free(t.y)) label(t.y, t.color, fmtAxis(t.p), true);
 
     // перекрестие
     if (hover) {
       const x = xOf(hover.i);
       ctx.strokeStyle = C.text; ctx.lineWidth = 0.7; ctx.setLineDash([3, 3]);
       ctx.beginPath(); ctx.moveTo(x, PAD.t); ctx.lineTo(x, PAD.t + ch); ctx.moveTo(PAD.l, hover.y); ctx.lineTo(W - PAD.r, hover.y); ctx.stroke(); ctx.setLineDash([]);
-      tag(hover.y, C.text, fmtAxis(pOf(hover.y)), C.bg);
+      /* цена под перекрестием остаётся на плашке: иначе она сливается с числами шкалы */
+      ctx.fillStyle = C.text; ctx.fillRect(W - PAD.r + 2, hover.y - 8, PAD.r - 3, 16);
+      label(hover.y, C.bg, fmtAxis(pOf(hover.y)));
     }
     showReadout(hover ? hover.i : n - 1, series);
   };
@@ -497,17 +509,42 @@ function renderChart(panel, raw, hours) {
   };
   canvas.title = "Click a candle to show the wallets that traded at that time";
 
+  /* карточка сделки, как в терминале: сторона, время, сумма и капитализация (или цена); несколько сделок в свече — вместе, по средней */
+  const hitAt = (x, y) => hits.findLast((h) => Math.hypot(h.x - x, h.y - y) <= 10);
+  const showTip = (h) => {
+    tip.hidden = !h;
+    if (!h) return;
+    const usd = h.items.reduce((a, t) => a + t.tokens * t.px, 0), tokens = h.items.reduce((a, t) => a + t.tokens, 0);
+    const when = new Date(Math.max(...h.items.map((t) => t.t))).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
+    const names = [...new Set(h.items.map((t) => ST.mine.get(t.wallet) || short(t.wallet)))];
+    const top = el("div", "top"), main = el("div", "main");
+    top.append(el("b", h.side, h.side === "buy" ? "Buy" : "Sell"), el("span", null, when));
+    main.append(el("strong", null, usdText(usd)), " at ", el("strong", null, fmtV(usd / tokens)), cap() ? " MC" : "");
+    tip.textContent = "";
+    tip.append(top, main, el("div", "sub", [h.items.length > 1 && h.items.length + " trades", fmtTok(tokens) + " " + ST.data.symbol, names.join(", ")].filter(Boolean).join(" · ")));
+    /* над кружком, а если там не помещается — под ним; за края графика не выходит */
+    const x = canvas.offsetLeft + h.x - tip.offsetWidth / 2, y = canvas.offsetTop + h.y - tip.offsetHeight - 14;
+    tip.style.left = Math.max(4, Math.min(x, panel.clientWidth - tip.offsetWidth - 4)) + "px";
+    tip.style.top = (y >= 4 ? y : canvas.offsetTop + h.y + 14) + "px";
+  };
+
   const indexAt = (x) => Math.floor((x - PAD.l) / geo.bw);
   canvas.addEventListener("pointermove", (e) => {
     if (!geo || e.pointerType === "touch") return;
     const rect = canvas.getBoundingClientRect(), x = e.clientX - rect.left, y = e.clientY - rect.top, i = indexAt(x);
     hover = i >= 0 && i < candles.length && y >= PAD.t && y <= PAD.t + geo.ch ? { i, y } : null;
     redraw();
+    const h = hitAt(x, y);
+    canvas.style.cursor = h ? "pointer" : "";
+    showTip(h);
   });
-  canvas.addEventListener("pointerleave", () => { if (hover) { hover = null; redraw(); } });
+  canvas.addEventListener("pointerleave", () => { showTip(null); if (hover) { hover = null; redraw(); } });
   canvas.addEventListener("click", (e) => {
     if (!geo) return;
-    const idx = indexAt(e.clientX - canvas.getBoundingClientRect().left);
+    const rect = canvas.getBoundingClientRect(), h = hitAt(e.clientX - rect.left, e.clientY - rect.top);
+    showTip(h);
+    if (h) return; // нажатие по кружку (на телефоне — единственный способ) показывает сделку, а не свечу
+    const idx = indexAt(e.clientX - rect.left);
     if (idx >= 0 && idx < candles.length) {
       const c = candles[idx];
       select(ST.chartBar?.from === c.h ? null : { from: c.h, to: c.h + stepMs });
