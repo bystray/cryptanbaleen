@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { buildHistory, minuteCandles, holderSeries, dealSeries, positionsAt } from "../src/wall-history.mjs";
+import { buildHistory, minuteCandles, holderSeries, dealSeries, positionsAt, medianSeries } from "../src/wall-history.mjs";
 import { stateAt, statesAt, wallInputs, bucketCandles, encodeMarks, decodeMarks, holdersAt, walletTimeline, walletAt, tradeCounts, calmBelow } from "../server/public/history-core.js";
 
 const SUPPLY = 1000;
@@ -160,4 +160,11 @@ test("позиции на прошлый момент: остаток, вход,
   const b = at(50).get("b");
   assert.equal(+b.entry_usd.toFixed(4), 1.6667); // перевод принёс цену отправителя
   assert.equal(at(50).get("a").balance, 100);
+});
+
+test("medianSeries: медианы по минутам, меньше трёх китов — нет линий", () => {
+  const points = [
+    [[60, 2, 10]], [[60, 3, 30]], [[120, 1, 20]], [[120, 0.5, 4], [240, 2, 4]], [[120, 0.1, 6]], [[120, 0.01, 99]], [[180, 2, 0]],
+  ];
+  assert.deepEqual(medianSeries(points), [[120, 20, 5], [240, 15, 6]]);
 });
