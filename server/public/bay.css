@@ -84,6 +84,11 @@
   .lm-dots .grp .num { font-size:10px; line-height:1; color:var(--text-secondary); font-variant-numeric:tabular-nums; }
   .lm-lkw { position:static; max-width:260px; padding:6px 8px; margin-top:2px; background:var(--surface,#fff); border:1px solid var(--border-strong); border-radius:8px; box-shadow:0 4px 14px rgba(0,0,0,.12); font-size:11px; line-height:1.5; text-align:left; cursor:default; }
   .lm-bay-list .lm-lkw { position:absolute; z-index:5; top:100%; left:50%; transform:translateX(-50%); min-width:210px; max-width:none; }
+  /* шапка карточки не расширяет её: длинные заметки переносятся по ширине списка кошельков */
+  .lm-lkw-h { width:0; min-width:100%; margin-bottom:4px; padding-bottom:4px; border-bottom:1px solid var(--border); }
+  .lm-lkw-h .kv { display:flex; justify-content:space-between; gap:12px; color:var(--text-secondary); }
+  .lm-lkw-h .kv b { font-weight:500; color:var(--text-primary); }
+  .lm-lkw-h .note { white-space:pre-line; color:var(--text-secondary); }
   .lm-lkw-i { display:flex; gap:6px; align-items:baseline; white-space:nowrap; }
   .lm-lkw-i .d { color:var(--text-secondary); }
   .lm-lkw-i button.go { font:inherit; padding:0 4px; border:1px solid var(--border-strong); border-radius:4px; background:none; color:var(--text-secondary); cursor:pointer; }
@@ -97,7 +102,6 @@
   .lm-links { position:absolute; left:0; top:0; pointer-events:none; z-index:4; overflow:visible; }
   .bay-fig.lk-self { outline:2px solid var(--accent); outline-offset:3px; border-radius:6px; }
   .bay-fig.lk-cl { outline:2px dashed var(--accent); outline-offset:3px; border-radius:6px; }
-  .lm-cl-tip { position:fixed; z-index:30; max-width:270px; padding:6px 10px; border-radius:8px; background:var(--card,#fff); border:1px solid var(--accent); color:var(--ink,#111); font-size:12px; pointer-events:none; box-shadow:0 2px 8px rgba(0,0,0,.12); }
   .lm-bay-list.lk-dim .bay-fig:not(.hv-self):not(.hv-rel) { filter:grayscale(.5) opacity(.35) !important; transition:filter .12s; }
   .lm-links .lk-amt { font:500 10px var(--mono, ui-monospace, monospace); paint-order:stroke; stroke:var(--bg-surface, #fff); stroke-width:3px; stroke-linejoin:round; }
   .bay-fig.lk-rel { outline:2px dashed #e6b400; outline-offset:3px; border-radius:6px; }
