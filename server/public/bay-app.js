@@ -990,7 +990,7 @@ function dotted(r, fig) {
   return wrap;
 }
 
-const unfoldRow = (f) => f.closest(".lk-fold")?.classList.remove("lk-fold");
+const unfoldRow = (f) => { f.closest(".lk-fold")?.classList.remove("lk-fold"); f.closest(".lk-hid")?.classList.remove("lk-hid"); };
 /* нижний край прилипшей шапки списка: выше него фигуру не видно */
 const stickyBottom = () => { const h = $(".lm-bay-head"); return h ? (parseFloat(getComputedStyle(h).top) || 0) + h.offsetHeight : 0; };
 
@@ -1088,6 +1088,7 @@ function wireLinks(list, links, rows) {
     parkCards(); // открытая карточка стоит между рядами и разорвала бы полосу свёрнутых
     list.querySelectorAll(".lm-fold").forEach((b) => b.remove());
     list.querySelectorAll(".lk-fold").forEach((r) => r.classList.remove("lk-fold"));
+    showAll();
     const me = figs.get(w), rel = linkedFigs(w);
     if (!me || !rel.length) return;
     const keep = new Set([me, ...rel].map((f) => f.closest(".lm-bay-row")));
@@ -1105,10 +1106,42 @@ function wireLinks(list, links, rows) {
       };
       list.insertBefore(b, rows[0]);
     };
+    onlyLinked(new Set([me, ...rel]), keep);
     for (const c of [...list.children]) {
       if (c.classList.contains("lm-bay-row") && !c.classList.contains("lm-bay-head") && !keep.has(c)) run.push(c); else flush();
     }
     flush();
+  };
+  /* в оставшихся рядах видны только выбранная и связанные фигуры. Соседи скрыты, в ряду остаётся «+N hidden · show»: иначе сумму ряда
+     примут за деньги одной оставшейся фигуры. Колонка «зашли и вышли» без связанных фигур на это время сужается. */
+  const passOpen = list.classList.contains("pc-open");
+  const showAll = () => {
+    list.querySelectorAll(".lm-hid").forEach((b) => b.remove());
+    list.querySelectorAll(".lk-hid").forEach((c) => c.classList.remove("lk-hid"));
+    list.classList.toggle("pc-open", passOpen);
+  };
+  const onlyLinked = (show, keep) => {
+    if (passOpen && ![...show].some((f) => f.closest(".lm-bay-pc"))) list.classList.remove("pc-open");
+    [...list.querySelectorAll(":scope > .lm-bay-row:not(.lm-bay-head)")].forEach((row, i) => {
+      const key = "row:" + i;
+      if (!keep.has(row) || ST.unfold.has(key)) return;
+      let n = 0;
+      const hidden = [...row.querySelectorAll(".lm-bay-fish > *")].filter((c) => {
+        const inside = [...(c.matches(".bay-fig") ? [c] : c.querySelectorAll(".bay-fig"))];
+        if (inside.some((f) => show.has(f))) return false;
+        if (c.offsetParent) n += inside.length;
+        return true;
+      });
+      hidden.forEach((c) => c.classList.add("lk-hid"));
+      const box = row.querySelector(":scope > .lm-bay-fish");
+      if (!n || !box) return;
+      const b = el("button", "lm-hid", "+" + n + " hidden · show"); b.type = "button";
+      b.onclick = (e) => {
+        e.stopPropagation(); ST.unfold.add(key); clear();
+        morph(() => keepInPlace(figs.get(ST.pin), () => { hidden.forEach((c) => c.classList.remove("lk-hid")); b.remove(); }), 260, () => draw(ST.pin));
+      };
+      box.appendChild(b);
+    });
   };
   /* карточка связей стоит отдельной полосой сразу под рядом выбранной фигуры: фигуры и плашки сделок не закрывает.
      Закрытая карточка возвращается к своей фигуре. */
@@ -1151,21 +1184,28 @@ function wireLinks(list, links, rows) {
   const calm = matchMedia("(prefers-reduced-motion: reduce)");
   let anims = [];
   const parts = () => [...list.children].filter((c) => !c.matches("svg, .lm-bay-head, .lm-bay-ov") && c.offsetParent);
-  const fishOf = (c) => c.querySelector(":scope > .lm-bay-fish");
+  const spot = (c, row) => { const r = c.getBoundingClientRect(), o = row.getBoundingClientRect(); return c.offsetParent ? { x: r.left - o.left, y: r.top - o.top } : null; };
+  const spots = () => new Map(parts().flatMap((row) => [...row.querySelectorAll(".lm-bay-fish > *")].map((c) => [c, spot(c, row)])));
   const morph = (fn, ms, done) => {
-    const old = calm.matches ? null : new Map(parts().map((c) => [c, { top: c.getBoundingClientRect().top, x: fishOf(c)?.getBoundingClientRect().left }]));
+    const old = calm.matches ? null : new Map(parts().map((c) => [c, c.getBoundingClientRect().top])), oldSpots = old && spots();
     anims.forEach((a) => a.cancel()); anims = [];
     fn();
     if (!old) return done();
     const settled = []; // done ждёт конца самого переезда, а не таймера: на тяжёлой странице анимация стартует позже, и стрелки вставали мимо фигур
     const run = (c, frames, opts, glow) => { const a = c.animate(frames, { fill: "backwards", ...opts }); anims.push(a); if (!glow) settled.push(a.finished); };
+    const easing = "cubic-bezier(.2,.7,.2,1)";
+    for (const [c, now] of spots()) {
+      if (!now) continue;
+      const was = oldSpots.get(c), top = c.getBoundingClientRect().top;
+      if (top > innerHeight + 200 || top < -200) continue; // за экраном двигать незачем
+      if (!was) run(c, [{ opacity: 0 }, { opacity: 1 }], { duration: ms });
+      else if (Math.abs(was.x - now.x) > 1 || Math.abs(was.y - now.y) > 1) run(c, [{ translate: (was.x - now.x) + "px " + (was.y - now.y) + "px" }, { translate: "none" }], { duration: ms, easing });
+    }
     for (const c of parts()) {
       const was = old.get(c);
       if (was !== undefined) {
-        const easing = "cubic-bezier(.2,.7,.2,1)", fish = fishOf(c), dx = fish ? was.x - fish.getBoundingClientRect().left : 0;
-        const d = Math.max(-innerHeight, Math.min(innerHeight, was.top - c.getBoundingClientRect().top)); // издалека — из-за края экрана, а не через всю страницу
+        const d = Math.max(-innerHeight, Math.min(innerHeight, was - c.getBoundingClientRect().top)); // издалека — из-за края экрана, а не через всю страницу
         if (Math.abs(d) > 1) run(c, [{ transform: "translateY(" + d + "px)" }, { transform: "none" }], { duration: ms, easing });
-        if (Math.abs(dx) > 1) run(fish, [{ transform: "translateX(" + dx + "px)" }, { transform: "none" }], { duration: ms, easing });
       } else if (c.classList.contains("lm-lkw")) {
         run(c, [{ clipPath: "inset(0 0 100% 0)", opacity: 0 }, { clipPath: "inset(0 0 0 0)", opacity: 1 }], { duration: 220, delay: ms * 0.6 });
       } else if (c.classList.contains("lm-fold")) {
