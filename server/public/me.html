@@ -14,17 +14,15 @@
 </header>
 <main>
   <section class="panel">
-    <h2>Your addresses</h2>
-    <p class="mute">Paste the public addresses of your wallets: from MetaMask, Rabby, Phantom, exchange wallets or any others. No signature needed: an address only highlights
-      your figures in the Bay in <span class="gold">gold</span> and adds up your positions. EVM (Robinhood Chain, Elysium) and Solana addresses work, up to 20.</p>
-    <p class="small" id="where"></p>
-    <textarea id="add" placeholder="0x… or a Solana address, one per line. A label may follow the address: 0x1234… main" spellcheck="false" autocomplete="off" aria-label="Wallet addresses"></textarea>
-    <div class="row"><button class="go" id="addBtn" type="button">Add</button><span class="msg" id="msg" role="status"></span></div>
-    <ul class="ws" id="list"></ul>
+    <div class="ph"><h2>Your wallets</h2><span class="mute small" id="count"></span></div>
+    <div id="groups" class="wgs"></div>
+    <p class="msg" id="msg" role="status"></p>
+    <p class="mute small">Public addresses only, no signature needed: they highlight your figures in the Bay in <span class="gold">gold</span> and add up your positions. EVM and Solana, up to 20.</p>
+    <p class="mute small" id="where"></p>
   </section>
   <section class="panel">
-    <h2>Where you are in the Bay</h2>
-    <p class="mute small">Balance and entry across all your addresses in each token. Average entry covers the part of the balance with a known purchase price.</p>
+    <div class="ph"><h2>Your positions</h2><span class="mute small" id="openPl"></span></div>
+    <p class="mute small">Across all your addresses. Average entry covers the part of the balance with a known purchase price.</p>
     <div id="pos" class="tbl"><p class="mute">Loading…</p></div>
   </section>
 </main>
