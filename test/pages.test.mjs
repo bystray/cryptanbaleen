@@ -95,18 +95,19 @@ test("меню на всех страницах одно: пустой блок 
   }
 });
 
-test("верхний ряд: Map · токен · Radar · My wallets; без открытого токена его пункта нет", () => {
-  assert.deepEqual(menuOn("/sea").top(), [["Map", "/sea", true], ["Radar", "/longs", false], ["My wallets", "/me", false]]);
+test("верхний ряд: Map · Tokens · Radar · My wallets; без открытого токена Tokens ведёт в список бухт", () => {
+  assert.deepEqual(menuOn("/sea").top(), [["Map", "/sea", true], ["Tokens", "/sea#seas", false], ["Radar", "/longs", false], ["My wallets", "/me", false]]);
   const m = menuOn("/longs", ["bell", "BELL"]);
-  assert.deepEqual(m.top(), [["Map", "/sea", false], ["BELL", "/bay/bell", false], ["Radar", "/longs", true], ["My wallets", "/me", false]]);
+  assert.deepEqual(m.top(), [["Map", "/sea", false], ["Tokens", "/bay/bell", false], ["Radar", "/longs", true], ["My wallets", "/me", false]]);
   assert.equal(m.sub(), null, "вне страниц токена второго ряда нет");
 });
 
-test("страница токена: второй ряд Bay · Holders · Clusters · Creator, смена токена меняет ссылки и имя", () => {
+test("страница токена: второй ряд Bay · Holders · Clusters · Creator, смена токена меняет ссылки и заголовок ряда", () => {
   const m = menuOn("/bay/bell/bubbles", ["bell", "BELL"]);
   assert.deepEqual(m.sub(), [["Bay", "/bay/bell", false], ["Holders", "/bay/bell/positions", false], ["Clusters", "/bay/bell/bubbles", true], ["Creator", "/bay/bell/dev", false]]);
   m.window.siteNav.setToken("nomad", "NOMAD");
-  assert.deepEqual(m.top()[1], ["NOMAD", "/bay/nomad", true]);
+  assert.deepEqual(m.top()[1], ["Tokens", "/bay/nomad", true]);
+  assert.equal(m.header.children[1].children[0].textContent, "NOMAD");
   assert.deepEqual(m.sub().map((x) => x[1]), ["/bay/nomad", "/bay/nomad/positions", "/bay/nomad/bubbles", "/bay/nomad/dev"]);
 });
 
