@@ -4,7 +4,7 @@ import { makeMemoryVerdictBook } from "../src/token-check.mjs";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { amountOf, parseTokens, fetchHoldings, handleHoldings, makeMemoryHoldingBook } from "../src/onchain.mjs";
-import { offsiteRows, tokenRows, withoutServices, junkTokens, fmtAmount, fmtUsd, fmtPct } from "../server/public/tokens-core.js";
+import { offsiteRows, tokenRows, withoutServices, junkTokens, viewRows, isAirdrop, fmtAmount, fmtUsd, fmtPct } from "../server/public/tokens-core.js";
 
 const A = "0x" + "a".repeat(40), B = "0x" + "b".repeat(40), SOL = "3RkzUvj17tpcFrWYatMCALtv6LWgALZqJiszDCwpen49";
 const T = "0x" + "D".repeat(40);
@@ -117,4 +117,18 @@ test("GET ?offsite=: только администратору, из сохра�
   let got;
   await handleHoldings({ method: "GET" }, {}, new URL("http://x/api/admin/holdings?offsite=" + A), { session: () => "admin", isAdmin: () => true, labels, holdings, verdicts, tokens: () => slice }, (res, c, b) => { got = b; });
   assert.deepEqual(got.tokens, []);
+});
+
+test("стейблкоины по адресу: не раздача и видны в белом списке при любом пороге капитализации; подделка с тем же тикером — нет", () => {
+  const usdc = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v", usdg = "0x5fc5360d0400a0fd4f2af552add042d716f1d168";
+  const tok = (chain, token, symbol) => ({ chain, token, symbol, name: symbol, amount: "100", drop: true });
+  const wallets = { a: { tokens: [tok("solana", usdc, "USDC"), tok("robinhood", usdg, "USDG"), tok("solana", "fake", "USDC")] } };
+  wallets.b = wallets.a;
+  const people = [{ key: "a", labels: [{ wallet: "a", name: "A" }] }, { key: "b", labels: [{ wallet: "b", name: "B" }] }];
+  const junk = junkTokens(people, wallets);
+  assert.deepEqual([...junk], ["solana|fake"]);
+  const verdicts = { ["solana|" + usdc]: { good: true, price: 1, liquidity: 2e6, cap: 7e10 } };
+  const rows = viewRows(tokenRows(people, wallets), { view: "good", verdicts, junk, hide: true, max: 1e6, min: 20 });
+  assert.deepEqual(rows.map((r) => r.token).sort(), [usdg, usdc].sort()); // у USDG ещё нет цены: порог стоимости его не прячет
+  assert.ok(rows.every((r) => !isAirdrop(r, verdicts)));
 });

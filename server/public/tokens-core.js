@@ -2,6 +2,18 @@
 
 export const NATIVE = "native"; // вместо адреса у монеты сети (ETH, HYPE, SOL): она не токен, её не проверяют и в мусор не относят
 
+/**
+ * Настоящие стейблкоины — по адресу, а не по тикеру: подделок с тем же названием много. Это деньги на кошельке:
+ * их не считают раздачей и не прячут из белого списка и по капитализации. «USDC» на Elysium сюда не входит —
+ * 18 знаков, рынка нет, роздан по 5 штук.
+ */
+export const STABLES = new Set([
+  "solana|EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v", // USDC
+  "solana|Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB", // USDT
+  "robinhood|0x5fc5360d0400a0fd4f2af552add042d716f1d168", // USDG
+]);
+const isStable = (row) => STABLES.has(row.chain + "|" + row.token);
+
 const profKey = (l) => "p:" + l.profile.toLowerCase().replace(/\/$/, "");
 const nameKey = (l) => l.name.trim().toLowerCase();
 
@@ -43,7 +55,7 @@ const ROUND = /^[1-9]\d?0*$/; // одна-две значащие цифры: 10
 /**
  * Раздачи и пыль по самим остаткам, без внешних запросов → Set «сеть|адрес». Считать по всем людям, не по отобранным:
  * одинаковое количество у разных людей; у всех держателей круглое целое от 100; ссылка или «claim» в названии.
- * Токены сайта не скрываются.
+ * Токены сайта и стейблкоины не скрываются.
  */
 export function junkTokens(people, wallets, sites = {}) {
   const found = new Map();
@@ -59,7 +71,7 @@ export function junkTokens(people, wallets, sites = {}) {
     if (who === undefined) r.by.set(amount, p.key);
     else if (who !== p.key) r.same = true;
   }
-  return new Set([...found].filter(([id, r]) => !sites[id] && (r.same || r.round || LINK.test(r.text))).map(([id]) => id));
+  return new Set([...found].filter(([id, r]) => !sites[id] && !STABLES.has(id) && (r.same || r.round || LINK.test(r.text))).map(([id]) => id));
 }
 
 /**
@@ -143,14 +155,14 @@ export function rowValue(row, verdicts) {
 /** Аирдроп, который не добавляли в белый список руками. */
 export function isAirdrop(row, verdicts) {
   const v = verdicts[row.chain + "|" + row.token];
-  return !!row.drop && !row.site && !(v?.manual && v.good);
+  return !!row.drop && !row.site && !isStable(row) && !(v?.manual && v.good);
 }
 
 /**
- * Строки вида. view: good — белый список (токены сайта в нём всегда) и свежие без пула у трёх и более людей;
+ * Строки вида. view: good — белый список (токены сайта и стейблкоины в нём всегда) и свежие без пула у трёх и более людей;
  * all — всё, с hide без раздач. Аирдропов в белом списке нет. from > 0 — только появившиеся с этого времени, новые сверху.
- * min > 0 — без токенов дешевле порога и без цены; токены сайта, монеты сети и добавленные руками без цены остаются.
- * max > 0 — только с капитализацией не выше порога; с неизвестной скрываются все.
+ * min > 0 — без токенов дешевле порога и без цены; токены сайта, монеты сети, стейблкоины и добавленные руками без цены остаются.
+ * max > 0 — только с капитализацией не выше порога; с неизвестной скрываются все. Стейблкоинов этот порог не касается.
  */
 export function viewRows(rows, { view, verdicts, junk, hide, from = 0, min = 0, max = 0, now = Date.now() }) {
   const out = rows.filter((r) => {
@@ -158,12 +170,12 @@ export function viewRows(rows, { view, verdicts, junk, hide, from = 0, min = 0, 
     if (from && !freshness(r, from).added) return false;
     if (min) {
       const value = rowValue(r, verdicts);
-      if (value == null ? !(r.site || r.token === NATIVE || (v?.manual && v.good)) : value < min) return false;
+      if (value == null ? !(r.site || r.token === NATIVE || isStable(r) || (v?.manual && v.good)) : value < min) return false;
     }
-    if (max && !(v?.cap > 0 && v.cap <= max)) return false;
+    if (max && !isStable(r) && !(v?.cap > 0 && v.cap <= max)) return false;
     const dropped = isAirdrop(r, verdicts);
     if (view !== "good") return !hide || !(junk.has(id) || dropped);
-    return !!r.site || r.token === NATIVE || (!dropped && (!!v?.good || (!v?.manual && !junk.has(id) && r.people >= 3 && freshness(r, now - 30 * DAY_MS).added > 0)));
+    return !!r.site || r.token === NATIVE || isStable(r) || (!dropped && (!!v?.good || (!v?.manual && !junk.has(id) && r.people >= 3 && freshness(r, now - 30 * DAY_MS).added > 0)));
   });
   return from ? out.sort((a, b) => freshness(b, from).at - freshness(a, from).at || b.people - a.people) : out;
 }
