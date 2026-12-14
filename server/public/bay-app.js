@@ -36,7 +36,7 @@ const price = (v) => "$" + Number(v.toPrecision(3)).toLocaleString("en-US", { ma
 const AT = Number(new URLSearchParams(location.search).get("at")) || null;
 const clock = () => AT ?? Date.now();
 const withAt = (url) => (AT ? url + (url.includes("?") ? "&" : "?") + "at=" + AT : url);
-const ST = { traders: {}, labels: null, lblOpen: false, lblCat: null, lblAll: false, circles: localStorage.getItem("bay-circles") !== "0", passOpen: localStorage.getItem("bay-pass") === "1", key: ROUTE.key(), data: null, unit: "cap", hours: 72, open: new Set(), pin: null, flt: { buy: true, sell: true, move: true, same: true }, chgOpen: false, wallOpen: false, chartOpen: false, chartBar: null, helpOpen: false,
+const ST = { traders: {}, labels: null, lblOpen: false, lblCat: null, lblAll: false, circles: localStorage.getItem("bay-circles") !== "0", passOpen: localStorage.getItem("bay-pass") === "1", key: ROUTE.key(), data: null, unit: "cap", hours: 72, open: new Set(), pin: null, unfold: new Set(), flt: { buy: true, sell: true, move: true, same: true }, chgOpen: false, wallOpen: false, chartOpen: false, chartBar: null, helpOpen: false,
   /* свои кошельки: адрес → подпись; me — их позиции в токене (/api/mine); onlyMine — на схеме только они */
   mine: new Map(), me: null, onlyMine: new URLSearchParams(location.search).get("mine") === "1" };
 
@@ -498,6 +498,7 @@ function revealFigure(hit) {
   if (!fig) return null;
   fig.closest(".lm-bay-still")?.classList.remove("lm-bay-still"); // скрытую фильтром на время показа открываем
   ST.findAddr = hit.a; applyFind();
+  unfoldRow(fig);
   fig.scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "center" });
   return fig;
 }
@@ -658,7 +659,7 @@ async function showHover(wallet, fig) {
   const title = "Trades in " + hoursTxt(ST.hours) + (trades.length ? ": " + trades.length : " none");
   setExtra(fig, title);
   const list = $(".lm-bay-list");
-  const anchors = list ? [...list.querySelectorAll(".lm-bay-row[data-p]")].map((r) => ({ p: Number(r.dataset.p), y: r.offsetTop + r.offsetHeight / 2 })) : [];
+  const anchors = list ? [...list.querySelectorAll(".lm-bay-row[data-p]:not(.lk-fold)")].map((r) => ({ p: Number(r.dataset.p), y: r.offsetTop + r.offsetHeight / 2 })) : [];
   if (!trades.length || !anchors.length) return;
   const yOf = (p) => {
     if (p >= anchors[0].p) return anchors[0].y;
@@ -952,11 +953,19 @@ function dotted(r, fig) {
   return wrap;
 }
 
+const unfoldRow = (f) => f.closest(".lk-fold")?.classList.remove("lk-fold");
+/* нижний край прилипшей шапки списка: выше него фигуру не видно */
+const stickyBottom = () => { const h = $(".lm-bay-head"); return h ? (parseFloat(getComputedStyle(h).top) || 0) + h.offsetHeight : 0; };
+
 /* прокрутка к фигуре кошелька и краткая подсветка; false, если такой фигуры на странице нет */
 function goToFigure(w) {
   const f = [...document.querySelectorAll(".bay-fig[data-wallet]")].find((x) => x.dataset.wallet === w);
   if (!f) return false;
-  f.scrollIntoView({ block: "center", behavior: "smooth" }); f.classList.add("lk-rel"); setTimeout(() => f.classList.remove("lk-rel"), 2500);
+  unfoldRow(f);
+  const r = f.getBoundingClientRect();
+  /* уже на экране (связанные ряды подтянуты друг к другу) — не уводим прокруткой выбранную фигуру */
+  if (r.top < stickyBottom() || r.bottom > innerHeight) f.scrollIntoView({ block: "center", behavior: "smooth" });
+  f.classList.add("lk-rel"); setTimeout(() => f.classList.remove("lk-rel"), 2500);
   return true;
 }
 /* Клик по точке связного кошелька ведёт к его фигуре. Слушатель на документе: фигуры вне основного списка (механические хищники и др.) в нём не лежат */
@@ -1026,12 +1035,64 @@ function wireLinks(list, links, rows) {
       if (inn) arrow(b, a, "#378ADD", "ar-in", both ? 3 : 0, thin, byPair.get(o + ">" + w).tok);
     }
   };
+  const linkedFigs = (w) => [...(adj.get(w) ?? [])].map((o) => figs.get(o)).filter(Boolean);
+  /* При закреплённых стрелках ряды без связанных фигур сворачиваются в полоски: связанные оказываются рядом, порядок по цене входа сохраняется. */
+  const fold = (w) => {
+    list.querySelectorAll(".lm-fold").forEach((b) => b.remove());
+    list.querySelectorAll(".lk-fold").forEach((r) => r.classList.remove("lk-fold"));
+    const me = figs.get(w), rel = linkedFigs(w);
+    if (!me || !rel.length) return;
+    const keep = new Set([me, ...rel].map((f) => f.closest(".lm-bay-row")));
+    let run = [], n = 0;
+    const flush = () => {
+      if (!run.length) return;
+      const rows = run, key = n++;
+      run = [];
+      if (ST.unfold.has(key)) return;
+      rows.forEach((r) => r.classList.add("lk-fold"));
+      const b = el("button", "lm-fold", "⋯ " + rows.length + (rows.length === 1 ? " row" : " rows") + " hidden · show"); b.type = "button";
+      b.onclick = (e) => { e.stopPropagation(); ST.unfold.add(key); rows.forEach((r) => r.classList.remove("lk-fold")); b.remove(); mark(ST.pin); };
+      list.insertBefore(b, rows[0]);
+    };
+    for (const c of [...list.children]) {
+      if (c.classList.contains("lm-bay-row") && !c.classList.contains("lm-bay-head") && !keep.has(c)) run.push(c); else flush();
+    }
+    flush();
+  };
+  /* список связей выпадает под фигурой: у нижнего ряда список залива его обрезал бы */
+  const showList = () => {
+    list.style.paddingBottom = "";
+    let open = null;
+    list.querySelectorAll(".lm-lkw").forEach((b) => { b.hidden = !ST.pin || b.dataset.w !== ST.pin; if (!b.hidden) open = b; });
+    const over = open ? open.getBoundingClientRect().bottom - list.getBoundingClientRect().bottom : 0;
+    if (over > 0) list.style.paddingBottom = over + 8 + "px";
+  };
+  /* перестроить список так, чтобы опорный элемент остался на том же месте экрана */
+  const keepInPlace = (anchor, fn) => {
+    const top = anchor?.getBoundingClientRect().top;
+    fn();
+    if (anchor) scrollBy({ top: anchor.getBoundingClientRect().top - top, behavior: "instant" });
+  };
+  /* если выбранная и связанные фигуры помещаются на экран все разом — доводим прокрутку */
+  const bringIntoView = (w) => {
+    const boxes = [figs.get(w), ...linkedFigs(w)].filter(Boolean).map((f) => f.getBoundingClientRect());
+    if (!boxes.length) return;
+    const top = Math.min(...boxes.map((r) => r.top)), bottom = Math.max(...boxes.map((r) => r.bottom)), lo = stickyBottom() + 8, hi = innerHeight - 8;
+    if (bottom - top > hi - lo) return;
+    const d = top < lo ? top - lo : bottom > hi ? bottom - hi : 0;
+    if (d) scrollBy({ top: d, behavior: "instant" });
+  };
   /* Клик по точкам закрепляет стрелки этой фигуры; повторный клик или клик по фону списка снимает. */
   list.addEventListener("click", (e) => {
     const dots = e.target.closest(".lm-dots");
-    const showList = () => list.querySelectorAll(".lm-lkw").forEach((b) => { b.hidden = !ST.pin || b.dataset.w !== ST.pin; });
     if (e.target.closest(".lm-lkw")) return;
-    if (dots) { ST.pin = ST.pin === dots.dataset.w ? null : dots.dataset.w; if (ST.pin) mark(ST.pin); else clear(); showList(); } else if (!e.target.closest(".bay-fig")) { ST.pin = null; clear(); showList(); }
+    if (!dots && e.target.closest(".bay-fig")) return;
+    const pin = dots && ST.pin !== dots.dataset.w ? dots.dataset.w : null;
+    const anchor = dots ? figs.get(dots.dataset.w) : figs.get(ST.pin);
+    ST.pin = pin; ST.unfold = new Set();
+    clear();
+    keepInPlace(anchor, () => { fold(pin); showList(); });
+    if (pin) { bringIntoView(pin); mark(pin); }
   });
   /* Наведение мышью на фигуру рисует её связи тонкими линиями, остальные фигуры бледнеют. Закреплённые кликом стрелки важнее: пока они есть, наведение их не трогает. */
   let hov = null;
@@ -1047,7 +1108,8 @@ function wireLinks(list, links, rows) {
     if (to && to.dataset.wallet === hov) return;
     hov = null; clear();
   });
-  if (ST.pin) requestAnimationFrame(() => { mark(ST.pin); list.querySelectorAll(".lm-lkw").forEach((b) => { b.hidden = b.dataset.w !== ST.pin; }); });
+  /* сворачиваем сразу, до возврата прокрутки в render(); стрелки — после раскладки */
+  if (ST.pin) { fold(ST.pin); requestAnimationFrame(() => { showList(); mark(ST.pin); }); }
 }
 
 function render() {
