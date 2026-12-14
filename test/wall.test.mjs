@@ -1,7 +1,7 @@
 // «Стена китов»: счёт китов выше рынка и выше вашего входа, лесенка, уровни. Без DOM.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { wallOf, ladderRows, slotOf, levelsOf, wallTitle, faceNumbers, spread, belowOf, MIN_WHALES, exitOpacity, marketTimes } from "../server/public/wall.js";
+import { wallOf, ladderRows, slotOf, levelsOf, wallTitle, faceNumbers, spread, belowOf, MIN_WHALES, exitOpacity, marketTimes, expandedNumbers } from "../server/public/wall.js";
 
 const whales = [{ e: 10, pct: 5 }, { e: 8, pct: 3 }, { e: 6, pct: 2 }, { e: 4, pct: 1 }, { e: 2, pct: 1 }];
 
@@ -92,4 +92,9 @@ test("под ценой рынка — во сколько раз он выше 
   assert.equal(marketTimes(12, 10, three), "×1.2");
   assert.equal(marketTimes(12, 10, four), null, "выше фиолетовой четыре кита — она не наверху");
   assert.equal(marketTimes(5, null, one), null);
+});
+
+test("развёрнутая стена: медиана средних и крайние киты в той же единице", () => {
+  const n = expandedNumbers({ rate: 133850, mine: 17580, medianW: 31210, medianM: 103760 }, [{ e: 182950 }, { e: 31210 }, { e: 950 }, { e: 0 }], cap);
+  assert.deepEqual([n.unit, n.mkt, n.med, n.mid, n.delta, n.top, n.bottom], ["$ K", "133.85", "31.21", "103.76", "+72.55", "182.95", "0.95"]);
 });

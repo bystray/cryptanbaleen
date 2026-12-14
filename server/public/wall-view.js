@@ -1,7 +1,7 @@
 // «Стена китов» как картинка: слева рынок сейчас, посередине лесенка (серая линия на каждого кита от 1 % эмиссии, сверху вошли дороже,
 // жёлтая медиана китов, фиолетовая медиана средних, точка рынка, синяя линия ваш вход), справа медиана китов.
 // Одна и та же сборка для плашки Залива (bay-app.js) и таблицы Longs (longs-app.js); числа считает wall.js, стили лежат в wall.css.
-import { wallOf, ladderRows, slotOf, levelsOf, wallTitle, faceNumbers, spread, belowOf, marketTimes } from "/wall.js";
+import { wallOf, ladderRows, slotOf, levelsOf, wallTitle, faceNumbers, expandedNumbers, spread, belowOf, marketTimes } from "/wall.js";
 
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
 
@@ -58,6 +58,79 @@ export function wallFace({ whales, rate, mine, medianW, medianM, fmtE, pctFmt, f
 }
 
 export function wallZoomOff() { document.querySelector(".lm-wall-zoom")?.remove(); }
+
+const SVG = "http://www.w3.org/2000/svg";
+
+/**
+ * Развёрнутая стена Залива: тот же элемент во весь доступный экран. Сверх плашки — входы самого дорогого (сверху) и самого дешёвого
+ * (снизу) кита и медиана средних; разница медиан стоит между ними со скобкой. data — аргументы wallFace. Закрывается нажатием или Esc.
+ */
+export function wallExpand(data, { onClose } = {}) {
+  wallZoomOff();
+  const { whales, rate, mine, medianW, medianM, fmtE, pctFmt, fishMin } = data;
+  const w = wallOf(whales, { rate, mine, medianW, medianM });
+  if (!w) return null;
+  const veil = el("div", "lm-wall-zoom"), big = el("div", "lm-wall-big");
+  big.tabIndex = -1; big.setAttribute("role", "dialog"); big.setAttribute("aria-label", wallTitle(w, pctFmt) + ". " + levelsOf(w, fmtE, fishMin).map((l) => l.label + " " + l.value).join(". "));
+  const rows = ladderRows(whales, mine), num = expandedNumbers(w, whales, fmtE);
+  const draw = () => {
+    const vw = document.documentElement.clientWidth, W = Math.min(680, vw - 16), H = Math.min(520, window.innerHeight - 16);
+    const small = W < 480, fs = small ? 18 : 28, gap = fs + 6;
+    const x1 = Math.round(fs * 4.6), x2 = W - Math.round(fs * 4.8), T = fs + 26, step = (H - T * 2) / rows.length, lh = Math.max(1, Math.min(3, step / 4));
+    const svg = document.createElementNS(SVG, "svg");
+    svg.setAttribute("width", W); svg.setAttribute("height", H); svg.setAttribute("aria-hidden", "true");
+    const add = (tag, attrs, parent = svg) => { const n = document.createElementNS(SVG, tag); for (const k in attrs) n.setAttribute(k, attrs[k]); parent.appendChild(n); return n; };
+    const at = (p) => T + slotOf(rows, p) * step;
+    const bar = (y, h, cls) => add("rect", { x: x1, y: y - h / 2, width: x2 - x1, height: h, class: cls });
+    const text = (x, y, value, cls, anchor, price, size = fs) => {
+      const t = add("text", { x, y: y + size * 0.35, class: cls, "text-anchor": anchor, "font-size": size });
+      t.textContent = value;
+      if (price != null) add("tspan", { class: "i", dy: -size * 0.4, "font-size": small ? 10 : 13 }, t).textContent = String(belowOf(whales, price));
+    };
+    rows.forEach((x, i) => bar(T + (i + 0.5) * step, x.me ? Math.max(3, lh) : lh, x.me ? "me" : "w"));
+    if (w.medianW > 0) bar(at(w.medianW), 4, "med");
+    if (w.medianM > 0) bar(at(w.medianM), 4, "mid");
+    if (w.rate > 0) add("circle", { cx: (x1 + x2) / 2, cy: at(w.rate), r: small ? 6 : 9, class: "dot" });
+    /* подписи одной стороны по убыванию цены, чтобы не наезжали друг на друга */
+    const column = (list, x, anchor) => {
+      const tops = spread(list.map((o) => o.y), gap, H - T);
+      list.forEach((o, i) => text(x, tops[i], o.value, o.cls, anchor, o.price, o.size));
+    };
+    const times = marketTimes(w.rate, w.medianM, whales);
+    const left = [
+      num.mkt != null && { cls: "mkt", value: num.mkt, price: w.rate, y: at(w.rate) },
+      num.me != null && { cls: "me", value: num.me, price: w.mine, y: T + (rows.findIndex((x) => x.me) + 0.5) * step },
+    ].filter(Boolean).sort((a, b) => b.price - a.price);
+    const m = left.findIndex((o) => o.cls === "mkt");
+    if (times && m >= 0) left.splice(m + 1, 0, { cls: "times", value: times, price: null, y: left[m].y + gap, size: fs * 0.75 });
+    column(left, x1 - 14, "end");
+    const right = [
+      num.mid != null && { cls: "mid", value: num.mid, price: w.medianM, y: at(w.medianM) },
+      num.med != null && { cls: "med", value: num.med, price: w.medianW, y: at(w.medianW) },
+    ].filter(Boolean).sort((a, b) => b.price - a.price);
+    if (right.length === 2 && num.delta != null) {
+      const a = right[0].y, b = right[1].y;
+      add("path", { d: "M" + (x2 + 3) + " " + a + "h6V" + b + "h-6", class: "br" });
+      right.splice(1, 0, { cls: "delta", value: num.delta, price: null, y: (a + b) / 2, size: fs * 0.8 });
+    }
+    column(right, x2 + 16, "start");
+    if (num.top != null) text((x1 + x2) / 2, fs * 0.9, num.top, "edge", "middle", null, fs * 0.85);
+    if (num.bottom != null) text((x1 + x2) / 2, H - fs * 0.9, num.bottom, "edge", "middle", null, fs * 0.85);
+    if (num.unit) text(16, H - fs * 0.9, num.unit, "edge", "start", null, small ? 13 : 18);
+    text(W - 16, H - fs * 0.9, String(w.n), "edge", "end", null, small ? 13 : 18);
+    text(W - 16, fs * 0.9, "✕", "i", "end", null, small ? 16 : 18);
+    big.replaceChildren(svg);
+  };
+  draw();
+  veil.appendChild(big); document.body.appendChild(veil);
+  const resize = () => { if (veil.isConnected) draw(); else window.removeEventListener("resize", resize); };
+  window.addEventListener("resize", resize);
+  const close = () => { wallZoomOff(); window.removeEventListener("resize", resize); onClose?.(); };
+  veil.onclick = close;
+  veil.onkeydown = (e) => { if (e.key === "Escape") close(); };
+  big.focus({ preventScroll: true });
+  return big;
+}
 
 /**
  * Увеличенная копия элемента со стеной (до двух раз) поверх страницы. Копия лежит в body: прокручиваемые блоки обрезали бы её.
