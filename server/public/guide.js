@@ -29,6 +29,17 @@ const GONE = [
 ];
 const CROSS = '<svg class="bay-x" viewBox="0 0 10 10" preserveAspectRatio="none" aria-hidden="true"><line x1="0" y1="0" x2="10" y2="10"/><line x1="10" y1="0" x2="0" y2="10"/></svg>';
 
+/* назад в тот Залив, откуда пришли: токен, открытый последним (его запоминает site-nav.js); не открывали — остаётся ссылка на карту */
+try {
+  const key = localStorage.getItem("baleen-last-token");
+  const [saved, ...symbol] = (localStorage.getItem("baleen-last-symbol") || "").split(" ");
+  if (key && /^[\w-]+$/.test(key)) {
+    const back = document.getElementById("back");
+    back.href = "/bay/" + key;
+    back.textContent = saved === key && symbol.length ? "← Back to the " + symbol.join(" ") + " bay" : "← Back to the bay";
+  }
+} catch (e) { /* без запоминания */ }
+
 let n = 0;
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text) e.textContent = text; return e; };
 const figure = (f, tip) => bayFigure({ tip, rate: RATE, index: n++, dir: null, ...f });

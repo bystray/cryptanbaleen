@@ -1,4 +1,5 @@
 /* Страница /guide «How to read the bay» */
+.gd-back { display: inline-block; padding: 8px 0; color: var(--accent); text-decoration: none; }
 .gd h2 { margin: 32px 0 10px; font: 600 20px var(--font-display); }
 .gd-card { border: 1px solid var(--line); border-radius: 14px; background: var(--surface); }
 .gd-anat { display: grid; grid-template-columns: minmax(0, 1fr) minmax(190px, 240px) minmax(0, 1fr); gap: 16px; align-items: center; padding: 20px; }
@@ -29,3 +30,4 @@
   .gd-hero { order: -1; }
   .gd-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
+@media (max-width: 720px) { header.sea-top nav { flex: 1 0 100%; } }
