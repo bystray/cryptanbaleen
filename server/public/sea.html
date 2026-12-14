@@ -36,6 +36,7 @@ nav.links a.on { color: var(--fg); font-weight: 600; }
 .btn.primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
 .btn.primary:hover { transform: translateY(-1px); }
 @media (max-width: 720px) { header.top .wrap { flex-wrap: wrap; gap: 8px 16px; } nav.links { order: 3; flex: 1 0 100%; gap: 16px; overflow-x: auto; } }
+@media (max-width: 480px) { nav.links { flex-wrap: wrap; justify-content: space-between; gap: 2px 8px; } nav.links a { font-size: 13px; white-space: nowrap; } }
 
 .hero { padding-block: 40px 18px; display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, .9fr); gap: 20px 48px; align-items: end; }
 .eyebrow { font: 500 12px var(--font-mono); letter-spacing: .14em; text-transform: uppercase; color: var(--muted); }

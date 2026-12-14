@@ -35,6 +35,10 @@ header.sea-top .tab[aria-selected="true"] { border-color: var(--accent); color: 
 header.sea-top nav { order: 1; }
 header.sea-top .gt-btn { border-radius: 10px; }
 header.sea-top .tabs { order: 3; }
+/* телефон: всё меню на экране — отдельной строкой во всю ширину; на совсем узком переносится */
+@media (max-width: 480px) { header.sea-top nav { flex: 1 0 100%; flex-wrap: wrap; justify-content: space-between; gap: 2px 8px; } header.sea-top nav a { font-size: 13px; white-space: nowrap; } }
+/* на страницах позиций поле поиска имеет свою минимальную ширину (positions.css): в шапке телефона она не нужна */
+@media (max-width: 480px) { header.sea-top .tabs .tp-search, header.sea-top .tabs .tp-search input[type=search] { min-width: 0; } header.sea-top .tabs .tp-search input[type=search] { width: 100%; } }
 main { padding-top: 18px; }
 h1, h2, .lm-bay-hd h2 { font-family: var(--font-display); letter-spacing: -.01em; }
 
