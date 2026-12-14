@@ -591,15 +591,18 @@ export async function bayTradersView(key, store, { hidden = false, tokens = load
   const own = tokens[key];
   if (!own) return null;
   const solana = (t) => t.chain === "solana", limit = own.supply * 0.00099;
-  const rows = (await store.loadPositions(own.address))
+  const rows = (await store.resultRows(own.address))
     .filter((r) => Math.max(r.peak, r.remaining, r.balance) >= limit && !DEAD.has(r.wallet) && !serviceKind(r.wallet, own.launchHook));
   const wallets = rows.map((r) => r.wallet), totals = new Map(wallets.map((w) => [w, []]));
-  for (const [k, t] of Object.entries(tokens)) {
-    if (solana(t) !== solana(own) || !(t.public || hidden || k === key) || (t.launchDays && k !== key)) continue;
-    const found = k === key ? new Map(rows.map((r) => [r.wallet, r])) : await store.positionsOf(t.address, wallets);
-    if (!found.size) continue;
-    const px = (await store.getMeta(t.address, "last"))?.px;
-    for (const [w, r] of found) totals.get(w).push(totalOf(r, px));
+  const counted = Object.entries(tokens).filter(([k, t]) => k === key || (solana(t) === solana(own) && (t.public || hidden) && !t.launchDays));
+  const others = counted.filter(([k]) => k !== key).map(([, t]) => t.address);
+  const found = new Map(); // токен → строки кошельков
+  for (const r of await store.resultRowsOf(others, wallets)) (found.get(r.token) ?? found.set(r.token, []).get(r.token)).push(r);
+  const prices = await store.metaOf(counted.map(([, t]) => t.address), "last");
+  /* порядок сложения по токенам — как в каталоге */
+  for (const [k, t] of counted) {
+    const px = prices.get(t.address)?.px;
+    for (const r of k === key ? rows : found.get(t.address) ?? []) totals.get(r.wallet).push(totalOf(r, px));
   }
   const traders = {};
   for (const [w, list] of totals) { const x = traderOf(list); if (x) traders[w] = x; }

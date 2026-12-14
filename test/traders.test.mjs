@@ -25,9 +25,9 @@ test("круги Залива: мелкие и служебные кошельк
   const row = (wallet, realized_usd, size = 5) => ({ wallet, realized_usd, priced_amount: 0, cost_usd: 0, peak: size, remaining: size, balance: size });
   const data = { own: [row("a", 30), row("dust", 30, 0.5), row("0xhook", 30), row("b", 30)], two: [row("a", -10), row("dust", -10), row("0xhook", -10)], secret: [row("b", -10)], sol: [row("b", -10)] };
   const store = {
-    async loadPositions(address) { return data[address]; },
-    async positionsOf(address, wallets) { return new Map(data[address].filter((r) => wallets.includes(r.wallet)).map((r) => [r.wallet, r])); },
-    async getMeta() { return null; },
+    async resultRows(address) { return data[address]; },
+    async resultRowsOf(addresses, wallets) { return addresses.flatMap((token) => data[token].filter((r) => wallets.includes(r.wallet)).map((r) => ({ ...r, token }))); },
+    async metaOf() { return new Map(); },
   };
   assert.deepEqual(Object.keys((await bayTradersView("own", store, { tokens })).traders), ["a"]);
   assert.deepEqual(Object.keys((await bayTradersView("own", store, { tokens, hidden: true })).traders).sort(), ["a", "b"]);

@@ -104,6 +104,22 @@ export function openStore(path) {
       for (const w of wallets) { const r = q.get(token, w); if (r) out.set(w, r); }
       return out;
     },
+    /** Только то, из чего складывается итог кошелька (totalOf) и его порог: без сделок и партий, они тяжёлые. */
+    resultRows(token) {
+      return db.prepare("select wallet, balance, remaining, peak, priced_amount, cost_usd, realized_usd from position where token = ? order by wallet").all(token);
+    },
+    /** То же по нескольким токенам сразу: строки с колонкой token. */
+    resultRowsOf(tokens, wallets) {
+      const q = db.prepare("select token, wallet, priced_amount, cost_usd, realized_usd from position where token = ? and wallet = ?"), out = [];
+      for (const t of tokens) for (const w of wallets) { const r = q.get(t, w); if (r) out.push(r); }
+      return out;
+    },
+    /** Одно служебное значение у нескольких токенов: токен → значение; у кого его нет, того нет и в ответе. */
+    metaOf(tokens, k) {
+      const out = new Map();
+      for (const t of tokens) { const v = this.getMeta(t, k); if (v != null) out.set(t, v); }
+      return out;
+    },
     holders(token) {
       return db.prepare("select count(*) n from position where token = ? and remaining > 0.001").get(token).n;
     },

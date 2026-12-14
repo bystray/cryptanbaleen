@@ -4,7 +4,7 @@
 // Без переменной тесты пропускаются. Схема baleen в этой базе удаляется и создаётся заново.
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
-import { copyFileSync, mkdtempSync, readFileSync } from "node:fs";
+import { copyFileSync, mkdtempSync, readdirSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -12,7 +12,7 @@ import { blockClock, runStream, newState, exportRows, stateFromRows } from "../s
 import { openStore } from "../src/store.mjs";
 import { openPgStore, dualStore } from "../src/pg-store.mjs";
 import { copySqliteToPg, compareStores } from "../src/pg-copy.mjs";
-import { loadConfig, tokenView, bayView, tradesView, walletView, candlesView, candleDealsView } from "../src/service.mjs";
+import { loadConfig, tokenView, bayView, tradesView, walletView, candlesView, candleDealsView, bayTradersView } from "../src/service.mjs";
 import { OFFROUTER, fixtureRate } from "./offrouter-setup.mjs";
 import { replay } from "./replay.mjs";
 
@@ -42,7 +42,7 @@ before(async () => {
   if (skip) return;
   pg = openPgStore(URL_);
   await pg.sql`drop schema if exists baleen cascade`;
-  assert.deepEqual(await pg.migrate(), ["001_baleen.sql", "002_jobs.sql", "003_elysium.sql", "004_user_wallets.sql", "005_user_labels.sql", "006_label_profile.sql", "007_label_watch.sql", "008_label_profile_url.sql"]);
+  assert.deepEqual(await pg.migrate(), readdirSync(fx("../db/migrations")).filter((f) => f.endsWith(".sql")).sort());
   lite = openStore(join(tmp, "a.sqlite"));
   st = await compute(START, HEAD);
 });
@@ -332,4 +332,21 @@ test("миграция 008: профиль fomo.family уходит в поле 
     ["0x05", "Other", "profile", "просто заметка", "https://x.com/proof", ""],
   ]);
   await sql`delete from baleen.user_labels`;
+});
+
+test("круги Залива из Postgres те же, что из SQLite: чужие токены читаются одним запросом", { skip }, async () => {
+  const two = { ...T, key: "two", address: "0x" + "2".repeat(40) };
+  const rows = exportRows(st, cfg);
+  for (const s of [lite, pg]) {
+    await s.saveState(T, { rows, block: HEAD, links: st.links, meta: metaOf(st), replace: true });
+    await s.saveState(two, { rows: rows.slice(0, 900), block: HEAD, links: new Map(), meta: { last: { px: st.last.px * 2, at: st.last.at } }, replace: true });
+  }
+  const tokens = { offrouter: { ...T, public: true }, two: { ...two, public: true } };
+  const view = await bayTradersView("offrouter", pg, { tokens });
+  assert.ok(Object.keys(view.traders).length > 0, "круги есть");
+  assert.deepEqual(view, await bayTradersView("offrouter", lite, { tokens }));
+  const addrs = [T.address, two.address], wallets = rows.slice(0, 20).map((r) => r.wallet);
+  const sorted = (list) => [...list].sort((a, b) => (a.token + a.wallet).localeCompare(b.token + b.wallet)).map((r) => ({ ...r }));
+  assert.deepEqual(sorted(await pg.resultRowsOf(addrs, wallets)), sorted(lite.resultRowsOf(addrs, wallets)));
+  assert.deepEqual(await pg.metaOf([...addrs, "0xnone"], "last"), lite.metaOf([...addrs, "0xnone"], "last"));
 });
