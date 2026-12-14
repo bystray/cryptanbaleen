@@ -3,7 +3,8 @@
  * Вход: eth_requestAccounts → /api/gate/nonce → personal_sign → /api/gate/login. Кошелёк берётся из браузера
  * (window.ethereum), а где его нет (Safari на телефоне) — через WalletConnect. Остаток и доступ решает сервер,
  * здесь только показ. Если закрытый адрес API ответил отказом (поле gate в ответе), окно открывается само.
- * Рядом неяркая ссылка «API» на страницу-заглушку /api-key; вошедшему администратору ещё ссылка «Admin» на /admin.
+ * Рядом неяркая ссылка «API»: всем она открывает страницу-заглушку /api-key, вошедшему администратору — /admin.
+ * Отдельной ссылки на админку в шапке нет намеренно.
  * Стоят вместе в правом верхнем углу: сначала кошелёк; на телефоне подпись кошелька короче.
  */
 (() => {
@@ -12,7 +13,6 @@
   .gt-btn { box-sizing:border-box; min-height:36px; padding:6px 12px; border:1px solid var(--accent); border-radius:8px; background:transparent; color:var(--accent); font:inherit; cursor:pointer; white-space:nowrap; }
   .gt-key { display:inline-flex; align-items:center; box-sizing:border-box; min-height:36px; padding:6px 4px; color:var(--muted, #6a7280); font:14px/1.2 system-ui,sans-serif; text-decoration:none; white-space:nowrap; }
   .gt-key:hover { color:var(--accent); }
-  .gt-key[hidden] { display:none; }
   .gt-btn[hidden], .gt-mini { display:none; }
   header.sea-top .gt-actions, .site-top .gt-actions { order:2; }
   @media (max-width:720px) { header.sea-top .gt-actions, .site-top .gt-actions { order:0; } header.top .gt-actions { order:1; } }
@@ -50,11 +50,6 @@
   key.className = "gt-key";
   key.textContent = "API";
   key.href = "/api-key";
-  const adm = document.createElement("a");
-  adm.className = "gt-key";
-  adm.textContent = "Admin";
-  adm.href = "/admin";
-  adm.hidden = true;
   const btn = document.createElement("button");
   btn.className = "gt-btn";
   btn.type = "button";
@@ -68,7 +63,7 @@
     if (btn.isConnected) return;
     const actions = document.createElement("span");
     actions.className = "gt-actions";
-    actions.append(btn, key, adm);
+    actions.append(btn, key);
     (document.querySelector("header .wrap") || document.querySelector("header") || document.body).append(actions);
     document.body.appendChild(pop);
   }
@@ -79,7 +74,7 @@
   }
 
   function paint(reason) {
-    adm.hidden = !S?.admin;
+    key.href = S?.admin ? "/admin" : "/api-key";
     if (!S || !S.enabled) { btn.hidden = true; return; }
     /* loginButton: false в настройках убирает кнопку у невошедших; вошедшему она нужна, чтобы выйти */
     btn.hidden = !S.loginButton && !S.address && !onAdmin && !onMe;
