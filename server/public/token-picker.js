@@ -4,7 +4,7 @@
 // Без своих кошельков строка показывает недавние токены. Избранное вошедшего хранит сервер (/api/me/favorites), без входа — браузер.
 // В режиме «смотреть как» администратору есть третий переключатель «Not on site»: позиции человека вне сайта (offsite.js).
 // В режиме «смотреть как» пустые переключатели не показываются, и свои недавние токены вместо чужих позиций не подставляются.
-// Администратору в конце ряда позиций — кнопка Cash: стейблкоины на кошельках (cash.js).
+// Администратору первой в ряду позиций — кнопка Cash: стейблкоины на кошельках (cash.js).
 // Кнопки строки — .tab[data-k]: их по-прежнему красят tintTabs (доходность) и markTabs (помеченные кошельки).
 
 const FAV_LS = "bln-fav-tokens", RECENT_LS = "bln-recent-tokens", MODE_LS = "bln-row-mode", RECENT_MAX = 5;
@@ -234,13 +234,13 @@ export function mountPicker(box, { list, summary = null, onPick, current = null 
     import("/labels.js").then((m) => m.markTabs(box), () => {});
   }
 
-  /* кнопка Cash в конце ряда и разбивка под ним; в ряду «Watching» при открытых позициях её нет */
+  /* кнопка Cash в начале ряда и разбивка под ним; в ряду «Watching» при открытых позициях её нет */
   let cashCard = null;
   const inTokens = () => (summary || S.off ? [...Object.values(held()), ...(S.off?.tokens ?? [])].reduce((n, x) => n + (x.value ?? 0), 0) : null);
   function renderCash(shown) {
     cashCard?.remove(); cashCard = null;
     if (!shown || !S.cash || !(S.cash.total >= 1)) { S.cashOpen = false; return; }
-    rowBox.append(S.cashView.chip(S.cash, inTokens(), S.cashOpen, money));
+    rowBox.prepend(S.cashView.chip(S.cash, inTokens(), S.cashOpen, money));
     if (S.cashOpen) { cashCard = S.cashView.card(S.cash, inTokens()); box.append(cashCard); }
   }
   function toggleCash(v) {
