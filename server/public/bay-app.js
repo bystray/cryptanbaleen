@@ -1018,7 +1018,7 @@ function goToFigure(w) {
 /* Клик по точке связного кошелька ведёт к его фигуре. Слушатель на документе: фигуры вне основного списка (механические хищники и др.) в нём не лежат */
 document.addEventListener("click", (e) => {
   const peer = e.target.closest?.("i.dot")?.dataset.peer;
-  if (peer) setTimeout(() => goToFigure(peer), 50);
+  if (peer) setTimeout(() => goToFigure(peer), 600); // после переезда рядов
   /* вне основного списка стрелки не рисуются, но список кошельков открывается так же */
   const dots = e.target.closest?.(".lm-dots");
   if (dots && !dots.closest(".lm-bay-list")) { const box = dots.parentElement.querySelector(".lm-lkw"); if (box) box.hidden = !box.hidden; }
@@ -1099,7 +1099,10 @@ function wireLinks(list, links, rows) {
       if (ST.unfold.has(key)) return;
       rows.forEach((r) => r.classList.add("lk-fold"));
       const b = el("button", "lm-fold", "⋯ " + rows.length + (rows.length === 1 ? " row" : " rows") + " hidden · show"); b.type = "button";
-      b.onclick = (e) => { e.stopPropagation(); ST.unfold.add(key); rows.forEach((r) => r.classList.remove("lk-fold")); b.remove(); mark(ST.pin); };
+      b.onclick = (e) => {
+        e.stopPropagation(); ST.unfold.add(key); clear();
+        morph(() => keepInPlace(figs.get(ST.pin), () => { rows.forEach((r) => r.classList.remove("lk-fold")); b.remove(); }), 260, () => draw(ST.pin));
+      };
       list.insertBefore(b, rows[0]);
     };
     for (const c of [...list.children]) {
@@ -1138,6 +1141,40 @@ function wireLinks(list, links, rows) {
     const d = top < lo ? top - lo : bottom > hi ? Math.min(bottom - hi, top - lo) : 0;
     if (d) scrollBy({ top: d, behavior: "instant" });
   };
+  /* Переезд: fn меняет список сразу, а видимые части плавно едут с прежних мест на экране на новые. Без него свёрнутые ряды исчезают рывком
+     и непонятно, что произошло. Новые части проявляются (полоски — с подсветкой, карточка раскрывается), стрелки рисуются в done, когда всё встало.
+     При «уменьшить движение» всё переключается мгновенно. */
+  const calm = matchMedia("(prefers-reduced-motion: reduce)");
+  let moving = 0, anims = [];
+  const parts = () => [...list.children].filter((c) => !c.matches("svg, .lm-bay-head, .lm-bay-ov") && c.offsetParent);
+  const morph = (fn, ms, done) => {
+    clearTimeout(moving);
+    const old = calm.matches ? null : new Map(parts().map((c) => [c, c.getBoundingClientRect().top]));
+    anims.forEach((a) => a.cancel()); anims = [];
+    fn();
+    if (!old) return done();
+    const run = (c, frames, opts) => anims.push(c.animate(frames, { fill: "backwards", ...opts }));
+    let wait = ms;
+    for (const c of parts()) {
+      const was = old.get(c);
+      if (was !== undefined) {
+        const d = Math.max(-innerHeight, Math.min(innerHeight, was - c.getBoundingClientRect().top)); // издалека — из-за края экрана, а не через всю страницу
+        if (Math.abs(d) > 1) run(c, [{ transform: "translateY(" + d + "px)" }, { transform: "none" }], { duration: ms, easing: "cubic-bezier(.2,.7,.2,1)" });
+      } else if (c.classList.contains("lm-lkw")) {
+        run(c, [{ clipPath: "inset(0 0 100% 0)", opacity: 0 }, { clipPath: "inset(0 0 0 0)", opacity: 1 }], { duration: 220, delay: ms * 0.6 });
+        wait = ms * 0.6 + 220;
+      } else if (c.classList.contains("lm-fold")) {
+        const hi = "color-mix(in srgb, var(--accent) 18%, transparent)";
+        run(c, [{ opacity: 0, background: hi }, { opacity: 1, background: hi, offset: 0.5 }, { opacity: 1, background: "transparent" }], { duration: ms + 500 });
+      } else run(c, [{ opacity: 0 }, { opacity: 1 }], { duration: ms });
+    }
+    moving = setTimeout(done, wait);
+  };
+  const draw = (w) => {
+    if (!w || ST.pin !== w) return;
+    mark(w);
+    if (!calm.matches) svg.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 160 });
+  };
   /* Клик по точкам закрепляет стрелки этой фигуры; повторный клик или клик по фону списка снимает. */
   list.addEventListener("click", (e) => {
     const dots = e.target.closest(".lm-dots");
@@ -1147,8 +1184,7 @@ function wireLinks(list, links, rows) {
     const anchor = dots ? figs.get(dots.dataset.w) : figs.get(ST.pin);
     ST.pin = pin; ST.unfold = new Set();
     clear();
-    keepInPlace(anchor, () => { fold(pin); showList(); });
-    if (pin) { bringIntoView(pin); mark(pin); }
+    morph(() => { keepInPlace(anchor, () => { fold(pin); showList(); }); if (pin) bringIntoView(pin); }, pin ? 320 : 220, () => draw(pin));
   });
   /* Наведение мышью на фигуру рисует её связи тонкими линиями, остальные фигуры бледнеют. Закреплённые кликом стрелки важнее: пока они есть, наведение их не трогает. */
   let hov = null;
