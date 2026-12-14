@@ -35,7 +35,7 @@ const FATE = { holds: "holds", sold: "sold", passed: "passed on" };
 function render() {
   const d = state.data, a = d.audit, info = state.list.find((t) => t.key === state.key);
   $("#bar").innerHTML = a ? `<span>Analysis from ${esc(when(Date.parse(a.at)))} (${esc(ago(a.at))})</span>` : "";
-  if (info) { const h = document.createElement("h2"); h.textContent = d.name; $("#bar").prepend(window.tokenId(info, h)); document.title = "Dev " + d.symbol + " — " + window.tokenChainName(info.chain); }
+  if (info) { const h = document.createElement("h2"); h.textContent = d.name; $("#bar").prepend(window.tokenId(info, h)); document.title = "Creator " + d.symbol + " — " + window.tokenChainName(info.chain); }
   for (const id of ["share", "recipients", "cluster", "launches", "fees", "money"]) section(id, "");
   $("#cards").innerHTML = "";
   if (!d.built) { $("#verdict").innerHTML = '<div class="dv-empty">No data built for this token yet.</div>'; return; }
@@ -82,7 +82,7 @@ function render() {
   /* кластер */
   const c = a.cluster;
   section("cluster", c && c.size > 1 ? `<h3>Creator's cluster <span class="mute">${c.size} wallets linked by token transfers · holds ${pc(c.sharePct)} of ${pc(c.peakPct)} at peak · result <span class="${cls(c.pnl)}">${c.approx ? "≈ " : ""}${usd(c.pnl)}</span></span></h3>
-    <p class="mute">Same rules as on <a href="${ROUTE.bubbles(state.key)}">Bubbles</a>.</p>
+    <p class="mute">Same rules as on <a href="${ROUTE.bubbles(state.key)}">Clusters</a>.</p>
     <div class="tbl"><table><thead><tr><th>Wallet</th><th>Role</th><th>Holds</th><th>Peak</th><th>Result</th></tr></thead><tbody>
     ${c.wallets.map((w) => `<tr><td>${addr(w.wallet, { bay: true })}${w.wallet === a.dev.wallet ? ' <span class="tag dev">Dev</span>' : ""}</td><td><span class="role ${w.role}">${w.role}</span></td><td>${pc(w.sharePct)}</td><td>${pc(w.peakPct)}</td><td class="${cls(w.pnl)}">${usd(w.pnl)}</td></tr>`).join("")}
     </tbody></table></div>` : "");
@@ -125,8 +125,7 @@ async function load(key) {
   try { localStorage.setItem("baleen-last-token", key); } catch { /* без запоминания */ }
   history.replaceState(null, "", ROUTE.url(key));
   state.picker?.setCurrent(key);
-  const links = { navbay: ROUTE.bay(key), navpos: ROUTE.positions(key), navbub: ROUTE.bubbles(key), navdev: ROUTE.url(key) };
-  for (const [id, href] of Object.entries(links)) { const a = document.getElementById(id); if (a) a.href = href; }
+  window.siteNav?.setToken(key, state.list.find((t) => t.key === key)?.symbol);
   $("#verdict").innerHTML = ""; $("#cards").innerHTML = "";
   try { state.data = await api("/api/dev?key=" + encodeURIComponent(key)); } catch (e) { $("#bar").innerHTML = `<span class="err">${esc(e.message)}</span>`; return; }
   render();

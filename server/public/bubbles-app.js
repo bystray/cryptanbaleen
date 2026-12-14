@@ -292,7 +292,7 @@ function render() {
   const d = state.data, cl = d.clusters;
   const info = state.list.find((t) => t.key === state.key);
   $("#bar").innerHTML = `<span>Block ${nf(0).format(d.cursor)} · recomputed ${ago(d.updatedAt)}</span>`;
-  if (info) { const h = document.createElement("h2"); h.textContent = d.name; $("#bar").prepend(window.tokenId(info, h)); document.title = "Bubbles " + d.symbol + " — " + window.tokenChainName(info.chain); }
+  if (info) { const h = document.createElement("h2"); h.textContent = d.name; $("#bar").prepend(window.tokenId(info, h)); document.title = "Clusters " + d.symbol + " — " + window.tokenChainName(info.chain); }
   const mineW = cl.flatMap((c) => c.wallets.filter((w) => isMine(w.wallet))), mineTotal = mineIn(state.key).length;
   $("#mineBox").hidden = !mineTotal;
   const mineCard = mineTotal ? [["Your wallets", `${nf(0).format(mineW.length)} of ${nf(0).format(mineTotal)}`, mineW.length ? `result <span class="${cls(mineW.reduce((s, w) => s + w.pnl, 0))}">${usd(mineW.reduce((s, w) => s + w.pnl, 0))}</span> · ${pc(mineW.reduce((s, w) => s + w.sharePct, 0))} of supply · ${nf(0).format(cl.filter((c) => clusterMine(c) && c.size > 1).length)} in clusters` : "none of them has a position in this token"]] : [];
@@ -347,9 +347,7 @@ async function load(key) {
   try { localStorage.setItem("baleen-last-token", key); } catch { /* без запоминания */ }
   history.replaceState(null, "", ROUTE.url(key));
   state.picker?.setCurrent(key);
-  const nb = $("#navbay"), np = $("#navpos"), nu = $("#navbub");
-  if (nb) nb.href = ROUTE.bay(key); if (np) np.href = ROUTE.positions(key); if (nu) nu.href = ROUTE.url(key);
-  const nd = $("#navdev"); if (nd) nd.href = "/bay/" + key + "/dev";
+  window.siteNav?.setToken(key, state.list.find((t) => t.key === key)?.symbol);
   $("#map").innerHTML = ""; $("#cards").innerHTML = "";
   const addrs = addrsFor(key);
   try { state.data = await api("/api/bubbles?key=" + key + (addrs.length ? "&addrs=" + encodeURIComponent(addrs.join(",")) : "")); } catch (e) { $("#bar").innerHTML = `<span class="err">${esc(e.message)}</span>`; return; }

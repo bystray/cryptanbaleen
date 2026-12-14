@@ -33,6 +33,9 @@ header.sea-top .tab { border-radius: 999px; padding: 5px 12px; background: var(-
 header.sea-top .tab:hover { border-color: var(--muted); }
 header.sea-top .tab[aria-selected="true"] { border-color: var(--accent); color: var(--accent); }
 header.sea-top nav { order: 1; }
+/* второй ряд на страницах токена: имя токена и его разделы (site-nav.js) */
+header.sea-top nav.token-nav { order: 4; flex: 1 0 100%; flex-wrap: wrap; justify-content: flex-start; align-items: baseline; gap: 6px 20px; padding-top: 6px; border-top: 1px solid var(--line); }
+header.sea-top nav.token-nav b { font: 700 15px var(--font-display); }
 header.sea-top .gt-btn { border-radius: 10px; }
 header.sea-top .tabs { order: 3; }
 /* телефон: всё меню на экране — отдельной строкой во всю ширину; на совсем узком переносится */
