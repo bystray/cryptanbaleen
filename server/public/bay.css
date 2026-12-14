@@ -247,6 +247,16 @@
   .lm-chart-info { margin-left:auto; font-size:11px; color:var(--text-muted); }
   .lm-chart-ohlc { display:flex; flex-wrap:wrap; gap:0 10px; padding:4px 8px 0; min-height:16px; font-size:11px; color:var(--text-secondary); font-variant-numeric:tabular-nums; white-space:pre-wrap; }
   .lm-chart-ohlc .up { color:var(--buy); } .lm-chart-ohlc .dn { color:var(--sell); }
+  .lm-chart-gap { position:absolute; z-index:1; pointer-events:none; width:184px; border:1px solid var(--border-strong); border-radius:10px; background:color-mix(in srgb,var(--bg-surface) 92%,transparent); }
+  .lm-chart-gap[hidden] { display:none; }
+  .lm-chart-gap svg { display:block; width:100%; }
+  .lm-chart-gap text { fill:var(--text-muted); font-size:11px; font-variant-numeric:tabular-nums; }
+  .lm-chart-gap text.v { fill:var(--text-primary); font-size:12px; font-weight:600; }
+  .lm-chart-gap text.g { fill:var(--text-secondary); font-size:12px; }
+  .lm-chart-gap text.dn { fill:var(--sell); }
+  .lm-chart-gap text.over { fill:#fff; }
+  .lm-chart-gap .br { fill:none; stroke:var(--text-muted); }
+  @media (max-width:560px) { .lm-chart-gap { width:140px; } }
   .lm-chart-tip { position:absolute; z-index:2; pointer-events:none; min-width:170px; max-width:260px; padding:8px 12px; border:1px solid var(--border-strong); border-radius:12px; background:var(--bg-surface); box-shadow:0 4px 14px rgba(0,0,0,.14); font-size:12px; color:var(--text-secondary); }
   .lm-chart-tip[hidden] { display:none; }
   .lm-chart-tip .top { display:flex; justify-content:space-between; align-items:center; gap:16px; }

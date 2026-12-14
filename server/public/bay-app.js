@@ -250,8 +250,10 @@ function fmtCT(ms, stepMs) {
 async function api(path, options) { const r = await fetch(path, options); const j = await r.json(); if (!r.ok) throw new Error(j.error || r.status); return j; }
 
 /* Линии на графике: медианы китов и средних в каждой свече, свой средний вход и свои сделки. Выбор помнится на устройстве. */
-const CHART_LINES = [["med", "Whales", "#c99700"], ["mid", "Mid", "#8b5cf6"], ["me", "My entry", "#2f6bff"], ["deals", "My trades", "#1d9e75"]];
-const loadChartLines = () => { const all = { med: true, mid: true, me: true, deals: true }; try { return { ...all, ...JSON.parse(localStorage.getItem("bay-chart-lines")) }; } catch { return all; } };
+const CHART_LINES = [["med", "Whales", "#c99700"], ["mid", "Mid", "#8b5cf6"], ["me", "My entry", "#2f6bff"], ["deals", "My trades", "#1d9e75"], ["gap", "Gap", "#6a7280"]];
+/* столбики разницы: полная высота — одна и та же сумма капитализации на любом токене и периоде, выше неё столбик обрезан со стрелкой */
+const GAP_FULL_USD = 250_000;
+const loadChartLines = () => { const all = { med: true, mid: true, me: true, deals: true, gap: true }; try { return { ...all, ...JSON.parse(localStorage.getItem("bay-chart-lines")) }; } catch { return all; } };
 const chartLines = loadChartLines();
 const mediansCache = new Map(); // токен → { stamp, points }
 function mediansOf(key, stamp) {
@@ -277,7 +279,9 @@ function renderChart(panel, raw, hours) {
   const barInfo = el("div", "lm-chart-bar-info");
   const deals = el("div", "lm-candle");
   bar.append(toggles, info);
-  panel.append(bar, readout, canvas, barInfo, deals);
+  const gap = el("div", "lm-chart-gap");
+  gap.hidden = true;
+  panel.append(bar, readout, canvas, barInfo, deals, gap);
 
   /* свои кошельки с позицией: линия входа и кружки сделок есть только тогда */
   const mineFound = !!ST.me?.wallets.some((w) => w.found);
@@ -458,6 +462,39 @@ function renderChart(panel, raw, hours) {
       label(hover.y, C.bg, fmtAxis(pOf(hover.y)));
     }
     showReadout(hover ? hover.i : n - 1, series);
+    showGap(hover ? hover.i : sel(), W);
+  };
+  /* без курсора — выбранная щелчком свеча (на телефоне это способ посмотреть прошлое), иначе последняя */
+  const sel = () => { const i = ST.chartBar ? candles.findIndex((c) => c.h === ST.chartBar.from) : -1; return i >= 0 ? i : candles.length - 1; };
+
+  /* два столбика в углу: рынок минус медиана китов (жёлтый) и минус медиана средних (фиолетовый), скобка — разница между ними */
+  const showGap = (i, W) => {
+    const med = lineAt("med", i), mid = lineAt("mid", i);
+    gap.hidden = !chartLines.gap || (!med && !mid);
+    if (gap.hidden) return;
+    const market = candles[i].h + stepMs >= asOf && ST.data.price > 0 ? ST.data.price : candles[i].c;
+    const base = 100, H = 84, full = GAP_FULL_USD / (ST.data.supply || 1);
+    const amount = (v) => (cap() ? compact.format(Math.abs(v) * ST.data.supply) : fmtP(Math.abs(v)));
+    const signed = (v) => (v >= 0 ? "+" : "−") + amount(v);
+    const text = (x, y, value, anchor = "middle", cls = "") => '<text x="' + x + '" y="' + y + '" text-anchor="' + anchor + '" class="' + cls + '">' + value + "</text>";
+    let out = "";
+    /* числа стоят по бокам от столбиков, на высоте их вершин: так они не наползают друг на друга */
+    const column = (line, x, color, labelX, anchor) => {
+      if (!line) return null;
+      const d = market - line, h = Math.max(-12, Math.min(H, (d / full) * H)), top = base - h;
+      out += '<rect x="' + x + '" y="' + Math.min(base, top) + '" width="30" height="' + Math.max(1, Math.abs(h)) + '" fill="' + color + '"/>' +
+        (Math.abs(d) > full ? text(x + 15, Math.min(base, top) + 13, "↑", "middle", "over") : "") +
+        text(labelX, top + 5, signed(d), anchor, d >= 0 ? "v" : "v dn") + text(x + 15, 126, "×" + (market / line).toFixed(1), "middle");
+      return top;
+    };
+    const a = column(med, 60, "#e0a800", 55, "end"), b = column(mid, 91, "#8b5cf6", 131, "start");
+    if (a != null && b != null) out += '<path d="M122 ' + a + "h5V" + b + 'h-5" class="br"/>' + text(131, Math.max((a + b) / 2 + 4, b + 21), amount(mid - med), "start", "g");
+    out += '<line x1="52" x2="129" y1="' + base + '" y2="' + base + '" class="br"/>';
+    gap.innerHTML = '<svg viewBox="0 0 184 134" role="img" aria-label="Market against whale and mid medians">' + out + "</svg>";
+    /* курсор подошёл к блоку — блок уходит в правый угол и не закрывает свечи под курсором */
+    const right = !!hover && PAD.l + (hover.i + 0.5) * geo.bw < gap.offsetWidth + 30;
+    gap.style.left = canvas.offsetLeft + (right ? W - PAD.r - gap.offsetWidth - 4 : PAD.l + 2) + "px";
+    gap.style.top = canvas.offsetTop + PAD.t + "px";
   };
 
   /* строка над графиком: свеча под курсором (без курсора — последняя) и значения линий в ней */
@@ -502,7 +539,7 @@ function renderChart(panel, raw, hours) {
   }
   /* страница перестраивается не раз, поэтому каждый новый график сам дожидается ответа */
   const load = () => {
-    if (!chartLines.med && !chartLines.mid) return;
+    if (!chartLines.med && !chartLines.mid && !chartLines.gap) return;
     const m = mediansOf(key, ST.data.updatedAt ?? asOf);
     points = m.points;
     m.ready.then(() => { if (canvas.isConnected) { points = m.points; redraw(); } });
