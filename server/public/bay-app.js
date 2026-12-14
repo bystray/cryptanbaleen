@@ -377,28 +377,49 @@ window.addEventListener("labels:change", async () => {
 });
 
 async function init() {
-  try { ST.mine = new Map((await loadMine()).wallets.map((w) => [w.wallet, w.label])); } catch { /* без своих кошельков */ }
-  const list = await orderTokens(await api("/api/tokens"), [...ST.mine.keys()]); // кнопки токенов по значимости позиции своих кошельков
+  const mine = loadMine().then((m) => { ST.mine = new Map(m.wallets.map((w) => [w.wallet, w.label])); }, () => { /* без своих кошельков */ });
+  const [, tokens] = await Promise.all([mine, api("/api/tokens")]);
+  ST.list = tokens;
+  /* ключ из адреса: Залив грузится сразу, не дожидаясь порядка кнопок (для него нужна позиция своих кошельков во всех токенах) */
+  const first = ST.key;
+  if (first) load(first);
+  const list = await orderTokens(tokens, [...ST.mine.keys()]); // кнопки токенов по значимости позиции своих кошельков
   ST.list = list;
   ST.picker = mountPicker($("#tabs"), { list, summary: lastSummary, onPick: load }); // свои позиции, поиск и все токены по группам (token-picker.js)
-  load(ST.key || (list.find((t) => t.built) || {}).key);
+  if (first) ST.picker?.setCurrent(ST.key);
+  else load((list.find((t) => t.built) || {}).key);
 }
+let loadSeq = 0; // номер последней загрузки: ответы для уже покинутого токена не применяются
 async function load(key) {
   try { localStorage.setItem("baleen-last-token", key); } catch { /* без запоминания */ }
   const want = ST.wDone ? null : new URLSearchParams(location.search).get("w"); ST.wDone = true; /* ?w=адрес — открыть залив с найденным кошельком (ссылка со вкладки Bubbles) */
-  ST.key = key; ST.lblCat = null; ST.lblAll = false; ST.open.clear(); ST.hours = loadHours(key); ST.chartBar = null; ST.myTrades = null; ST.trLoading = null; ST.posOpen = false; chartCandles = null; chartKey = null; hideHover(); tradesCache.clear(); candleCache.clear(); findNode = null;
+  const seq = ++loadSeq, stale = () => seq !== loadSeq;
+  ST.key = key; ST.lblCat = null; ST.lblAll = false; ST.open.clear(); ST.hours = loadHours(key); ST.chartBar = null; ST.myTrades = null; ST.trLoading = null; ST.posOpen = false; ST.traders = {}; ST.cmap = null; chartCandles = null; chartKey = null; hideHover(); tradesCache.clear(); candleCache.clear(); findNode = null;
   history.replaceState(null, "", withAt(ROUTE.url(key, ST.onlyMine)));
   const navpos = $("#navpos"), navbay = $("#navbay"); if (navpos) navpos.href = ROUTE.positions(key); if (navbay) navbay.href = ROUTE.url(key);
   window.siteNav?.setToken(key, ST.list.find((t) => t.key === key)?.symbol);
   ST.picker?.setCurrent(key);
-  const circles = tradersOf(key), labels = loadLabels(), clusters = clustersOf(key);
-  ST.data = await api(bayUrl(key));
-  ST.traders = await circles; ST.cmap = await clusters;
-  ST.labels = await labels;
-  await loadMe(key);
+  /* круги и кластеры необязательны: схема их не ждёт, а круги дорисовываются на уже построенной */
+  let painted = false, trades = null;
+  tradersOf(key).then((x) => { if (stale()) return; ST.traders = x; if (painted && ST.circles && ST.data?.built) addCircles($("#main")); });
+  const clusters = clustersOf(key).then((x) => { if (!stale()) ST.cmap = x; });
+  const labels = loadLabels();
+  /* свои позиции и сделки запрашиваются вместе с Заливом: успели — схема строится один раз */
+  const me = meOf(key).then((x) => {
+    if (!stale() && ST.trMode !== "fig" && x?.wallets.some((w) => w.found)) myTradesOf(key).then((t) => { trades = t; });
+    return x;
+  });
+  const data = await api(bayUrl(key)), myPos = await me, marks = await labels;
+  if (stale()) return;
+  ST.data = data; ST.me = myPos; ST.labels = marks;
   if (ST.chartOpen) { chartCandles = await candlesOf(key); chartKey = key; }
+  if (stale()) return;
+  if (trades) ST.myTrades = trades;
   render();
+  painted = true;
   if (want) {
+    await clusters;
+    if (stale()) return;
     const box = findBox(); box.querySelector("input").value = want; box.querySelector("form").requestSubmit();
     if (clMark(want)) clTimer = setTimeout(clClear, 6000); /* переход с Bubbles: кластер кошелька обведён на несколько секунд */
   }
@@ -452,11 +473,14 @@ const mineIn = (key) => {
 };
 /* данные Залива вместе со своими адресами: сервер рисует их фигуры и когда доля меньше 0,1 % */
 const bayUrl = (key) => { const a = mineIn(key); return "/api/bay?key=" + key + (a.length ? "&addrs=" + encodeURIComponent(a.join(",")) : "") + (AT ? "&at=" + AT : ""); };
+async function meOf(key) {
+  const addrs = mineIn(key);
+  if (!addrs.length) return null;
+  try { return await api("/api/mine?key=" + key + "&addrs=" + encodeURIComponent(addrs.join(","))); } catch { return null; /* блок «Вы» не покажется */ }
+}
 async function loadMe(key) {
   ST.me = null;
-  const addrs = mineIn(key);
-  if (!addrs.length) return;
-  try { ST.me = await api("/api/mine?key=" + key + "&addrs=" + encodeURIComponent(addrs.join(","))); } catch { /* блок «Вы» не покажется */ }
+  ST.me = await meOf(key);
 }
 const isMine = (w) => ST.mine.has(w);
 const mineTip = (w) => (isMine(w) ? "You" + (ST.mine.get(w) ? " (" + ST.mine.get(w) + ")" : "") + " · " : "");
@@ -655,14 +679,19 @@ const tradesOf = (key, wallet) => {
   if (!tradesCache.has(k)) tradesCache.set(k, api("/api/trades?key=" + key + "&addr=" + wallet, { headers: { "x-gate-quiet": "1" } }).then((x) => x.trades, () => { tradesCache.delete(k); return null; }));
   return tradesCache.get(k);
 };
-/* Сделки всех своих кошельков токена одним списком; после загрузки схема перестраивается */
+/* Сделки всех своих кошельков токена одним списком */
+async function myTradesOf(key) {
+  const parts = await Promise.all(mineIn(key).map((w) => tradesOf(key, w).then((rows) => ({ w, rows }))));
+  return { key, failed: parts.length > 0 && parts.every((p) => !p.rows), wallets: parts, list: parts.flatMap(({ w, rows }) => (rows ?? []).filter(isTrade).map((x) => ({ ...x, wallet: w }))) };
+}
+/* сделки не успели к первой отрисовке (или обновились): после загрузки схема перестраивается */
 async function loadMyTrades(key) {
   if (ST.trLoading === key) return;
   ST.trLoading = key;
-  const parts = await Promise.all(mineIn(key).map((w) => tradesOf(key, w).then((rows) => ({ w, rows }))));
+  const trades = await myTradesOf(key);
   ST.trLoading = null;
   if (ST.key !== key) return; /* пока грузилось, открыли другой токен */
-  ST.myTrades = { key, failed: parts.length > 0 && parts.every((p) => !p.rows), wallets: parts, list: parts.flatMap(({ w, rows }) => (rows ?? []).filter(isTrade).map((x) => ({ ...x, wallet: w }))) };
+  ST.myTrades = trades;
   render();
 }
 /* Есть ли что показывать: у своих кошельков позиция или история в этом токене, и после загрузки нашлись покупки или продажи */
