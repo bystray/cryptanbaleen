@@ -939,7 +939,7 @@ function dotted(r, fig) {
     const box = el("div", "lm-lkw"); box.hidden = true; box.dataset.w = r.wallet;
     const DIR = { from: "◀ received from", to: "▶ sent to", both: "◆ both ways" };
     for (const [w, dir, tok] of r.lkw) {
-      const li = el("div", "lm-lkw-i");
+      const li = el("div", "lm-lkw-i"); li.dataset.peer = w;
       li.append(el("span", "d", DIR[dir] || dir), copyAddress(w), el("span", "t", fmtTok(tok)));
       const go = el("button", "go", "show"); go.type = "button"; go.title = "Scroll to this wallet's figure on the page";
       go.onclick = () => { if (!goToFigure(w)) { go.textContent = "no figure"; go.disabled = true; } };
@@ -956,6 +956,12 @@ function dotted(r, fig) {
 const unfoldRow = (f) => f.closest(".lk-fold")?.classList.remove("lk-fold");
 /* нижний край прилипшей шапки списка: выше него фигуру не видно */
 const stickyBottom = () => { const h = $(".lm-bay-head"); return h ? (parseFloat(getComputedStyle(h).top) || 0) + h.offsetHeight : 0; };
+
+/* у кошелька без фигуры на странице кнопки «show» нет; visibility, чтобы суммы в строках остались на одной линии */
+function hideDeadShow(root) {
+  const drawn = new Set([...root.querySelectorAll(".bay-fig[data-wallet]")].map((f) => f.dataset.wallet));
+  for (const li of root.querySelectorAll(".lm-lkw-i")) if (!drawn.has(li.dataset.peer)) li.querySelector("button.go").style.visibility = "hidden";
+}
 
 /* прокрутка к фигуре кошелька и краткая подсветка; false, если такой фигуры на странице нет */
 function goToFigure(w) {
@@ -1651,6 +1657,7 @@ function render() {
   /* ваш средний вход: по всем своим кошелькам токена, у которых есть цена входа */
   const mineRows = enriched.filter((r) => isMine(r.wallet) && r.priced > 0), mineCost = mineRows.reduce((a, r) => a + r.cost, 0), minePriced = mineRows.reduce((a, r) => a + r.priced, 0);
   wallChip(main, { whales: ws, rate, mine: minePriced > 0 ? mineCost / minePriced : null, medianW, medianM, fmtE });
+  hideDeadShow(main);
   scrollTo({ top: y0, behavior: "instant" });
   if (ST.findAddr) applyFind();
   /* «Только мои»: стаи, где свои кошельки спрятаны за «ещё N», раскрываются */
