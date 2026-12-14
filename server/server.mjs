@@ -4,6 +4,7 @@ import { readFileSync, existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { loadConfig, openDb, quoteUsd, refreshToken, tokenView, walletView, bayView, bubblesView, bayClustersView, walletsOtherTokensView, tradesView, walletTokensView, bayTradersView, leadersView, candlesView, candleDealsView, wallHistoryView, baseTokens, REGISTRY_FILE, solanaBusySec } from "../src/service.mjs";
 import { oldRedirect } from "../src/redirects.mjs";
+import { sendStatic } from "../src/static.mjs";
 import { seaView } from "../src/sea.mjs";
 import { longsView } from "../src/longs.mjs";
 import { due, modeOf, intervalFor } from "../src/tracking.mjs";
@@ -284,8 +285,7 @@ createServer(async (req, res) => {
     const file = u.pathname === "/" ? "index.html" : posRoute ? "sea-positions.html" : bubRoute ? "sea-bubbles.html" : devRoute ? "sea-dev.html" : bayRoute ? "sea-bay.html" : u.pathname === "/sea" ? "sea.html" : u.pathname === "/longs" ? "sea-longs.html" : u.pathname === "/api-key" ? "api-key.html" : u.pathname === "/guide" ? "guide.html" : (u.pathname === "/me" ? "sea-me.html" : ADMIN_PAGES[u.pathname]) ?? u.pathname.slice(1);
     if (!/^[\w.\-\/]+$/.test(file) || file.includes("..") || !existsSync(pub(file))) { res.writeHead(404); return res.end("not found"); }
     const MIME = { html: "text/html; charset=utf-8", js: "text/javascript; charset=utf-8", mjs: "text/javascript; charset=utf-8", css: "text/css; charset=utf-8", webp: "image/webp", md: "text/plain; charset=utf-8", txt: "text/plain; charset=utf-8", png: "image/png", svg: "image/svg+xml" };
-    res.writeHead(200, { "content-type": MIME[file.split(".").pop()] || "application/octet-stream", "cache-control": "no-cache" });
-    res.end(readFileSync(pub(file)));
+    sendStatic(req, res, readFileSync(pub(file)), MIME[file.split(".").pop()] || "application/octet-stream");
   } catch (e) {
     json(res, 500, { error: String(e.message || e) });
   }
