@@ -105,6 +105,18 @@ export function openPgStore(url = process.env.BALEEN_PG_URL, { max = 4 } = {}) {
       for (const r of await sql.unsafe(`select ${SELECT_POSITION} from baleen.positions where token = $1 and wallet = any($2::text[])`, [token, wallets])) out.set(r.wallet, asRow(r));
       return out;
     },
+    async resultRows(token) {
+      return [...await sql`select wallet, balance, remaining, peak, priced_amount, cost_usd, realized_usd from baleen.positions where token = ${token} order by wallet collate "C"`];
+    },
+    /* один запрос на все токены: по запросу на токен круги Залива ждали полсекунды */
+    async resultRowsOf(tokens, wallets) {
+      if (!tokens.length || !wallets.length) return [];
+      return [...await sql.unsafe("select token, wallet, priced_amount, cost_usd, realized_usd from baleen.positions where token = any($1::text[]) and wallet = any($2::text[])", [tokens, wallets])];
+    },
+    async metaOf(tokens, k) {
+      if (!tokens.length) return new Map();
+      return new Map((await sql.unsafe("select token, v from baleen.token_meta where token = any($1::text[]) and k = $2", [tokens, k])).map((r) => [r.token, r.v]));
+    },
     async holders(token) {
       const [r] = await sql`select count(*)::int as n from baleen.positions where token = ${token} and remaining > 0.001`;
       return r.n;
@@ -188,7 +200,7 @@ export function openPgStore(url = process.env.BALEEN_PG_URL, { max = 4 } = {}) {
 export function dualStore(lite, pg, { read = "sqlite", log = console.error } = {}) {
   const [first, second] = read === "pg" ? [pg, lite] : [lite, pg];
   const lag = new Map(); // адрес токена → текст последней ошибки записи во вторую базу
-  const reads = Object.fromEntries(["loadPositions", "position", "positionsOf", "holders", "loadLinks", "linksOf", "getMeta", "cursorAt", "cursor"]
+  const reads = Object.fromEntries(["loadPositions", "position", "positionsOf", "resultRows", "resultRowsOf", "metaOf", "holders", "loadLinks", "linksOf", "getMeta", "cursorAt", "cursor"]
     .map((m) => [m, (...a) => first[m](...a)]));
   return {
     ...reads,
