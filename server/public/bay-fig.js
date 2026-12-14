@@ -109,6 +109,7 @@ const CSS = [
   ".bay-hint::after{content:\"\";position:absolute;left:var(--ax,50%);width:8px;height:8px;margin-left:-4px;background:inherit;border:inherit;transform:rotate(45deg);bottom:-5px;border-top:0;border-left:0}",
   ".bay-hint.is-below::after{bottom:auto;top:-5px;border:inherit;border-bottom:0;border-right:0}",
   ".bay-hint.is-side-r::after,.bay-hint.is-side-l::after{left:auto;margin-left:0;bottom:auto;top:var(--ay,50%);margin-top:-4px;border:inherit}",
+  ".bay-hint.is-free::after{display:none}",
   ".bay-hint.is-side-r::after{left:-5px;border-top:0;border-right:0}",
   ".bay-hint.is-side-l::after{right:-5px;border-bottom:0;border-left:0}",
   ".bay-coin{position:fixed;z-index:59;left:0;top:0;width:11px;height:11px;margin:-5.5px 0 0 -5.5px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#ffe9a3,#f5b301 60%,#b07a00);border:1px solid #8a5f00;pointer-events:none}",
@@ -266,7 +267,12 @@ export const setBayHintExtra = (fig, line) => {
   if (line) hintExtra.set(fig, line); else hintExtra.delete(fig);
   if (line && hintOwner === fig && hintEl && hintEl.classList.contains("is-on") && hintBase.has(fig)) showHint(fig, null, hintBase.get(fig), hintAuto);
 };
+/* Окно, которое пузырь не должен закрывать (открытая карточка связей в заливе): страница отдаёт функцию, возвращающую элемент или null */
+let hintAvoid = () => null;
+export const setBayHintAvoid = (fn) => { hintAvoid = fn; };
 const showHint = (fig, fx, text, auto = false) => {
+  /* у фигуры с открытой карточкой всё уже в карточке: пузырь не нужен */
+  if (fig.classList.contains("lm-card")) return hideHint();
   hintBase.set(fig, text);
   if (hintExtra.has(fig)) text = hintExtra.get(fig) + "\n" + text;
   if (!hintEl) {
@@ -306,8 +312,21 @@ const showHint = (fig, fx, text, auto = false) => {
   const cy = r.top + r.height / 2;
   const roomR = innerWidth - r.right - 8 >= hw + 10;
   const roomL = r.left - 8 >= hw + 10;
-  hintEl.classList.remove("is-below", "is-side-r", "is-side-l");
-  if (roomR || roomL) {
+  hintEl.classList.remove("is-below", "is-side-r", "is-side-l", "is-free");
+  /* рядом открыта карточка: сначала пробуем над фигурой, затем сбоку и снизу — первое место, где пузырь её не закрывает */
+  const card = hintAvoid()?.getBoundingClientRect();
+  if (card) {
+    const cx = r.left + r.width / 2, ax = Math.max(8, Math.min(innerWidth - hw - 8, cx - hw / 2)), ay = Math.max(8, Math.min(innerHeight - hh - 8, cy - hh / 2));
+    const spots = [["", ax, r.top - hh - 10, r.top - hh - 10 >= 8], ["is-side-r", r.right + 10, ay, roomR], ["is-side-l", r.left - hw - 10, ay, roomL], ["is-below", ax, r.bottom + 10, r.bottom + 10 + hh <= innerHeight - 8],
+      /* у самой фигуры места нет — пузырь встаёт вплотную к карточке, без стрелки */
+      ["is-free", ax, card.top - hh - 8, card.top - hh - 8 >= 8], ["is-free", card.left - hw - 8, ay, card.left - hw - 8 >= 8], ["is-free", card.right + 8, ay, card.right + 8 + hw <= innerWidth - 8]];
+    const free = ([, x, y, fits]) => fits && (x + hw <= card.left || x >= card.right || y + hh <= card.top || y >= card.bottom);
+    const [cls, x, y] = spots.find(free) ?? spots[0];
+    if (cls) hintEl.classList.add(cls);
+    hintEl.style.setProperty("--ax", Math.max(14, Math.min(hw - 14, cx - x)) + "px");
+    hintEl.style.setProperty("--ay", Math.max(12, Math.min(hh - 12, cy - y)) + "px");
+    hintEl.style.transform = "translate(" + Math.round(x) + "px," + Math.round(y) + "px)";
+  } else if (roomR || roomL) {
     const y = Math.max(8, Math.min(innerHeight - hh - 8, cy - hh / 2));
     hintEl.classList.add(roomR ? "is-side-r" : "is-side-l");
     hintEl.style.setProperty("--ay", Math.max(12, Math.min(hh - 12, cy - y)) + "px");

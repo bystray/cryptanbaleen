@@ -1,4 +1,4 @@
-import { bayFigure, bayW, bayMechW, setBayHintHead, setBayHintExtra, showBayHint, hideBayHint } from "/bay-fig.js";
+import { bayFigure, bayW, bayMechW, setBayHintHead, setBayHintExtra, showBayHint, hideBayHint, setBayHintAvoid } from "/bay-fig.js";
 import { openWalletModal } from "/wallet-modal.js";
 import { loadMine, orderTokens, lastSummary, getViewAs } from "/my-wallets.js";
 import { isTrade, placeTrades, tradeCell, tradeHead, sides, positionSummary, positionBlock, withOpen } from "/bay-trades.js";
@@ -406,27 +406,30 @@ async function load(key) {
 
 /* ── Кластеры связных кошельков (те же, что на вкладке Bubbles): наведение на фигуру обводит её соседей ── */
 const clustersOf = (key) => api("/api/bay-clusters?key=" + key).then((x) => new Map(x.clusters.flatMap((c) => c.wallets.map((w) => [w, c]))), () => new Map());
-let clHover = null, clTip = null, clTimer = 0;
+let clHover = null, clTimer = 0;
+const clNotes = new WeakMap(); // строка о кластере в пузыре фигуры
 const figOf = (w) => document.querySelector('.bay-fig[data-wallet="' + w + '"]');
 function clClear() {
-  clearTimeout(clTimer); clHover = null;
+  clearTimeout(clTimer);
+  if (clHover) { clNotes.delete(clHover); setExtra(clHover, lineOf.get(clHover)); }
+  clHover = null;
   document.querySelectorAll(".bay-fig.lk-cl").forEach((f) => f.classList.remove("lk-cl"));
-  clTip?.remove(); clTip = null;
 }
-/* Обводит фигуры кластера кошелька w и показывает подсказку у фигуры fig; false, если кошелёк не в кластере */
+/* «Cluster of N wallets · M on the chart»; null, если кошелёк не в кластере */
+const clusterNote = (w) => {
+  const c = ST.cmap?.get(w);
+  return c ? "Cluster of " + c.size + " wallets · " + c.wallets.filter(figOf).length + " on the chart" : null;
+};
+/* Обводит фигуры кластера кошелька w и добавляет строку о кластере в пузырь фигуры fig; false, если кошелёк не в кластере */
 function clMark(w, fig) {
   clClear();
   const c = ST.cmap?.get(w);
   if (!c) return false;
-  let shown = 0;
-  for (const x of c.wallets) { const f = figOf(x); if (f) { f.classList.add("lk-cl"); shown++; } }
+  for (const x of c.wallets) figOf(x)?.classList.add("lk-cl");
   fig ??= figOf(w);
   if (!fig) return true;
   clHover = fig;
-  const r = fig.getBoundingClientRect();
-  clTip = el("div", "lm-cl-tip", "Cluster of " + c.size + " wallets · " + shown + " on the chart" + (shown < c.size ? ", the rest are gone or hidden" : ""));
-  clTip.style.left = Math.max(8, Math.min(r.left, innerWidth - 280)) + "px"; clTip.style.top = Math.min(r.bottom + 6, innerHeight - 40) + "px";
-  document.body.appendChild(clTip);
+  clNotes.set(fig, clusterNote(w)); setExtra(fig, lineOf.get(fig));
   return true;
 }
 document.addEventListener("mouseover", (e) => {
@@ -610,7 +613,31 @@ const hoverAge = (ms) => { const m = Math.max(0, Math.round(ms / 60000)); return
 let hoverSeq = 0, hoverOff = null, tapFig = null, hoverCtx = null;
 const baseExtra = new WeakMap();
 const hideHover = () => { hoverSeq++; if (hoverOff) { hoverOff(); hoverOff = null; } document.querySelectorAll(".lm-bay-ov").forEach((o) => o.remove()); };
-const setExtra = (fig, line) => setBayHintExtra(fig, [line, baseExtra.get(fig)].filter(Boolean).join("\n") || null);
+const lineOf = new WeakMap(); // строка о сделках периода, пока она есть в пузыре
+const headOf = new WeakMap(); // вход и остаток фигуры: те же, что в пузыре, нужны и карточке связей
+const setHead = (fig, head) => { headOf.set(fig, head); setBayHintHead(fig, head); };
+const setExtra = (fig, line) => {
+  if (line) lineOf.set(fig, line); else lineOf.delete(fig);
+  setBayHintExtra(fig, [line, baseExtra.get(fig), clNotes.get(fig)].filter(Boolean).join("\n") || null);
+};
+setBayHintAvoid(() => document.querySelector(".lm-bay-list .lm-lkw:not([hidden])"));
+/* сделки кошелька за выбранный период, свежие сверху */
+const periodTrades = (rows) => {
+  const { now } = hoverCtx, span = ST.hours * 3_600_000;
+  return rows.filter((r) => (r.kind === "buy" || r.kind === "sell") && r.px > 0 && r.tokens > 0 && r.t <= now && now - r.t <= span).sort((a, b) => b.t - a.t);
+};
+/* Шапка карточки связей: всё, что иначе показал бы пузырь фигуры (у фигуры с открытой карточкой пузыря нет) */
+function fillCard(box, fig, wallet) {
+  box.querySelector(".lm-lkw-h")?.remove();
+  const h = el("div", "lm-lkw-h"), head = headOf.get(fig);
+  const pair = (label, val) => { const row = el("div", "kv"); row.append(el("span", null, label), el("b", null, val)); h.appendChild(row); return row.lastChild; };
+  if (head) { pair("Entry, cap", head.entry ?? "unknown"); pair("Balance", head.left ?? "unknown"); }
+  const trades = pair("Trades in " + hoursTxt(ST.hours), "…");
+  tradesOf(ST.key, wallet).then((rows) => { const n = rows ? periodTrades(rows).length : null; trades.textContent = n == null ? "unknown" : n ? String(n) : "none"; });
+  const note = [baseExtra.get(fig), clusterNote(wallet)].filter(Boolean).join("\n");
+  if (note) h.appendChild(el("div", "note", note));
+  box.prepend(h);
+}
 const tradesOf = (key, wallet) => {
   const k = key + "|" + wallet;
   if (!tradesCache.has(k)) tradesCache.set(k, api("/api/trades?key=" + key + "&addr=" + wallet, { headers: { "x-gate-quiet": "1" } }).then((x) => x.trades, () => { tradesCache.delete(k); return null; }));
@@ -654,8 +681,8 @@ async function showHover(wallet, fig) {
   hideHover();
   const seq = hoverSeq, rows = await tradesOf(ST.key, wallet);
   if (seq !== hoverSeq || !rows || !fig.isConnected) return;
-  const { now, fmtE } = hoverCtx, span = ST.hours * 3_600_000;
-  const trades = rows.filter((r) => (r.kind === "buy" || r.kind === "sell") && r.px > 0 && r.tokens > 0 && r.t <= now && now - r.t <= span).sort((a, b) => b.t - a.t).slice(0, HOVER_MAX_N);
+  const { now, fmtE } = hoverCtx;
+  const trades = periodTrades(rows).slice(0, HOVER_MAX_N);
   const title = "Trades in " + hoursTxt(ST.hours) + (trades.length ? ": " + trades.length : " none");
   setExtra(fig, title);
   const list = $(".lm-bay-list");
@@ -1074,7 +1101,10 @@ function wireLinks(list, links, rows) {
     list.style.paddingBottom = "";
     let open = null;
     list.querySelectorAll(".lm-lkw").forEach((b) => { b.hidden = !ST.pin || b.dataset.w !== ST.pin; b.style.marginLeft = ""; if (!b.hidden) open = b; });
+    list.querySelectorAll(".bay-fig.lm-card").forEach((f) => f.classList.remove("lm-card"));
     if (!open) return;
+    const fig = figs.get(ST.pin);
+    if (fig) { fig.classList.add("lm-card"); hideBayHint(fig); fillCard(open, fig, ST.pin); }
     const box = open.getBoundingClientRect(), lr = list.getBoundingClientRect();
     const dx = box.right > lr.right - 6 ? lr.right - 6 - box.right : 0;
     const shift = box.left + dx < lr.left + 6 ? lr.left + 6 - box.left : dx;
@@ -1336,7 +1366,7 @@ function render() {
     });
     /* пузырь при наведении, как на сайте: «Вход, кап.» и «Остаток»; ≈ и пояснение, когда цена входа покрывает меньше половины остатка */
     const partial = r.e && entryNote(r);
-    setBayHintHead(fig, { entry: r.e ? (partial ? "≈" : "") + fmtCap(r.e * sup) : null, left: r.remaining > 0 ? fmtTok(r.remaining) : "0" });
+    setHead(fig, { entry: r.e ? (partial ? "≈" : "") + fmtCap(r.e * sup) : null, left: r.remaining > 0 ? fmtTok(r.remaining) : "0" });
     const mark = o.gone ? null : r.marks?.[ST.hours];
     const notes = [mark && markText(mark), partial && "Entry price known only for " + nf(0).format((r.priced / r.remaining) * 100) + " % of balance"].filter(Boolean);
     if (notes.length) { baseExtra.set(fig, notes.join("\n")); setExtra(fig, null); }
@@ -1358,7 +1388,7 @@ function render() {
       onOpen: (opener) => { hideHover(); openWalletModal({ key: ST.key, address: g.wallet, opener, unit: ST.unit }); },
     });
     fig.classList.add("lm-bay-ghost", "bay-gone");
-    setBayHintHead(fig, { entry: g.e ? approx + fmtCap(g.e * sup) : null, left: g.left > 0.5 ? fmtTok(g.left) : "0" });
+    setHead(fig, { entry: g.e ? approx + fmtCap(g.e * sup) : null, left: g.left > 0.5 ? fmtTok(g.left) : "0" });
     baseExtra.set(fig, [
       ghostName(g) + when,
       g.pass ? "Entered " + hoverAge(clock() - g.enteredAt) + " ago" : null,
