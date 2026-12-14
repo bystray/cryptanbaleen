@@ -1,6 +1,6 @@
-/* Меню сайта, общее для всех страниц. Верхний ряд: Map · <токен> · Radar · My wallets.
+/* Меню сайта, общее для всех страниц. Верхний ряд: Map · Tokens · Radar · My wallets.
    На страницах токена (/bay/<токен>…) под вкладками токенов второй ряд: Bay · Holders · Clusters · Creator.
-   <токен> — открытый, а на остальных страницах последний открытый; пока такого нет, пункта нет.
+   Tokens ведёт на открытый токен, а на остальных страницах на последний открытый; пока такого нет — в список бухт на карте.
    Подключается сразу после </header>; страница токена зовёт window.siteNav.setToken(key, symbol) при смене токена. */
 (function () {
   var nav = document.querySelector('nav[aria-label="Sections"]');
@@ -21,9 +21,8 @@
   }
 
   link(nav, "Map", "/sea", location.pathname === "/sea");
-  var tok = link(nav, "", "/sea", !!at);
+  var tok = link(nav, "Tokens", "/sea#seas", !!at);
   tok.id = "navtok";
-  tok.hidden = true;
   link(nav, "Radar", "/longs", location.pathname === "/longs");
   link(nav, "My wallets", "/me", location.pathname === "/me");
 
@@ -43,12 +42,8 @@
   }
 
   var current = null;
-  function name(symbol) {
-    tok.textContent = symbol;
-    tok.hidden = false;
-    if (title) title.textContent = symbol;
-  }
-  /* имя токена: от страницы, из прошлого раза или из списка токенов */
+  function name(symbol) { if (title) title.textContent = symbol; }
+  /* имя токена в заголовке второго ряда: от страницы, из прошлого раза или из списка токенов */
   function setToken(key, symbol) {
     if (!key || !KEY.test(key)) return;
     current = key;
@@ -58,12 +53,12 @@
     var saved = (read("baleen-last-symbol") || "").split(" ");
     if (!symbol && saved[0] === key) symbol = saved.slice(1).join(" ");
     if (symbol) { write("baleen-last-symbol", key + " " + symbol); name(symbol); return; }
-    tok.hidden = true;
-    if (title) title.textContent = "";
+    if (!title) return;
+    title.textContent = "";
     fetch("/api/tokens").then(function (r) { return r.json(); }).then(function (list) {
       var t = list.find(function (x) { return x.key === key; });
       if (t && current === key) setToken(key, t.symbol);
-    }).catch(function () { /* без имени пункта нет */ });
+    }).catch(function () { /* без имени ряд остаётся без заголовка */ });
   }
 
   window.siteNav = { setToken: setToken };
