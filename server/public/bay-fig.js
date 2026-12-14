@@ -267,7 +267,7 @@ export const setBayHintExtra = (fig, line) => {
   if (line) hintExtra.set(fig, line); else hintExtra.delete(fig);
   if (line && hintOwner === fig && hintEl && hintEl.classList.contains("is-on") && hintBase.has(fig)) showHint(fig, null, hintBase.get(fig), hintAuto);
 };
-/* Окно, которое пузырь не должен закрывать (открытая карточка связей в заливе): страница отдаёт функцию, возвращающую элемент или null */
+/* Что пузырь не должен закрывать: открытая карточка связей в заливе и всплывающие плашки сделок. Страница отдаёт функцию, возвращающую элемент, список элементов или null */
 let hintAvoid = () => null;
 export const setBayHintAvoid = (fn) => { hintAvoid = fn; };
 const showHint = (fig, fx, text, auto = false) => {
@@ -314,14 +314,20 @@ const showHint = (fig, fx, text, auto = false) => {
   const roomL = r.left - 8 >= hw + 10;
   hintEl.classList.remove("is-below", "is-side-r", "is-side-l", "is-free");
   /* рядом открыта карточка: сначала пробуем над фигурой, затем сбоку и снизу — первое место, где пузырь её не закрывает */
-  const card = hintAvoid()?.getBoundingClientRect();
-  if (card) {
+  const avoid = [hintAvoid()].flat().filter(Boolean), boxes = avoid.map((e) => e.getBoundingClientRect());
+  if (boxes.length) {
+    /* общий прямоугольник — для мест «вплотную»; сама проверка идёт по каждому элементу отдельно */
+    const card = { left: Math.min(...boxes.map((b) => b.left)), right: Math.max(...boxes.map((b) => b.right)), top: Math.min(...boxes.map((b) => b.top)), bottom: Math.max(...boxes.map((b) => b.bottom)) };
     const cx = r.left + r.width / 2, ax = Math.max(8, Math.min(innerWidth - hw - 8, cx - hw / 2)), ay = Math.max(8, Math.min(innerHeight - hh - 8, cy - hh / 2));
-    const spots = [["", ax, r.top - hh - 10, r.top - hh - 10 >= 8], ["is-side-r", r.right + 10, ay, roomR], ["is-side-l", r.left - hw - 10, ay, roomL], ["is-below", ax, r.bottom + 10, r.bottom + 10 + hh <= innerHeight - 8],
+    const above = ["", ax, r.top - hh - 10, r.top - hh - 10 >= 8], right = ["is-side-r", r.right + 10, ay, roomR];
+    /* рядом с плашками сделок пузырь по возможности остаётся на своём обычном месте справа, рядом с карточкой связей — сначала над фигурой */
+    const plates = avoid.every((e) => e.classList.contains("lm-bay-tr"));
+    const spots = [...(plates ? [right, above] : [above, right]), ["is-side-l", r.left - hw - 10, ay, roomL], ["is-below", ax, r.bottom + 10, r.bottom + 10 + hh <= innerHeight - 8],
       /* у самой фигуры места нет — пузырь встаёт вплотную к карточке, без стрелки */
       ["is-free", ax, card.top - hh - 8, card.top - hh - 8 >= 8], ["is-free", card.left - hw - 8, ay, card.left - hw - 8 >= 8], ["is-free", card.right + 8, ay, card.right + 8 + hw <= innerWidth - 8]];
-    const free = ([, x, y, fits]) => fits && (x + hw <= card.left || x >= card.right || y + hh <= card.top || y >= card.bottom);
-    const [cls, x, y] = spots.find(free) ?? spots[0];
+    /* сколько площади пузырь в этом месте закрыл бы; свободного нет — берётся место, где меньше всего */
+    const covered = ([, x, y]) => boxes.reduce((n, b) => n + Math.max(0, Math.min(x + hw, b.right) - Math.max(x, b.left)) * Math.max(0, Math.min(y + hh, b.bottom) - Math.max(y, b.top)), 0);
+    const [cls, x, y] = spots.filter((p) => p[3]).sort((p, q) => covered(p) - covered(q))[0] ?? spots[0];
     if (cls) hintEl.classList.add(cls);
     hintEl.style.setProperty("--ax", Math.max(14, Math.min(hw - 14, cx - x)) + "px");
     hintEl.style.setProperty("--ay", Math.max(12, Math.min(hh - 12, cy - y)) + "px");

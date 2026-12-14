@@ -612,7 +612,18 @@ const hoursTxt = (h) => PERIODS.find((p) => p[0] === h)[1];
 const hoverAge = (ms) => { const m = Math.max(0, Math.round(ms / 60000)); return m < 60 ? Math.max(m, 1) + " min" : m < 1440 ? Math.round(m / 60) + " h" : Math.round(m / 1440) + " d"; };
 let hoverSeq = 0, hoverOff = null, tapFig = null, hoverCtx = null;
 const baseExtra = new WeakMap();
-const hideHover = () => { hoverSeq++; if (hoverOff) { hoverOff(); hoverOff = null; } document.querySelectorAll(".lm-bay-ov").forEach((o) => o.remove()); };
+const hideHover = () => { hoverSeq++; if (hoverOff) { hoverOff(); hoverOff = null; } document.querySelectorAll(".lm-bay-ov").forEach((o) => o.remove()); document.querySelectorAll(".lm-tr-faded").forEach((n) => n.classList.remove("lm-tr-faded")); };
+/* Пока видны плашки сделок, залив бледнеет: остальные фигуры и метки в рядах. Цены, колонка сделок и наведённая фигура со своими метками остаются яркими */
+function fadeBay(fig) {
+  const walk = (node, cell) => {
+    for (const c of node.children) {
+      if (c === fig) continue;
+      if (c.contains(fig)) walk(c, false);
+      else if (cell || c.matches(".bay-fig") || c.querySelector(".bay-fig")) c.classList.add("lm-tr-faded"); /* внутри обёртки фигуры её подписи и полоску не гасим */
+    }
+  };
+  for (const cell of document.querySelectorAll("#main .lm-bay-row:not(.lm-bay-head) > .lm-bay-fish, #main .lm-bay-row:not(.lm-bay-head) > .lm-bay-pc")) walk(cell, true);
+}
 const lineOf = new WeakMap(); // строка о сделках периода, пока она есть в пузыре
 const headOf = new WeakMap(); // вход и остаток фигуры: те же, что в пузыре, нужны и карточке связей
 const setHead = (fig, head) => { headOf.set(fig, head); setBayHintHead(fig, head); };
@@ -620,7 +631,8 @@ const setExtra = (fig, line) => {
   if (line) lineOf.set(fig, line); else lineOf.delete(fig);
   setBayHintExtra(fig, [line, baseExtra.get(fig), clNotes.get(fig)].filter(Boolean).join("\n") || null);
 };
-setBayHintAvoid(() => document.querySelector(".lm-bay-list .lm-lkw:not([hidden])"));
+/* пузырь фигуры не должен закрывать открытую карточку связей и всплывающие плашки сделок */
+setBayHintAvoid(() => [document.querySelector(".lm-bay-list .lm-lkw:not([hidden])"), ...[...document.querySelectorAll(".lm-bay-ov > .lm-bay-tr")].filter((n) => n.offsetWidth)]);
 /* сделки кошелька за выбранный период, свежие сверху */
 const periodTrades = (rows) => {
   const { now } = hoverCtx, span = ST.hours * 3_600_000;
@@ -716,7 +728,8 @@ async function showHover(wallet, fig) {
   const names = rowOf("lm-bay-tr-hd", ["Tokens", "Price", "Paid/Rcv", "Time"]);
   const upMore = el("div", "lm-bay-tr lm-bay-tr-more"), downMore = el("div", "lm-bay-tr lm-bay-tr-more");
   ov.append(names, upMore, downMore); list.appendChild(ov);
-  /* по горизонтали — от колонки фигур, чтобы не закрывать цены рядов; если там сама фигура или её пузырь, то правее них или левее цен */
+  fadeBay(fig);
+  /* по горизонтали — от колонки фигур, чтобы не закрывать цены рядов; если там сама фигура, то правее неё или левее цен. Пузырь фигуры потом обходит плашки сам */
   const place = () => {
     const lr = list.getBoundingClientRect(), cell = list.querySelector(".lm-bay-row[data-p]:not(.lk-fold) > .lm-bay-fish");
     const col = cell ? cell.getBoundingClientRect().left - lr.left : 6;
@@ -724,13 +737,8 @@ async function showHover(wallet, fig) {
     ov.classList.toggle("is-narrow", list.clientWidth - col - 6 < names.offsetWidth); /* от колонки фигур обычная плашка не влезает — сжатая */
     const w = names.offsetWidth, max = Math.max(6, list.clientWidth - w - 6), home = Math.min(max, col);
     const price = (list.querySelector(".lm-bay-row[data-p]:not(.lk-fold) > .lm-bay-c")?.getBoundingClientRect().left ?? lr.left) - lr.left; /* левее цен — только колонка сделок */
-    const fr = fig.getBoundingClientRect(), hint = document.querySelector(".bay-hint.is-on")?.getBoundingClientRect();
-    let left = home;
-    for (const busy of hint ? [[fr, hint], [fr]] : [[fr]]) {
-      const a = Math.min(...busy.map((r) => r.left)) - lr.left, b = Math.max(...busy.map((r) => r.right)) - lr.left;
-      const x = [home, b + 10, price - w - 6].find((v) => v >= 6 && v <= max && (v + w <= a || v >= b));
-      if (x != null) { left = x; break; }
-    }
+    const fr = fig.getBoundingClientRect(), a = fr.left - lr.left, b = fr.right - lr.left;
+    const left = [home, b + 10, price - w - 6].find((v) => v >= 6 && v <= max && (v + w <= a || v >= b)) ?? home;
     for (const n of ov.children) n.style.left = Math.round(left) + "px";
   };
   const layout = () => {
@@ -767,9 +775,11 @@ async function showHover(wallet, fig) {
       if (hidden > 0 && !atTop) putMore();
     };
     stack(above, upMore, "↑", true); stack(below, downMore, "↓", false);
-    setExtra(fig, title + (above.length || below.length ? " · off screen" + (above.length ? " ↑" + above.length : "") + (below.length ? " ↓" + below.length : "") : ""));
+    const note = title + (above.length || below.length ? " · off screen" + (above.length ? " ↑" + above.length : "") + (below.length ? " ↓" + below.length : "") : "");
+    setExtra(fig, note);
     names.style.top = Math.round(Math.min(...[...ov.children].filter((n) => n !== names && n.style.display !== "none").map((n) => parseFloat(n.style.top))) - STEP) + "px";
     place();
+    setExtra(fig, note); /* плашки встали — пузырь перерисовывается в стороне от них */
   };
   let raf = 0;
   const again = () => { if (!raf) raf = requestAnimationFrame(() => { raf = 0; layout(); }); };
