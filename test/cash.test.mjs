@@ -12,11 +12,14 @@ const node = (url, { body }) => {
   return ok({ value: params[1].mint.startsWith("EPj") ? [account("100.5"), account("9")] : [] });
 };
 
-test("остатки стейблкоинов: по сетям, счета Solana складываются, нули и посторонние строки не в счёт, ответ узла помнится", async () => {
+test("остатки стейблкоинов: по кошелькам от большего, счета Solana складываются, нули и посторонние строки не в счёт, ответ узла помнится", async () => {
   let calls = 0;
   const reader = makeCashReader({ fetcher: async (u, o) => { calls++; return node(u, o); } });
   const d = await reader.read([EVM, SOL, "not-a-wallet"]);
-  assert.deepEqual(d.items, [{ chain: "Robinhood", symbol: "USDG", amount: 256.5 }, { chain: "Solana", symbol: "USDC", amount: 109.5 }]);
+  assert.deepEqual(d.wallets, [
+    { wallet: EVM, total: 256.5, items: [{ chain: "Robinhood", symbol: "USDG", amount: 256.5 }] },
+    { wallet: SOL, total: 109.5, items: [{ chain: "Solana", symbol: "USDC", amount: 109.5 }] },
+  ]);
   assert.equal(d.total, 366);
   assert.deepEqual(d.failed, []);
   await reader.read([EVM, SOL]);

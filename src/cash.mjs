@@ -10,6 +10,7 @@ const NETWORK = { robinhood: "Robinhood", solana: "Solana" };
 const MAX_WALLETS = 20, TTL_MS = 60_000, CACHE_MAX = 200, TRIES = 3;
 
 const COINS = [...STABLES].map((id) => { const [chain, token] = id.split("|"); return { chain, token, symbol: SYMBOLS[token] }; });
+const sum = (list, field) => list.reduce((n, x) => n + x[field], 0);
 const isSolana = (w) => /^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(w);
 const isEvm = (w) => /^0x[0-9a-fA-F]{40}$/.test(w);
 
@@ -38,7 +39,8 @@ async function balanceOf(wallet, coin, io) {
 }
 
 /**
- * → { read(wallets) → { items: [{ chain, symbol, amount }], total, failed: [название сети] } }. Стейблкоин считается за доллар.
+ * → { read(wallets) → { wallets: [{ wallet, total, items: [{ chain, symbol, amount }] }], total, failed: [название сети] } } —
+ * кошельки от большего остатка к меньшему, пустых нет. Стейблкоин считается за доллар.
  * Ответ узла по кошельку держится минуту. Сеть без ответа попадает в failed: сумма тогда неполная.
  */
 export function makeCashReader({ fetcher = fetch, sleep = (ms) => new Promise((r) => setTimeout(r, ms)), now = Date.now } = {}) {
@@ -54,15 +56,21 @@ export function makeCashReader({ fetcher = fetch, sleep = (ms) => new Promise((r
   return {
     async read(wallets) {
       const list = [...new Set(wallets.filter((w) => isEvm(w) || isSolana(w)))].slice(0, MAX_WALLETS);
-      const sums = new Map(), failed = new Set();
-      for (const w of list) for (const coin of COINS) {
-        if ((coin.chain === "solana") === isEvm(w)) continue;
-        try { sums.set(coin, (sums.get(coin) ?? 0) + await one(w, coin)); }
-        catch { failed.add(NETWORK[coin.chain]); }
+      const out = [], failed = new Set();
+      for (const wallet of list) {
+        const items = [];
+        for (const coin of COINS) {
+          if ((coin.chain === "solana") === isEvm(wallet)) continue;
+          try {
+            const amount = await one(wallet, coin);
+            if (amount >= 0.01) items.push({ chain: NETWORK[coin.chain], symbol: coin.symbol, amount });
+          } catch { failed.add(NETWORK[coin.chain]); }
+        }
+        items.sort((a, b) => b.amount - a.amount);
+        if (items.length) out.push({ wallet, total: sum(items, "amount"), items });
       }
-      const items = [...sums].filter(([, amount]) => amount >= 0.01)
-        .map(([c, amount]) => ({ chain: NETWORK[c.chain], symbol: c.symbol, amount })).sort((a, b) => b.amount - a.amount);
-      return { items, total: items.reduce((n, i) => n + i.amount, 0), failed: [...failed] };
+      out.sort((a, b) => b.total - a.total);
+      return { wallets: out, total: sum(out, "total"), failed: [...failed] };
     },
   };
 }
