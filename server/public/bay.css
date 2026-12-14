@@ -83,7 +83,14 @@
   .lm-dots .grp { display:inline-flex; align-items:center; gap:2px; }
   .lm-dots .grp .num { font-size:10px; line-height:1; color:var(--text-secondary); font-variant-numeric:tabular-nums; }
   .lm-lkw { position:static; max-width:260px; padding:6px 8px; margin-top:2px; background:var(--surface,#fff); border:1px solid var(--border-strong); border-radius:8px; box-shadow:0 4px 14px rgba(0,0,0,.12); font-size:11px; line-height:1.5; text-align:left; cursor:default; }
-  .lm-bay-list .lm-lkw { position:absolute; z-index:5; top:100%; left:50%; transform:translateX(-50%); min-width:210px; max-width:none; }
+  /* карточка связей: полоса во всю ширину под рядом выбранной фигуры, поверх стрелок. :not([hidden]) — display:grid перебил бы скрытие */
+  .lm-bay-list > .lm-lkw:not([hidden]) { display:grid; grid-template-columns:minmax(0,1fr); gap:0 28px; justify-content:center; position:relative; z-index:5; max-width:none; margin:0; padding:10px 16px; border:0; border-top:2px solid var(--accent); border-radius:0; box-shadow:none; background:var(--bg-surface,#fff); font-size:12px; }
+  .lm-bay-list > .lm-lkw .lm-lkw-h { width:auto; }
+  @media (min-width:600px) {
+    .lm-bay-list > .lm-lkw:not([hidden]) { grid-template-columns:minmax(200px,260px) minmax(250px,320px); align-content:start; }
+    .lm-bay-list > .lm-lkw .lm-lkw-h { grid-column:1; grid-row:1 / span 6; margin:0; padding:0; border:0; }
+    .lm-bay-list > .lm-lkw .lm-lkw-i { grid-column:2; }
+  }
   /* шапка карточки не расширяет её: длинные заметки переносятся по ширине списка кошельков */
   .lm-lkw-h { width:0; min-width:100%; margin-bottom:4px; padding-bottom:4px; border-bottom:1px solid var(--border); }
   .lm-lkw-h .kv { display:flex; justify-content:space-between; gap:12px; color:var(--text-secondary); }

@@ -697,7 +697,11 @@ async function showHover(wallet, fig) {
     return anchors[anchors.length - 1].y;
   };
   const ys = trades.map((tr) => ({ tr, y: yOf(tr.px) })).sort((a, b) => a.y - b.y);
-  for (let i = 1; i < ys.length; i++) if (ys[i].y - ys[i - 1].y < STEP) ys[i].y = ys[i - 1].y + STEP;
+  const card = list.querySelector(":scope > .lm-lkw");
+  for (let i = 0; i < ys.length; i++) {
+    if (i && ys[i].y - ys[i - 1].y < STEP) ys[i].y = ys[i - 1].y + STEP;
+    if (card && ys[i].y > card.offsetTop - STEP / 2 && ys[i].y < card.offsetTop + card.offsetHeight + STEP / 2) ys[i].y = card.offsetTop + card.offsetHeight + STEP / 2;
+  }
   const ov = el("div", "lm-bay-ov"); ov.setAttribute("aria-hidden", "true");
   const items = ys.map(({ tr, y }) => {
     /* возраст подписан от настоящего времени, насыщенность плашки — по периоду от asOf (момент ответа сервера) */
@@ -711,7 +715,13 @@ async function showHover(wallet, fig) {
   ov.append(upMore, downMore); list.appendChild(ov);
   const layout = () => {
     const lr = list.getBoundingClientRect(), stick = Math.max($(".lm-bay-hd")?.getBoundingClientRect().bottom ?? 0, $(".lm-bay-flt")?.getBoundingClientRect().bottom ?? 0, $(".lm-chg-sticky")?.getBoundingClientRect().bottom ?? 0, $(".lm-bay-head")?.getBoundingClientRect().bottom ?? 0);
-    const lo = Math.max(0, stick - lr.top + 6), hi = Math.min(lr.height, innerHeight - lr.top - 8);
+    let lo = Math.max(0, stick - lr.top + 6), hi = Math.min(lr.height, innerHeight - lr.top - 8);
+    /* карточка связей у края экрана: стопки «ещё» встают перед ней, а не на неё */
+    if (card) {
+      const top = card.offsetTop, bottom = top + card.offsetHeight, reach = (EDGE_MAX + 1) * STEP;
+      if (top < hi && bottom > hi - reach) hi = Math.max(lo, top);
+      else if (bottom > lo && top < lo + reach) lo = Math.min(hi, bottom);
+    }
     const slotsOf = (n) => Math.min(n, EDGE_MAX) + (n > EDGE_MAX ? 1 : 0);
     let above = [], below = [], su = 0, sd = 0;
     for (let pass = 0; pass < 4; pass++) {
@@ -1075,6 +1085,7 @@ function wireLinks(list, links, rows) {
   const linkedFigs = (w) => [...(adj.get(w) ?? [])].map((o) => figs.get(o)).filter(Boolean);
   /* При закреплённых стрелках ряды без связанных фигур сворачиваются в полоски: связанные оказываются рядом, порядок по цене входа сохраняется. */
   const fold = (w) => {
+    parkCards(); // открытая карточка стоит между рядами и разорвала бы полосу свёрнутых
     list.querySelectorAll(".lm-fold").forEach((b) => b.remove());
     list.querySelectorAll(".lk-fold").forEach((r) => r.classList.remove("lk-fold"));
     const me = figs.get(w), rel = linkedFigs(w);
@@ -1096,21 +1107,19 @@ function wireLinks(list, links, rows) {
     }
     flush();
   };
-  /* список связей выпадает под фигурой по центру: список залива обрезает всё, что за его краями, — у крайней фигуры сдвигаем внутрь, у нижнего ряда добавляем место снизу */
+  /* карточка связей стоит отдельной полосой сразу под рядом выбранной фигуры: фигуры и плашки сделок не закрывает.
+     Закрытая карточка возвращается к своей фигуре. */
+  const parkCards = () => list.querySelectorAll(":scope > .lm-lkw").forEach((b) => { b.hidden = true; b.home.appendChild(b); });
   const showList = () => {
-    list.style.paddingBottom = "";
+    parkCards();
     let open = null;
-    list.querySelectorAll(".lm-lkw").forEach((b) => { b.hidden = !ST.pin || b.dataset.w !== ST.pin; b.style.marginLeft = ""; if (!b.hidden) open = b; });
+    list.querySelectorAll(".lm-lkw").forEach((b) => { b.hidden = !ST.pin || b.dataset.w !== ST.pin; if (!b.hidden) open = b; });
     list.querySelectorAll(".bay-fig.lm-card").forEach((f) => f.classList.remove("lm-card"));
-    if (!open) return;
     const fig = figs.get(ST.pin);
-    if (fig) { fig.classList.add("lm-card"); hideBayHint(fig); fillCard(open, fig, ST.pin); }
-    const box = open.getBoundingClientRect(), lr = list.getBoundingClientRect();
-    const dx = box.right > lr.right - 6 ? lr.right - 6 - box.right : 0;
-    const shift = box.left + dx < lr.left + 6 ? lr.left + 6 - box.left : dx;
-    if (shift) open.style.marginLeft = shift + "px";
-    const over = box.bottom - lr.bottom;
-    if (over > 0) list.style.paddingBottom = over + 8 + "px";
+    if (!open || !fig) return;
+    fig.classList.add("lm-card"); hideBayHint(fig); fillCard(open, fig, ST.pin);
+    open.home = open.parentElement;
+    fig.closest(".lm-bay-row").after(open);
   };
   /* перестроить список так, чтобы опорный элемент остался на том же месте экрана */
   const keepInPlace = (anchor, fn) => {
@@ -1120,11 +1129,13 @@ function wireLinks(list, links, rows) {
   };
   /* если выбранная и связанные фигуры помещаются на экран все разом — доводим прокрутку */
   const bringIntoView = (w) => {
-    const boxes = [figs.get(w), ...linkedFigs(w)].filter(Boolean).map((f) => f.getBoundingClientRect());
-    if (!boxes.length) return;
-    const top = Math.min(...boxes.map((r) => r.top)), bottom = Math.max(...boxes.map((r) => r.bottom)), lo = stickyBottom() + 8, hi = innerHeight - 8;
-    if (bottom - top > hi - lo) return;
-    const d = top < lo ? top - lo : bottom > hi ? bottom - hi : 0;
+    const card = list.querySelector(":scope > .lm-lkw"), me = figs.get(w);
+    const span = (els) => { const r = els.filter(Boolean).map((f) => f.getBoundingClientRect()); return [Math.min(...r.map((x) => x.top)), Math.max(...r.map((x) => x.bottom))]; };
+    if (!me) return;
+    const lo = stickyBottom() + 8, hi = innerHeight - 8;
+    let [top, bottom] = span([me, card, ...linkedFigs(w)]);
+    if (bottom - top > hi - lo) [top, bottom] = span([me, card]); // все сразу не помещаются — хотя бы фигура и её карточка
+    const d = top < lo ? top - lo : bottom > hi ? Math.min(bottom - hi, top - lo) : 0;
     if (d) scrollBy({ top: d, behavior: "instant" });
   };
   /* Клик по точкам закрепляет стрелки этой фигуры; повторный клик или клик по фону списка снимает. */
@@ -1154,7 +1165,7 @@ function wireLinks(list, links, rows) {
     hov = null; clear();
   });
   /* сворачиваем сразу, до возврата прокрутки в render(); стрелки — после раскладки */
-  if (ST.pin) { fold(ST.pin); requestAnimationFrame(() => { showList(); mark(ST.pin); }); }
+  if (ST.pin) { fold(ST.pin); showList(); requestAnimationFrame(() => mark(ST.pin)); }
 }
 
 function render() {
