@@ -233,8 +233,9 @@ footer .wrap { padding-block: 24px 36px; display: flex; flex-wrap: wrap; justify
     <svg viewBox="0 0 32 32" fill="none" aria-hidden="true"><path d="M3 18c4-9 22-11 26-2-3 6-13 9-20 6" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/><path d="M9 20v4M13 21v4M17 21v4M21 20v4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/><circle cx="23.5" cy="14.5" r="1.4" fill="currentColor"/></svg>
     Baleen
   </a>
-  <nav class="links" aria-label="Sections"><a href="/sea" class="on" aria-current="page">Chart</a><a href="/sea#seas" data-nav="bay" id="navbay">Bay</a><a href="/sea#seas" data-nav="pos" id="navpos">Positions</a><a href="/sea#seas" data-nav="bub" id="navbub">Bubbles</a><a href="/sea#seas" data-nav="dev" id="navdev">Dev</a><a href="/longs">Longs</a><a href="/me">My wallets</a></nav>
+  <nav class="links" aria-label="Sections"></nav>
 </div></header>
+<script src="/site-nav.js"></script>
 
 <main id="top">
   <div class="wrap hero">
@@ -850,7 +851,7 @@ for (const a of FAUNA) {
       for (var i = 1; i <= s.top.length; i++) each(segNode(s, i), function (m) {
         var t = m.token;
         html += '<div class="row slim' + (m.level ? " sub" : "") + '" id="bay-' + t.key + '"><div class="tok"><div class="ic">' + t.sym.slice(0, 2) + ticon(t) + "</div><div><b>" + t.sym + (t.isNew ? ' <span class="newtag">new</span>' : "") + "</b><small>" + t.name + (m.level ? " · in the " + m.parent.token.sym + " fjord" : " · bay " + m.i) + "</small>" + addrBtn(t) + "</div></div>" +
-          '<div class="acts"><a class="btn primary" href="' + bayHref(t) + '">Bay</a><a class="btn" href="' + bayHref(t, true) + '">Positions</a></div></div>';
+          '<div class="acts"><a class="btn primary" href="' + bayHref(t) + '">Bay</a><a class="btn" href="' + bayHref(t, true) + '">Holders</a></div></div>';
       });
       html += '<div class="row new"><p>The next new token charts bay ' + (s.top.length + 1) + " at the edge of the fog. A related token opens as a smaller bay inside its fjord.</p><a class=\"btn\" href=\"#access\">Chart one</a></div></div></div>";
     });
@@ -873,4 +874,3 @@ for (const a of FAUNA) {
     .catch(function () { start(SAMPLE); });
 })();
 </script>
-<script src="/site-nav.js"></script>

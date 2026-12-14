@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, existsSync } from "node:fs";
+import { runInNewContext } from "node:vm";
 import { fileURLToPath } from "node:url";
 
 const pub = (f) => fileURLToPath(new URL("../server/public/" + f, import.meta.url));
@@ -68,21 +69,51 @@ test("тёмной темы нет: ни одна страница и ни од�
     assert.ok(!readFileSync(pub(f), "utf8").includes("prefers-color-scheme: dark"), f);
 });
 
-test("одно меню на всех страницах: Chart · Bay · Positions · Bubbles · Dev · Longs · My wallets, карта по адресу /sea", () => {
+/** Меню, которое site-nav.js строит на странице с адресом path; token — последний открытый токен. */
+function menuOn(path, token) {
+  const make = () => ({ children: [], attrs: {}, hidden: false, textContent: "",
+    appendChild(c) { this.children.push(c); c.parentNode = this; }, setAttribute(k, v) { this.attrs[k] = v; } });
+  const header = make(), nav = make(), store = new Map(token ? [["baleen-last-token", token[0]], ["baleen-last-symbol", token.join(" ")]] : []);
+  header.appendChild(nav);
+  const window = {};
+  runInNewContext(readFileSync(pub("site-nav.js"), "utf8"), {
+    window, location: { pathname: path }, document: { querySelector: () => nav, createElement: make },
+    localStorage: { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => store.set(k, v) },
+    fetch: () => new Promise(() => {}),
+  });
+  const items = (box) => box.children.filter((c) => c.href && !c.hidden).map((c) => [c.textContent, c.href, c.className === "on"]);
+  return { window, header, top: () => items(nav), sub: () => (header.children[1] ? items(header.children[1]) : null) };
+}
+
+test("меню на всех страницах одно: пустой блок и site-nav.js сразу после шапки", () => {
   for (const f of SITE) {
-    const html = readFileSync(pub(f), "utf8"), nav = html.match(/<nav[^>]*aria-label="Sections">(.*?)<\/nav>/);
-    assert.ok(nav, f);
-    assert.deepEqual([...nav[1].matchAll(/>([^<]+)<\/a>/g)].map((m) => m[1]), ["Chart", "Bay", "Positions", "Bubbles", "Dev", "Longs", "My wallets"], f);
+    const html = readFileSync(pub(f), "utf8");
+    assert.match(html, /<nav[^>]*aria-label="Sections"><\/nav>/, f);
+    assert.match(html, /<\/header>\r?\n<script src="\/site-nav\.js"><\/script>/, f);
     assert.ok(!html.includes('href="/sea.html"') && !html.includes('href="/bay.html'), f + ": старые адреса");
     assert.ok(html.includes('<footer class="site-foot">') || f === "sea.html", f + ": подвал");
-    assert.ok(html.includes('src="/site-nav.js"'), f + ": ссылки Bay, Positions и Bubbles на последний токен");
   }
 });
 
-test("sea-longs.html: файлы на месте, пункт Longs подсвечен, а страница берёт избранное и кошельки у общих модулей", () => {
+test("верхний ряд: Map · токен · Radar · My wallets; без открытого токена его пункта нет", () => {
+  assert.deepEqual(menuOn("/sea").top(), [["Map", "/sea", true], ["Radar", "/longs", false], ["My wallets", "/me", false]]);
+  const m = menuOn("/longs", ["bell", "BELL"]);
+  assert.deepEqual(m.top(), [["Map", "/sea", false], ["BELL", "/bay/bell", false], ["Radar", "/longs", true], ["My wallets", "/me", false]]);
+  assert.equal(m.sub(), null, "вне страниц токена второго ряда нет");
+});
+
+test("страница токена: второй ряд Bay · Holders · Clusters · Creator, смена токена меняет ссылки и имя", () => {
+  const m = menuOn("/bay/bell/bubbles", ["bell", "BELL"]);
+  assert.deepEqual(m.sub(), [["Bay", "/bay/bell", false], ["Holders", "/bay/bell/positions", false], ["Clusters", "/bay/bell/bubbles", true], ["Creator", "/bay/bell/dev", false]]);
+  m.window.siteNav.setToken("nomad", "NOMAD");
+  assert.deepEqual(m.top()[1], ["NOMAD", "/bay/nomad", true]);
+  assert.deepEqual(m.sub().map((x) => x[1]), ["/bay/nomad", "/bay/nomad/positions", "/bay/nomad/bubbles", "/bay/nomad/dev"]);
+});
+
+test("sea-longs.html: файлы на месте, заголовок Radar, а страница берёт избранное и кошельки у общих модулей", () => {
   const html = readFileSync(pub("sea-longs.html"), "utf8");
   for (const r of localRefs(html)) assert.ok(existsSync(pub(r.slice(1))), r);
-  assert.match(html, /<a href="\/longs" class="on" aria-current="page">Longs<\/a>/);
+  assert.ok(html.includes('<h1 class="lg-h">Radar</h1>'));
   const js = readFileSync(pub("longs-app.js"), "utf8");
   assert.ok(js.includes("/token-picker.js") && js.includes("/my-wallets.js") && js.includes("/api/longs"));
   assert.ok(readFileSync(pub("token-picker.js"), "utf8").includes("export async function saveFavs"));

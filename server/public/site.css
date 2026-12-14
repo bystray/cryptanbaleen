@@ -7,6 +7,7 @@
 .site-top nav a:hover { color: #0c1b2a; }
 .site-top nav a.on { color: #0c1b2a; font-weight: 600; border-bottom-color: #2f6bff; }
 .site-top .gt-btn { margin-left: 0; }
+@media (max-width: 480px) { .site-top nav { flex: 1 0 100%; justify-content: space-between; gap: 2px 8px; } }
 footer.site-foot { margin-top: 56px; border-top: 1px solid #d3dde4; }
 footer.site-foot > div { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px 24px; padding: 20px max(16px, calc((100vw - 1100px) / 2)) 32px; font: 400 12px "JetBrains Mono", ui-monospace, Consolas, monospace; color: #4f6476; }
 footer.site-foot a { color: inherit; }

@@ -389,7 +389,7 @@ async function load(key) {
   ST.key = key; ST.lblCat = null; ST.lblAll = false; ST.open.clear(); ST.hours = loadHours(key); ST.chartBar = null; ST.myTrades = null; ST.trLoading = null; ST.posOpen = false; chartCandles = null; chartKey = null; hideHover(); tradesCache.clear(); candleCache.clear(); findNode = null;
   history.replaceState(null, "", withAt(ROUTE.url(key, ST.onlyMine)));
   const navpos = $("#navpos"), navbay = $("#navbay"); if (navpos) navpos.href = ROUTE.positions(key); if (navbay) navbay.href = ROUTE.url(key);
-  for (const [id, path] of [["#navbub", "/bubbles"], ["#navdev", "/dev"]]) { const a = $(id); if (a) a.href = "/bay/" + key + path; }
+  window.siteNav?.setToken(key, ST.list.find((t) => t.key === key)?.symbol);
   ST.picker?.setCurrent(key);
   const circles = tradersOf(key), labels = loadLabels(), clusters = clustersOf(key);
   ST.data = await api(bayUrl(key));
@@ -865,7 +865,7 @@ function pastBar() {
   /* на компьютере всё в одну строку; на узком экране (bay.css) остаются пометка, дата без года и кнопка */
   const date = new Date(AT), off = -date.getTimezoneOffset() / 60;
   const when = (opt) => date.toLocaleString("en-GB", { day: "numeric", hour: "2-digit", minute: "2-digit", ...opt });
-  const note = "Labels, circles, links, fee and the wallet window show today's data. Positions, Bubbles and Dev show now.";
+  const note = "Labels, circles, links, fee and the wallet window show today's data. Holders, Clusters and Creator show now.";
   const hint = el("small", null, note); hint.title = note;
   const live = el("a"); live.href = ROUTE.url(ST.key); live.setAttribute("aria-label", "Open live Bay");
   live.append(el("span", "wide", "Open live Bay"), el("span", "narrow", "Live →"));
