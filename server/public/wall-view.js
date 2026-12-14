@@ -76,7 +76,9 @@ export function wallExpand(data, { onClose } = {}) {
   const draw = () => {
     const vw = document.documentElement.clientWidth, W = Math.min(680, vw - 16), H = Math.min(520, window.innerHeight - 16);
     const small = W < 480, fs = small ? 18 : 28, gap = fs + 6;
-    const x1 = Math.round(fs * 4.6), x2 = W - Math.round(fs * 4.8), T = fs + 26, step = (H - T * 2) / rows.length, lh = Math.max(1, Math.min(3, step / 4));
+    /* поля по бокам — по самому длинному числу своей стороны (с индексом), чтобы оно не упиралось в край */
+    const room = (...list) => Math.round(Math.max(...list.map((v) => String(v ?? "").length)) * fs * 0.6) + (small ? 34 : 50);
+    const x1 = room(num.mkt, num.me), x2 = W - room(num.mid, num.med, num.delta), T = fs + 26, step = (H - T * 2) / rows.length, lh = Math.max(1, Math.min(3, step / 4));
     const svg = document.createElementNS(SVG, "svg");
     svg.setAttribute("width", W); svg.setAttribute("height", H); svg.setAttribute("aria-hidden", "true");
     const add = (tag, attrs, parent = svg) => { const n = document.createElementNS(SVG, tag); for (const k in attrs) n.setAttribute(k, attrs[k]); parent.appendChild(n); return n; };
