@@ -103,8 +103,7 @@ aside#side { z-index: 40; }
 .lm-lbp-row .p, .lm-lbp-row .n { font-family: var(--font-mono); }
 .lm-lbp-more, .lm-me-tools a, .lm-me-add a { color: var(--accent); }
 /* «Мои кошельки»: акцент синий, как везде на новом сайте (в боевом тёмно-жёлтый) */
-.lm-me { border-color: color-mix(in srgb, var(--accent) 45%, var(--line)); border-radius: 14px; background: color-mix(in srgb, var(--accent) 6%, var(--surface)); }
-.lm-me-h b, .lm-me-w[aria-pressed="true"] { color: var(--accent); }
+.lm-me-w[aria-pressed="true"] { color: var(--accent); }
 .lm-me-w { border-color: var(--line); background: var(--surface); }
 .lm-me-w[aria-pressed="true"] { border-color: var(--accent); }
 .lm-tc-bar { font-size: 12px; color: var(--muted); }
