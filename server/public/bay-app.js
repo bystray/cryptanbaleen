@@ -113,14 +113,24 @@ function cached(path) {
   return candleCache.get(path);
 }
 const usdText = (v) => (v > 0 ? (v < 10 ? "$" + nf(2).format(v) : fmtCap(v)) : "price unknown");
-function totalsLine(totals) {
-  const line = el("div", "lm-candle-sum");
-  for (const [k, cls, word] of [["buy", "b", "Bought"], ["sell", "s", "Sold"]]) {
-    const t = totals[k], item = el("span");
-    item.append(el("span", cls, word + " " + (t.wallets ? fmtTok(t.tokens) + " · " + usdText(t.usd) : "nothing")), t.wallets ? " · wallets " + t.wallets : "");
-    line.appendChild(item);
+/* Строка сделок за интервал читается как колонка сделок на лесенке: Tokens · Price · Paid/Rcv, «+» куплено, «−» продано.
+   kind: buy, sell или service (служебный адрес, цвет не торговый); first и last — крайние ячейки: кошелёк и переход к фигуре */
+function dealRow(kind, tokens, usd, first = null, last = null, sign = kind === "sell" ? "−" : "+") {
+  const row = el("div", "lm-deal " + kind);
+  const price = tokens && usd > 0 ? hoverCtx.fmtPxShort(usd / tokens) : "—";
+  const cells = [first, tokens ? sign + fmtTok(tokens) : "—", price, usd > 0 ? usdText(usd) : "—", last];
+  for (const x of cells) { const cell = el("span"); if (x != null) cell.append(x); row.appendChild(cell); }
+  return row;
+}
+function totalsBlock(totals) {
+  const box = el("div", "lm-candle-sum"), head = el("div", "lm-deal head");
+  for (const text of ["Wallet", "Tokens", "Price", "Paid/Rcv", ""]) head.appendChild(el("span", null, text));
+  box.appendChild(head);
+  for (const [kind, word] of [["buy", "Bought"], ["sell", "Sold"]]) {
+    const t = totals[kind];
+    box.appendChild(dealRow(kind, t.wallets ? t.tokens : 0, t.usd, word + " · " + t.wallets));
   }
-  return line;
+  return box;
 }
 const GROUPS_SHOWN = 3;
 const exitText = (ms) => (ms < 90_000 ? Math.max(1, Math.round(ms / 1000)) + " s" : hoverAge(ms));
@@ -165,30 +175,30 @@ function serviceText(totals) {
   if (totals.hook.sell.tokens) parts.push("venue contract sold " + sum(totals.hook.sell));
   return parts.length ? "Service, not counted as buyers or sellers: " + parts.join("; ") : "";
 }
+function figureLink(hit) {
+  if (!hit) { const off = el("span", "off"); off.title = "not in the Bay"; off.append(el("span", "wide", "not in Bay"), el("span", "slim", "—")); return off; }
+  const b = el("button", "show");
+  b.type = "button"; b.setAttribute("aria-label", "Show figure"); b.onclick = () => revealFigure(hit);
+  b.append(el("span", "wide", "figure "), "↓");
+  return b;
+}
 function walletList(wallets) {
   const ul = el("ul", "lm-candle-list");
   const onBay = new Map(findReg.map((r) => [r.a, r]));
   /* участники групп показываются всегда, даже если не входят в крупнейшие */
   const shown = wallets.filter((w, i) => i < CANDLE_ROWS || (w.group && w.group <= GROUPS_SHOWN));
   for (const w of shown) {
-    const li = el("li");
-    li.appendChild(copyAddress(w.wallet));
-    if (w.service) {
-      li.appendChild(el("span", "svc", SERVICE[w.service]));
-      if (w.sell) li.appendChild(el("span", "m", "sold " + fmtTok(w.sell) + " · " + usdText(w.sellUsd)));
-      if (w.buy) li.appendChild(el("span", "m", "received " + fmtTok(w.buy) + " · " + usdText(w.buyUsd)));
-      ul.appendChild(li);
-      continue;
-    }
+    const li = el("li"), who = el("span", "who");
+    who.appendChild(copyAddress(w.wallet));
+    if (w.service) who.appendChild(el("span", "svc", SERVICE[w.service]));
+    /* сначала покупка, как в итогах; у служебного адреса «+» — получено, «−» — отдано */
+    const sides = ["buy", "sell"].filter((k) => w[k]);
+    sides.forEach((k, i) => li.appendChild(dealRow(w.service ? "service" : k, w[k], w[k + "Usd"], i ? null : who,
+      i || w.service ? null : figureLink(onBay.get(w.wallet)), k === "sell" ? "−" : "+")));
     if (w.group && w.group <= GROUPS_SHOWN) li.appendChild(el("span", "grp-tag", "◆ group " + w.group));
-    if (w.sell) li.appendChild(el("span", "s", "sold " + fmtTok(w.sell) + " · " + usdText(w.sellUsd)));
-    if (w.buy) li.appendChild(el("span", "b", "bought " + fmtTok(w.buy) + " · " + usdText(w.buyUsd)));
-    const hit = onBay.get(w.wallet);
-    if (hit) { const b = el("button", null, "show figure ↓"); b.type = "button"; b.onclick = () => revealFigure(hit); li.appendChild(b); }
-    else li.appendChild(el("span", "off", "not in the Bay"));
     ul.appendChild(li);
   }
-  if (wallets.length > shown.length) ul.appendChild(el("li", null, "Shown " + shown.length + " of " + wallets.length + ": largest and group members"));
+  if (wallets.length > shown.length) ul.appendChild(el("li", "rest", "Shown " + shown.length + " of " + wallets.length + ": largest and group members"));
   return ul;
 }
 async function fillCandle(box, bar) {
@@ -202,11 +212,12 @@ async function fillCandle(box, bar) {
   box.textContent = "";
   const { totals, partial } = sum, service = serviceText(totals);
   if (!totals.buy.wallets && !totals.sell.wallets && !service) { box.appendChild(el("div", "lm-candle-note", "No wallet trades in this interval")); return; }
-  box.appendChild(totalsLine(totals));
+  /* список кошельков — сразу под итогами: колонки у них общие */
+  const slot = el("div");
+  box.append(totalsBlock(totals), slot);
   if (service) box.appendChild(el("div", "lm-candle-note", service));
   if (sum.groups?.length) box.appendChild(groupList(sum.groups, totals.buy.usd + totals.sell.usd));
   box.appendChild(el("div", "lm-candle-note", activeText() + (partial ? " · for " + partial + " wallets the history is truncated, totals may be incomplete" : "")));
-  const slot = el("div"); box.appendChild(slot);
   try {
     const { wallets } = await cached("/api/candle-wallets" + candleQuery(bar));
     if (!stale()) slot.appendChild(walletList(wallets));
