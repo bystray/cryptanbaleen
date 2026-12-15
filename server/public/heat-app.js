@@ -77,7 +77,7 @@
   function avatar(r, px) {
     var a = el("div", "av"); a.style.width = a.style.height = px + "px"; a.style.fontSize = Math.round(px * 0.42) + "px";
     a.style.background = "#7b8794"; a.textContent = (r.symbol || "?")[0];
-    var img = new Image(); img.alt = "";
+    var img = new Image(); img.alt = ""; img.decoding = "async";
     img.onload = function () { a.textContent = ""; a.appendChild(img); };
     img.src = "/api/icon?key=" + encodeURIComponent(r.key);
     return a;
@@ -187,7 +187,8 @@
   document.addEventListener("click", closeAll);
   window.addEventListener("resize", draw);
   build(); draw();
-  fetch("/api/heat").then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); }).then(function (j) {
+  /* запрос стартует в <head> (window.__heat), чтобы данные шли параллельно со скриптом; без него — обычный fetch */
+  (window.__heat || fetch("/api/heat").then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); })).then(function (j) {
     DATA = j.tokens || []; STOPPED = j.stopped || []; META = j.meta; STAMP = j.at; funnel(); draw();
   }).catch(function () { msg.textContent = "Could not load the chart. Reload the page to try again."; });
 })();

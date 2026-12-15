@@ -4,7 +4,7 @@ import { readFileSync, existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { loadConfig, openDb, quoteUsd, refreshToken, tokenView, walletView, bayView, bubblesView, bayClustersView, walletsOtherTokensView, tradesView, walletTokensView, bayTradersView, leadersView, candlesView, candleDealsView, wallHistoryView, medianHistoryView, baseTokens, REGISTRY_FILE, solanaBusySec } from "../src/service.mjs";
 import { oldRedirect } from "../src/redirects.mjs";
-import { sendStatic } from "../src/static.mjs";
+import { sendStatic, IMAGE_CACHE } from "../src/static.mjs";
 import { seaView } from "../src/sea.mjs";
 import { longsView } from "../src/longs.mjs";
 import { heatView } from "../src/heat.mjs";
@@ -201,7 +201,7 @@ createServer(async (req, res) => {
     if (u.pathname === "/api/icon") {
       const icon = await icons(findToken(u.searchParams.get("key")));
       if (!icon) return json(res, 404, { error: "no icon" });
-      res.writeHead(200, { "content-type": icon.type, "x-content-type-options": "nosniff", "cache-control": "private, max-age=3600" });
+      res.writeHead(200, { "content-type": icon.type, "x-content-type-options": "nosniff", "cache-control": "private, max-age=86400" });
       return res.end(icon.body);
     }
     if (u.pathname === "/api/token") {
@@ -310,7 +310,7 @@ createServer(async (req, res) => {
     const file = u.pathname === "/" ? "index.html" : posRoute ? "sea-positions.html" : bubRoute ? "sea-bubbles.html" : devRoute ? "sea-dev.html" : bayRoute ? "sea-bay.html" : u.pathname === "/sea" ? "sea-heat.html" : u.pathname === "/sea-classic" ? "sea.html" : u.pathname === "/longs" ? "sea-longs.html" : u.pathname === "/api-key" ? "api-key.html" : u.pathname === "/guide" ? "guide.html" : (u.pathname === "/me" ? "sea-me.html" : ADMIN_PAGES[u.pathname]) ?? u.pathname.slice(1);
     if (!/^[\w.\-\/]+$/.test(file) || file.includes("..") || !existsSync(pub(file))) { res.writeHead(404); return res.end("not found"); }
     const MIME = { html: "text/html; charset=utf-8", js: "text/javascript; charset=utf-8", mjs: "text/javascript; charset=utf-8", css: "text/css; charset=utf-8", webp: "image/webp", md: "text/plain; charset=utf-8", txt: "text/plain; charset=utf-8", png: "image/png", svg: "image/svg+xml", ico: "image/x-icon" };
-    sendStatic(req, res, readFileSync(pub(file)), MIME[file.split(".").pop()] || "application/octet-stream");
+    sendStatic(req, res, readFileSync(pub(file)), MIME[file.split(".").pop()] || "application/octet-stream", /^(assets\/img|icons)\//.test(file) ? IMAGE_CACHE : undefined);
   } catch (e) {
     json(res, 500, { error: String(e.message || e) });
   }
