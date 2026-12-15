@@ -16,24 +16,22 @@
   function usd(v) { return v == null ? "—" : v < 0.01 ? "$" + v.toPrecision(2) : v < 100 ? "$" + v.toFixed(v < 1 ? 4 : 2) : "$" + Math.round(v).toLocaleString("en-US"); }
   function money(v) { return v >= 1e9 ? "$" + (v / 1e9).toFixed(2) + "B" : v >= 1e6 ? "$" + (v / 1e6).toFixed(2) + "M" : v >= 1e3 ? "$" + (v / 1e3).toFixed(1) + "K" : "$" + Math.round(v); }
 
-  var GRAY = [201, 204, 211], RED = [196, 60, 60], GREEN = [18, 134, 90], BLUE = [47, 107, 255], ORANGE = [216, 102, 36], NAVY = [12, 27, 42];
+  var GRAY = [201, 204, 211], RED = [196, 60, 60], GREEN = [18, 134, 90];
   function diverge(v, max, neg, pos, dead) {
     var a = Math.abs(v);
     if (a < dead) return GRAY;
-    return mix(GRAY, v < 0 ? neg : pos, Math.max(0.2, step((a - dead) / (max - dead))));
+    return mix(GRAY, v < 0 ? neg : pos, Math.max(0.4, step((a - dead) / (max - dead))));
   }
 
-  /* цвет плитки; null в данных — серая плитка без значения */
+  /* Цвет только красный и зелёный: падает или растёт, серый — без изменений или нет данных. Число китов — это размер плитки, не цвет. */
+  function whalePnl(r) { return r.median > 0 && r.price > 0 ? r.price / r.median - 1 : null; }
   var COLOR = {
-    whales: { name: "Whale count", section: "Whales", val: function (r) { return r.whales; }, fmt: function (v) { return v + (v === 1 ? " whale" : " whales"); },
-      color: function (r) { return mix([214, 224, 247], NAVY, step(r.whales / 12)); },
-      ramp: "linear-gradient(90deg,rgb(214,224,247),rgb(12,27,42))", lo: "0", hi: "12+" },
-    med: { name: "Whale median above market, %", section: "Whales", val: function (r) { return r.rel; }, fmt: function (v) { return sgn(v * 100, 0) + "%"; },
-      color: function (r) { return r.rel == null ? GRAY : diverge(r.rel, 0.6, BLUE, ORANGE, 0.03); },
-      ramp: "linear-gradient(90deg,rgb(47,107,255),#c9ccd3,rgb(216,102,36))", lo: "whales in profit", hi: "whales underwater" },
     price: { name: "Price change 24h, %", section: "Market", val: function (r) { return r.d24; }, fmt: function (v) { return sgn(v, 2) + "%"; },
       color: function (r) { return r.d24 == null ? GRAY : diverge(r.d24, 9, RED, GREEN, 0.35); },
-      ramp: "linear-gradient(90deg,rgb(196,60,60),#c9ccd3,rgb(18,134,90))", lo: "−9%", hi: "+9%" }
+      ramp: "linear-gradient(90deg,rgb(196,60,60),#c9ccd3,rgb(18,134,90))", lo: "falls", hi: "grows" },
+    pnl: { name: "Whales: profit or loss, %", section: "Whales", val: whalePnl, fmt: function (v) { return sgn(v * 100, 0) + "%"; },
+      color: function (r) { var v = whalePnl(r); return v == null ? GRAY : diverge(v, 1, RED, GREEN, 0.03); },
+      ramp: "linear-gradient(90deg,rgb(196,60,60),#c9ccd3,rgb(18,134,90))", lo: "whales in loss", hi: "whales in profit" }
   };
   var SIZE = {
     cap: { name: "Market cap", val: function (r) { return r.cap; } },
@@ -41,7 +39,7 @@
     share: { name: "Whales' share of supply", val: function (r) { return r.share + 0.5; } }
   };
   var GROUP = { none: "No grouping", chain: "By chain" };
-  var st = { g: "none", s: "cap", c: "whales" };
+  var st = { g: "none", s: "cap", c: "price" };
 
   /* squarified treemap */
   function worst(row, side) {
@@ -66,10 +64,9 @@
     if (row.length) place();
   }
 
-  function hue(s) { var h = 0; for (var i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) % 360; return h; }
   function avatar(r, px) {
     var a = el("div", "av"); a.style.width = a.style.height = px + "px"; a.style.fontSize = Math.round(px * 0.42) + "px";
-    a.style.background = "hsl(" + hue(r.key) + ",45%,42%)"; a.textContent = (r.symbol || "?")[0];
+    a.style.background = "#7b8794"; a.textContent = (r.symbol || "?")[0];
     var img = new Image(); img.alt = "";
     img.onload = function () { a.textContent = ""; a.appendChild(img); };
     img.src = "/api/icon?key=" + encodeURIComponent(r.key);
@@ -85,7 +82,9 @@
     row(tip, "Price", usd(r.price));
     row(tip, "24h", r.d24 == null ? "—" : sgn(r.d24, 2) + "%");
     row(tip, "Whales", r.whales + (r.whales ? " · " + r.share.toFixed(1) + "% of supply" : ""));
-    row(tip, "Whale median entry", r.median == null ? "—" : usd(r.median) + " (" + sgn(r.rel * 100, 0) + "%)");
+    var pl = whalePnl(r);
+    row(tip, "Whale median entry", r.median == null ? "—" : usd(r.median));
+    row(tip, "Whales now", pl == null ? "—" : (pl >= 0 ? "in profit " : "in loss ") + sgn(pl * 100, 0) + "%");
     if (r.stale) row(tip, "Data", "older than a day");
     tip.style.display = "block";
     tip.style.left = Math.max(4, Math.min(e.clientX - b.left + 14, mapEl.clientWidth - tip.offsetWidth - 4)) + "px";
@@ -146,7 +145,7 @@
     menu("mG", "bG", "g", [{ items: Object.keys(GROUP).map(function (k) { return [k, GROUP[k]]; }) }]);
     menu("mS", "bS", "s", [{ items: Object.keys(SIZE).map(function (k) { return [k, SIZE[k].name]; }) }]);
     var secs = {}; Object.keys(COLOR).forEach(function (k) { (secs[COLOR[k].section] = secs[COLOR[k].section] || []).push([k, COLOR[k].name]); });
-    menu("mC", "bC", "c", ["Whales", "Market"].map(function (s) { return { h: s, items: secs[s] }; }));
+    menu("mC", "bC", "c", ["Market", "Whales"].map(function (s) { return { h: s, items: secs[s] }; }));
   }
 
   function funnel() {
