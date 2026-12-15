@@ -97,7 +97,7 @@ function reapplyChartFilter() {
     node.classList.toggle("lm-bay-still", !!walletBaseHidden.get(w) || !activeInBar(w));
   });
 }
-/* ── Кто торговал в выбранную свечу. Берутся все кошельки токена: цену часто двигают те, кого на Заливе нет ── */
+/* ── Кто торговал в выбранную свечу или несколько свечей подряд. Берутся все кошельки токена: цену часто двигают те, кого на Заливе нет ── */
 const candleCache = new Map();
 /* свечи графика; в прошлом срезе обрезаны на выбранном моменте */
 async function candlesOf(key) {
@@ -124,8 +124,8 @@ function totalsLine(totals) {
 }
 const GROUPS_SHOWN = 3;
 const exitText = (ms) => (ms < 90_000 ? Math.max(1, Math.round(ms / 1000)) + " s" : hoverAge(ms));
-const shareText = (usd, volume) => { const p = volume > 0 ? usd / volume * 100 : 0; return (p < 1 ? "under 1" : Math.round(p)) + " % of candle volume"; };
-/* сводка по всем группам свечи и подробности о крупнейших */
+const shareText = (usd, volume) => { const p = volume > 0 ? usd / volume * 100 : 0; return (p < 1 ? "under 1" : Math.round(p)) + " % of the volume in the selection"; };
+/* сводка по всем группам выбранного интервала и подробности о крупнейших */
 function groupList(groups, volume) {
   const box = el("div"), ul = el("ul", "lm-candle-groups");
   box.appendChild(el("div", "lm-candle-note", "◆ Groups of similar trades: " + groups.length + ", together " + shareText(groups.reduce((a, g) => a + g.insideUsd, 0), volume) +
@@ -195,9 +195,9 @@ async function fillCandle(box, bar) {
   const stale = () => !box.isConnected || ST.chartBar !== bar;
   const fail = (text) => { box.textContent = ""; box.appendChild(el("div", "lm-candle-note", text)); };
   box.textContent = "";
-  box.appendChild(el("div", "lm-candle-note", "Loading candle trades…"));
+  box.appendChild(el("div", "lm-candle-note", "Loading trades…"));
   let sum;
-  try { sum = await cached("/api/candle" + candleQuery(bar)); } catch (e) { if (!stale()) fail("Could not load candle trades"); return; }
+  try { sum = await cached("/api/candle" + candleQuery(bar)); } catch (e) { if (!stale()) fail("Could not load trades"); return; }
   if (stale()) return;
   box.textContent = "";
   const { totals, partial } = sum, service = serviceText(totals);
@@ -299,7 +299,7 @@ function renderChart(panel, raw, hours) {
   tip.hidden = true;
   panel.append(tip);
 
-  let points = null, hover = null;
+  let points = null, hover = null, drag = null; // drag — интервал во время протяжки
   /* медиана в свече — значение на её конец; в последней свече — то же число, что на странице (с учётом ваших меток) */
   const lineAt = (name, i) => {
     const end = candles[i].h + stepMs;
@@ -389,8 +389,9 @@ function renderChart(panel, raw, hours) {
     // свечи
     for (let i = 0; i < n; i++) {
       const c = candles[i], x = xOf(i), green = c.c >= c.o, col = c.empty ? C.text : green ? C.buy : C.sell;
-      const sel = ST.chartBar && c.h === ST.chartBar.from;
-      if (sel) { ctx.fillStyle = C.accent + "22"; ctx.fillRect(PAD.l + i * bw, PAD.t, bw, ch); }
+      /* во время протяжки подсвечивается то, что под пальцем, после неё — выбранное; рамка только у одиночной свечи */
+      const range = drag ?? ST.chartBar, picked = !!range && c.h >= range.from && c.h < range.to, sel = picked && range.to - range.from <= stepMs;
+      if (picked) { ctx.fillStyle = C.accent + "22"; ctx.fillRect(PAD.l + i * bw, PAD.t, bw, ch); }
       const bt = yOf(Math.max(c.o, c.c)), bb = yOf(Math.min(c.o, c.c)), bh = Math.max(1, bb - bt);
       ctx.strokeStyle = col; ctx.lineWidth = 1;
       ctx.beginPath(); ctx.moveTo(x, yOf(c.hi)); ctx.lineTo(x, yOf(c.lo)); ctx.stroke();
@@ -464,8 +465,9 @@ function renderChart(panel, raw, hours) {
     showReadout(hover ? hover.i : n - 1, series);
     showGap(hover ? hover.i : sel(), W);
   };
-  /* без курсора — выбранная щелчком свеча (на телефоне это способ посмотреть прошлое), иначе последняя */
-  const sel = () => { const i = ST.chartBar ? candles.findIndex((c) => c.h === ST.chartBar.from) : -1; return i >= 0 ? i : candles.length - 1; };
+  /* без курсора — конец выбранного интервала (на телефоне это способ посмотреть прошлое), иначе последняя свеча */
+  const picked = () => (ST.chartBar ? candles.filter((c) => c.h >= ST.chartBar.from && c.h < ST.chartBar.to) : []);
+  const sel = () => { const last = picked().at(-1); return last ? candles.indexOf(last) : candles.length - 1; };
 
   /* два столбика в углу: рынок минус медиана китов (жёлтый) и минус медиана средних (фиолетовый), скобка — разница между ними */
   const showGap = (i, W) => {
@@ -516,11 +518,13 @@ function renderChart(panel, raw, hours) {
     barInfo.textContent = ""; deals.textContent = "";
     if (!candles.length) { info.textContent = ""; return; }
     info.textContent = stepMs < 3_600_000 ? stepMs / 60_000 + " min" : stepMs / 3_600_000 + " h";
-    const c = ST.chartBar && candles.find((x) => x.h === ST.chartBar.from);
-    if (!c) return;
+    const chosen = picked();
+    if (!chosen.length) return;
+    const first = chosen[0], last = chosen.at(-1), move = (last.c / first.o - 1) * 100;
+    const c = { o: first.o, hi: Math.max(...chosen.map((x) => x.hi)), lo: Math.min(...chosen.map((x) => x.lo)), c: last.c };
     const reset = el("button", "lm-chart-reset", "Reset ×");
     reset.type = "button"; reset.onclick = () => select(null);
-    barInfo.append(el("span", null, fmtCT(c.h, stepMs) + " → " + fmtCT(c.h + stepMs, stepMs) + "  O: " + fmtV(c.o) + " H: " + fmtV(c.hi) + " L: " + fmtV(c.lo) + " C: " + fmtV(c.c)), reset);
+    barInfo.append(el("span", null, fmtCT(first.h, stepMs) + " → " + fmtCT(last.h + stepMs, stepMs) + "  O: " + fmtV(c.o) + " H: " + fmtV(c.hi) + " L: " + fmtV(c.lo) + " C: " + fmtV(c.c) + "  " + (move >= 0 ? "+" : "") + move.toFixed(2) + "%"), reset);
     fillCandle(deals, ST.chartBar);
   };
 
@@ -544,7 +548,7 @@ function renderChart(panel, raw, hours) {
     points = m.points;
     m.ready.then(() => { if (canvas.isConnected) { points = m.points; redraw(); } });
   };
-  canvas.title = "Click a candle to show the wallets that traded at that time";
+  canvas.title = "Click a candle or drag across several to show the wallets that traded at that time";
 
   /* карточка сделки, как в терминале: сторона, время, сумма и капитализация (или цена); несколько сделок в свече — вместе, по средней */
   const hitAt = (x, y) => hits.findLast((h) => Math.hypot(h.x - x, h.y - y) <= 10);
@@ -566,9 +570,42 @@ function renderChart(panel, raw, hours) {
   };
 
   const indexAt = (x) => Math.floor((x - PAD.l) / geo.bw);
+  /* выделение интервала протяжкой: мышью или пальцем по горизонтали (по вертикали палец листает страницу, touch-action в bay.css) */
+  const DRAG_PX = 6;
+  let press = null, dragged = false;
+  const span = (i, j) => ({ from: candles[Math.min(i, j)].h, to: candles[Math.max(i, j)].h + stepMs });
+  const clampIndex = (x) => Math.max(0, Math.min(candles.length - 1, indexAt(x)));
+  canvas.addEventListener("pointerdown", (e) => {
+    press = null; drag = null; dragged = false;
+    if (!geo || e.button !== 0 || !e.isPrimary) return;
+    const x = e.clientX - canvas.getBoundingClientRect().left, i = indexAt(x);
+    if (i >= 0 && i < candles.length) press = { id: e.pointerId, x, i };
+  });
+  const release = (e) => {
+    if (press?.id !== e.pointerId) return;
+    const chosen = drag;
+    press = null; drag = null;
+    if (!chosen) return;
+    if (e.type === "pointerup") { dragged = true; select(chosen); } else redraw();
+  };
+  canvas.addEventListener("pointerup", release);
+  canvas.addEventListener("pointercancel", release);
   canvas.addEventListener("pointermove", (e) => {
-    if (!geo || e.pointerType === "touch") return;
+    if (!geo) return;
     const rect = canvas.getBoundingClientRect(), x = e.clientX - rect.left, y = e.clientY - rect.top, i = indexAt(x);
+    if (press?.id === e.pointerId) {
+      /* кнопку отпустили за пределами графика, не начав протяжку */
+      if (e.pointerType === "mouse" && !(e.buttons & 1)) press = null;
+      else if (drag || Math.abs(x - press.x) > DRAG_PX) {
+        if (!drag) canvas.setPointerCapture(e.pointerId);
+        drag = span(press.i, clampIndex(x));
+        showTip(null);
+        hover = e.pointerType === "touch" ? null : { i: clampIndex(x), y: Math.max(PAD.t, Math.min(PAD.t + geo.ch, y)) };
+        redraw();
+        return;
+      }
+    }
+    if (e.pointerType === "touch") return;
     hover = i >= 0 && i < candles.length && y >= PAD.t && y <= PAD.t + geo.ch ? { i, y } : null;
     redraw();
     const h = hitAt(x, y);
@@ -577,14 +614,14 @@ function renderChart(panel, raw, hours) {
   });
   canvas.addEventListener("pointerleave", () => { showTip(null); if (hover) { hover = null; redraw(); } });
   canvas.addEventListener("click", (e) => {
-    if (!geo) return;
+    if (!geo || dragged) { dragged = false; return; } // щелчок в конце протяжки выбор не меняет
     const rect = canvas.getBoundingClientRect(), h = hitAt(e.clientX - rect.left, e.clientY - rect.top);
     showTip(h);
     if (h) return; // нажатие по кружку (на телефоне — единственный способ) показывает сделку, а не свечу
     const idx = indexAt(e.clientX - rect.left);
     if (idx >= 0 && idx < candles.length) {
       const c = candles[idx];
-      select(ST.chartBar?.from === c.h ? null : { from: c.h, to: c.h + stepMs });
+      select(ST.chartBar?.from === c.h && ST.chartBar.to === c.h + stepMs ? null : { from: c.h, to: c.h + stepMs });
     }
   });
 

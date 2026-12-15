@@ -522,7 +522,8 @@ async function tokenGroups(t, store, positions = null) {
 export async function candleDealsView(key, from, to, store) {
   const cfg = loadConfig();
   const t = cfg.tokens[key];
-  if (!t || !(from > 0) || !(to > from) || to - from > 86_400_000) return null;
+  /* самый длинный период графика — 14 дней, крайние свечи берутся целиком, поэтому с запасом в сутки */
+  if (!t || !(from > 0) || !(to > from) || to - from > 15 * 86_400_000) return null;
   const positions = await dealPositions(t.address, store);
   const deals = candleDeals(positions, from, to, (wallet) => serviceKind(wallet, t.launchHook));
   const { summaries, of } = groupsInCandle(await tokenGroups(t, store, positions), from, to);
