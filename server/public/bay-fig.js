@@ -63,6 +63,23 @@ export const bayIsDark = () => {
   return false; // на сайте только светлая тема
 };
 export const BAY_REACH = 8;
+/* Неподвижная фигурка для строки списка: те же картинки, что у фигур, ширина зависит только от вида (строки одной высоты).
+   kind: whale, dolphin, fish, mech-shark, mech-barracuda, mech-drone; свои кошельки золотые */
+const ICON_W = { whale: 40, dolphin: 32, fish: 28, "mech-shark": 36, "mech-barracuda": 40, "mech-drone": 26 };
+export function bayIcon(kind, mine) {
+  const box = document.createElement("span"), gold = mine ? "-mine" : "";
+  box.className = "bay-icon";
+  box.style.width = ICON_W[kind] + "px";
+  box.style.height = Math.round(ICON_W[kind] * BAY_ART.light[kind].ratio) + "px";
+  for (const src of kind === "whale" ? ["whale-fin-back", "whale-body", "whale-fin-front"] : [kind]) {
+    const img = document.createElement("img");
+    img.src = BAY_IMG + src + gold + ".webp";
+    img.alt = "";
+    img.draggable = false;
+    box.appendChild(img);
+  }
+  return box;
+}
 const BAY_WHALE_FIX = 0.924;   // √(0,1478 / 0,1731): площадь силуэта кита на единицу ширины² больше, чем у рыбки; с поправкой равные доли занимают равную площадь
 
 const CSS = [
