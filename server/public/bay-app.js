@@ -1,4 +1,4 @@
-import { bayFigure, bayW, bayMechW, setBayHintHead, setBayHintExtra, showBayHint, hideBayHint, setBayHintAvoid } from "/bay-fig.js";
+import { bayFigure, bayIcon, bayW, bayMechW, setBayHintHead, setBayHintExtra, showBayHint, hideBayHint, setBayHintAvoid } from "/bay-fig.js";
 import { openWalletModal } from "/wallet-modal.js";
 import { loadMine, orderTokens, lastSummary, getViewAs } from "/my-wallets.js";
 import { isTrade, placeTrades, tradeCell, tradeHead, sides, positionSummary, positionBlock, withOpen } from "/bay-trades.js";
@@ -175,16 +175,19 @@ function serviceText(totals) {
   if (totals.hook.sell.tokens) parts.push("venue contract sold " + sum(totals.hook.sell));
   return parts.length ? "Service, not counted as buyers or sellers: " + parts.join("; ") : "";
 }
-function figureLink(hit) {
+function figureLink(hit, wallet) {
   if (!hit) { const off = el("span", "off"); off.title = "not in the Bay"; off.append(el("span", "wide", "not in Bay"), el("span", "slim", "—")); return off; }
   const b = el("button", "show");
-  b.type = "button"; b.setAttribute("aria-label", "Show figure"); b.onclick = () => revealFigure(hit);
-  b.append(el("span", "wide", "figure "), "↓");
+  b.type = "button"; b.title = "Show the figure in the Bay"; b.setAttribute("aria-label", b.title);
+  /* без stopPropagation то же нажатие считалось бы кликом мимо и сразу снимало подсветку */
+  b.onclick = (e) => { e.stopPropagation(); revealFigure(hit); };
+  b.appendChild(bayIcon(hit.kind, isMine(wallet)));
   return b;
 }
 function walletList(wallets) {
   const ul = el("ul", "lm-candle-list");
-  const onBay = new Map(findReg.map((r) => [r.a, r]));
+  /* только записи с фигурой: у создателя запуска и служебных адресов в реестре есть и строки без неё */
+  const onBay = new Map(findReg.filter((r) => r.kind).map((r) => [r.a, r]));
   /* участники групп показываются всегда, даже если не входят в крупнейшие */
   const shown = wallets.filter((w, i) => i < CANDLE_ROWS || (w.group && w.group <= GROUPS_SHOWN));
   for (const w of shown) {
@@ -194,7 +197,7 @@ function walletList(wallets) {
     /* сначала покупка, как в итогах; у служебного адреса «+» — получено, «−» — отдано */
     const sides = ["buy", "sell"].filter((k) => w[k]);
     sides.forEach((k, i) => li.appendChild(dealRow(w.service ? "service" : k, w[k], w[k + "Usd"], i ? null : who,
-      i || w.service ? null : figureLink(onBay.get(w.wallet)), k === "sell" ? "−" : "+")));
+      i || w.service ? null : figureLink(onBay.get(w.wallet), w.wallet), k === "sell" ? "−" : "+")));
     if (w.group && w.group <= GROUPS_SHOWN) li.appendChild(el("span", "grp-tag", "◆ group " + w.group));
     ul.appendChild(li);
   }
@@ -1883,7 +1886,7 @@ function render() {
     const first = sorted.filter(() => ++others <= GONE_SHOWN);
     /* ради одной спрятанной фигуры кнопка не нужна */
     const visible = open || sorted.length - first.length < 2 ? sorted : first;
-    for (const g of sorted) findReg.push({ a: g.wallet, pct: g.pct, key: gkey, type: g.pass ? "entered and exited during the period (share at peak)" : "departed during the period (share at start of period)" });
+    for (const g of sorted) findReg.push({ a: g.wallet, pct: g.pct, key: gkey, kind: g.pct >= 1 ? "whale" : "fish", type: g.pass ? "entered and exited during the period (share at peak)" : "departed during the period (share at start of period)" });
     for (const g of visible) { const fig = ghostFigure(g), rz = Math.abs(g.realized) >= 0.5 ? g.realized : null; const node = rz == null ? fig : pnlFig(fig, bayW(g.pct, g.pct >= 1), rz, 0); if (node !== fig) node.classList.add("lm-bay-ghostw"); box.appendChild(filtered(node, g)); }
     const restG = sorted.filter((g) => !visible.includes(g) && !offFlt(g));
     if (restG.length || (open && sorted.length > first.length + 1 && sorted.some((g) => !offFlt(g)))) {
@@ -1898,7 +1901,7 @@ function render() {
     const cell = el("div", "lm-bay-pc");
     if (!list.length) return cell;
     const sorted = list.slice().sort((a, b) => b.pct - a.pct);
-    for (const g of sorted) findReg.push({ a: g.wallet, pct: g.pct, key, col: true, type: "entered and exited during the period (share at peak)" });
+    for (const g of sorted) findReg.push({ a: g.wallet, pct: g.pct, key, col: true, kind: g.pct >= 1 ? "whale" : "fish", type: "entered and exited during the period (share at peak)" });
     if (!ST.passOpen) {
       const onN = sorted.filter((g) => !offFlt(g, true)).length; if (!onN) return cell; /* все скрыты фильтром: счётчик не нужен */
       const chip = el("button", "lm-bay-pcn", String(onN)); chip.type = "button";
@@ -1925,12 +1928,12 @@ function render() {
     if (whale) {
       const rz = whale.realized, op = openOf(whale);
       const tip = short(whale.wallet) + " · " + pct2(whale.pct) + " of supply · entry " + fmtE(whale.e) + entryNote(whale) + pnlTxt(rz, op);
-      findReg.push({ a: whale.wallet, pct: whale.pct, type: "whale" });
+      findReg.push({ a: whale.wallet, pct: whale.pct, kind: "whale", type: "whale" });
       box.appendChild(filtered(pnlFig(pitchRoom(figure(whale, { whale: true, pct: whale.pct, tip })), bayW(whale.pct, true), rz, op), whale));
       budget -= bayW(whale.pct, true) + 6;
     }
     let shown = 0;
-    for (const f of sorted) findReg.push({ a: f.wallet, pct: f.pct, key, type: f.peakPct >= 1 ? "dolphin" : "fish" });
+    for (const f of sorted) findReg.push({ a: f.wallet, pct: f.pct, key, kind: f.peakPct >= 1 ? "dolphin" : "fish", type: f.peakPct >= 1 ? "dolphin" : "fish" });
     for (const f of sorted) {
       const w = bayW(f.pct) + 6;
       if (!open && (budget -= w) < 0) break;
@@ -2109,7 +2112,7 @@ function render() {
       const f = el("div", "lm-bay-fish");
       grp.sort((a, b) => isMine(b.wallet) - isMine(a.wallet) || (title === "exited" ? b.peakPct - a.peakPct : b.pct - a.pct));
       const mkey = "mech-" + title, mopen = ST.open.has(mkey);
-      for (const m of grp) findReg.push({ a: m.wallet, pct: m.pct, key: mkey, type: "mechanical predator" });
+      for (const m of grp) findReg.push({ a: m.wallet, pct: m.pct, key: mkey, kind: "mech-" + kindOf(title === "exited" ? m.peakPct : m.pct), type: "mechanical predator" });
       for (const m of mopen ? grp : grp.slice(0, 40)) {
         const gone = title === "exited", shown = gone ? m.peakPct : m.pct, mech = kindOf(shown);
         const tip = short(m.wallet) + " · " + NAME[mech] + " · " + (gone ? `exited: peak ${pct2(m.peakPct)}, now ${pct2(m.pct)}` : `holds ${pct2(m.pct)} (peak ${pct2(m.peakPct)})`) + (m.realized > 0.5 ? ", sold for " + fmtMoney(m.realized) : "");

@@ -299,10 +299,13 @@
   .lm-candle-list .grp-tag { align-self:flex-start; margin-bottom:3px; border-style:solid; }
   .lm-candle-list .off { color:var(--text-muted); }
   .lm-deal .slim { display:none; }
+  .lm-candle-list .show { display:flex; width:100%; justify-content:flex-end; align-items:center; min-height:24px; }
+  .lm-candle-list .bay-icon { display:block; position:relative; }
+  .lm-candle-list .bay-icon img { position:absolute; left:0; top:0; width:100%; }
   @media (max-width:480px) {
-    .lm-deal { grid-template-columns:82px repeat(3,minmax(0,1fr)) 20px; gap:0 4px; font-size:11px; }
+    .lm-deal { grid-template-columns:82px repeat(3,minmax(0,1fr)) 30px; gap:0 4px; font-size:11px; }
     .lm-deal .wide { display:none; } .lm-deal .slim { display:inline; }
-    .lm-candle-list .show { justify-self:end; min-width:20px; text-align:right; }
+    .lm-candle-list .bay-icon { zoom:.75; }
   }
   @media (pointer:coarse) { .lm-candle-list li { min-height:34px; } .lm-candle-list .show { padding:8px 0; } }
   .lm-candle-list button, .lm-candle-login { all:unset; cursor:pointer; color:var(--accent); padding:4px 0; }
