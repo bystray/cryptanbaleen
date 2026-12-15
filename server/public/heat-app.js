@@ -34,15 +34,15 @@
   function medChange(r) { var m = mv(r); return m && m[3] > 0 && m[4] > 0 ? m[4] / m[3] - 1 : null; }
   /* параметр карты: что значит цвет и что написано на плитке (main — крупно, sub — мелко) */
   var PARAM = {
-    w: { name: "Whale count", lo: "fewer whales", hi: "more whales",
+    w: { name: "Whale count", short: "Count", lo: "fewer whales", hi: "more whales",
       color: function (r) { return diverge(net(r), 3, RED, GREEN, 0.5); },
       main: function (r) { var v = net(r); return v ? signed(v, 0, "") + (Math.abs(v) === 1 ? " whale" : " whales") : whalesText(r.whales); },
       sub: function (r) { return net(r) ? whalesText(r.whales) + " now" : ""; } },
-    s: { name: "Whales' share", lo: "share fell", hi: "share grew",
+    s: { name: "Whales' share", short: "Share", lo: "share fell", hi: "share grew",
       color: function (r) { var m = mv(r); return m ? diverge(m[2], 3, RED, GREEN, 0.05) : GRAY; },
       main: function (r) { var m = mv(r); return m && Math.abs(m[2]) >= 0.05 ? signed(m[2], 1, " pp") : r.share.toFixed(0) + "%"; },
       sub: function (r) { var m = mv(r); return m && Math.abs(m[2]) >= 0.05 ? r.share.toFixed(0) + "% of supply" : ""; } },
-    m: { name: "Whale median entry", lo: "median fell", hi: "median grew",
+    m: { name: "Whale median entry", short: "Median", lo: "median fell", hi: "median grew",
       color: function (r) { var c = medChange(r); return c == null ? GRAY : diverge(c, 0.5, RED, GREEN, 0.01); },
       main: function (r) { return r.median == null ? "—" : usd(r.median); },
       sub: function (r) { var c = medChange(r); return c == null ? "" : signed(c * 100, 0, "%"); } }
@@ -159,7 +159,9 @@
     menu("mG", "bG", "g", [{ items: Object.keys(GROUP).map(function (k) { return [k, GROUP[k]]; }) }]);
     var par = $("par"); par.textContent = "";
     Object.keys(PARAM).forEach(function (k) {
-      var b = el("button", k === st.k ? "on" : "", PARAM[k].name); b.type = "button";
+      /* на узком экране вместо полной подписи короткая (heat.css, .f и .s): три полные в ряд не помещаются */
+      var b = el("button", k === st.k ? "on" : ""); b.type = "button"; b.setAttribute("aria-label", PARAM[k].name);
+      b.appendChild(el("span", "f", PARAM[k].name)); b.appendChild(el("span", "s", PARAM[k].short));
       b.onclick = function () { st.k = k; build(); draw(); };
       par.appendChild(b);
     });
