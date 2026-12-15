@@ -36,3 +36,10 @@ test("whaleMoves: кто стал китом и кто перестал, по п
   assert.deepEqual(m[6], [2, 1]);
   assert.deepEqual(m[168], [2, 1]);
 });
+
+test("whaleMoves: периоды по умолчанию — час, 3 часа, 6 часов, сутки, неделя", () => {
+  const rows = [w("new", 20_000, [[sec(2 * HOUR), 1, 20_000, 1]])]; // купил 2 ч назад: за час китом уже был, за 3 ч и дальше стал
+  const m = whaleMoves(rows, SUP, { now: NOW });
+  assert.deepEqual(Object.keys(m), ["1", "3", "6", "24", "168"]);
+  assert.deepEqual([m[1], m[3], m[24]], [[0, 0], [1, 0], [1, 0]]);
+});
