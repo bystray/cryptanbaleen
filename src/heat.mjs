@@ -5,7 +5,7 @@ import { dayChange } from "./sea.mjs";
 import { walletPeriod } from "./changes.mjs";
 import { modeOf } from "./tracking.mjs";
 
-export const WHALE_HOURS = [1, 6, 168];
+export const WHALE_HOURS = [1, 3, 6, 24, 168];
 const DEAD = new Set(["0x000000000000000000000000000000000000dead", "0x00000000000000000000000000000000000dead0"]);
 
 /**
