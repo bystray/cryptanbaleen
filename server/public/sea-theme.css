@@ -101,7 +101,7 @@ aside#side { z-index: 40; }
 .lm-lbp-cat { border-color: var(--line); background: var(--surface); }
 .lm-lbp-cat[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); }
 .lm-lbp-row .p, .lm-lbp-row .n { font-family: var(--font-mono); }
-.lm-lbp-more, .lm-me-tools a, .lm-me-add a { color: var(--accent); }
+.lm-lbp-more, .lm-me a, .lm-mine-pop a, .lm-me-add a { color: var(--accent); }
 /* «Мои кошельки»: акцент синий, как везде на новом сайте (в боевом тёмно-жёлтый) */
 .lm-me-w[aria-pressed="true"] { color: var(--accent); }
 .lm-me-w { border-color: var(--line); background: var(--surface); }
