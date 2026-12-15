@@ -288,7 +288,7 @@ createServer(async (req, res) => {
     const posRoute = /^\/bay\/[\w-]+\/positions\/?$/.test(u.pathname), bayRoute = /^\/bay\/[\w-]+\/?$/.test(u.pathname), bubRoute = /^\/bay\/[\w-]+\/bubbles\/?$/.test(u.pathname), devRoute = /^\/bay\/[\w-]+\/dev\/?$/.test(u.pathname);
     const file = u.pathname === "/" ? "index.html" : posRoute ? "sea-positions.html" : bubRoute ? "sea-bubbles.html" : devRoute ? "sea-dev.html" : bayRoute ? "sea-bay.html" : u.pathname === "/sea" ? "sea.html" : u.pathname === "/longs" ? "sea-longs.html" : u.pathname === "/api-key" ? "api-key.html" : u.pathname === "/guide" ? "guide.html" : (u.pathname === "/me" ? "sea-me.html" : ADMIN_PAGES[u.pathname]) ?? u.pathname.slice(1);
     if (!/^[\w.\-\/]+$/.test(file) || file.includes("..") || !existsSync(pub(file))) { res.writeHead(404); return res.end("not found"); }
-    const MIME = { html: "text/html; charset=utf-8", js: "text/javascript; charset=utf-8", mjs: "text/javascript; charset=utf-8", css: "text/css; charset=utf-8", webp: "image/webp", md: "text/plain; charset=utf-8", txt: "text/plain; charset=utf-8", png: "image/png", svg: "image/svg+xml" };
+    const MIME = { html: "text/html; charset=utf-8", js: "text/javascript; charset=utf-8", mjs: "text/javascript; charset=utf-8", css: "text/css; charset=utf-8", webp: "image/webp", md: "text/plain; charset=utf-8", txt: "text/plain; charset=utf-8", png: "image/png", svg: "image/svg+xml", ico: "image/x-icon" };
     sendStatic(req, res, readFileSync(pub(file)), MIME[file.split(".").pop()] || "application/octet-stream");
   } catch (e) {
     json(res, 500, { error: String(e.message || e) });
