@@ -126,7 +126,17 @@ async function walkBack(key, wallet) {
 const seaCache = {};
 const cashReader = makeCashReader();
 /* монитор лонгов читает позиции всех токенов, поэтому ответ держится минуту; кэш свой для администратора и для всех и для каждого набора своих кошельков */
-const heatCache = {};
+/* карта китов считается секунды: готовый ответ отдаётся сразу, а устаревший пересчитывается в фоне, чтобы никто не ждал расчёта */
+const heatCache = {}, HEAT_TTL_MS = 60_000;
+const heatBuild = (slot) => {
+  const hit = heatCache[slot];
+  if (hit?.pending) return hit.pending;
+  const pending = heatView(store, working(), { hidden: slot === "admin", condition: trackingCondition() })
+    .then((data) => { heatCache[slot] = { at: Date.now(), data }; return data; })
+    .catch((e) => { const c = heatCache[slot]; if (c?.pending === pending) heatCache[slot] = c.data ? { ...c, pending: null } : undefined; throw e; });
+  heatCache[slot] = { ...(hit ?? { at: 0, data: null }), pending };
+  return pending;
+};
 const longsCache = new Map(), LONGS_TTL_MS = 60_000, LONGS_CACHE_MAX = 50;
 
 createServer(async (req, res) => {
@@ -169,9 +179,12 @@ createServer(async (req, res) => {
     }
     /* тепловая карта китов (главная): кэш на минуту, свой для администратора и для всех */
     if (u.pathname === "/api/heat") {
-      const admin = gate.isAdmin(req), slot = admin ? "admin" : "public", hit = heatCache[slot];
-      if (!hit || Date.now() - hit.at > 60_000) heatCache[slot] = await heatView(store, working(), { hidden: admin, condition: trackingCondition() });
-      return json(res, 200, heatCache[slot]);
+      const slot = gate.isAdmin(req) ? "admin" : "public", hit = heatCache[slot];
+      if (hit?.data) {
+        if (Date.now() - hit.at > HEAT_TTL_MS && !hit.pending) heatBuild(slot).catch((e) => console.error("карта китов:", e.message));
+        return json(res, 200, hit.data);
+      }
+      return json(res, 200, await heatBuild(slot));
     }
     /* монитор лонгов: киты и их вход по токенам, цена, позиция своих кошельков (?addrs=, через запятую) */
     if (u.pathname === "/api/longs") {
@@ -301,4 +314,4 @@ createServer(async (req, res) => {
   } catch (e) {
     json(res, 500, { error: String(e.message || e) });
   }
-}).listen(PORT, "127.0.0.1", () => { console.log(`http://127.0.0.1:${PORT}`); if (heldSec > 0) held.start(); setInterval(() => tokenJob.tick().catch((e) => console.error("расписание Tokens:", e.message)), 60_000).unref(); });
+}).listen(PORT, "127.0.0.1", () => { console.log(`http://127.0.0.1:${PORT}`); heatBuild("public").catch((e) => console.error("карта китов:", e.message)); if (heldSec > 0) held.start(); setInterval(() => tokenJob.tick().catch((e) => console.error("расписание Tokens:", e.message)), 60_000).unref(); });
