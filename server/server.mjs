@@ -7,6 +7,7 @@ import { oldRedirect } from "../src/redirects.mjs";
 import { sendStatic } from "../src/static.mjs";
 import { seaView } from "../src/sea.mjs";
 import { longsView } from "../src/longs.mjs";
+import { heatView } from "../src/heat.mjs";
 import { due, modeOf, intervalFor } from "../src/tracking.mjs";
 import { readRegistry } from "../src/registry.mjs";
 import { adminList, handleAdmin, makeJobs, makeAdder, makeRefreshAll } from "../src/admin.mjs";
@@ -125,6 +126,7 @@ async function walkBack(key, wallet) {
 const seaCache = {};
 const cashReader = makeCashReader();
 /* монитор лонгов читает позиции всех токенов, поэтому ответ держится минуту; кэш свой для администратора и для всех и для каждого набора своих кошельков */
+const heatCache = {};
 const longsCache = new Map(), LONGS_TTL_MS = 60_000, LONGS_CACHE_MAX = 50;
 
 createServer(async (req, res) => {
@@ -164,6 +166,12 @@ createServer(async (req, res) => {
       const admin = gate.isAdmin(req), slot = admin ? "admin" : "public", hit = seaCache[slot];
       if (!hit || Date.now() - hit.at > 30_000) seaCache[slot] = { at: Date.now(), list: await seaView(store, working(), { hidden: admin }) };
       return json(res, 200, seaCache[slot].list);
+    }
+    /* тепловая карта китов (главная): кэш на минуту, свой для администратора и для всех */
+    if (u.pathname === "/api/heat") {
+      const admin = gate.isAdmin(req), slot = admin ? "admin" : "public", hit = heatCache[slot];
+      if (!hit || Date.now() - hit.at > 60_000) heatCache[slot] = await heatView(store, working(), { hidden: admin, condition: trackingCondition() });
+      return json(res, 200, heatCache[slot]);
     }
     /* монитор лонгов: киты и их вход по токенам, цена, позиция своих кошельков (?addrs=, через запятую) */
     if (u.pathname === "/api/longs") {
@@ -286,7 +294,7 @@ createServer(async (req, res) => {
     if (process.env.BALEEN_REDIRECT_OLD === "1") { const to = oldRedirect(u.pathname, u.search); if (to) { res.writeHead(301, { location: to }); return res.end(); } }
     /* новые страницы: /sea — карта, /bay/<токен> — Залив, /bay/<токен>/positions — позиции, /bay/<токен>/bubbles — пузыри, /me — мои кошельки, всё в новом дизайне (старая «Мои кошельки» осталась на /me.html) */
     const posRoute = /^\/bay\/[\w-]+\/positions\/?$/.test(u.pathname), bayRoute = /^\/bay\/[\w-]+\/?$/.test(u.pathname), bubRoute = /^\/bay\/[\w-]+\/bubbles\/?$/.test(u.pathname), devRoute = /^\/bay\/[\w-]+\/dev\/?$/.test(u.pathname);
-    const file = u.pathname === "/" ? "index.html" : posRoute ? "sea-positions.html" : bubRoute ? "sea-bubbles.html" : devRoute ? "sea-dev.html" : bayRoute ? "sea-bay.html" : u.pathname === "/sea" ? "sea.html" : u.pathname === "/longs" ? "sea-longs.html" : u.pathname === "/api-key" ? "api-key.html" : u.pathname === "/guide" ? "guide.html" : (u.pathname === "/me" ? "sea-me.html" : ADMIN_PAGES[u.pathname]) ?? u.pathname.slice(1);
+    const file = u.pathname === "/" ? "index.html" : posRoute ? "sea-positions.html" : bubRoute ? "sea-bubbles.html" : devRoute ? "sea-dev.html" : bayRoute ? "sea-bay.html" : u.pathname === "/sea" ? "sea-heat.html" : u.pathname === "/sea-classic" ? "sea.html" : u.pathname === "/longs" ? "sea-longs.html" : u.pathname === "/api-key" ? "api-key.html" : u.pathname === "/guide" ? "guide.html" : (u.pathname === "/me" ? "sea-me.html" : ADMIN_PAGES[u.pathname]) ?? u.pathname.slice(1);
     if (!/^[\w.\-\/]+$/.test(file) || file.includes("..") || !existsSync(pub(file))) { res.writeHead(404); return res.end("not found"); }
     const MIME = { html: "text/html; charset=utf-8", js: "text/javascript; charset=utf-8", mjs: "text/javascript; charset=utf-8", css: "text/css; charset=utf-8", webp: "image/webp", md: "text/plain; charset=utf-8", txt: "text/plain; charset=utf-8", png: "image/png", svg: "image/svg+xml", ico: "image/x-icon" };
     sendStatic(req, res, readFileSync(pub(file)), MIME[file.split(".").pop()] || "application/octet-stream");
