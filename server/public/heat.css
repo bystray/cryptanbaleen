@@ -60,3 +60,6 @@ footer { margin-top: 40px; border-top: 1px solid var(--line); }
 .seg button { font: inherit; font-size: 14px; border: 0; border-right: 1px solid var(--line); background: transparent; color: var(--muted); height: 34px; padding: 0 14px; cursor: pointer; }
 .seg button:last-child { border-right: 0; }
 .seg button.on { background: var(--fg); color: #fff; }
+.t .sub { opacity: .85; }
+.per { flex-wrap: wrap; }
+.bays .sub { margin: 0 0 10px; color: var(--muted); font-size: 13px; }

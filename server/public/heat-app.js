@@ -1,12 +1,13 @@
-/* Главная /sea: тепловая карта китов по /api/heat. Размер плитки — капитализация; цвет — изменение числа китов за период
-   (1 ч, 3 ч, 6 ч, 24 ч, неделя): зелёный — китов прибавилось, красный — убавилось, серый — без изменений. Клик по плитке открывает Залив токена. */
+/* Главная /sea: тепловая карта китов по /api/heat. Размер плитки — капитализация. Цвет — изменение за период (1 ч … неделя):
+   числа китов, их доли эмиссии (п.п.) или медианы их входа. Зелёный — выросло, красный — упало, серый — без изменений.
+   Клик по плитке открывает Залив токена. */
 (function () {
   "use strict";
   var CHAINS = { robinhood: "Robinhood", solana: "Solana", elysium: "Elysium" };
   var ORDER = ["robinhood", "solana", "elysium"];
   var $ = function (id) { return document.getElementById(id); };
   var mapEl = $("map"), tip = $("tip"), msg = $("msg");
-  var DATA = [], META = null, STAMP = 0;
+  var DATA = [], STOPPED = [], META = null, STAMP = 0;
 
   function el(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
   function mix(a, b, t) { return [0, 1, 2].map(function (i) { return Math.round(a[i] + (b[i] - a[i]) * t); }); }
@@ -25,12 +26,30 @@
 
   /* Цвет только красный и зелёный: китов прибавилось или убавилось; серый — без изменений. Размер плитки — капитализация. */
   var PERIODS = [[1, "1h"], [3, "3h"], [6, "6h"], [24, "24h"], [168, "1w"]];
-  function net(r) { var m = r.moves && r.moves[st.p]; return m ? m[0] - m[1] : 0; }
-  function color(r) { return diverge(net(r), 3, RED, GREEN, 0.5); }
+  function mv(r) { return (r.moves && r.moves[st.p]) || null; }
+  function net(r) { var m = mv(r); return m ? m[0] - m[1] : 0; }
   function whalesText(n) { return n + (n === 1 ? " whale" : " whales"); }
+  function signed(v, d, unit) { return (v > 0 ? "+" : v < 0 ? "−" : "") + Math.abs(v).toFixed(d) + unit; }
+  /* изменение медианы входа китов за период, доля: null, если на начало или на конец китов с известным входом нет */
+  function medChange(r) { var m = mv(r); return m && m[3] > 0 && m[4] > 0 ? m[4] / m[3] - 1 : null; }
+  /* параметр карты: что значит цвет и что написано на плитке (main — крупно, sub — мелко) */
+  var PARAM = {
+    w: { name: "Whale count", lo: "fewer whales", hi: "more whales",
+      color: function (r) { return diverge(net(r), 3, RED, GREEN, 0.5); },
+      main: function (r) { var v = net(r); return v ? signed(v, 0, "") + (Math.abs(v) === 1 ? " whale" : " whales") : whalesText(r.whales); },
+      sub: function (r) { return net(r) ? whalesText(r.whales) + " now" : ""; } },
+    s: { name: "Whales' share", lo: "share fell", hi: "share grew",
+      color: function (r) { var m = mv(r); return m ? diverge(m[2], 3, RED, GREEN, 0.05) : GRAY; },
+      main: function (r) { var m = mv(r); return m && Math.abs(m[2]) >= 0.05 ? signed(m[2], 1, " pp") : r.share.toFixed(0) + "%"; },
+      sub: function (r) { var m = mv(r); return m && Math.abs(m[2]) >= 0.05 ? r.share.toFixed(0) + "% of supply" : ""; } },
+    m: { name: "Whale median entry", lo: "median fell", hi: "median grew",
+      color: function (r) { var c = medChange(r); return c == null ? GRAY : diverge(c, 0.5, RED, GREEN, 0.01); },
+      main: function (r) { return r.median == null ? "—" : usd(r.median); },
+      sub: function (r) { var c = medChange(r); return c == null ? "" : signed(c * 100, 0, "%"); } }
+  };
   var RAMP = "linear-gradient(90deg,rgb(196,60,60),#c9ccd3,rgb(18,134,90))";
   var GROUP = { none: "No grouping", chain: "By chain" };
-  var st = { g: "none", p: 1 };
+  var st = { g: "none", p: 1, k: "w" };
 
   /* squarified treemap */
   function worst(row, side) {
@@ -73,8 +92,12 @@
     row(tip, "Price", usd(r.price));
     row(tip, "24h", r.d24 == null ? "—" : sgn(r.d24, 2) + "%");
     row(tip, "Whales", r.whales + (r.whales ? " · " + r.share.toFixed(1) + "% of supply" : ""));
-    PERIODS.forEach(function (p) { var m = r.moves && r.moves[p[0]]; row(tip, "Whales, " + p[1], m ? "+" + m[0] + " joined · −" + m[1] + " left" : "—"); });
     row(tip, "Whale median entry", r.median == null ? "—" : usd(r.median));
+    PERIODS.forEach(function (p) {
+      var m = r.moves && r.moves[p[0]]; if (!m) { row(tip, p[1], "—"); return; }
+      var med = m[3] > 0 && m[4] > 0 ? signed((m[4] / m[3] - 1) * 100, 0, "%") : "—";
+      row(tip, p[1], "+" + m[0] + " / −" + m[1] + " whales · " + signed(m[2], 1, " pp") + " · median " + med);
+    });
     if (r.stale) row(tip, "Data", "older than a day");
     tip.style.display = "block";
     tip.style.left = Math.max(4, Math.min(e.clientX - b.left + 14, mapEl.clientWidth - tip.offsetWidth - 4)) + "px";
@@ -82,15 +105,17 @@
   }
 
   function tile(o) {
-    var r = o.it.r, col = color(r), m = Math.min(o.w, o.h), av = Math.max(0, Math.min(44, m * 0.36));
+    var r = o.it.r, par = PARAM[st.k], col = par.color(r), m = Math.min(o.w, o.h), av = Math.max(0, Math.min(44, m * 0.36));
     var d = el("a", "t" + (r.stale ? " old" : ""));
     d.href = "/bay/" + encodeURIComponent(r.key);
     d.style.cssText = "left:" + o.x + "px;top:" + o.y + "px;width:" + o.w + "px;height:" + o.h + "px;background:rgb(" + col.join(",") + ");color:" + (lum(col) > 170 ? "#10202e" : "#fff");
     if (m >= 22 && av >= 12) d.appendChild(avatar(r, av));
     if (m >= 58) {
-      var fs = Math.max(11, Math.min(22, m * 0.13)), v = net(r);
+      var fs = Math.max(11, Math.min(22, m * 0.13));
       var n = el("div", "nm", r.symbol); n.style.fontSize = fs + "px"; d.appendChild(n);
-      var vl = el("div", "vl", v ? sgn(v, 0).replace("-", "−") + " " + (Math.abs(v) === 1 ? "whale" : "whales") : whalesText(r.whales)); vl.style.fontSize = Math.max(10, fs * 0.85) + "px"; d.appendChild(vl);
+      var vl = el("div", "vl", par.main(r)); vl.style.fontSize = Math.max(10, fs * 0.85) + "px"; d.appendChild(vl);
+      var sub = m >= 84 ? par.sub(r) : "";
+      if (sub) { var sb = el("div", "vl sub", sub); sb.style.fontSize = Math.max(10, fs * 0.7) + "px"; d.appendChild(sb); }
     }
     d.onmousemove = function (e) { showTip(e, r); };
     d.onmouseleave = function () { tip.style.display = "none"; };
@@ -110,7 +135,7 @@
         var o2 = []; squarify(g.it.items, g.x, g.y + 20, g.w, g.h - 20, o2); o2.forEach(tile);
       });
     }
-    $("ramp").style.background = RAMP; $("lgL").textContent = "whales left"; $("lgR").textContent = "whales joined";
+    $("ramp").style.background = RAMP; $("lgL").textContent = PARAM[st.k].lo; $("lgR").textContent = PARAM[st.k].hi;
     $("vG").textContent = GROUP[st.g];
     var noPrice = DATA.length - items.length;
     msg.textContent = !DATA.length ? "" : noPrice ? noPrice + " token" + (noPrice > 1 ? "s" : "") + " without a price are not on the map." : "";
@@ -132,6 +157,12 @@
   }
   function build() {
     menu("mG", "bG", "g", [{ items: Object.keys(GROUP).map(function (k) { return [k, GROUP[k]]; }) }]);
+    var par = $("par"); par.textContent = "";
+    Object.keys(PARAM).forEach(function (k) {
+      var b = el("button", k === st.k ? "on" : "", PARAM[k].name); b.type = "button";
+      b.onclick = function () { st.k = k; build(); draw(); };
+      par.appendChild(b);
+    });
     var per = $("per"); per.textContent = "";
     PERIODS.forEach(function (p) {
       var b = el("button", p[0] === st.p ? "on" : "", p[1]); b.type = "button";
@@ -142,13 +173,14 @@
 
   function funnel() {
     var f = $("fun"); f.textContent = "";
-    [["In the system", META.all], ["Tracked", META.tracking], ["On the map", META.onMap, true], ["Stopped", META.stopped]].forEach(function (x) {
+    [["In the system", META.all], ["On the map", META.onMap, true], ["Stopped", META.stopped]].forEach(function (x) {
       var d = el("div", "fs" + (x[2] ? " on" : "")); d.appendChild(el("div", "k", x[0])); d.appendChild(el("div", "n", String(x[1]))); f.appendChild(d);
     });
     var b = $("book"); b.textContent = "";
-    DATA.slice().sort(function (p, q) { return (q.cap || 0) - (p.cap || 0); }).forEach(function (r) {
+    STOPPED.forEach(function (r) {
       var a = el("a", null, r.symbol); a.href = "/bay/" + encodeURIComponent(r.key); a.appendChild(el("small", null, CHAINS[r.chain] || r.chain)); b.appendChild(a);
     });
+    $("stoppedNote").textContent = STOPPED.length ? "Tokens we no longer update." : "Nothing stopped yet.";
     $("stamp").textContent = "Live figures · updated " + new Date(STAMP).toLocaleTimeString();
   }
 
@@ -156,6 +188,6 @@
   window.addEventListener("resize", draw);
   build(); draw();
   fetch("/api/heat").then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); }).then(function (j) {
-    DATA = j.tokens || []; META = j.meta; STAMP = j.at; funnel(); draw();
+    DATA = j.tokens || []; STOPPED = j.stopped || []; META = j.meta; STAMP = j.at; funnel(); draw();
   }).catch(function () { msg.textContent = "Could not load the chart. Reload the page to try again."; });
 })();

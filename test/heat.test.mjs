@@ -32,14 +32,36 @@ test("whaleMoves: кто стал китом и кто перестал, по п
     w("cut", 20_000, [[sec(30 * MIN), 1, 1_000, 1]], { ntr: 50 }), // сделок сохранено меньше, чем было: начало неизвестно
   ];
   const m = whaleMoves(rows, SUP, { svc: new Set(["svc"]), now: NOW });
-  assert.deepEqual(m[1], [1, 1]);
-  assert.deepEqual(m[6], [2, 1]);
-  assert.deepEqual(m[168], [2, 1]);
+  const pair = (h) => m[h].slice(0, 2);
+  assert.deepEqual(pair(1), [1, 1]);
+  assert.deepEqual(pair(6), [2, 1]);
+  assert.deepEqual(pair(168), [2, 1]);
 });
 
 test("whaleMoves: периоды по умолчанию — час, 3 часа, 6 часов, сутки, неделя", () => {
   const rows = [w("new", 20_000, [[sec(2 * HOUR), 1, 20_000, 1]])]; // купил 2 ч назад: за час китом уже был, за 3 ч и дальше стал
   const m = whaleMoves(rows, SUP, { now: NOW });
   assert.deepEqual(Object.keys(m), ["1", "3", "6", "24", "168"]);
-  assert.deepEqual([m[1], m[3], m[24]], [[0, 0], [1, 0], [1, 0]]);
+  assert.deepEqual([m[1], m[3], m[24]].map((x) => x.slice(0, 2)), [[0, 0], [1, 0], [1, 0]]);
+});
+
+test("whaleMoves: изменение доли китов и медианы входа за период", () => {
+  const rows = [
+    w("a", 20_000, [[sec(10 * HOUR), 1, 20_000, 1]]), // кит давно, вход 1
+    w("b", 20_000, [[sec(30 * MIN), 1, 20_000, 3]]), // стал китом полчаса назад по цене 3
+  ];
+  const [joined, left, dShare, medThen, medNow] = whaleMoves(rows, SUP, { now: NOW, hours: [1] })[1];
+  assert.deepEqual([joined, left], [1, 0]);
+  assert.equal(dShare, 2); // 20 000 из 1 000 000 = 2 п.п.
+  assert.equal(medThen, 1); // час назад китом был один «a»
+  assert.equal(medNow, 2); // сейчас два кита со входами 1 и 3
+});
+
+test("whaleMoves: без китов на начало периода медианы входа нет", () => {
+  const rows = [w("b", 20_000, [[sec(30 * MIN), 1, 20_000, 3]])];
+  const [joined, , dShare, medThen, medNow] = whaleMoves(rows, SUP, { now: NOW, hours: [1] })[1];
+  assert.equal(joined, 1);
+  assert.equal(dShare, 2);
+  assert.equal(medThen, null);
+  assert.equal(medNow, 3);
 });
