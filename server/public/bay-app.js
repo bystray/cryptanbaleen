@@ -683,7 +683,7 @@ async function load(key) {
   try { localStorage.setItem("baleen-last-token", key); } catch { /* без запоминания */ }
   const want = ST.wDone ? null : new URLSearchParams(location.search).get("w"); ST.wDone = true; /* ?w=адрес — открыть залив с найденным кошельком (ссылка со вкладки Bubbles) */
   const seq = ++loadSeq, stale = () => seq !== loadSeq;
-  ST.key = key; ST.lblCat = null; ST.lblAll = false; ST.open.clear(); ST.hours = loadHours(key); ST.chartBar = null; ST.myTrades = null; ST.trLoading = null; ST.posOpen = false; ST.traders = {}; ST.cmap = null; chartCandles = null; chartKey = null; hideHover(); tradesCache.clear(); candleCache.clear(); findNode = null;
+  ST.key = key; ST.lblCat = null; ST.lblAll = false; ST.open.clear(); ST.hours = loadHours(key); ST.chartBar = null; ST.myTrades = null; ST.trLoading = null; ST.posOpen = false; ST.walletsOpen = false; ST.traders = {}; ST.cmap = null; chartCandles = null; chartKey = null; hideHover(); tradesCache.clear(); candleCache.clear(); findNode = null;
   history.replaceState(null, "", withAt(ROUTE.url(key, ST.onlyMine)));
   const navpos = $("#navpos"), navbay = $("#navbay"); if (navpos) navpos.href = ROUTE.positions(key); if (navbay) navbay.href = ROUTE.url(key);
   window.siteNav?.setToken(key, ST.list.find((t) => t.key === key)?.symbol);
@@ -1771,7 +1771,9 @@ function render() {
 
   main.appendChild(changesChip(d));
   { const bar = main.querySelector(".lm-chg-sticky"), setB = () => main.style.setProperty("--bar-h", bar.offsetHeight + "px"); setB(); new ResizeObserver(setB).observe(bar); }
-  if (!AT) main.appendChild(meBox(fmtE)); /* балансы своих кошельков известны только на сейчас */
+  /* балансы своих кошельков известны только на сейчас; есть позиция или история — всё своё стоит в шапке таблицы, отдельной строки нет */
+  const mineHead = !AT && !!ST.me?.total && ST.me.wallets.some((w) => w.found);
+  if (!AT && !mineHead) main.appendChild(meBox());
   main.appendChild(findBox());
   const flts = el("div", "lm-bay-flt");
   for (const [k, label, icon, what] of FILTERS) {
@@ -2025,17 +2027,17 @@ function render() {
   };
   const tog3 = el("div"); if (passers.length) tog3.appendChild(passTog("lm-bay-pt-m"));
   head.append(unitCell, el("div", "lm-bay-r", rate > 0 ? "In row, $" : "In row"), tog3);
-  if (trOn) {
-    const th = tradeHead([...trRows, trEnd].flat(), trFmt); /* шапка колонки с итогом тех же сделок, что в рядах */
-    /* позиция сейчас; в прошлом моменте не показывается: остаток известен только текущий */
-    if (!AT && ST.me?.total) {
-      const my = ST.myTrades?.key === ST.key && !ST.myTrades.failed ? ST.myTrades.list : null;
-      /* в шапке остаётся только позиция: итоги покупок и продаж уезжают в окно по клику */
-      for (const l of th.querySelectorAll(".lm-tr-buy, .lm-tr-sell")) l.remove();
-      th.appendChild(positionBlock(positionSummary(ST.me.total, rate, my), { ...trFmt, fmtMoney, totals: sides([...trRows, trEnd].flat()), isOpen: ST.posOpen, onToggle: (on) => { ST.posOpen = on; } }));
-    }
-    head.prepend(th);
-  }
+  if (mineHead) {
+    /* своя полоса во всю ширину шапки: остаток под названиями колонок сделок, результат и кошельки; в режиме Figures она та же */
+    const my = ST.myTrades?.key === ST.key && !ST.myTrades.failed ? ST.myTrades.list : null;
+    const th = tradeHead([], trFmt), sum = positionSummary(ST.me.total, rate, my);
+    th.appendChild(positionBlock(sum, { ...trFmt, fmtMoney, totals: sides([...trRows, trEnd].flat()), isOpen: ST.posOpen, onToggle: (on) => { ST.posOpen = on; } }));
+    const mine = el("div", "lm-mine");
+    mine.append(th, pnlCells(sum), walletsBox());
+    head.classList.add("has-mine");
+    if (trOn) head.prepend(el("div", "lm-mine-gap")); /* место колонки сделок в нижней строке шапки */
+    head.prepend(mine);
+  } else if (trOn) head.prepend(tradeHead([...trRows, trEnd].flat(), trFmt)); /* шапка колонки с итогом тех же сделок, что в рядах */
   if (passers.length) head.appendChild(passTog("lm-bay-pt-d"));
   list.appendChild(head);
   ws.forEach((w, i) => {
@@ -2272,61 +2274,68 @@ function openMineFlocks() {
   return added;
 }
 
-/* ── Строка «Вы»: сумма по своим кошелькам, их чипы и переключатель «Только мои» ── */
-function meBox(fmtE) {
+/* ── Своё в шапке таблицы: результат колонками и значок кошелька с долей эмиссии, под ним список кошельков и «Только мои» ── */
+function pnlCells(sum) {
+  const box = el("div", "lm-mine-pnl");
+  for (const [name, v] of [["Realized", sum.realized], ["Unrealized", sum.open], ["Total PnL", sum.result]]) {
+    const c = el("div");
+    c.append(el("span", null, name), el("b", v == null ? null : v >= 0 ? "up" : "dn", v == null ? "—" : fmtMoney(v)));
+    box.appendChild(c);
+  }
+  return box;
+}
+
+const WALLET_ICON = '<svg width="16" height="14" viewBox="0 0 16 14" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"><path d="M1.5 3.5v8a1 1 0 0 0 1 1h11a1 1 0 0 0 1-1v-6a1 1 0 0 0-1-1h-11a1 1 0 0 1-1-1 1 1 0 0 1 1-1h10"/><circle cx="11.5" cy="8.5" r=".6" fill="currentColor"/></svg>';
+function walletsBox() {
+  const box = el("div", "lm-mine-wbox"), btn = el("button", "lm-mine-w" + (ST.onlyMine ? " on" : "")), pop = el("div", "lm-mine-pop"), msg = el("div", "lm-me-msg");
+  msg.setAttribute("aria-live", "polite");
+  const holding = ST.me.wallets.filter((w) => w.found && w.remaining > 0.001);
+  btn.type = "button"; btn.title = "Your wallets and share of supply" + (ST.onlyMine ? " · only yours are on the chart" : "");
+  btn.innerHTML = WALLET_ICON; // постоянная разметка значка, данных страницы в ней нет
+  if (holding.length) btn.appendChild(el("span", null, pct2(ST.me.total.pct)));
+  const show = (on) => { ST.walletsOpen = on; pop.hidden = !on; btn.setAttribute("aria-expanded", String(on)); };
+  show(!!ST.walletsOpen);
+  /* клики не должны дойти до списка: там они снимают закреплённые стрелки связей */
+  btn.onclick = (e) => { e.stopPropagation(); show(pop.hidden); };
+  pop.onclick = (e) => e.stopPropagation();
+  for (const w of holding) {
+    const b = el("button", "lm-me-w", ST.mine.get(w.wallet) || short(w.wallet));
+    b.type = "button"; b.title = w.wallet + " · show on the chart";
+    b.appendChild(el("small", null, w.pct >= 0.01 ? pct2(w.pct) : "<0,01 %"));
+    b.onclick = () => {
+      const hit = findReg.find((r) => r.a === w.wallet);
+      if (hit && revealFigure(hit)) { msg.textContent = ""; show(false); return; }
+      msg.textContent = (ST.mine.get(w.wallet) || short(w.wallet)) + ": under " + FM() + " % of supply, no figure on the chart. Opening the wallet's trades";
+      openWalletModal({ key: ST.key, address: w.wallet, opener: b, unit: ST.unit });
+    };
+    pop.appendChild(b);
+  }
+  if (holding.length) {
+    const only = el("button", "lm-me-w", "Only mine");
+    only.type = "button"; only.title = "Only mine on the chart"; only.setAttribute("aria-pressed", String(ST.onlyMine));
+    only.onclick = () => {
+      ST.onlyMine = !ST.onlyMine; ST.walletsOpen = false; /* список закрываем: он лежит поверх фигур */
+      history.replaceState(null, "", ROUTE.url(ST.key, ST.onlyMine));
+      render();
+    };
+    pop.appendChild(only);
+  }
+  const edit = el("a", null, "My wallets: " + ST.mine.size);
+  edit.href = "/me"; pop.append(edit, msg);
+  box.append(btn, pop);
+  return box;
+}
+
+/* ── Строка над таблицей, когда своего в ней показать нечего ── */
+function meBox() {
   if (!ST.mine.size) {
     const p = el("div", "lm-me-add"), a = el("a", null, "Mark your wallets to see yourself in the Bay →");
     a.href = "/me"; p.appendChild(a);
     return p;
   }
-  const box = el("div", "lm-me"), me = ST.me, h = el("div", "lm-me-h"), msg = el("div", "lm-me-msg");
-  msg.setAttribute("aria-live", "polite");
-  const holding = me ? me.wallets.filter((w) => w.found && w.remaining > 0.001) : [];
-  if (!me) h.append(el("b", null, "You"), el("span", "m", "none of your addresses on this network are in the list"));
-  else if (!holding.length) {
-    const r = me.total.realized;
-    h.append(el("b", null, "You"), el("span", "m", "no " + me.symbol + " balance on your wallets" + (Math.abs(r) >= 0.5 ? ", realized " + fmtMoney(r) : "")));
-  } else {
-    const t = me.total;
-    /* в режимах Trades / Both токены и вход уже стоят строкой позиции в колонке сделок — здесь не повторяются */
-    const inTable = ST.trMode !== "fig" && hasTrades();
-    h.appendChild(el("b", null, "You " + (inTable ? "" : fmtTok(t.remaining) + " · ") + pct2(t.pct)));
-    h.firstChild.title = "Share of supply on your wallets";
-    if (!inTable && t.entry > 0) h.appendChild(el("span", "m", "entry " + fmtE(t.entry)));
-    if (t.open != null) h.appendChild(el("span", t.open >= 0 ? "up" : "dn", "open " + fmtMoney(t.open)));
-    if (Math.abs(t.realized) >= 0.5) h.appendChild(el("span", t.realized >= 0 ? "up" : "dn", "realized " + fmtMoney(t.realized)));
-  }
-  box.appendChild(h);
-  if (holding.length) {
-    const ws = el("div", "lm-me-ws");
-    for (const w of holding) {
-      const b = el("button", "lm-me-w", ST.mine.get(w.wallet) || short(w.wallet));
-      b.type = "button"; b.title = w.wallet + " · show on the chart";
-      b.appendChild(el("small", null, w.pct >= 0.01 ? pct2(w.pct) : "<0,01 %"));
-      b.onclick = () => {
-        const hit = findReg.find((r) => r.a === w.wallet);
-        if (hit && revealFigure(hit)) { msg.textContent = ""; return; }
-        msg.textContent = (ST.mine.get(w.wallet) || short(w.wallet)) + ": under " + FM() + " % of supply, no figure on the chart. Opening the wallet's trades";
-        openWalletModal({ key: ST.key, address: w.wallet, opener: b, unit: ST.unit });
-      };
-      ws.appendChild(b);
-    }
-    box.appendChild(ws);
-  }
-  const tools = el("div", "lm-me-tools");
-  if (holding.length) {
-    const only = el("button", "lm-me-w", "Only mine");
-    only.type = "button"; only.title = "Only mine on the chart"; only.setAttribute("aria-pressed", String(ST.onlyMine));
-    only.onclick = () => {
-      ST.onlyMine = !ST.onlyMine;
-      history.replaceState(null, "", ROUTE.url(ST.key, ST.onlyMine));
-      render();
-    };
-    tools.appendChild(only);
-  }
-  const edit = el("a", null, "My wallets: " + ST.mine.size);
-  edit.href = "/me"; tools.appendChild(edit);
-  box.append(tools, msg);
+  const box = el("div", "lm-me"), edit = el("a", null, "My wallets: " + ST.mine.size);
+  edit.href = "/me";
+  box.append(el("b", null, "You"), el("span", "m", ST.me ? "no " + ST.me.symbol + " balance on your wallets" : "none of your addresses on this network are in the list"), edit);
   return box;
 }
 
