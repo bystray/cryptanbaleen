@@ -252,7 +252,7 @@ async function api(path, options) { const r = await fetch(path, options); const 
 /* Линии на графике: медианы китов и средних в каждой свече, свой средний вход и свои сделки. Выбор помнится на устройстве. */
 const CHART_LINES = [["med", "Whales", "#c99700"], ["mid", "Mid", "#8b5cf6"], ["me", "My entry", "#2f6bff"], ["deals", "My trades", "#1d9e75"], ["gap", "Gap", "#6a7280"]];
 /* столбики разницы: полная высота — одна и та же сумма капитализации на любом токене и периоде, выше неё столбик обрезан со стрелкой */
-const GAP_FULL_USD = 250_000;
+const GAP_FULL_USD = 120_000;
 const loadChartLines = () => { const all = { med: true, mid: true, me: true, deals: true, gap: true }; try { return { ...all, ...JSON.parse(localStorage.getItem("bay-chart-lines")) }; } catch { return all; } };
 const chartLines = loadChartLines();
 const mediansCache = new Map(); // токен → { stamp, points }
@@ -475,7 +475,13 @@ function renderChart(panel, raw, hours) {
     gap.hidden = !chartLines.gap || (!med && !mid);
     if (gap.hidden) return;
     const market = candles[i].h + stepMs >= asOf && ST.data.price > 0 ? ST.data.price : candles[i].c;
-    const base = 100, H = 84, full = GAP_FULL_USD / (ST.data.supply || 1);
+    const H = 40, full = GAP_FULL_USD / (ST.data.supply || 1);
+    /* черта — цена рынка: столбик вверх, когда рынок выше медианы, вниз, когда ниже. Высота одна и та же в обе стороны: если оба столбика смотрят
+       в одну сторону, черта стоит у края и вся высота достаётся им, если в разные — делится между ними */
+    const heights = [med, mid].map((line) => (line ? ((market - line) / full) * H : 0));
+    const rise = Math.max(0, ...heights), fall = Math.max(0, ...heights.map((h) => -h));
+    const up = Math.min(rise, fall ? Math.max(H - fall, H / 2) : H), base = 16 + up;
+    const under = base + Math.min(fall, H - up) + 16; // строка с кратностью — сразу под самым низким местом столбиков
     const amount = (v) => (cap() ? compact.format(Math.abs(v) * ST.data.supply) : fmtP(Math.abs(v)));
     const signed = (v) => (v >= 0 ? "+" : "−") + amount(v);
     const text = (x, y, value, anchor = "middle", cls = "") => '<text x="' + x + '" y="' + y + '" text-anchor="' + anchor + '" class="' + cls + '">' + value + "</text>";
@@ -483,20 +489,23 @@ function renderChart(panel, raw, hours) {
     /* числа стоят по бокам от столбиков, на высоте их вершин: так они не наползают друг на друга */
     const column = (line, x, color, labelX, anchor) => {
       if (!line) return null;
-      const d = market - line, h = Math.max(-12, Math.min(H, (d / full) * H)), top = base - h;
+      const d = market - line, raw = (d / full) * H, h = Math.max(up - H, Math.min(up, raw)), top = base - h;
       out += '<rect x="' + x + '" y="' + Math.min(base, top) + '" width="30" height="' + Math.max(1, Math.abs(h)) + '" fill="' + color + '"/>' +
-        (Math.abs(d) > full ? text(x + 15, Math.min(base, top) + 13, "↑", "middle", "over") : "") +
-        text(labelX, top + 5, signed(d), anchor, d >= 0 ? "v" : "v dn") + text(x + 15, 126, "×" + (market / line).toFixed(1), "middle");
+        (Math.abs(raw - h) > 0.5 ? text(x + 15, d >= 0 ? top + 13 : top - 4, d >= 0 ? "↑" : "↓", "middle", "over") : "") +
+        text(labelX, top + 5, signed(d), anchor, d >= 0 ? "v" : "v dn") + text(x + 15, under, "×" + (market / line).toFixed(1), "middle");
       return top;
     };
     const a = column(med, 60, "#e0a800", 55, "end"), b = column(mid, 91, "#8b5cf6", 131, "start");
     if (a != null && b != null) out += '<path d="M122 ' + a + "h5V" + b + 'h-5" class="br"/>' + text(131, Math.max((a + b) / 2 + 4, b + 21), amount(mid - med), "start", "g");
     out += '<line x1="52" x2="129" y1="' + base + '" y2="' + base + '" class="br"/>';
-    gap.innerHTML = '<svg viewBox="0 0 184 134" role="img" aria-label="Market against whale and mid medians">' + out + "</svg>";
-    /* курсор подошёл к блоку — блок уходит в правый угол и не закрывает свечи под курсором */
-    const right = !!hover && PAD.l + (hover.i + 0.5) * geo.bw < gap.offsetWidth + 30;
-    gap.style.left = canvas.offsetLeft + (right ? W - PAD.r - gap.offsetWidth - 4 : PAD.l + 2) + "px";
-    gap.style.top = canvas.offsetTop + PAD.t + "px";
+    if (fall && !rise) out += text(90.5, base - 5, "price"); // столбики висят вниз: без подписи не видно, от чего они отсчитаны
+    gap.innerHTML = '<svg role="img" aria-label="Market against whale and mid medians">' + out + "</svg>";
+    /* высота по содержимому: пустое поле закрывало бы свечи */
+    const svg = gap.firstChild, drawn = svg.getBBox();
+    svg.setAttribute("viewBox", "0 " + (drawn.y - 4) + " 184 " + (drawn.height + 8));
+    /* всегда в правом нижнем углу области свечей */
+    gap.style.left = canvas.offsetLeft + W - PAD.r - gap.offsetWidth - 4 + "px";
+    gap.style.top = canvas.offsetTop + canvas.clientHeight - PAD.b - gap.offsetHeight - 2 + "px";
   };
 
   /* строка над графиком: свеча под курсором (без курсора — последняя) и значения линий в ней */
