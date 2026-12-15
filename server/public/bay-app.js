@@ -1280,9 +1280,10 @@ function feePanel(fee) {
 }
 
 /* страница с разбором фигурок: ссылка над ними и в панели «?» */
-function guideLink(text) {
+function guideLink(text, title) {
   const a = el("a", "lm-guide", text + " →");
   a.href = "/guide";
+  if (title) a.title = title;
   return a;
 }
 
@@ -2025,7 +2026,8 @@ function render() {
     b.append(el("span", "a", ST.passOpen ? "◂" : "▸"), el("span", "n", String(passers.length)));
     b.onclick = () => setPass(!ST.passOpen); return b;
   };
-  const tog3 = el("div"); if (passers.length) tog3.appendChild(passTog("lm-bay-pt-m"));
+  /* ссылка на разбор фигур стоит в шапке над самими фигурами: в панели кругов под ней для неё не хватало места, и она занимала целую строку */
+  const tog3 = el("div", "lm-bay-fh"); tog3.appendChild(guideLink("How to read", "How to read the bay: what each figure and mark means")); if (passers.length) tog3.appendChild(passTog("lm-bay-pt-m"));
   head.append(unitCell, el("div", "lm-bay-r", rate > 0 ? "In row, $" : "In row"), tog3);
   if (mineHead) {
     /* своя полоса во всю ширину шапки: остаток под названиями колонок сделок, результат и кошельки; в режиме Figures она та же */
@@ -2150,11 +2152,10 @@ function circlesBar() {
   btn.title = "A circle by a figure is the wallet's result across all tokens in the database: the green part is the sum of gains, the red part the sum of losses";
   btn.onclick = () => { ST.circles = !ST.circles; localStorage.setItem("bay-circles", ST.circles ? "1" : "0"); render(); };
   bar.appendChild(btn);
-  if (!ST.circles) { bar.appendChild(guideLink("How to read the bay")); return bar; }
+  if (!ST.circles) return bar;
   for (const [cls, text] of [["", "2 tokens"], [" lm-tc-big", "3 or more"]]) { const item = el("span"); item.append(el("i", "lm-tc" + cls), text); bar.appendChild(item); }
   bar.appendChild(el("span", null, "no circle — too little data"));
   if (ST.labels?.signedIn && (ST.labels.own.length || ST.labels.shared.length)) { const item = el("span"); item.append(el("i", "lm-lb"), "colored square — wallet label"); bar.appendChild(item); }
-  bar.appendChild(guideLink("How to read the bay"));
   return bar;
 }
 

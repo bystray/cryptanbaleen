@@ -193,7 +193,8 @@
   .lm-tc-bar { display:flex; flex-wrap:wrap; align-items:center; gap:4px 10px; margin:0 0 4px; font-size:12px; color:var(--text-muted); }
   .lm-tc-bar span { display:inline-flex; align-items:center; gap:4px; }
   .lm-guide { color:var(--accent); text-decoration:none; white-space:nowrap; }
-  .lm-tc-bar .lm-guide { margin-left:auto; font-size:13px; }
+  .lm-bay-fh { display:flex; align-items:center; justify-content:space-between; gap:8px; min-width:0; }
+  .lm-bay-fh .lm-guide { font-size:12px; }
   /* плашка «Метки на схеме» рядом с плашкой «Кошельков с остатком»: список подписанных кошельков, нажатие — к фигуре */
   .lm-lbp-cats { display:flex; flex-wrap:wrap; gap:6px; margin:0 0 6px; }
   .lm-lbp-cat { all:unset; cursor:pointer; padding:2px 10px; border:1px solid var(--border-strong); border-radius:999px; font-size:12px; color:var(--text-secondary); }
