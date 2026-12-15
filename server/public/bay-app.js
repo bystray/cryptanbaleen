@@ -2272,7 +2272,7 @@ function openMineFlocks() {
   return added;
 }
 
-/* ── Блок «Вы»: сумма по своим кошелькам, их чипы и переключатель «Только мои» ── */
+/* ── Строка «Вы»: сумма по своим кошелькам, их чипы и переключатель «Только мои» ── */
 function meBox(fmtE) {
   if (!ST.mine.size) {
     const p = el("div", "lm-me-add"), a = el("a", null, "Mark your wallets to see yourself in the Bay →");
@@ -2288,11 +2288,13 @@ function meBox(fmtE) {
     h.append(el("b", null, "You"), el("span", "m", "no " + me.symbol + " balance on your wallets" + (Math.abs(r) >= 0.5 ? ", realized " + fmtMoney(r) : "")));
   } else {
     const t = me.total;
-    h.appendChild(el("b", null, "You: " + fmtTok(t.remaining) + " " + me.symbol + " · " + pct2(t.pct) + " of supply"));
-    if (t.entry > 0) h.appendChild(el("span", "m", "average entry " + fmtE(t.entry)));
+    /* в режимах Trades / Both токены и вход уже стоят строкой позиции в колонке сделок — здесь не повторяются */
+    const inTable = ST.trMode !== "fig" && hasTrades();
+    h.appendChild(el("b", null, "You " + (inTable ? "" : fmtTok(t.remaining) + " · ") + pct2(t.pct)));
+    h.firstChild.title = "Share of supply on your wallets";
+    if (!inTable && t.entry > 0) h.appendChild(el("span", "m", "entry " + fmtE(t.entry)));
     if (t.open != null) h.appendChild(el("span", t.open >= 0 ? "up" : "dn", "open " + fmtMoney(t.open)));
     if (Math.abs(t.realized) >= 0.5) h.appendChild(el("span", t.realized >= 0 ? "up" : "dn", "realized " + fmtMoney(t.realized)));
-    if (holding.length > 1) h.appendChild(el("span", "m", "on " + holding.length + " wallets"));
   }
   box.appendChild(h);
   if (holding.length) {
@@ -2313,8 +2315,8 @@ function meBox(fmtE) {
   }
   const tools = el("div", "lm-me-tools");
   if (holding.length) {
-    const only = el("button", "lm-me-w", "Only mine on the chart");
-    only.type = "button"; only.setAttribute("aria-pressed", String(ST.onlyMine));
+    const only = el("button", "lm-me-w", "Only mine");
+    only.type = "button"; only.title = "Only mine on the chart"; only.setAttribute("aria-pressed", String(ST.onlyMine));
     only.onclick = () => {
       ST.onlyMine = !ST.onlyMine;
       history.replaceState(null, "", ROUTE.url(ST.key, ST.onlyMine));
