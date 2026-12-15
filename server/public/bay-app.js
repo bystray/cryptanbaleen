@@ -2032,7 +2032,7 @@ function render() {
       const my = ST.myTrades?.key === ST.key && !ST.myTrades.failed ? ST.myTrades.list : null;
       /* в шапке остаётся только позиция: итоги покупок и продаж уезжают в окно по клику */
       for (const l of th.querySelectorAll(".lm-tr-buy, .lm-tr-sell")) l.remove();
-      th.appendChild(positionBlock(positionSummary(ST.me.total, rate, my), { ...trFmt, fmtMoney, totals: sides([...trRows, trEnd].flat()), market: rate > 0 ? fmtCap(rate * sup) : "", isOpen: ST.posOpen, onToggle: (on) => { ST.posOpen = on; } }));
+      th.appendChild(positionBlock(positionSummary(ST.me.total, rate, my), { ...trFmt, fmtMoney, totals: sides([...trRows, trEnd].flat()), isOpen: ST.posOpen, onToggle: (on) => { ST.posOpen = on; } }));
     }
     head.prepend(th);
   }

@@ -195,9 +195,9 @@ export function positionSummary(total, price, trades) {
 
 /**
  * Строка позиции в шапке («=135.3M · цена входа · вложено») и окно по клику: куплено и продано (totals — из sides), результат и стоимость сейчас.
- * fmtMoney — сумма со знаком; marketCap — подпись текущего рынка; isOpen/onToggle — чтобы окно переживало перестройку схемы.
+ * fmtMoney — сумма со знаком; isOpen/onToggle — чтобы окно переживало перестройку схемы.
  */
-export function positionBlock(p, { fmtUsd, fmtTok, fmtPx, fmtPxShort = fmtPx, fmtMoney, totals = [], market, isOpen, onToggle }) {
+export function positionBlock(p, { fmtUsd, fmtTok, fmtPx, fmtPxShort = fmtPx, fmtMoney, totals = [], isOpen, onToggle }) {
   const box = document.createElement("div"), line = document.createElement("button"), pop = document.createElement("div");
   box.className = "lm-tr-posbox";
   line.type = "button"; line.className = "lm-tr-line lm-tr-pos";
@@ -211,25 +211,41 @@ export function positionBlock(p, { fmtUsd, fmtTok, fmtPx, fmtPxShort = fmtPx, fm
   const money = (v) => (v == null ? ["—", ""] : [fmtMoney(v), v >= 0 ? "lm-tr-buy" : "lm-tr-sell"]);
   const transfers = p.moved != null ? ["Moved by transfer, not traded", (p.moved >= 0 ? "+" : "−") + fmtTok(Math.abs(p.moved)), ""] : undefined;
   const rows = [
-    ["Realized by sales", ...money(p.realized)],
-    ["Open" + (market ? ", at market " + market : ""), ...money(p.open)],
-    ["Total result", ...money(p.result)],
+    ["Realized", ...money(p.realized)],
+    ["Unrealized", ...money(p.open)],
+    ["Total PnL", ...money(p.result)],
     null,
-    ["Position value now", p.value != null ? fmtUsd(p.value) : "—", ""],
+    ["Value", p.value != null ? fmtUsd(p.value) : "—", ""],
     p.priced < 0.995 ? ["Entry price known for", Math.round(p.priced * 100) + " % of tokens", ""] : undefined,
   ];
   pop.className = "lm-tr-pop";
-  if (totals.length || transfers) rows.unshift(transfers, null);
-  for (const t of totals) {
-    const row = document.createElement("div"), buy = t.side === "buy";
-    row.className = "tot lm-tr-" + t.side;
-    for (const text of [buy ? "Bought" : "Sold", (buy ? "+" : "−") + fmtTok(t.tokens), fmtPxShort(t.price), fmtUsd(t.usd)]) {
+  /* верх окна — те же колонки, что у сделок: куплено, продано и что осталось (цена входа и вложенное в остаток) */
+  const totRow = (cls, texts) => {
+    const row = document.createElement("div");
+    row.className = "tot " + cls;
+    for (const text of texts) {
       const c = document.createElement("span");
       c.textContent = text;
       row.appendChild(c);
     }
     pop.appendChild(row);
+  };
+  if (totals.length) {
+    totRow("head", ["", "Tokens", "Price", "Paid/Rcv"]);
+    /* покупка всегда раньше продажи, какой бы ни была цена */
+    for (const t of [...totals].sort((a, b) => (a.side === "buy" ? 0 : 1) - (b.side === "buy" ? 0 : 1))) {
+      const buy = t.side === "buy";
+      totRow("lm-tr-" + t.side, [buy ? "Bought" : "Sold", (buy ? "+" : "−") + fmtTok(t.tokens), fmtPxShort(t.price), fmtUsd(t.usd)]);
+    }
   }
+  /* перевод — не сделка: без этой строки купленное минус проданное не сошлось бы с остатком */
+  if (transfers) {
+    const row = document.createElement("div"), a = document.createElement("span"), b = document.createElement("b");
+    a.textContent = transfers[0]; b.textContent = transfers[1]; row.className = "r"; row.append(a, b);
+    pop.appendChild(row);
+  }
+  totRow("held", ["Held", "=" + fmtTok(p.tokens), p.entry > 0 ? fmtPxShort(p.entry) : "—", fmtUsd(p.cost)]);
+  rows.unshift(null);
   for (const r of rows) {
     if (r === undefined) continue;
     const row = document.createElement("div");
