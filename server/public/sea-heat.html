@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="claude:viewport-fit-sides" content="cover">
+<title>Baleen · Where the whales are</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500;700&family=Space+Grotesk:wght@500;600;700&display=swap">
+<link rel="stylesheet" href="/sea-theme.css">
+<link rel="stylesheet" href="/heat.css">
+<script defer src="https://stats.baleen.fit/script.js" data-website-id="a442567a-f7a0-4e94-aed6-8eb7c16b5758"></script>
+<link rel="icon" href="/favicon.ico" sizes="48x48">
+<link rel="icon" href="/icons/favicon.svg" type="image/svg+xml">
+<link rel="icon" href="/icons/baleen-32.png" type="image/png" sizes="32x32">
+<link rel="apple-touch-icon" href="/icons/baleen-180.png">
+</head>
+<body>
+<header class="sea-top">
+  <a class="brand" href="/sea" aria-label="Baleen home">
+    <img src="/icons/baleen.svg" width="26" height="26" alt="" aria-hidden="true">
+    Baleen
+  </a>
+  <nav aria-label="Sections"></nav>
+</header>
+<script src="/site-nav.js"></script>
+
+<section class="strip">
+  <img class="whale" src="/assets/img/whale.webp" alt="" width="1780" height="890">
+  <div class="tt">
+    <h1>Filter the bay.<br><em>Keep the fit.</em></h1>
+    <p>Baleen sieves new tokens on three chains and shows where the whales are.</p>
+  </div>
+  <div class="fun" id="fun" aria-live="polite"></div>
+</section>
+
+<div class="tools">
+  <div class="dd"><button type="button" id="bG" aria-haspopup="listbox"><span class="l">Group</span><b id="vG"></b><i aria-hidden="true">⌄</i></button><div class="menu" id="mG" role="listbox"></div></div>
+  <div class="dd"><button type="button" id="bS" aria-haspopup="listbox"><span class="l">Size</span><b id="vS"></b><i aria-hidden="true">⌄</i></button><div class="menu" id="mS" role="listbox"></div></div>
+  <div class="dd"><button type="button" id="bC" aria-haspopup="listbox"><span class="l">Color</span><b id="vC"></b><i aria-hidden="true">⌄</i></button><div class="menu" id="mC" role="listbox"></div></div>
+  <span class="sp"></span>
+  <div class="lg"><span id="lgL"></span><span class="ramp" id="ramp"></span><span id="lgR"></span></div>
+</div>
+
+<div id="map" aria-label="Heat map of tokens: tile size and color follow the chosen options"></div>
+<div id="tip" role="tooltip"></div>
+<p class="msg" id="msg"></p>
+
+<section class="bays" id="seas">
+  <h2>Charted bays</h2>
+  <div id="book"></div>
+</section>
+
+<footer><div class="wrap-f"><span>Baleen by Cryptan Club</span><span id="stamp"></span></div></footer>
+<script src="/gate.js"></script>
+<script src="/heat-app.js"></script>
+</body>
+</html>
