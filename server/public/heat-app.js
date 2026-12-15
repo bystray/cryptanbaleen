@@ -7,7 +7,7 @@
   var ORDER = ["robinhood", "solana", "elysium"];
   var $ = function (id) { return document.getElementById(id); };
   var mapEl = $("map"), tip = $("tip"), msg = $("msg");
-  var DATA = [], META = null, STAMP = 0;
+  var DATA = [], STOPPED = [], META = null, STAMP = 0;
 
   function el(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
   function mix(a, b, t) { return [0, 1, 2].map(function (i) { return Math.round(a[i] + (b[i] - a[i]) * t); }); }
@@ -173,13 +173,14 @@
 
   function funnel() {
     var f = $("fun"); f.textContent = "";
-    [["In the system", META.all], ["Tracked", META.tracking], ["On the map", META.onMap, true], ["Stopped", META.stopped]].forEach(function (x) {
+    [["In the system", META.all], ["On the map", META.onMap, true], ["Stopped", META.stopped]].forEach(function (x) {
       var d = el("div", "fs" + (x[2] ? " on" : "")); d.appendChild(el("div", "k", x[0])); d.appendChild(el("div", "n", String(x[1]))); f.appendChild(d);
     });
     var b = $("book"); b.textContent = "";
-    DATA.slice().sort(function (p, q) { return (q.cap || 0) - (p.cap || 0); }).forEach(function (r) {
+    STOPPED.forEach(function (r) {
       var a = el("a", null, r.symbol); a.href = "/bay/" + encodeURIComponent(r.key); a.appendChild(el("small", null, CHAINS[r.chain] || r.chain)); b.appendChild(a);
     });
+    $("stoppedNote").textContent = STOPPED.length ? "Tokens we no longer update." : "Nothing stopped yet.";
     $("stamp").textContent = "Live figures · updated " + new Date(STAMP).toLocaleTimeString();
   }
 
@@ -187,6 +188,6 @@
   window.addEventListener("resize", draw);
   build(); draw();
   fetch("/api/heat").then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); }).then(function (j) {
-    DATA = j.tokens || []; META = j.meta; STAMP = j.at; funnel(); draw();
+    DATA = j.tokens || []; STOPPED = j.stopped || []; META = j.meta; STAMP = j.at; funnel(); draw();
   }).catch(function () { msg.textContent = "Could not load the chart. Reload the page to try again."; });
 })();

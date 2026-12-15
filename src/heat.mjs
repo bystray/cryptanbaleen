@@ -63,15 +63,16 @@ export function heatRow(row, d24, moves = {}) {
 
 /**
  * Карта и счётчики. Токены без построенной истории и остановленные на карту не попадают; скрытые — только администратору (hidden).
- * Счётчики: all — все токены списка, tracking — под наблюдением (не остановлены), stopped — остановлены, onMap — на карте.
+ * Счётчики: all — все токены списка, tracking — под наблюдением (не остановлены), stopped — остановлены, onMap — на карте;
+ * stopped в ответе — сами остановленные токены (для списка под картой).
  */
 export async function heatView(store, tokens, { hidden = false, now = Date.now(), condition = "activity" } = {}) {
-  const list = [];
+  const list = [], stopped = [];
   const meta = { all: 0, tracking: 0, stopped: 0, onMap: 0 };
   for (const t of Object.values(tokens)) {
     if (!t.public && !hidden) continue;
     meta.all++;
-    if (modeOf(t) === "stopped") { meta.stopped++; continue; }
+    if (modeOf(t) === "stopped") { meta.stopped++; stopped.push({ key: t.key, symbol: t.symbol, name: t.name, chain: t.chain ?? "robinhood" }); continue; }
     meta.tracking++;
     if ((await store.cursor(t.address)) == null) continue;
     const rows = await store.loadPositions(t.address);
@@ -81,5 +82,5 @@ export async function heatView(store, tokens, { hidden = false, now = Date.now()
     list.push(heatRow(row, dayChange(await store.getMeta(t.address, "ohlc")), whaleMoves(rows, t.supply, { svc, dev, now })));
   }
   meta.onMap = list.filter((r) => r.cap > 0).length;
-  return { at: now, meta, hours: WHALE_HOURS, tokens: list };
+  return { at: now, meta, hours: WHALE_HOURS, tokens: list, stopped };
 }

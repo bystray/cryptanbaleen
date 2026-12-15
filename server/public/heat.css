@@ -62,3 +62,4 @@ footer { margin-top: 40px; border-top: 1px solid var(--line); }
 .seg button.on { background: var(--fg); color: #fff; }
 .t .sub { opacity: .85; }
 .per { flex-wrap: wrap; }
+.bays .sub { margin: 0 0 10px; color: var(--muted); font-size: 13px; }
