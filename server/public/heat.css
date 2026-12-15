@@ -54,3 +54,9 @@ body { background: var(--bg); }
 footer { margin-top: 40px; border-top: 1px solid var(--line); }
 .wrap-f { padding: 18px max(16px, calc((100vw - 1200px) / 2)) 30px; display: flex; justify-content: space-between; flex-wrap: wrap; gap: 8px 24px; font: 400 12px var(--font-mono); color: var(--muted); }
 @media (max-width: 760px) { .fun { margin-left: 0; } #map { height: 70vh; min-height: 420px; } }
+.per { display: flex; align-items: center; gap: 8px; font-size: 14px; }
+.per .l { color: var(--muted); }
+.seg { display: inline-flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; background: var(--surface); }
+.seg button { font: inherit; font-size: 14px; border: 0; border-right: 1px solid var(--line); background: transparent; color: var(--muted); height: 34px; padding: 0 14px; cursor: pointer; }
+.seg button:last-child { border-right: 0; }
+.seg button.on { background: var(--fg); color: #fff; }
