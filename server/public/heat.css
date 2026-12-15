@@ -40,10 +40,6 @@ body { background: var(--bg); }
 .t .nm { font-weight: 600; line-height: 1.15; white-space: nowrap; max-width: 94%; overflow: hidden; text-overflow: ellipsis; margin-top: 4px; }
 .t .vl { font-weight: 500; line-height: 1.2; }
 .gl { position: absolute; font: 500 11px var(--font-mono); letter-spacing: .06em; text-transform: uppercase; color: var(--muted); padding: 3px 6px; white-space: nowrap; }
-#tip { position: absolute; pointer-events: none; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 6px 22px rgba(12, 27, 42, .22); padding: 10px 12px; font-size: 13px; min-width: 220px; display: none; z-index: 40; }
-#tip b { font-size: 14px; }
-#tip .r { display: flex; justify-content: space-between; gap: 16px; color: var(--muted); margin-top: 3px; }
-#tip .r span:last-child { color: var(--fg); }
 .msg { margin: 8px max(16px, calc((100vw - 1200px) / 2)) 0; color: var(--muted); font-size: 13px; min-height: 18px; }
 .bays { padding: 20px max(16px, calc((100vw - 1200px) / 2)) 0; }
 .bays h2 { font: 700 20px var(--font-display); margin: 0 0 10px; }

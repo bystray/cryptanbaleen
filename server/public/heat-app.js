@@ -6,16 +6,14 @@
   var CHAINS = { robinhood: "Robinhood", solana: "Solana", elysium: "Elysium" };
   var ORDER = ["robinhood", "solana", "elysium"];
   var $ = function (id) { return document.getElementById(id); };
-  var mapEl = $("map"), tip = $("tip"), msg = $("msg");
+  var mapEl = $("map"), msg = $("msg");
   var DATA = [], STOPPED = [], META = null, STAMP = 0;
 
   function el(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
   function mix(a, b, t) { return [0, 1, 2].map(function (i) { return Math.round(a[i] + (b[i] - a[i]) * t); }); }
   function step(t) { return Math.round(Math.min(1, Math.max(0, t)) * 5) / 5; }
   function lum(c) { return 0.299 * c[0] + 0.587 * c[1] + 0.114 * c[2]; }
-  function sgn(v, d) { return (v > 0 ? "+" : "") + v.toFixed(d); }
   function usd(v) { return v == null ? "—" : v < 0.01 ? "$" + v.toPrecision(2) : v < 100 ? "$" + v.toFixed(v < 1 ? 4 : 2) : "$" + Math.round(v).toLocaleString("en-US"); }
-  function money(v) { return v >= 1e9 ? "$" + (v / 1e9).toFixed(2) + "B" : v >= 1e6 ? "$" + (v / 1e6).toFixed(2) + "M" : v >= 1e3 ? "$" + (v / 1e3).toFixed(1) + "K" : "$" + Math.round(v); }
 
   var GRAY = [201, 204, 211], RED = [196, 60, 60], GREEN = [18, 134, 90];
   function diverge(v, max, neg, pos, dead) {
@@ -85,28 +83,6 @@
     img.src = "/api/icon?key=" + encodeURIComponent(r.key);
     return a;
   }
-  function row(t, label, value) { var d = el("div", "r"); d.appendChild(el("span", null, label)); d.appendChild(el("span", null, value)); t.appendChild(d); }
-
-  function showTip(e, r) {
-    var b = mapEl.getBoundingClientRect();
-    tip.textContent = "";
-    var h = el("div"); h.appendChild(el("b", null, r.symbol)); h.appendChild(el("span", null, "  " + (CHAINS[r.chain] || r.chain))); h.lastChild.style.color = "var(--muted)"; tip.appendChild(h);
-    row(tip, "Market cap", r.cap > 0 ? money(r.cap) : "—");
-    row(tip, "Price", usd(r.price));
-    row(tip, "24h", r.d24 == null ? "—" : sgn(r.d24, 2) + "%");
-    row(tip, "Whales", r.whales + (r.whales ? " · " + r.share.toFixed(1) + "% of supply" : ""));
-    row(tip, "Whale median entry", r.median == null ? "—" : usd(r.median));
-    PERIODS.forEach(function (p) {
-      var m = r.moves && r.moves[p[0]]; if (!m) { row(tip, p[1], "—"); return; }
-      var med = m[3] > 0 && m[4] > 0 ? signed((m[4] / m[3] - 1) * 100, 0, "%") : "—";
-      row(tip, p[1], "+" + m[0] + " / −" + m[1] + " whales · " + signed(m[2], 1, " pp") + " · median " + med);
-    });
-    if (r.stale) row(tip, "Data", "older than a day");
-    tip.style.display = "block";
-    tip.style.left = Math.max(4, Math.min(e.clientX - b.left + 14, mapEl.clientWidth - tip.offsetWidth - 4)) + "px";
-    tip.style.top = Math.max(4, Math.min(e.clientY - b.top + 14, mapEl.clientHeight - tip.offsetHeight - 4)) + "px";
-  }
-
   function tile(o) {
     var r = o.it.r, par = PARAM[st.k], col = par.color(r), m = Math.min(o.w, o.h), av = Math.max(0, Math.min(44, m * 0.36));
     var d = el("a", "t" + (r.stale ? " old" : ""));
@@ -120,14 +96,14 @@
       var sub = m >= 84 ? par.sub(r) : "";
       if (sub) { var sb = el("div", "vl sub", sub); sb.style.fontSize = Math.max(10, fs * 0.7) + "px"; d.appendChild(sb); }
     }
-    d.onmousemove = function (e) { showTip(e, r); };
-    d.onmouseleave = function () { tip.style.display = "none"; };
+    /* подсказки при наведении нет: цвет и значение читаются с самой плитки; для чтения с экрана у плитки есть название */
+    d.setAttribute("aria-label", r.symbol + ", " + (CHAINS[r.chain] || r.chain));
     mapEl.appendChild(d);
   }
 
   function draw() {
     var W = mapEl.clientWidth, H = mapEl.clientHeight, out = [];
-    mapEl.textContent = ""; mapEl.appendChild(tip);
+    mapEl.textContent = "";
     /* порядок по капитализации нужен и при равных плитках: они идут от крупного токена к мелкому */
     var items = DATA.filter(function (r) { return r.cap > 0; }).sort(function (a, b) { return b.cap - a.cap; }).map(function (r) { return { r: r, v: SIZEV[st.z](r) }; });
     if (st.g === "none") { squarify(items, 0, 0, W, H, out); out.forEach(tile); }
