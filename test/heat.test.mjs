@@ -1,21 +1,38 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { heatRow } from "../src/heat.mjs";
+import { heatRow, whaleMoves } from "../src/heat.mjs";
 
 const base = { key: "k", symbol: "K", name: "Kay", chain: "solana", price: 2, cap: 2000, stale: false };
+const SUP = 1_000_000, NOW = 1_700_000_000_000, sec = (msAgo) => Math.round((NOW - msAgo) / 1000), MIN = 60_000, HOUR = 3_600_000;
+const w = (wallet, balance, trades, o = {}) => ({ wallet, balance, peak: Math.max(balance, ...trades.map((t) => t[2])), entry_usd: 1, buys: 1, trades: JSON.stringify(trades), ntr: trades.length, ...o });
 
-test("heatRow: медиана входа китов относительно рынка", () => {
-  const r = heatRow({ ...base, whales: { n: 3, pct: 12.5, median: 3 } }, 4.2);
-  assert.equal(r.rel, 0.5); // вход на 50 % выше цены: киты в минусе
+test("heatRow: медиана и доля китов", () => {
+  const r = heatRow({ ...base, whales: { n: 3, pct: 12.5, median: 3 } }, 4.2, { 1: [1, 0] });
+  assert.equal(r.median, 3);
   assert.equal(r.whales, 3);
   assert.equal(r.share, 12.5);
   assert.equal(r.d24, 4.2);
-  assert.equal(heatRow({ ...base, whales: { n: 1, pct: 1, median: 1 } }, null).rel, -0.5);
+  assert.deepEqual(r.moves, { 1: [1, 0] });
 });
 
-test("heatRow: без китов или без цены медианы и отношения нет", () => {
-  const none = heatRow({ ...base, whales: { n: 0, pct: 0, median: null } }, null);
-  assert.equal(none.median, null);
-  assert.equal(none.rel, null);
-  assert.equal(heatRow({ ...base, price: null, cap: null, whales: { n: 2, pct: 3, median: 1 } }, null).rel, null);
+test("heatRow: без китов медианы нет", () => {
+  assert.equal(heatRow({ ...base, whales: { n: 0, pct: 0, median: null } }, null).median, null);
+});
+
+test("whaleMoves: кто стал китом и кто перестал, по периодам", () => {
+  const rows = [
+    w("new", 20_000, [[sec(30 * MIN), 1, 15_000, 1]]), // час назад было 0,5 %: стал китом
+    w("gone", 5_000, [[sec(30 * MIN), 2, 15_000, 1]]), // час назад было 2 %: перестал
+    w("old", 30_000, [[sec(200 * HOUR), 1, 30_000, 1]]), // кит и неделю назад, и сейчас
+    w("late", 20_000, [[sec(3 * HOUR), 1, 20_000, 1]]), // купил 3 ч назад: за 6 ч стал китом, за час нет
+    w("fish", 2_000, [[sec(30 * MIN), 1, 2_000, 1]]), // никогда не был китом
+    w("0x000000000000000000000000000000000000dead", 90_000, [[sec(30 * MIN), 3, 90_000, 0]]),
+    w("svc", 50_000, [[sec(30 * MIN), 1, 50_000, 1]]),
+    w("mech", 40_000, [[sec(30 * MIN), 3, 40_000, 0]], { entry_usd: null, buys: 0 }),
+    w("cut", 20_000, [[sec(30 * MIN), 1, 1_000, 1]], { ntr: 50 }), // сделок сохранено меньше, чем было: начало неизвестно
+  ];
+  const m = whaleMoves(rows, SUP, { svc: new Set(["svc"]), now: NOW });
+  assert.deepEqual(m[1], [1, 1]);
+  assert.deepEqual(m[6], [2, 1]);
+  assert.deepEqual(m[168], [2, 1]);
 });

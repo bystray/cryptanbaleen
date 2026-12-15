@@ -58,13 +58,13 @@ export function longRow(t, { rows, mineRows = [], price = null, priceAt = null, 
 }
 
 /** Строка одного построенного токена из базы; mine — адреса своих кошельков. */
-export async function readRows(store, t, { mine = [], now = Date.now(), condition = "activity" } = {}) {
+export async function readRows(store, t, { mine = [], now = Date.now(), condition = "activity", rows = null } = {}) {
   const last = await store.getMeta(t.address, "last");
   const svc = new Set([...((await store.getMeta(t.address, "lockers")) ?? []), t.launchHook, t.manager, t.curve].filter(Boolean).map((a) => String(a).toLowerCase()));
   const devMeta = await store.getMeta(t.address, "dev"), dev = devMeta?.wallet ? String(devMeta.wallet).toLowerCase() : null;
   const solana = t.chain === "solana", ws = mine.filter((w) => w.startsWith("0x") !== solana);
   const mineRows = ws.length ? [...(await store.positionsOf(t.address, ws)).values()] : [];
-  const row = longRow(t, { rows: await store.loadPositions(t.address), mineRows, price: last ? last.px : null, priceAt: last ? last.at : null,
+  const row = longRow(t, { rows: rows ?? await store.loadPositions(t.address), mineRows, price: last ? last.px : null, priceAt: last ? last.at : null,
     updatedAt: await store.cursorAt(t.address), svc, dev, now });
   /* замедленный токен не уходит в Stale между своими обновлениями */
   const { ms } = intervalOf(t, { candles: await store.getMeta(t.address, "ohlc"), updatedAt: row.updatedAt, row, condition, now });
