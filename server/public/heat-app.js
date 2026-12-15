@@ -49,7 +49,10 @@
   };
   var RAMP = "linear-gradient(90deg,rgb(196,60,60),#c9ccd3,rgb(18,134,90))";
   var GROUP = { none: "No grouping", chain: "By chain" };
-  var st = { g: "none", p: 1, k: "w" };
+  /* размер плитки: по умолчанию корень из капитализации (иначе один крупный токен занимает полкарты, а мелкие не видны), либо сама капитализация, либо все плитки равны */
+  var SIZE = { sqrt: "Market cap, square root", cap: "Market cap", eq: "Equal tiles" };
+  var SIZEV = { sqrt: function (r) { return Math.sqrt(r.cap); }, cap: function (r) { return r.cap; }, eq: function () { return 1; } };
+  var st = { g: "none", p: 1, k: "w", z: "sqrt" };
 
   /* squarified treemap */
   function worst(row, side) {
@@ -125,7 +128,8 @@
   function draw() {
     var W = mapEl.clientWidth, H = mapEl.clientHeight, out = [];
     mapEl.textContent = ""; mapEl.appendChild(tip);
-    var items = DATA.filter(function (r) { return r.cap > 0; }).map(function (r) { return { r: r, v: r.cap }; });
+    /* порядок по капитализации нужен и при равных плитках: они идут от крупного токена к мелкому */
+    var items = DATA.filter(function (r) { return r.cap > 0; }).sort(function (a, b) { return b.cap - a.cap; }).map(function (r) { return { r: r, v: SIZEV[st.z](r) }; });
     if (st.g === "none") { squarify(items, 0, 0, W, H, out); out.forEach(tile); }
     else {
       var gs = ORDER.map(function (c) { var list = items.filter(function (i) { return i.r.chain === c; }); return { c: c, items: list, v: list.reduce(function (s, i) { return s + i.v; }, 0) }; }).filter(function (g) { return g.items.length; }), go = [];
@@ -136,12 +140,12 @@
       });
     }
     $("ramp").style.background = RAMP; $("lgL").textContent = PARAM[st.k].lo; $("lgR").textContent = PARAM[st.k].hi;
-    $("vG").textContent = GROUP[st.g];
+    $("vG").textContent = GROUP[st.g]; $("vZ").textContent = SIZE[st.z];
     var noPrice = DATA.length - items.length;
     msg.textContent = !DATA.length ? "" : noPrice ? noPrice + " token" + (noPrice > 1 ? "s" : "") + " without a price are not on the map." : "";
   }
 
-  function closeAll() { ["mG"].forEach(function (i) { $(i).classList.remove("open"); }); }
+  function closeAll() { ["mG", "mZ"].forEach(function (i) { $(i).classList.remove("open"); }); }
   function menu(id, btn, key, groups) {
     var box = $(id); box.textContent = "";
     groups.forEach(function (g, gi) {
@@ -157,6 +161,7 @@
   }
   function build() {
     menu("mG", "bG", "g", [{ items: Object.keys(GROUP).map(function (k) { return [k, GROUP[k]]; }) }]);
+    menu("mZ", "bZ", "z", [{ items: Object.keys(SIZE).map(function (k) { return [k, SIZE[k]]; }) }]);
     var par = $("par"); par.textContent = "";
     Object.keys(PARAM).forEach(function (k) {
       /* на узком экране вместо полной подписи короткая (heat.css, .f и .s): три полные в ряд не помещаются */
