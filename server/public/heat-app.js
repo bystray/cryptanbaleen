@@ -88,8 +88,14 @@
     var d = el("a", "t" + (r.stale ? " old" : ""));
     d.href = "/bay/" + encodeURIComponent(r.key);
     d.style.cssText = "left:" + o.x + "px;top:" + o.y + "px;width:" + o.w + "px;height:" + o.h + "px;background:rgb(" + col.join(",") + ");color:" + (lum(col) > 170 ? "#10202e" : "#fff");
-    if (m >= 22 && av >= 12) d.appendChild(avatar(r, av));
-    if (m >= 58) {
+    /* на мелкой плитке остаётся тикер, ужатый по ширине плитки; аватар только если помещается над ним */
+    var small = m < 58, tf = Math.min(11, (o.w - 4) / (r.symbol.length * 0.62));
+    if (small && tf >= 6 && o.h >= tf * 1.3 + 4) {
+      var avFit = av >= 12 && o.h >= av + tf * 1.3 + 8;
+      if (avFit) d.appendChild(avatar(r, av));
+      var tk = el("div", "nm", r.symbol); tk.style.fontSize = tf + "px"; tk.style.marginTop = avFit ? "2px" : "0"; d.appendChild(tk);
+    } else if (m >= 22 && av >= 12) d.appendChild(avatar(r, av));
+    if (!small) {
       var fs = Math.max(11, Math.min(22, m * 0.13));
       var n = el("div", "nm", r.symbol); n.style.fontSize = fs + "px"; d.appendChild(n);
       var vl = el("div", "vl", par.main(r)); vl.style.fontSize = Math.max(10, fs * 0.85) + "px"; d.appendChild(vl);
