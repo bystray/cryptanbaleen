@@ -136,6 +136,15 @@
     /* подсказки при наведении нет: цвет и значение читаются с самой плитки; для чтения с экрана у плитки есть название */
     d.setAttribute("aria-label", r.symbol + ", " + (CHAINS[r.chain] || r.chain));
     mapEl.appendChild(d);
+    fitFoot(d);
+  }
+  /* оценка ширины по числу букв приблизительна: не влезшую подпись ужимаем по факту, а если и так не влезает — убираем, чем показывать обрубок */
+  function fitFoot(d) {
+    var f = d.querySelector(".ft");
+    if (!f) return;
+    function cut() { return [].some.call(f.children, function (c) { return c.scrollWidth > f.clientWidth; }); }
+    for (var s = parseFloat(f.style.fontSize); cut() && s > 7.5; ) f.style.fontSize = (s -= 0.5) + "px";
+    if (cut()) f.remove();
   }
 
   function draw() {
@@ -228,6 +237,17 @@
 
   document.addEventListener("click", closeAll);
   window.addEventListener("resize", draw);
+  /* при прокрутке вниз наверху остаётся только переключатель периода; обёртка держит его место, чтобы страница не прыгала */
+  var pin = $("pin");
+  function stick() {
+    var on = pin.getBoundingClientRect().top <= 8;
+    if (on === pin.classList.contains("stuck")) return;
+    pin.style.width = on ? pin.offsetWidth + "px" : "";
+    pin.style.height = on ? pin.offsetHeight + "px" : "";
+    pin.classList.toggle("stuck", on);
+  }
+  window.addEventListener("scroll", stick, { passive: true });
+  window.addEventListener("resize", stick);
   build(); draw();
   /* запрос стартует в <head> (window.__heat), чтобы данные шли параллельно со скриптом; без него — обычный fetch */
   (window.__heat || fetch("/api/heat").then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); })).then(function (j) {
