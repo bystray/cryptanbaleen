@@ -71,6 +71,7 @@ body { background: var(--bg); }
 #book a { border: 1px solid var(--line); background: var(--surface); border-radius: 999px; padding: 5px 12px; font-size: 13px; text-decoration: none; }
 #book a:hover { border-color: var(--accent); color: var(--accent); }
 #book a small { color: var(--muted); margin-left: 6px; }
+#book a em { font-style: normal; font-size: 12px; color: var(--accent); margin-left: 6px; }
 footer { margin-top: 40px; border-top: 1px solid var(--line); }
 .wrap-f { padding: 18px max(16px, calc((100vw - 1200px) / 2)) 30px; display: flex; justify-content: space-between; flex-wrap: wrap; gap: 8px 24px; font: 400 12px var(--font-mono); color: var(--muted); }
 .seg button .s { display: none; }
@@ -89,5 +90,9 @@ footer { margin-top: 40px; border-top: 1px solid var(--line); }
 .seg button:last-child { border-right: 0; }
 .seg button.on { background: var(--fg); color: #fff; }
 .per { flex-wrap: wrap; }
+.pin .bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.pin .chg { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.pin.full { flex-basis: 100%; }
+#mine[hidden] { display: none; }
 .pin.stuck .bar { position: fixed; top: 0; left: 0; right: 0; z-index: 30; padding: 8px max(16px, calc((100vw - 1200px) / 2)); background: var(--bg); border-bottom: 1px solid var(--line); }
 .bays .sub { margin: 0 0 10px; color: var(--muted); font-size: 13px; }
