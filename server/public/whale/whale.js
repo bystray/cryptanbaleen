@@ -18,35 +18,21 @@ const PAUSE = 18, PATIENCE = 42, ENOUGH = 55, SHARE = 0.45;
 const EAT_FROM = 3, EAT_TO = 22, EAT_SPEED = 1.9, GLOW_AT = 19.25, SMILE_END = 31.5;
 /* пасть в координатах сцены: перед мордой, у входа и внутри */
 const AHEAD = [40, 225], INSIDE = [215, 215];
-/* уход и возвращение кита: каждый раз эффект выбирается случайно */
-const EXITS = ["lines", "deep"], ENTERS = ["lines", "deep"], ENTER_TIME = 3;
-const pick = (list) => list[Math.floor(Math.random() * list.length)];
+/* уход и возвращение кита: тело гаснет до светящихся линий и так же проступает обратно */
+const ENTER_TIME = 3;
 const ease = (v) => { const u = Math.min(1, Math.max(0, v)); return u * u * (3 - 2 * u); };
 
 /* gone: 0 — кит целый, 1 — кита нет */
-function effect(group, kind, gone) {
+function effect(group, gone) {
   if (!group || gone <= 0) return;
   const dim = (el, k) => el.setAttribute("opacity", (el.getAttribute("opacity") ?? 1) * k);
-  if (kind === "lines") {
-    /* сначала гаснет тело, потом контуры, последними — схемы и глаз; при появлении наоборот */
-    const fill = ease((0.6 - gone) / 0.55), line = ease((0.85 - gone) / 0.3), core = ease((1 - gone) / 0.3);
-    for (const el of group.querySelectorAll("path")) {
-      if (el.closest('[id="eye"], [id="circuits"]')) continue;
-      dim(el, el.getAttribute("fill") === "none" ? line : fill);
-    }
-    for (const el of group.querySelectorAll('[id="eye"], [id="circuits"]')) dim(el, core);
-    return;
+  /* сначала гаснет тело, потом контуры, последними — схемы и глаз; при появлении наоборот */
+  const fill = ease((0.6 - gone) / 0.55), line = ease((0.85 - gone) / 0.3), core = ease((1 - gone) / 0.3);
+  for (const el of group.querySelectorAll("path")) {
+    if (el.closest('[id="eye"], [id="circuits"]')) continue;
+    dim(el, el.getAttribute("fill") === "none" ? line : fill);
   }
-  /* в глубину: уменьшается, уходит вниз и тает, следом пузыри */
-  const u = ease(gone), s = 1 - u * 0.65;
-  group.setAttribute("transform", "translate(" + (355 + u * 110) + " " + (240 + u * 130) + ") rotate(" + u * 16 + ") scale(" + s + ") translate(-355 -240)");
-  group.setAttribute("opacity", 1 - ease(gone * 1.05));
-  let bubbles = "";
-  for (let i = 0; i < 7; i++) {
-    const x = 250 + i * 40 + Math.sin(gone * 9 + i) * 8, y = 300 - ((gone * 260 + i * 47) % 190);
-    bubbles += '<circle cx="' + x + '" cy="' + y + '" r="' + (3 + (i % 3) * 2) + '"/>';
-  }
-  group.insertAdjacentHTML("afterend", '<g fill="none" stroke="#4f9fd0" stroke-width="2" opacity="' + Math.sin(Math.PI * gone) * 0.8 + '">' + bubbles + "</g>");
+  for (const el of group.querySelectorAll('[id="eye"], [id="circuits"]')) dim(el, core);
 }
 
 const host = document.querySelector("[data-whale]");
@@ -69,7 +55,6 @@ function start(host) {
   let width = 0, height = 0, size = 1, box = null, hidden = [];
   let body = 0, act = 0, state = "calm", since = 0, opacity = 1;
   let meals = 0, smileOn = 5 + Math.floor(Math.random() * 4);
-  let exit = EXITS[0], enter = ENTERS[0];
   let chance = 1, chanceLeft = 4, debt = 0;
   let last = null, raf = 0, seen = true;
 
@@ -281,13 +266,13 @@ function start(host) {
     else if (state === "gather") { if (since >= 6) { act = EAT_FROM; to("eat"); } }
     else if (state === "eat") {
       act += dt * EAT_SPEED;
-      if (meals >= smileOn && act >= GLOW_AT) { act = GLOW_AT; exit = pick(EXITS); thin(); to("smile"); }
+      if (meals >= smileOn && act >= GLOW_AT) { act = GLOW_AT; thin(); to("smile"); }
       else if (act >= EAT_TO) { release(); to("calm"); }
     } else if (state === "smile") {
       act += dt * (act > 23.75 && act < 24.4 ? 0.4 : 1); // улыбка чуть задерживается
       opacity = Math.min(1, Math.max(0, (SMILE_END - act) / 0.7));
       if (act >= SMILE_END) { opacity = 0; meals = 0; smileOn = 5 + Math.floor(Math.random() * 4); release(); to("gone"); }
-    } else if (state === "gone") { if (n >= COME) { enter = pick(ENTERS); opacity = 1; to("appear"); } }
+    } else if (state === "gone") { if (n >= COME) { opacity = 1; to("appear"); } }
     else if (state === "appear") { if (since >= ENTER_TIME) to("calm"); }
     meal(dt);
   }
@@ -302,8 +287,8 @@ function start(host) {
       : calm(body);
     stage.innerHTML = markup.replace('viewBox="-18 -1 782 503.96"', 'viewBox="' + VIEW + '"')
       .replace('width="1440" height="928"', 'width="716" height="424"');
-    if (state === "smile") effect(stage.querySelector("g.fx"), exit, (act - 20.75) / 3);
-    if (state === "appear") effect(stage.querySelector("g.fx"), enter, 1 - since / ENTER_TIME);
+    if (state === "smile") effect(stage.querySelector("g.fx"), (act - 20.75) / 3);
+    if (state === "appear") effect(stage.querySelector("g.fx"), 1 - since / ENTER_TIME);
   }
   function sea() {
     g.clearRect(0, 0, width, height);
