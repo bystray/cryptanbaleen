@@ -69,6 +69,10 @@ body { background: var(--bg); }
 #map.few { height: calc((100vh - 340px) / 2); min-height: 300px; }
 #map.one { height: 200px; min-height: 0; }
 #map.none { display: none; }
+/* расшифровка плиток: что значит крупное число при выбранном параметре и периоде */
+.map-cap { margin: 0 max(16px, calc((100vw - 1200px) / 2)) 8px; font-size: 13px; line-height: 1.45; color: var(--muted); }
+.map-cap b { font-weight: 600; }
+.map-cap:empty { display: none; }
 .t { position: absolute; box-sizing: border-box; border-radius: 5px; overflow: hidden; display: flex; flex-direction: column; align-items: flex-start; justify-content: space-between; cursor: pointer; color: #20343e; text-decoration: none; }
 .t.mini { align-items: center; justify-content: center; text-align: center; gap: 2px; }
 .t .hd { display: flex; align-items: center; gap: 6px; max-width: 100%; }
