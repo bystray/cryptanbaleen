@@ -64,6 +64,7 @@ body { background: var(--bg); }
 .av img { width: 100%; height: 100%; object-fit: cover; display: block; background: #fff; }
 .t .nm { font-weight: 600; line-height: 1.2; white-space: nowrap; max-width: 100%; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .t .vl { font-weight: 600; line-height: 1.2; white-space: nowrap; font-variant-numeric: tabular-nums; letter-spacing: -.01em; }
+.t .vl small { font-size: max(.45em, 9px); font-weight: 500; color: #33484f; letter-spacing: 0; }
 .gl { position: absolute; font: 500 11px var(--font-mono); letter-spacing: .06em; text-transform: uppercase; color: var(--muted); padding: 3px 6px; white-space: nowrap; }
 .msg { margin: 8px max(16px, calc((100vw - 1200px) / 2)) 0; color: var(--muted); font-size: 13px; min-height: 18px; }
 .bays { padding: 20px max(16px, calc((100vw - 1200px) / 2)) 0; }
