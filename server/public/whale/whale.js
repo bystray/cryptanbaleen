@@ -1,4 +1,4 @@
-/* Вода в шапке карты: планктон множится, а кит плавает и ест, когда его становится много.
+/* Вода в шапке карты: планктон приплывает и множится стаями, а кит плавает и ест стаю, что подошла к морде.
    Кит — векторная сцена (scene.js), планктон — точки на отдельном холсте поверх него и под текстом.
    Вне экрана и в скрытой вкладке всё стоит; при «уменьшить движение» остаётся неподвижный кит без планктона. */
 import { baseFrame, calm, smile } from "./scene.js";
@@ -9,9 +9,13 @@ const VIEW = "-6 34 716 424";
 
 /* прирост планктона в секунду = случайность × (ARRIVE + BREED × N × (1 − N / LIMIT)); пороги — тоже числа точек */
 const LIMIT = 150, ARRIVE = 0.2, BREED = 0.05;
-const COME = 35, HUNGRY = 90, BITE = 0.7, LEFT_AFTER_SMILE = 10, START = 40;
-/* еда: участок сцены 3…22 с проигрывается за 10 с; улыбка: 19.25…25.2 с той же сцены */
-const EAT_FROM = 3, EAT_TO = 22, EAT_SPEED = 1.9, GLOW_AT = 19.25, SMILE_END = 25.2;
+const COME = 35, LEFT_AFTER_SMILE = 10, START = 40;
+/* стаи: сколько их разом, когда стая делится надвое и сколько отставших надо для новой */
+const SWARMS = 4, FEWEST = 3, SPLIT = 45, NEW_SWARM = 8, STRAYS = 0.3;
+/* еда не раньше PAUSE с после прошлой и не позже PATIENCE с (тогда стая сама сворачивает к киту); планктона должно быть ENOUGH */
+const PAUSE = 18, PATIENCE = 42, ENOUGH = 55, SHARE = 0.45;
+/* еда: участок сцены 3…22 с проигрывается за 10 с; улыбка: 19.25…31.5 с той же сцены, в конце она складывается в знак Baleen.fit */
+const EAT_FROM = 3, EAT_TO = 22, EAT_SPEED = 1.9, GLOW_AT = 19.25, SMILE_END = 31.5;
 /* пасть в координатах сцены: перед мордой, у входа и внутри */
 const AHEAD = [40, 225], INSIDE = [215, 215];
 
@@ -30,7 +34,8 @@ function start(host) {
   const g = water.getContext("2d");
   const still = matchMedia("(prefers-reduced-motion: reduce)");
 
-  const dots = [];
+  const dots = [], swarms = [];
+  let newcomers = 0;
   let width = 0, height = 0, size = 1, box = null, hidden = [];
   let body = 0, act = 0, state = "calm", since = 0, opacity = 1;
   let meals = 0, smileOn = 5 + Math.floor(Math.random() * 4);
@@ -41,7 +46,7 @@ function start(host) {
   function measure() {
     const s = strip.getBoundingClientRect(), h = host.getBoundingClientRect();
     const narrow = innerWidth <= 760;
-    size = innerWidth <= 900 ? 0.4 : 1; // на узком экране точек меньше, ритм тот же
+    size = innerWidth <= 900 ? 0.6 : 1; // на узком экране точек меньше, ритм тот же
     box = { x: h.left - s.left, y: h.top - s.top, k: h.width / 716 };
     width = s.width;
     height = narrow ? Math.min(s.height, box.y + h.height + 8) : s.height;
@@ -59,28 +64,111 @@ function start(host) {
 
   /* ---- планктон ---- */
   const rand = (a, b) => a + Math.random() * (b - a);
-  function add(x, y, vx, vy, born) {
-    dots.push({ x, y, vx, vy, age: born ? 0 : 9, seed: rand(0, 6.3), r: rand(1.3, 2.3), meal: false });
+  const free = () => dots.filter((d) => !d.meal);
+  const members = (w) => dots.filter((d) => d.swarm === w);
+  const most = () => (size < 1 ? 2 : SWARMS);
+
+  function add(x, y, swarm, born) {
+    const d = { x, y, vx: rand(8, 18), vy: rand(-4, 4), age: born ? 0 : 9, seed: rand(0, 6.3), r: rand(1.3, 2.3), meal: false };
+    dots.push(d);
+    if (swarm) join(d, swarm);
+    return d;
   }
-  function arrive() { add(-3, rand(8, height - 8), rand(8, 18), rand(-4, 4), false); }
-  function split() {
-    const free = dots.filter((d) => !d.meal);
-    if (!free.length) return arrive();
-    const p = free[Math.floor(Math.random() * free.length)];
-    const vx = rand(-9, 9), vy = rand(-9, 9);
-    add(p.x, p.y, p.vx + vx, p.vy + vy, true);
-    p.vx -= vx; p.vy -= vy; p.age = 0;
+  /* место внутри стаи: угол, удаление от середины и скорость кружения */
+  function join(d, swarm) {
+    d.swarm = swarm;
+    d.turn = rand(0, 6.3); d.far = Math.sqrt(Math.random()); d.spin = rand(-1.1, 1.1);
+  }
+  function swarm(x, y) {
+    const w = {
+      x, y, level: y, age: 0, phase: rand(0, 6.3), wave: rand(0.12, 0.35), rise: rand(8, 30),
+      speed: rand(9, 20) * (Math.random() < 0.8 ? 1 : -1), hunted: false,
+    };
+    swarms.push(w);
+    return w;
+  }
+  const radius = (w) => (7 + 3.5 * Math.sqrt(w.count || 1)) * (size < 1 ? 0.7 : 1);
+  function place(d, w, time) {
+    const a = d.turn + d.spin * time, r = d.far * radius(w) * (w.hunted ? 0.75 : 1);
+    const stretch = 1.25 + 0.35 * Math.sin(w.age * 0.6 + w.phase);
+    return [w.x + Math.cos(a) * r * stretch, w.y + Math.sin(a) * r * 0.65];
+  }
+  function count() { for (const w of swarms) w.count = 0; for (const d of dots) if (d.swarm) d.swarm.count++; }
+
+  /* пришелец из-за края: отстаёт одиночкой или копится в новую стаю */
+  function arrive() {
+    if (Math.random() < STRAYS || !swarms.length && newcomers < NEW_SWARM * size - 1) {
+      newcomers++;
+      add(-3, rand(8, height - 8), null, false);
+    } else if (++newcomers >= NEW_SWARM * size && swarms.length < most()) {
+      const w = swarm(-50, rand(24, height - 24));
+      w.speed = Math.abs(w.speed);
+      for (let i = 0; i < NEW_SWARM * size; i++) add(w.x + rand(-25, 25), w.y + rand(-15, 15), w, false);
+      newcomers = 0;
+    }
+  }
+  function breed() {
+    const pool = free();
+    if (!pool.length) return arrive();
+    const p = pool[Math.floor(Math.random() * pool.length)];
+    const home = p.swarm || swarms.find((w) => !w.hunted && Math.hypot(w.x - p.x, w.y - p.y) < 160);
+    add(p.x, p.y, home, true);
+    p.age = 0;
   }
   function grow(dt) {
     if (state === "smile") return; // пока кит тает, вода затихает
     if ((chanceLeft -= dt) <= 0) { chanceLeft = 4; chance = rand(0.5, 1.5); }
     const n = dots.length / size;
-    const breed = Math.max(0, BREED * n * (1 - n / LIMIT));
-    debt += chance * (ARRIVE + breed) * size * dt;
-    while (debt >= 1) { debt--; if (Math.random() < ARRIVE / (ARRIVE + breed)) arrive(); else split(); }
+    const birth = Math.max(0, BREED * n * (1 - n / LIMIT));
+    debt += chance * (ARRIVE + birth) * size * dt;
+    while (debt >= 1) { debt--; if (Math.random() < ARRIVE / (ARRIVE + birth)) arrive(); else breed(); }
+  }
+  /* стай мало, а одиночек много — они сбиваются в новую стаю вокруг одной из них */
+  function flock() {
+    const lone = free().filter((d) => !d.swarm);
+    if (swarms.length >= Math.min(FEWEST, most()) || lone.length < NEW_SWARM * size) return;
+    const c = lone[Math.floor(Math.random() * lone.length)];
+    const w = swarm(c.x, Math.min(height - 24, Math.max(24, c.y)));
+    lone.sort((a, b) => Math.hypot(a.x - c.x, a.y - c.y) - Math.hypot(b.x - c.x, b.y - c.y))
+      .slice(0, Math.round(NEW_SWARM * 2 * size)).forEach((d) => join(d, w));
+  }
+  /* тесная стая делится, половинки расходятся по высоте */
+  function split() {
+    for (const w of swarms.slice()) {
+      if (w.hunted || swarms.length >= most()) continue;
+      const own = members(w);
+      if (own.length <= SPLIT * size && !(swarms.length < most() - 1 && own.length > SPLIT * size / 2)) continue;
+      const half = swarm(w.x, w.level);
+      half.speed = w.speed * rand(0.55, 0.8);
+      half.level = Math.min(height - 24, Math.max(24, w.level + (w.level < height / 2 ? 1 : -1) * rand(30, 70)));
+      own.filter((d, i) => i % 2).forEach((d) => join(d, half));
+    }
+  }
+  function migrate(dt) {
+    count();
+    for (let i = swarms.length - 1; i >= 0; i--) {
+      const w = swarms[i];
+      if (!w.count) { swarms.splice(i, 1); continue; }
+      w.age += dt;
+      if (w.hunted) continue;
+      w.x += w.speed * dt;
+      const aim = w.level + Math.sin(w.age * w.wave * 6.3 * 0.5 + w.phase) * w.rise;
+      w.y += (Math.min(height - 14, Math.max(14, aim)) - w.y) * Math.min(1, dt * 0.8);
+      const edge = radius(w) * 1.6 + 6;
+      const jump = w.x > width + edge ? -(width + edge * 2) : w.x < -edge - 60 ? width + edge * 2 : 0;
+      if (jump) { w.x += jump; for (const d of members(w)) d.x += jump; }
+    }
+    flock();
+    split();
+    count();
   }
   function drift(d, dt) {
     d.age += dt;
+    if (d.swarm) {
+      const [x, y] = place(d, d.swarm, body), k = Math.min(1, dt * 1.6);
+      d.x += (x - d.x) * k; d.y += (y - d.y) * k;
+      return;
+    }
     d.vx += (12 - d.vx) * 0.25 * dt + rand(-9, 9) * dt; // общее течение слева направо
     d.vy += -d.vy * 0.4 * dt + rand(-9, 9) * dt;
     d.x += d.vx * dt; d.y += d.vy * dt;
@@ -103,28 +191,40 @@ function start(host) {
 
   /* ---- кит ---- */
   function to(next) { state = next; since = 0; }
-  /* еду выбираем заранее: ближайшие к морде точки собираются облачком перед пастью */
-  function choose(count) {
-    const [mx, my] = at(AHEAD);
-    dots.slice().sort((a, b) => Math.hypot(a.x - mx, a.y - my) - Math.hypot(b.x - mx, b.y - my))
-      .slice(0, count).forEach((d) => {
-        d.meal = true;
-        d.spot = [rand(-55, 20) * box.k * 2, rand(-35, 35) * box.k * 2];
-        d.sip = rand(0.2, 1); // в какой момент всасывания эту точку затянет
-      });
+  /* добыча — целые стаи, начиная с ближней к морде; перед улыбкой — всё, кроме горсти */
+  const gap = (w) => { const [x, y] = at(AHEAD); return Math.hypot(w.x - x, w.y - y); };
+  function catchPrey(d) {
+    d.meal = true;
+    d.spot = [rand(-55, 20) * box.k * 2, rand(-35, 35) * box.k * 2];
+    d.sip = rand(0.2, 1); // в какой момент всасывания эту точку затянет
   }
   function hunt() {
     meals++;
     const last = meals >= smileOn;
-    choose(Math.round(last ? Math.max(0, dots.length - LEFT_AFTER_SMILE * size) : dots.length * BITE));
+    let caught = 0;
+    const goal = last ? Infinity : dots.length * SHARE;
+    for (const w of swarms.slice().sort((a, b) => gap(a) - gap(b))) {
+      if (caught >= goal) break;
+      w.hunted = true;
+      for (const d of members(w)) { catchPrey(d); caught++; }
+    }
+    if (last) free().slice(LEFT_AFTER_SMILE).forEach(catchPrey);
     to("gather");
   }
+  function release() { dots.forEach((d) => { d.meal = false; }); swarms.forEach((w) => { w.hunted = false; }); }
   function pull(d, x, y, time, dt) {
     const k = Math.min(1, dt / Math.max(dt, time));
     d.x += (x - d.x) * k; d.y += (y - d.y) * k;
   }
   function meal(dt) {
     const [ax, ay] = at(AHEAD), [ix, iy] = at(INSIDE);
+    const left = state === "gather" ? 6 - since : 1;
+    /* пойманные стаи сами плывут к пасти */
+    for (const w of swarms) {
+      if (!w.hunted) continue;
+      const k = Math.min(1, dt / Math.max(dt, left * 0.45));
+      w.x += (ax - w.x) * k; w.y += (ay - w.y) * k;
+    }
     for (let i = dots.length - 1; i >= 0; i--) {
       const d = dots[i];
       if (!d.meal) continue;
@@ -132,25 +232,30 @@ function start(host) {
       if (state === "eat" && progress > d.sip) {
         pull(d, ix + d.spot[0] * 0.4, iy + d.spot[1] * 0.4, 0.25, dt);
         if (Math.hypot(d.x - ix - d.spot[0] * 0.4, d.y - iy - d.spot[1] * 0.4) < 6 || act > 17) dots.splice(i, 1);
+      } else if (d.swarm) {
+        const [x, y] = place(d, d.swarm, body);
+        pull(d, x, y, Math.max(0.3, left * 0.25), dt);
       } else {
-        const left = state === "gather" ? 6 - since : 1;
-        pull(d, ax + d.spot[0] + Math.sin(body * 3 + d.seed) * 3, ay + d.spot[1] + Math.cos(body * 2 + d.seed) * 3, left * 0.45, dt);
+        pull(d, ax + d.spot[0], ay + d.spot[1], left * 0.45, dt);
       }
     }
   }
   function behave(dt) {
     since += dt;
     const n = dots.length / size;
-    if (state === "calm") { if (n >= HUNGRY) hunt(); }
+    if (state === "calm") {
+      const near = swarms.some((w) => gap(w) < (size < 1 ? 80 : 140));
+      if (n >= ENOUGH && swarms.length && (since >= PAUSE && near || since >= PATIENCE)) hunt();
+    }
     else if (state === "gather") { if (since >= 6) { act = EAT_FROM; to("eat"); } }
     else if (state === "eat") {
       act += dt * EAT_SPEED;
       if (meals >= smileOn && act >= GLOW_AT) { act = GLOW_AT; thin(); to("smile"); }
-      else if (act >= EAT_TO) { dots.forEach((d) => { d.meal = false; }); to("calm"); }
+      else if (act >= EAT_TO) { release(); to("calm"); }
     } else if (state === "smile") {
       act += dt * (act > 23.75 && act < 24.4 ? 0.4 : 1); // улыбка чуть задерживается
       opacity = Math.min(1, Math.max(0, (SMILE_END - act) / 0.7));
-      if (act >= SMILE_END) { opacity = 0; meals = 0; smileOn = 5 + Math.floor(Math.random() * 4); dots.forEach((d) => { d.meal = false; }); to("gone"); }
+      if (act >= SMILE_END) { opacity = 0; meals = 0; smileOn = 5 + Math.floor(Math.random() * 4); release(); to("gone"); }
     } else if (state === "gone") { if (n >= COME) to("appear"); }
     else if (state === "appear") { opacity = Math.min(1, since / 1.5); if (since >= 1.5) to("calm"); }
     meal(dt);
@@ -181,6 +286,7 @@ function start(host) {
   function simulate(dt) {
     body = (body + dt) % 24;
     grow(dt);
+    migrate(dt);
     for (const d of dots) if (!d.meal) drift(d, dt);
     behave(dt);
     fade(dt);
@@ -198,11 +304,22 @@ function start(host) {
     if (run && !raf) { last = null; raf = requestAnimationFrame(tick); }
     if (!run && raf) { cancelAnimationFrame(raf); raf = 0; }
   }
+  /* при входе вода не пустая: несколько стай и одиночки между ними */
+  function populate() {
+    const flocks = size < 1 ? 1 : 3, total = Math.round(START * size), each = Math.floor(total * 0.8 / flocks);
+    for (let f = 0; f < flocks; f++) {
+      const w = swarm(width * (f + rand(0.2, 0.8)) / flocks, rand(30, height - 30));
+      w.count = each;
+      for (let i = 0; i < each; i++) add(w.x, w.y, w, false);
+      for (const d of members(w)) [d.x, d.y] = place(d, w, body);
+    }
+    while (dots.length < total) add(rand(0, width), rand(8, height - 8), null, false);
+  }
   function reset() {
     measure();
-    dots.length = 0; opacity = 1; meals = 0; to("calm");
+    dots.length = 0; swarms.length = 0; opacity = 1; meals = 0; newcomers = 0; to("calm");
     if (still.matches) body = 0;
-    else for (let i = 0; i < Math.round(START * size); i++) add(rand(0, width), rand(8, height - 8), rand(4, 18), rand(-5, 5), false);
+    else populate();
     whale(); sea();
   }
 
@@ -210,6 +327,7 @@ function start(host) {
   new ResizeObserver(() => {
     measure();
     for (const d of dots) { d.x = Math.min(d.x, width); d.y = Math.min(d.y, height - 4); }
+    for (const w of swarms) { w.level = Math.min(w.level, height - 24); }
     sea();
   }).observe(strip);
   new IntersectionObserver((e) => { seen = e[e.length - 1].isIntersecting; update(); }).observe(strip);
@@ -220,6 +338,6 @@ function start(host) {
   /* для проверки ритма из консоли: прокрутить время вперёд и посмотреть состояние */
   host.whale = {
     advance(seconds) { for (let t = 0; t < seconds; t += 1 / 24) simulate(1 / 24); whale(); sea(); return this.state(); },
-    state: () => ({ state, plankton: dots.length, meals, smileOn, act: +act.toFixed(2), opacity: +opacity.toFixed(2), size }),
+    state: () => ({ state, plankton: dots.length, swarms: swarms.map((w) => w.count), meals, smileOn, act: +act.toFixed(2), opacity: +opacity.toFixed(2), size }),
   };
 }
