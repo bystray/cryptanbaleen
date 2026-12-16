@@ -20,6 +20,8 @@
   function money(v) { var a = Math.abs(v); return (v > 0 ? "+" : v < 0 ? "−" : "") + "$" + (a >= 1e6 ? (a / 1e6).toFixed(1) + "M" : a >= 1e3 ? (a / 1e3).toFixed(1) + "K" : a.toFixed(0)); }
   /* на сколько изменился P/L китов за выбранный период: { realized, unrealized } или null */
   function plChange(r) { return (r.pl && r.pl.change && r.pl.change[st.p]) || null; }
+  /* общий P/L нынешних китов в долларах, null — цены нет */
+  function plTotal(r) { var n = r.pl && r.pl.now; return n ? n.realized + n.unrealized : null; }
   /* токен моложе выбранного периода: возраст значком («6d», «5h»), иначе пусто */
   function youngAge(r) {
     if (!r.born) return "";
@@ -46,17 +48,19 @@
     p: { name: "Whales' P/L", short: "P/L", lo: "P/L fell", hi: "P/L grew",
       /* сила цвета — изменение в долях капитализации */
       color: function (r) { var c = plChange(r); return c ? diverge((c.realized + c.unrealized) / r.cap * 100, 5, RED, GREEN, 0.05) : GRAY; },
-      main: function (r) { var n = r.pl && r.pl.now; return n ? money(n.realized + n.unrealized) : "—"; },
-      /* крупно — сколько всего сейчас; внизу изменение за выбранный период и из чего оно сложилось, строки с нулём не пишутся;
-         на узкой плитке разбивки нет: без полных слов она непонятна */
+      /* крупно — изменение за выбранный период: то же, что цвет и переключатель; у токена моложе периода это всё нынешнее P/L */
+      main: function (r) { var c = plChange(r), n = plTotal(r); if (!c) return "—"; if (c.young) return n == null ? "—" : money(n); return money(c.realized + c.unrealized); },
+      /* приписка к крупному числу: за какой срок оно */
+      unit: function (r) { var c = plChange(r); return c && !c.young ? periodName() : ""; },
+      /* мелко — общий итог нынешних китов, всегда подписанный словом total */
       sub: function (r, w) {
-        var c = plChange(r); if (!c) return periodName() + ": no data";
-        if (c.young) return "since launch"; /* всё нынешнее P/L и есть изменение: число уже написано крупно */
-        if (!c.realized && !c.unrealized) return periodName() + ": no change";
-        var out = [periodName() + ": " + money(c.realized + c.unrealized)];
-        if (w >= 130) { if (c.realized) out.push("Realized " + money(c.realized)); if (c.unrealized) out.push("\u0394 unrealized " + money(c.unrealized)); }
-        return out;
-      } },
+        var c = plChange(r), n = plTotal(r), total = n == null ? "" : (w >= 130 ? "total P/L " : "total ") + money(n);
+        if (!c) return [periodName() + ": no data", total];
+        if (c.young) return "since launch"; /* общий итог уже написан крупно */
+        return total;
+      },
+      /* разбивка изменения — в подсказке и только когда обе части не нулевые: одна часть повторяла бы крупное число */
+      hint: function (r) { var c = plChange(r); return c && !c.young && c.realized && c.unrealized ? "Realized " + money(c.realized) + " · Δ unrealized " + money(c.unrealized) : ""; } },
     w: { name: "Whale count", short: "Count", lo: "fewer whales", hi: "more whales",
       color: function (r) { return diverge(net(r), 3, RED, GREEN, 0.5); },
       main: function (r) { var v = net(r); return v ? signed(v, 0, "") + (Math.abs(v) === 1 ? " whale" : " whales") : whalesText(r.whales); },
@@ -167,8 +171,8 @@
       var age = youngAge(r), badge = age ? 30 : 0;
       if (!onlyChain() && inner >= (r.symbol.length + r.chain.length) * fs * 0.62 + ic + 8 + badge) n.appendChild(el("small", null, " " + (CHAINS[r.chain] || r.chain)));
       head.appendChild(n); if (age) head.appendChild(el("span", "age", age)); d.appendChild(head);
-      var main = par.main(r), vf = Math.max(9, Math.min(30, m * 0.19, inner / (main.length * 0.6)));
-      var vl = el("div", "vl", main); vl.style.fontSize = vf + "px"; d.appendChild(vl);
+      var main = par.main(r), unit = par.unit ? par.unit(r) : "", vf = Math.max(9, Math.min(30, m * 0.19, inner / ((main.length + unit.length * 0.6) * 0.6)));
+      var vl = el("div", "vl", main); vl.style.fontSize = vf + "px"; if (unit) vl.appendChild(el("small", null, " " + unit)); d.appendChild(vl);
       /* строки под значением — сколько помещается по высоте; первая важнее остальных, разбивка показывается только целиком */
       var headH = stacked ? ic + fs * 1.2 : Math.max(ic, fs * 1.2);
       var room = Math.max(0, Math.floor((h - pad * 2 - headH - vf * 1.2 - 4) / (ss * 1.3)));
@@ -177,7 +181,8 @@
       lines.slice(0, lines.length > room ? Math.min(room, 1) : room).forEach(function (line) { foot.appendChild(el("div", null, line)); });
       d.appendChild(foot);
     }
-    /* подсказки при наведении нет: цвет и значение читаются с самой плитки; для чтения с экрана у плитки есть название */
+    /* всё нужное читается с самой плитки; подсказка только у P/L, где есть разбивка; для чтения с экрана у плитки есть название */
+    var hint = par.hint && par.hint(r); if (hint) d.title = hint;
     d.setAttribute("aria-label", r.symbol + ", " + (CHAINS[r.chain] || r.chain) + (youngAge(r) ? ", launched " + youngAge(r) + " ago" : ""));
     mapEl.appendChild(d);
     fitFoot(d);
