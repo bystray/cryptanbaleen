@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { heatRow, whaleMoves } from "../src/heat.mjs";
+import { heatRow, whaleMoves, whalePL, priceThen } from "../src/heat.mjs";
 
 const base = { key: "k", symbol: "K", name: "Kay", chain: "solana", price: 2, cap: 2000, stale: false };
 const SUP = 1_000_000, NOW = 1_700_000_000_000, sec = (msAgo) => Math.round((NOW - msAgo) / 1000), MIN = 60_000, HOUR = 3_600_000;
@@ -64,4 +64,22 @@ test("whaleMoves: без китов на начало периода медиа�
   assert.equal(dShare, 2);
   assert.equal(medThen, null);
   assert.equal(medNow, 3);
+});
+
+test("whalePL: реализованный и нереализованный P/L нынешних китов и изменение суммы за период", () => {
+  /* купил 20 000 по 1 неделю с лишним назад, час с половиной назад продал 5 000 по 3: реализовано 10 000 */
+  const r = w("a", 15_000, [[sec(200 * HOUR), 1, 20_000, 1], [sec(90 * MIN), 2, 5_000, 3]], { remaining: 15_000, priced_amount: 15_000, cost_usd: 15_000, realized_usd: 10_000 });
+  const fish = w("b", 100, [[sec(200 * HOUR), 1, 100, 1]], { remaining: 100, priced_amount: 100, cost_usd: 100, realized_usd: 0 });
+  const pl = whalePL([r, fish], SUP, { price: 2, priceAt: () => 1, now: NOW, hours: [1, 3] });
+  assert.deepEqual(pl.now, { realized: 10_000, unrealized: 15_000 });
+  /* час назад: уже продал, цена 1 → 10 000 + 0; сейчас 10 000 + 15 000. Три часа назад: ещё не продавал, P/L 0 */
+  assert.deepEqual(pl.change, { 1: { realized: 0, unrealized: 15_000 }, 3: { realized: 10_000, unrealized: 15_000 } });
+});
+
+test("whalePL: без цены ничего не считается; priceThen берёт минутную свечу, иначе часовую", () => {
+  assert.deepEqual(whalePL([], SUP, { now: NOW }), { now: null, change: {} });
+  const hours = [[NOW - 5 * HOUR, 1, 1, 1, 2]], minutes = [[NOW - 30 * MIN, 1, 1, 1, 7]];
+  assert.equal(priceThen(NOW, minutes, hours), 7);
+  assert.equal(priceThen(NOW - 2 * HOUR, minutes, hours), 2);
+  assert.equal(priceThen(NOW - 10 * HOUR, minutes, hours), null);
 });
