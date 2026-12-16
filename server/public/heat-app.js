@@ -36,6 +36,11 @@
   function medChange(r) { var m = mv(r); return m && m[3] > 0 && m[4] > 0 ? m[4] / m[3] - 1 : null; }
   /* параметр карты: что значит цвет и что написано на плитке (main — крупно, sub — мелко) */
   var PARAM = {
+    p: { name: "Whales' P/L", short: "P/L", lo: "P/L fell", hi: "P/L grew",
+      color: function (r) { var c = plChange(r); return c == null ? GRAY : diverge(c / r.cap * 100, 5, RED, GREEN, 0.05); },
+      main: function (r) { var n = r.pl && r.pl.now; return n ? money(n.realized + n.unrealized) : "—"; },
+      /* две строки под итогом; на узкой плитке вместо слов буквы */
+      sub: function (r, w) { var n = r.pl && r.pl.now; if (!n) return ""; return [(w >= 130 ? "realized " : "R ") + money(n.realized), (w >= 130 ? "unrealized " : "U ") + money(n.unrealized)]; } },
     w: { name: "Whale count", short: "Count", lo: "fewer whales", hi: "more whales",
       color: function (r) { return diverge(net(r), 3, RED, GREEN, 0.5); },
       main: function (r) { var v = net(r); return v ? signed(v, 0, "") + (Math.abs(v) === 1 ? " whale" : " whales") : whalesText(r.whales); },
@@ -47,12 +52,7 @@
     m: { name: "Whale median entry", short: "Median", lo: "median fell", hi: "median grew",
       color: function (r) { var c = medChange(r); return c == null ? GRAY : diverge(c, 0.5, RED, GREEN, 0.01); },
       main: function (r) { return r.median == null ? "—" : usd(r.median); },
-      sub: function (r) { var c = medChange(r); return c == null ? "" : signed(c * 100, 0, "%"); } },
-    p: { name: "Whales' P/L", short: "P/L", lo: "P/L fell", hi: "P/L grew",
-      color: function (r) { var c = plChange(r); return c == null ? GRAY : diverge(c / r.cap * 100, 5, RED, GREEN, 0.05); },
-      main: function (r) { var n = r.pl && r.pl.now; return n ? money(n.realized + n.unrealized) : "—"; },
-      /* две строки под итогом; на узкой плитке вместо слов буквы */
-      sub: function (r, w) { var n = r.pl && r.pl.now; if (!n) return ""; return [(w >= 130 ? "realized " : "R ") + money(n.realized), (w >= 130 ? "unrealized " : "U ") + money(n.unrealized)]; } }
+      sub: function (r) { var c = medChange(r); return c == null ? "" : signed(c * 100, 0, "%"); } }
   };
   var RAMP = "linear-gradient(90deg,rgb(196,60,60),#c9ccd3,rgb(18,134,90))";
   var GROUP = { none: "No grouping", chain: "By chain" };
