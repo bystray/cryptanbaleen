@@ -74,6 +74,19 @@
       main: function (r) { return r.median == null ? "—" : usd(r.median); },
       sub: function (r) { var c = medChange(r); return c == null ? "" : signed(c * 100, 0, "%"); } }
   };
+  /* строка над картой: что написано на плитке — [крупное число, остальное]; {p} — выбранный период */
+  var CAPTION = {
+    p: ["how the whales' P/L changed in the last {p}", "“total” is their P/L now."],
+    w: ["whales gained or lost in the last {p}", "With no change, the number of whales now."],
+    s: ["change in the whales' share of supply in the last {p}", "With no change, their share now."],
+    m: ["the whales' median entry price", "A percentage, on larger tiles, is its change in the last {p}."]
+  };
+  function caption() {
+    var box = $("mapCap"), c = CAPTION[st.k], p = periodName();
+    box.textContent = "Big number: ";
+    box.appendChild(el("b", null, c[0].replace("{p}", p)));
+    box.appendChild(document.createTextNode(". " + c[1].replace("{p}", p) + " Whales hold 1%+ of supply. A tile opens the token's bay."));
+  }
   var RAMP = "linear-gradient(90deg,rgb(217,162,162),rgb(232,237,239),rgb(157,201,170))";
   /* сеть на карте: все вместе, все по блокам или одна отдельно; выбор хранится в адресе (?chain=solana, ?chain=split) */
   var VIEW = { all: "All chains", split: "Split by chain" };
@@ -215,6 +228,7 @@
     }
     $("ramp").style.background = RAMP; $("lgL").textContent = PARAM[st.k].lo; $("lgR").textContent = PARAM[st.k].hi;
     $("vG").textContent = viewName(st.c); $("vZ").textContent = SIZE[st.z];
+    caption();
     var noPrice = DATA.filter(inView).length - items.length, notes = [];
     var mode = mineMode(), where = only ? " on " + CHAINS[only] : "";
     if (DATA.length && mode !== "all" && !list.length) notes.push(mode === "pos" ? "No open positions" + where + " in tokens on the map." : "Nothing to watch" + where + " on the map yet. Star a token on its page to add it.");

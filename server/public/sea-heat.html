@@ -74,6 +74,7 @@
 <!-- переключатель вошедшего ставится до отрисовки, по запомненному в браузере: иначе он появляется позже и сдвигает карту; дальше его ведёт heat-app.js -->
 <script>try{var c=JSON.parse(localStorage.getItem("bln-map-me")),s=localStorage.getItem("bln-map-mine")||"all";if(c&&!sessionStorage.getItem("bln-view-as")){var m=document.getElementById("mine");[["all","All"],["pos","Positions"],["watch","Watching"]].forEach(function(x,i){var b=document.createElement("button");b.type="button";b.textContent=x[1]+" \u00b7 "+c.n[i];if(x[0]===s)b.className="on";m.appendChild(b)});m.hidden=false;document.getElementById("pin").classList.add("full")}}catch(e){}</script>
 
+<p class="map-cap" id="mapCap"></p>
 <div id="map" aria-label="Heat map of tokens: tile size and color follow the chosen options"></div>
 <p class="msg" id="msg"></p>
 
