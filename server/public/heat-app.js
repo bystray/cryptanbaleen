@@ -71,6 +71,23 @@
   /* вошедшему: все токены, только свои позиции или избранное вместе с позициями; выбор личный, поэтому в браузере, а не в адресе.
      ME — { held: {ключ: …}, favs: {ключ: true} }, пока не вошли или данные не пришли — null */
   var MINE = [["all", "All"], ["pos", "Positions"], ["watch", "Watching"]], MINE_LS = "bln-map-mine", ME = null;
+  /* прошлые позиции, избранное и числа на кнопках запоминаются в браузере: переключатель стоит на месте с первого кадра
+     (его рисует и скрипт в sea-heat.html), а свежий ответ обновляет тихо. «Смотреть как» не запоминается и чужим не подменяется */
+  var ME_LS = "bln-map-me", KEPT = null;
+  function viewing() { try { return !!sessionStorage.getItem("bln-view-as"); } catch (e) { return false; } }
+  function keys(list) { var o = {}; list.forEach(function (k) { o[k] = true; }); return o; }
+  function recall() {
+    try {
+      KEPT = viewing() ? null : JSON.parse(localStorage.getItem(ME_LS));
+      return KEPT ? { held: keys(KEPT.held), favs: keys(KEPT.favs) } : null;
+    } catch (e) { return (KEPT = null); }
+  }
+  function remember(n) {
+    if (viewing()) return;
+    KEPT = { held: Object.keys(ME.held), favs: Object.keys(ME.favs), n: n };
+    try { localStorage.setItem(ME_LS, JSON.stringify(KEPT)); } catch (e) { /* без запоминания */ }
+  }
+  function forget() { KEPT = null; try { localStorage.removeItem(ME_LS); } catch (e) { /* ничего */ } }
   function mineMode() { return ME ? st.m : "all"; }
   function held(r) { return !!ME && ME.held.hasOwnProperty(r.key); }
   function inMine(r, m) { return m === "all" || held(r) || (m === "watch" && ME.favs.hasOwnProperty(r.key)); }
@@ -226,9 +243,11 @@
     });
     var mine = $("mine"); mine.textContent = ""; mine.hidden = !ME;
     pin.classList.toggle("full", !!ME);
-    if (ME) MINE.forEach(function (m) {
-      var n = DATA.filter(function (r) { return r.cap > 0 && inChain(r) && inMine(r, m[0]); }).length;
-      var b = el("button", m[0] === st.m ? "on" : "", m[1] + (META ? " \u00b7 " + n : "")); b.type = "button"; b.setAttribute("aria-pressed", String(m[0] === st.m));
+    var counts = [];
+    if (ME) MINE.forEach(function (m, i) {
+      var n = META ? DATA.filter(function (r) { return r.cap > 0 && inChain(r) && inMine(r, m[0]); }).length : KEPT && KEPT.n[i];
+      counts.push(n);
+      var b = el("button", m[0] === st.m ? "on" : "", m[1] + (n == null ? "" : " \u00b7 " + n)); b.type = "button"; b.setAttribute("aria-pressed", String(m[0] === st.m));
       b.onclick = function () {
         st.m = m[0];
         try { localStorage.setItem(MINE_LS, st.m); } catch (e) { /* без запоминания */ }
@@ -236,6 +255,7 @@
       };
       mine.appendChild(b);
     });
+    if (ME && META) remember(counts);
     var per = $("per"); per.textContent = "";
     PERIODS.forEach(function (p) {
       var b = el("button", p[0] === st.p ? "on" : "", p[1]); b.type = "button";
@@ -291,6 +311,7 @@
     var n = ++asked;
     function done(me) {
       if (n !== asked) return;
+      if (!me) forget();
       ME = me; build(); if (META) { book(); draw(); }
       repin();
     }
@@ -305,9 +326,9 @@
           done({ held: x[0].tokens || {}, favs: favs });
         });
       });
-    }).catch(function () { done(null); });
+    }).catch(function () { /* нет связи: остаётся запомненное */ });
   }
-  window.addEventListener("gate:change", function (e) { if (e.detail && e.detail.address) loadMe(); else { asked++; ME = null; build(); if (META) { book(); draw(); } repin(); } });
+  window.addEventListener("gate:change", function (e) { if (e.detail && e.detail.address) loadMe(); else { asked++; forget(); ME = null; build(); if (META) { book(); draw(); } repin(); } });
 
   document.addEventListener("click", closeAll);
   window.addEventListener("resize", draw);
@@ -324,7 +345,7 @@
   function repin() { pin.classList.remove("stuck"); pin.style.width = pin.style.height = ""; stick(); }
   window.addEventListener("scroll", stick, { passive: true });
   window.addEventListener("resize", stick);
-  build(); draw(); loadMe();
+  ME = recall(); build(); draw(); loadMe();
   /* запрос стартует в <head> (window.__heat), чтобы данные шли параллельно со скриптом; без него — обычный fetch */
   (window.__heat || fetch("/api/heat").then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); })).then(function (j) {
     DATA = j.tokens || []; STOPPED = j.stopped || []; META = j.meta; STAMP = j.at; funnel(); build(); if (j.pulse) pulse(j.pulse); draw();
