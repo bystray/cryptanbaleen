@@ -35,15 +35,21 @@ body { background: var(--bg); }
 .menu { position: absolute; left: 0; top: 42px; min-width: 260px; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 8px 28px rgba(12, 27, 42, .18); padding: 8px; z-index: 30; display: none; }
 .menu.open { display: block; }
 .menu .h { font: 500 11px var(--font-mono); letter-spacing: .06em; text-transform: uppercase; color: var(--muted); padding: 6px 10px; }
-.menu .o { padding: 8px 10px; border-radius: 7px; cursor: pointer; font-size: 14px; }
+.menu .o { display: flex; justify-content: space-between; gap: 16px; padding: 8px 10px; border-radius: 7px; cursor: pointer; font-size: 14px; }
 .menu .o:hover { background: color-mix(in srgb, var(--fg) 6%, transparent); }
 .menu .o.on { background: var(--fg); color: #fff; }
+.menu .o .c { color: var(--muted); font-variant-numeric: tabular-nums; }
+.menu .o.on .c { color: inherit; }
 .menu hr { border: 0; border-top: 1px solid var(--line); margin: 6px 0; }
 .sp { flex: 1; }
 .lg { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--muted); }
 .ramp { height: 8px; width: 160px; border-radius: 4px; }
 
 #map { position: relative; margin: 0 max(16px, calc((100vw - 1200px) / 2)); height: calc(100vh - 340px); min-height: 480px; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
+/* одна сеть с малым числом токенов: карта ниже */
+#map.few { height: calc((100vh - 340px) / 2); min-height: 300px; }
+#map.one { height: 200px; min-height: 0; }
+#map.none { display: none; }
 .t { position: absolute; box-sizing: border-box; border-radius: 5px; overflow: hidden; display: flex; flex-direction: column; align-items: flex-start; justify-content: space-between; cursor: pointer; color: #20343e; text-decoration: none; }
 .t.mini { align-items: center; justify-content: center; text-align: center; gap: 2px; }
 .t .hd { display: flex; align-items: center; gap: 6px; max-width: 100%; }

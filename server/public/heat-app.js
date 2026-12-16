@@ -64,11 +64,22 @@
       sub: function (r) { var c = medChange(r); return c == null ? "" : signed(c * 100, 0, "%"); } }
   };
   var RAMP = "linear-gradient(90deg,rgb(217,162,162),rgb(232,237,239),rgb(157,201,170))";
-  var GROUP = { none: "No grouping", chain: "By chain" };
+  /* сеть на карте: все вместе, все по блокам или одна отдельно; выбор хранится в адресе (?chain=solana, ?chain=split) */
+  var VIEW = { all: "All chains", split: "Split by chain" };
+  function viewName(k) { return VIEW[k] || CHAINS[k]; }
+  function onlyChain() { return CHAINS.hasOwnProperty(st.c) ? st.c : ""; }
+  function inView(r) { var c = onlyChain(); return !c || r.chain === c; }
   /* размер плитки: по умолчанию корень из капитализации (иначе один крупный токен занимает полкарты, а мелкие не видны), либо сама капитализация, либо все плитки равны */
   var SIZE = { sqrt: "Market cap, square root", cap: "Market cap", eq: "Equal tiles" };
   var SIZEV = { sqrt: function (r) { return Math.sqrt(r.cap); }, cap: function (r) { return r.cap; }, eq: function () { return 1; } };
-  var st = { g: "none", p: 1, k: "p", z: "sqrt" };
+  var st = { c: "all", p: 1, k: "p", z: "sqrt" };
+  var wanted = new URLSearchParams(location.search).get("chain");
+  if (wanted === "split" || CHAINS.hasOwnProperty(wanted)) st.c = wanted;
+  function saveView() {
+    var u = new URL(location.href);
+    if (st.c === "all") u.searchParams.delete("chain"); else u.searchParams.set("chain", st.c);
+    history.replaceState(null, "", u);
+  }
 
   /* squarified treemap */
   function worst(row, side) {
@@ -121,7 +132,7 @@
       var head = el("div", "hd" + (stacked ? " col" : ""));
       head.appendChild(avatar(r, ic));
       var n = el("div", "nm", r.symbol); n.style.fontSize = fs + "px";
-      if (inner >= (r.symbol.length + r.chain.length) * fs * 0.62 + ic + 8) n.appendChild(el("small", null, " " + (CHAINS[r.chain] || r.chain)));
+      if (!onlyChain() && inner >= (r.symbol.length + r.chain.length) * fs * 0.62 + ic + 8) n.appendChild(el("small", null, " " + (CHAINS[r.chain] || r.chain)));
       head.appendChild(n); d.appendChild(head);
       var main = par.main(r), vf = Math.max(9, Math.min(30, m * 0.19, inner / (main.length * 0.6)));
       var vl = el("div", "vl", main); vl.style.fontSize = vf + "px"; d.appendChild(vl);
@@ -148,11 +159,14 @@
   }
 
   function draw() {
+    var only = onlyChain(), list = DATA.filter(function (r) { return r.cap > 0 && inView(r); });
+    /* в одной сети токенов мало — карта ниже, чтобы плитка не растягивалась на весь экран */
+    mapEl.className = !only || !DATA.length ? "" : !list.length ? "none" : list.length === 1 ? "one" : list.length <= 5 ? "few" : "";
     var W = mapEl.clientWidth, H = mapEl.clientHeight, out = [];
     mapEl.textContent = "";
     /* порядок по капитализации нужен и при равных плитках: они идут от крупного токена к мелкому */
-    var items = DATA.filter(function (r) { return r.cap > 0; }).sort(function (a, b) { return b.cap - a.cap; }).map(function (r) { return { r: r, v: SIZEV[st.z](r) }; });
-    if (st.g === "none") { squarify(items, 0, 0, W, H, out); out.forEach(tile); }
+    var items = list.sort(function (a, b) { return b.cap - a.cap; }).map(function (r) { return { r: r, v: SIZEV[st.z](r) }; });
+    if (st.c !== "split") { squarify(items, 0, 0, W, H, out); out.forEach(tile); }
     else {
       var gs = ORDER.map(function (c) { var list = items.filter(function (i) { return i.r.chain === c; }); return { c: c, items: list, v: list.reduce(function (s, i) { return s + i.v; }, 0) }; }).filter(function (g) { return g.items.length; }), go = [];
       squarify(gs, 0, 0, W, H, go);
@@ -162,9 +176,11 @@
       });
     }
     $("ramp").style.background = RAMP; $("lgL").textContent = PARAM[st.k].lo; $("lgR").textContent = PARAM[st.k].hi;
-    $("vG").textContent = GROUP[st.g]; $("vZ").textContent = SIZE[st.z];
-    var noPrice = DATA.length - items.length;
-    msg.textContent = !DATA.length ? "" : noPrice ? noPrice + " token" + (noPrice > 1 ? "s" : "") + " without a price are not on the map." : "";
+    $("vG").textContent = viewName(st.c); $("vZ").textContent = SIZE[st.z];
+    var noPrice = DATA.filter(inView).length - items.length, notes = [];
+    if (DATA.length && only) notes.push("On " + CHAINS[only] + ": " + items.length + " on the map, " + STOPPED.filter(inView).length + " stopped.");
+    if (noPrice) notes.push(noPrice + " token" + (noPrice > 1 ? "s" : "") + " without a price are not on the map.");
+    msg.textContent = notes.join(" ");
   }
 
   function closeAll() { ["mG", "mZ"].forEach(function (i) { $(i).classList.remove("open"); }); }
@@ -175,14 +191,20 @@
       if (g.h) box.appendChild(el("div", "h", g.h));
       g.items.forEach(function (it) {
         var o = el("div", "o" + (st[key] === it[0] ? " on" : ""), it[1]); o.setAttribute("role", "option");
-        o.onclick = function (e) { e.stopPropagation(); st[key] = it[0]; closeAll(); build(); draw(); };
+        if (it[2] != null) o.appendChild(el("span", "c", String(it[2])));
+        o.onclick = function (e) { e.stopPropagation(); st[key] = it[0]; closeAll(); if (key === "c") { saveView(); book(); } build(); draw(); };
         box.appendChild(o);
       });
     });
     $(btn).onclick = function (e) { e.stopPropagation(); var was = box.classList.contains("open"); closeAll(); if (!was) box.classList.add("open"); };
   }
   function build() {
-    menu("mG", "bG", "g", [{ items: Object.keys(GROUP).map(function (k) { return [k, GROUP[k]]; }) }]);
+    var priced = DATA.filter(function (r) { return r.cap > 0; });
+    function count(c) { return !META ? null : priced.filter(function (r) { return !c || r.chain === c; }).length; }
+    menu("mG", "bG", "c", [
+      { items: [["all", VIEW.all, count()], ["split", VIEW.split]] },
+      { items: ORDER.map(function (c) { return [c, CHAINS[c], count(c)]; }) }
+    ]);
     menu("mZ", "bZ", "z", [{ items: Object.keys(SIZE).map(function (k) { return [k, SIZE[k]]; }) }]);
     var par = $("par"); par.textContent = "";
     Object.keys(PARAM).forEach(function (k) {
@@ -205,12 +227,18 @@
     [["In the system", META.all], ["On the map", META.onMap], ["Stopped", META.stopped]].forEach(function (x) {
       var d = el("div", "fs"); d.appendChild(el("div", "k", x[0])); d.appendChild(el("div", "n", String(x[1]))); f.appendChild(d);
     });
-    var b = $("book"); b.textContent = "";
-    STOPPED.forEach(function (r) {
+    book();
+    $("stamp").textContent = "Live figures · updated " + new Date(STAMP).toLocaleTimeString();
+  }
+
+  /* список остановленных — только выбранной сети */
+  function book() {
+    var b = $("book"), list = STOPPED.filter(inView), only = onlyChain();
+    b.textContent = "";
+    list.forEach(function (r) {
       var a = el("a", null, r.symbol); a.href = "/bay/" + encodeURIComponent(r.key); a.appendChild(el("small", null, CHAINS[r.chain] || r.chain)); b.appendChild(a);
     });
-    $("stoppedNote").textContent = STOPPED.length ? "Tokens we no longer update." : "Nothing stopped yet.";
-    $("stamp").textContent = "Live figures · updated " + new Date(STAMP).toLocaleTimeString();
+    $("stoppedNote").textContent = !META ? "" : list.length ? "Tokens we no longer update." : only ? "Nothing stopped on " + CHAINS[only] + "." : "Nothing stopped yet.";
   }
 
   /* Ocean Pulse: до трёх событий китов за сутки, карточка ведёт в Залив токена. Выводы о сделках — только там, где были сделки. */
@@ -251,6 +279,6 @@
   build(); draw();
   /* запрос стартует в <head> (window.__heat), чтобы данные шли параллельно со скриптом; без него — обычный fetch */
   (window.__heat || fetch("/api/heat").then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); })).then(function (j) {
-    DATA = j.tokens || []; STOPPED = j.stopped || []; META = j.meta; STAMP = j.at; funnel(); if (j.pulse) pulse(j.pulse); draw();
+    DATA = j.tokens || []; STOPPED = j.stopped || []; META = j.meta; STAMP = j.at; funnel(); build(); if (j.pulse) pulse(j.pulse); draw();
   }).catch(function () { msg.textContent = "Could not load the chart. Reload the page to try again."; $("pulseNote").textContent = "Could not load events."; });
 })();
