@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { heatRow, whaleMoves, whalePL, priceThen, whalePulse, rankPulse } from "../src/heat.mjs";
+import { heatRow, whaleMoves, whalePL, priceThen, whalePulse, rankPulse, pulseProof } from "../src/heat.mjs";
 
 const base = { key: "k", symbol: "K", name: "Kay", chain: "solana", price: 2, cap: 2000, stale: false };
 const SUP = 1_000_000, NOW = 1_700_000_000_000, sec = (msAgo) => Math.round((NOW - msAgo) / 1000), MIN = 60_000, HOUR = 3_600_000;
@@ -124,4 +124,19 @@ test("whalePulse: бумажное изменение — только выше 
 test("rankPulse: реализации выше остатков и бумажных, не больше трёх", () => {
   const out = rankPulse([{ type: "unrealized", usd: 9000 }, { type: "accumulation", usd: 500 }, { type: "loss", usd: 100 }, { type: "unrealized", usd: 3000 }]);
   assert.deepEqual(out.map((e) => e.type + e.usd), ["loss100", "accumulation500", "unrealized9000"]);
+});
+
+test("pulseProof: кошельки складываются в число карточки; без вклада в список не попадают", () => {
+  const rows = [
+    pos("out", 0, [[old, 1, 20_000, 1], [recent, 2, 20_000, 1.1]]), // +2000
+    pos("cut", 15_000, [[old, 1, 20_000, 1], [recent, 2, 5_000, 0.6]]), // −2000
+    pos("idle", 20_000, [[old, 1, 20_000, 1]]),
+  ];
+  const sold = pulseProof("profit", rows, SUP, { price: 1, now: NOW });
+  assert.deepEqual(sold.wallets.map((w) => [w.wallet, Math.round(w.delta)]).sort(), [["cut", -2000], ["out", 2000]]);
+  const bought = pulseProof("accumulation", [pos("b", 30_000, [[old, 1, 20_000, 1], [recent, 1, 10_000, 1]])], SUP, { price: 2, now: NOW });
+  assert.equal(bought.wallets[0].delta, 1);
+  assert.deepEqual(bought.totals, { traded: 1, held: 1 });
+  const paper = pulseProof("unrealized", [pos("a", 20_000, [[old, 1, 20_000, 1]], { remaining: 20_000 })], SUP, { price: 1, now: NOW, priceAt: () => 1.5 });
+  assert.equal(Math.round(paper.wallets[0].delta), -10_000);
 });

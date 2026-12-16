@@ -128,6 +128,59 @@ export function whalePulse(rows, supply, { svc = new Set(), dev = null, price = 
   return Math.abs(d) >= worth * PULSE.unrealizedShare ? { type: "unrealized", value: d, usd: Math.abs(d) } : null;
 }
 
+/**
+ * Доказательство события ленты: кошельки, из которых сложилось число на карточке (выборки те же, что в whalePulse и whalePL).
+ * На каждый: balance — остаток, share — % эмиссии, entry — вход, value — остаток по нынешней цене, realized — по всем продажам,
+ * delta — вклад в число карточки: profit/loss — доллары реализации за окно, accumulation/distribution — п.п. эмиссии,
+ * купленные минус проданные на пуле (held — изменение остатка, тоже п.п.), unrealized — изменение бумажного результата.
+ * Порядок — по величине вклада. totals для накопления: карточка берёт меньшее из сделок и изменения остатка.
+ */
+export function pulseProof(type, rows, supply, { svc = new Set(), dev = null, price = null, priceAt = () => null, born = null, now = Date.now() } = {}) {
+  const since = now - PULSE.hours * 3_600_000;
+  const reached = (r) => walletPeriod({ balance: r.balance, trades: JSON.parse(r.trades || "[]"), ntr: r.ntr ?? 0 }, since).before;
+  const line = (r, delta, extra) => ({
+    wallet: r.wallet, balance: r.balance, share: (r.balance / supply) * 100, entry: r.entry_usd > 0 ? r.entry_usd : null,
+    value: r.balance * price, realized: r.realized_usd ?? 0, delta, ...extra,
+  });
+  let out = [], totals = null;
+  if (type === "unrealized") {
+    const whales = rows.filter((r) => !DEAD.has(r.wallet) && !svc.has(r.wallet) && r.wallet !== dev && r.entry_usd > 0 && (r.remaining / supply) * 100 >= WHALE_PCT);
+    const px = priceAt(since), young = !(px > 0) && born > since;
+    const list = young ? whales : whales.filter((r) => reached(r) != null);
+    const paper = (at, p) => new Map(positionsAt({ rows: list.map((r) => ({ ...r })), supply, at }).map((x) => [x.wallet, x.priced_amount * p - x.cost_usd]));
+    const b = paper(now, price), a = young ? new Map() : paper(since, px);
+    out = list.map((r) => line(r, (b.get(r.wallet) ?? 0) - (a.get(r.wallet) ?? 0)));
+  } else {
+    const { limit, list } = candidates(rows, supply, { svc, dev });
+    const reach = [], before = new Map();
+    for (const r of list) {
+      const was = reached(r);
+      if (was == null || (was < limit && r.balance < limit)) continue;
+      before.set(r.wallet, was);
+      reach.push({ ...r });
+    }
+    if (type === "profit" || type === "loss") {
+      const was = new Map(positionsAt({ rows: reach, supply, at: since }).map((p) => [p.wallet, p.realized_usd]));
+      const is = new Map(positionsAt({ rows: reach, supply, at: now }).map((p) => [p.wallet, p.realized_usd]));
+      out = reach.map((r) => line(r, (is.get(r.wallet) ?? 0) - (was.get(r.wallet) ?? 0)));
+    } else {
+      totals = { traded: 0, held: 0 };
+      out = reach.map((r) => {
+        let traded = 0;
+        for (const [sec, code, tokens] of JSON.parse(r.trades || "[]")) if (sec * 1000 >= since && (code === 1 || code === 2)) traded += code === 1 ? tokens : -tokens;
+        const held = r.balance - before.get(r.wallet);
+        totals.traded += (traded / supply) * 100;
+        totals.held += (held / supply) * 100;
+        return line(r, (traded / supply) * 100, { held: (held / supply) * 100 });
+      });
+    }
+  }
+  /* в списке только те, кто изменил число: меньше доллара или тысячной доли процента — не вклад */
+  const least = type === "accumulation" || type === "distribution" ? 0.001 : 1;
+  out = out.filter((w) => Math.abs(w.delta) >= least || Math.abs(w.held ?? 0) >= least).sort((x, y) => Math.abs(y.delta) - Math.abs(x.delta));
+  return { wallets: out, totals };
+}
+
 /** Лента: не больше одного события на токен (items уже такие), по важности вида, затем по долларам. */
 export function rankPulse(items) {
   return [...items].sort((a, b) => RANK[a.type] - RANK[b.type] || b.usd - a.usd).slice(0, PULSE.max);
@@ -175,8 +228,8 @@ export async function heatView(store, tokens, { hidden = false, now = Date.now()
     list.push(heatRow(row, dayChange(ohlc), whaleMoves(rows, t.supply, { svc, dev, now }), pl, born));
     /* по устаревшим данным событий не объявляем */
     const event = row.stale ? null : whalePulse(rows, t.supply, { svc, dev, now, price: row.price, pl });
-    if (event) events.push({ key: row.key, symbol: row.symbol, chain: row.chain, ...event });
+    if (event) events.push({ key: row.key, symbol: row.symbol, chain: row.chain, ...event, proof: () => pulseProof(event.type, rows, t.supply, { svc, dev, now, price: row.price, born, priceAt: (at) => priceThen(at, ohlc1m, ohlc) }) });
   }
   meta.onMap = list.filter((r) => r.cap > 0).length;
-  return { at: now, meta, hours: WHALE_HOURS, tokens: list, stopped, pulse: { hours: PULSE.hours, events: rankPulse(events) } };
+  return { at: now, meta, hours: WHALE_HOURS, tokens: list, stopped, pulse: { hours: PULSE.hours, events: rankPulse(events).map(({ proof, ...e }) => ({ ...e, price: list.find((r) => r.key === e.key).price, ...proof() })) } };
 }

@@ -43,6 +43,31 @@ body { background: var(--bg); }
 .ev b { grid-column: 2; grid-row: 1 / span 2; align-self: center; font: 700 18px var(--font-display); }
 .ev b.up { color: rgb(18, 134, 90); }
 .ev b.down { color: rgb(196, 60, 60); }
+/* окно доказательства: кошельки за числом карточки */
+.proof { width: min(760px, calc(100vw - 24px)); max-height: 85vh; padding: 16px 18px; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); color: var(--fg); overflow: auto; }
+.proof::backdrop { background: rgb(12 27 42 / .45); }
+.ph-head { display: flex; align-items: center; gap: 12px; }
+.ph-head h3 { margin: 0; font: 700 16px var(--font-display); }
+.ph-head b { margin-left: auto; font: 700 20px var(--font-display); }
+.ph-x { width: 28px; height: 28px; padding: 0; border: 1px solid var(--line); border-radius: 50%; background: none; color: var(--muted); font-size: 18px; line-height: 1; cursor: pointer; }
+.ph-sub, .ph-sum { margin: 6px 0 10px; font-size: 13px; color: var(--muted); }
+.proof table { width: 100%; border-collapse: collapse; font-size: 13px; font-variant-numeric: tabular-nums; }
+.proof th { font-weight: 500; font-size: 11px; color: var(--muted); text-align: right; padding: 4px 6px; }
+.proof td { text-align: right; padding: 6px; border-top: 1px solid var(--line); white-space: nowrap; }
+.proof th:first-child, .proof td:first-child { text-align: left; }
+.proof .ph-w a { color: var(--accent); font-family: "JetBrains Mono", monospace; }
+.proof .up { color: rgb(18, 134, 90); }
+.proof .down { color: rgb(196, 60, 60); }
+.ph-more { margin-top: 8px; padding: 5px 12px; border: 1px solid var(--line); border-radius: 8px; background: none; color: var(--fg); cursor: pointer; }
+.ph-go { display: block; margin-top: 10px; padding: 10px; border-radius: 10px; background: var(--accent); color: var(--on-accent); text-align: center; font-weight: 600; text-decoration: none; }
+/* телефон: строка кошелька в три колонки с подписями вместо шапки таблицы */
+@media (max-width: 640px) {
+  .proof thead { display: none; }
+  .proof table, .proof tbody { display: block; }
+  .proof tr { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px 8px; padding: 8px 0; border-top: 1px solid var(--line); }
+  .proof td, .proof td:first-child { border: 0; padding: 0; text-align: left; }
+  .proof td::before { content: attr(data-l); display: block; font-size: 10px; color: var(--muted); }
+}
 .ev small:last-child { grid-column: 1 / -1; }
 
 .tools { display: flex; align-items: center; gap: 8px; padding: 10px max(16px, calc((100vw - 1200px) / 2)); flex-wrap: wrap; }
