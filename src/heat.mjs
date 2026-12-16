@@ -60,22 +60,25 @@ export function priceThen(at, minutes, hours) {
  * с известным входом по нынешней цене минус уплаченное; null, если цены нет. change[часы] — на сколько каждая из этих
  * двух частей изменилась за период у тех же кошельков: оба конца считаются проигрышем сделок (positionsAt), чтобы разность не зависела
  * от способа расчёта; кошелёк, чьи сделки не достают до начала периода, в изменение не входит.
+ * born — время первой свечи. Если тогда токена ещё не было, до запуска у китов ничего не было, и изменение за период —
+ * это весь их нынешний P/L с пометкой young.
  */
-export function whalePL(rows, supply, { svc = new Set(), dev = null, price = null, priceAt = () => null, now = Date.now(), hours = WHALE_HOURS } = {}) {
+export function whalePL(rows, supply, { svc = new Set(), dev = null, price = null, priceAt = () => null, born = null, now = Date.now(), hours = WHALE_HOURS } = {}) {
   const whales = rows.filter((r) => !DEAD.has(r.wallet) && !svc.has(r.wallet) && r.wallet !== dev && r.entry_usd > 0 && (r.remaining / supply) * 100 >= WHALE_PCT);
   const sum = (list, px) => list.reduce((s, p) => { s.realized += p.realized_usd; s.unrealized += p.priced_amount * px - p.cost_usd; return s; }, { realized: 0, unrealized: 0 });
   if (!(price > 0)) return { now: null, change: {} };
   const reach = whales.map((r) => ({ r, w: { balance: r.balance, trades: JSON.parse(r.trades || "[]"), ntr: r.ntr ?? 0 } }));
   const change = {};
+  const t = sum(whales, price), total = { realized: Math.round(t.realized), unrealized: Math.round(t.unrealized) };
   for (const h of hours) {
     const since = now - h * 3_600_000, px = priceAt(since);
     const list = reach.filter(({ w }) => walletPeriod(w, since).before != null).map(({ r }) => ({ ...r }));
+    if (!(px > 0) && born > since) { change[h] = { ...total, young: true }; continue; }
     if (!(px > 0) || !list.length) { change[h] = null; continue; }
     const a = sum(positionsAt({ rows: list, supply, at: since }), px), b = sum(positionsAt({ rows: list, supply, at: now }), price);
     change[h] = { realized: Math.round(b.realized - a.realized), unrealized: Math.round(b.unrealized - a.unrealized) };
   }
-  const t = sum(whales, price);
-  return { now: { realized: Math.round(t.realized), unrealized: Math.round(t.unrealized) }, change };
+  return { now: total, change };
 }
 
 /** Окно ленты Ocean Pulse и пороги значимости событий. Окно своё, от переключателя карты не зависит: за час реализаций почти не бывает. */
@@ -131,7 +134,7 @@ export function rankPulse(items) {
 }
 
 /** Строка карты из строки монитора лонгов (longRow), суточного изменения цены в процентах и движений китов (whaleMoves). */
-export function heatRow(row, d24, moves = {}, pl = null) {
+export function heatRow(row, d24, moves = {}, pl = null, born = null) {
   const median = row.whales.median;
   return {
     key: row.key, symbol: row.symbol, name: row.name, chain: row.chain,
@@ -142,6 +145,8 @@ export function heatRow(row, d24, moves = {}, pl = null) {
     moves,
     /** P/L нынешних китов в долларах: { now: { realized, unrealized } | null, change: { [часы]: { realized, unrealized } | null } } */
     pl,
+    /** время первой свечи, мс: по нему на плитке значок возраста у токена моложе периода */
+    born,
     stale: row.stale,
   };
 }
@@ -165,8 +170,9 @@ export async function heatView(store, tokens, { hidden = false, now = Date.now()
     const svc = new Set([...((await store.getMeta(t.address, "lockers")) ?? []), t.launchHook, t.manager, t.curve].filter(Boolean).map((a) => String(a).toLowerCase()));
     const devMeta = await store.getMeta(t.address, "dev"), dev = devMeta?.wallet ? String(devMeta.wallet).toLowerCase() : null;
     const ohlc = await store.getMeta(t.address, "ohlc"), ohlc1m = await store.getMeta(t.address, "ohlc1m");
-    const pl = whalePL(rows, t.supply, { svc, dev, now, price: row.price, priceAt: (at) => priceThen(at, ohlc1m, ohlc) });
-    list.push(heatRow(row, dayChange(ohlc), whaleMoves(rows, t.supply, { svc, dev, now }), pl));
+    const born = ohlc?.[0]?.[0] ?? null;
+    const pl = whalePL(rows, t.supply, { svc, dev, now, price: row.price, priceAt: (at) => priceThen(at, ohlc1m, ohlc), born });
+    list.push(heatRow(row, dayChange(ohlc), whaleMoves(rows, t.supply, { svc, dev, now }), pl, born));
     /* по устаревшим данным событий не объявляем */
     const event = row.stale ? null : whalePulse(rows, t.supply, { svc, dev, now, price: row.price, pl });
     if (event) events.push({ key: row.key, symbol: row.symbol, chain: row.chain, ...event });

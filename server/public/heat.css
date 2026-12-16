@@ -55,6 +55,7 @@ body { background: var(--bg); }
 .t .hd { display: flex; align-items: center; gap: 6px; max-width: 100%; }
 .t .hd.col { flex-direction: column; align-items: flex-start; gap: 0; }
 .t .hd small { font-weight: 400; font-size: 11px; color: #425b60; }
+.t .hd .age { flex: none; font-size: 11px; font-weight: 600; line-height: 1.4; padding: 0 6px; border-radius: 4px; background: #20343e; color: #fff; }
 .t .ft { line-height: 1.3; color: #33484f; white-space: nowrap; max-width: 100%; overflow: hidden; }
 .t:hover { outline: 2px solid var(--accent); outline-offset: -2px; z-index: 2; }
 .t.old { opacity: .55; }
