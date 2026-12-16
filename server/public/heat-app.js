@@ -318,6 +318,28 @@
     });
   }
 
+  $("pulseI").addEventListener("click", function () {
+    var help = $("pulseHelp");
+    help.hidden = !help.hidden;
+    this.setAttribute("aria-expanded", String(!help.hidden));
+  });
+
+  /* блок событий сам обновляется раз в пять минут, остальная страница не меняется; в скрытой вкладке запросов нет.
+     Сервер отдаёт готовый расчёт и пересчитывает его в фоне: если пришёл старый, через 20 с спрашиваем ещё раз */
+  var PULSE_EVERY = 300000, pulseAt = Date.now();
+  function freshPulse(again) {
+    fetch("/api/heat").then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); }).then(function (j) {
+      if (j.pulse) pulse(j.pulse);
+      if (!again && Date.now() - j.at > 90000) setTimeout(function () { freshPulse(true); }, 20000);
+    }).catch(function () { /* нет связи: остаются прежние карточки */ });
+  }
+  function tickPulse() {
+    if (document.hidden || Date.now() - pulseAt < PULSE_EVERY) return;
+    pulseAt = Date.now(); freshPulse(false);
+  }
+  setInterval(tickPulse, 30000);
+  document.addEventListener("visibilitychange", tickPulse);
+
   /* свои позиции и избранное — только вошедшему: кошельки из «Моих кошельков» и тот, которым вошли; «смотреть как» подменяет их */
   var asked = 0;
   function loadMe() {

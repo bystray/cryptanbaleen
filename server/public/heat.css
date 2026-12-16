@@ -25,7 +25,14 @@ body { background: var(--bg); }
 .fs .n { font: 700 20px/1.2 var(--font-display); font-variant-numeric: tabular-nums; }
 
 .pulse { padding: 10px max(16px, calc((100vw - 1200px) / 2)) 0; }
-.pulse h2 { font: 700 15px var(--font-display); margin: 0 0 6px; }
+.pulse h2 { font: 700 15px var(--font-display); margin: 0; }
+.pulse-head { display: flex; align-items: center; gap: 8px; margin: 0 0 6px; }
+.pulse-i { width: 20px; height: 20px; padding: 0; border: 1px solid var(--line); border-radius: 50%; background: var(--surface); color: var(--muted); font: italic 700 12px/1 Georgia, serif; cursor: pointer; }
+.pulse-i:hover, .pulse-i[aria-expanded="true"] { border-color: var(--accent); color: var(--accent); }
+.pulse-help { max-width: 720px; margin: 0 0 8px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); font-size: 13px; line-height: 1.45; }
+.pulse-help[hidden] { display: none; }
+.pulse-help p { margin: 0; }
+.pulse-help ol { margin: 6px 0; padding-left: 18px; }
 .pulse .sub { margin: 0; color: var(--muted); font-size: 13px; }
 .pulse .sub:empty { display: none; }
 #pulse { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }

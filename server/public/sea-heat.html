@@ -46,7 +46,20 @@
 </section>
 
 <section class="pulse" aria-labelledby="pulseH">
-  <h2 id="pulseH">Ocean Pulse</h2>
+  <div class="pulse-head">
+    <h2 id="pulseH">Ocean Pulse</h2>
+    <button type="button" id="pulseI" class="pulse-i" aria-expanded="false" aria-controls="pulseHelp" aria-label="How this block works">i</button>
+  </div>
+  <!-- пороги и порядок повторяют PULSE в src/heat.mjs: меняются там — поправить и здесь -->
+  <div id="pulseHelp" class="pulse-help" hidden>
+    <p>Up to three whale moves from the last 24 hours, one per token. A whale holds at least 1% of supply.</p>
+    <ol>
+      <li><b>Profit taking / Realized loss:</b> sales with $1,000 or more of profit or loss.</li>
+      <li><b>Accumulation / Distribution:</b> 0.5% of supply or more bought or sold.</li>
+      <li><b>Unrealized P/L:</b> a change of $2,000 or more that is at least 10% of the whales' positions.</li>
+    </ol>
+    <p>Listed in this order, then by dollar size. Trades are collected every 10 minutes (quiet tokens less often). This block updates every 5 minutes.</p>
+  </div>
   <div id="pulse"></div>
   <p class="sub" id="pulseNote" aria-live="polite">Loading events…</p>
 </section>
