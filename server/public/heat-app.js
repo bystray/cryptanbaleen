@@ -68,11 +68,18 @@
   var VIEW = { all: "All chains", split: "Split by chain" };
   function viewName(k) { return VIEW[k] || CHAINS[k]; }
   function onlyChain() { return CHAINS.hasOwnProperty(st.c) ? st.c : ""; }
-  function inView(r) { var c = onlyChain(); return !c || r.chain === c; }
+  /* вошедшему: все токены, только свои позиции или избранное вместе с позициями; выбор личный, поэтому в браузере, а не в адресе.
+     ME — { held: {ключ: …}, favs: {ключ: true} }, пока не вошли или данные не пришли — null */
+  var MINE = [["all", "All"], ["pos", "Positions"], ["watch", "Watching"]], MINE_LS = "bln-map-mine", ME = null;
+  function mineMode() { return ME ? st.m : "all"; }
+  function held(r) { return !!ME && ME.held.hasOwnProperty(r.key); }
+  function inMine(r, m) { return m === "all" || held(r) || (m === "watch" && ME.favs.hasOwnProperty(r.key)); }
+  function inChain(r) { var c = onlyChain(); return !c || r.chain === c; }
+  function inView(r) { return inChain(r) && inMine(r, mineMode()); }
   /* размер плитки: по умолчанию корень из капитализации (иначе один крупный токен занимает полкарты, а мелкие не видны), либо сама капитализация, либо все плитки равны */
   var SIZE = { sqrt: "Market cap, square root", cap: "Market cap", eq: "Equal tiles" };
   var SIZEV = { sqrt: function (r) { return Math.sqrt(r.cap); }, cap: function (r) { return r.cap; }, eq: function () { return 1; } };
-  var st = { c: "all", p: 1, k: "p", z: "sqrt" };
+  var st = { c: "all", m: "all", p: 1, k: "p", z: "sqrt" };
   var wanted = new URLSearchParams(location.search).get("chain");
   if (wanted === "split" || CHAINS.hasOwnProperty(wanted)) st.c = wanted;
   function saveView() {
@@ -80,6 +87,7 @@
     if (st.c === "all") u.searchParams.delete("chain"); else u.searchParams.set("chain", st.c);
     history.replaceState(null, "", u);
   }
+  try { var was = localStorage.getItem(MINE_LS); if (was === "pos" || was === "watch") st.m = was; } catch (e) { /* без запоминания */ }
 
   /* squarified treemap */
   function worst(row, side) {
@@ -160,8 +168,8 @@
 
   function draw() {
     var only = onlyChain(), list = DATA.filter(function (r) { return r.cap > 0 && inView(r); });
-    /* в одной сети токенов мало — карта ниже, чтобы плитка не растягивалась на весь экран */
-    mapEl.className = !only || !DATA.length ? "" : !list.length ? "none" : list.length === 1 ? "one" : list.length <= 5 ? "few" : "";
+    /* после отбора токенов мало — карта ниже, чтобы плитка не растягивалась на весь экран */
+    mapEl.className = (!only && mineMode() === "all") || !DATA.length ? "" : !list.length ? "none" : list.length === 1 ? "one" : list.length <= 5 ? "few" : "";
     var W = mapEl.clientWidth, H = mapEl.clientHeight, out = [];
     mapEl.textContent = "";
     /* порядок по капитализации нужен и при равных плитках: они идут от крупного токена к мелкому */
@@ -178,7 +186,9 @@
     $("ramp").style.background = RAMP; $("lgL").textContent = PARAM[st.k].lo; $("lgR").textContent = PARAM[st.k].hi;
     $("vG").textContent = viewName(st.c); $("vZ").textContent = SIZE[st.z];
     var noPrice = DATA.filter(inView).length - items.length, notes = [];
-    if (DATA.length && only) notes.push("On " + CHAINS[only] + ": " + items.length + " on the map, " + STOPPED.filter(inView).length + " stopped.");
+    var mode = mineMode(), where = only ? " on " + CHAINS[only] : "";
+    if (DATA.length && mode !== "all" && !list.length) notes.push(mode === "pos" ? "No open positions" + where + " in tokens on the map." : "Nothing to watch" + where + " on the map yet. Star a token on its page to add it.");
+    else if (DATA.length && only && mode === "all") notes.push("On " + CHAINS[only] + ": " + items.length + " on the map, " + STOPPED.filter(inView).length + " stopped.");
     if (noPrice) notes.push(noPrice + " token" + (noPrice > 1 ? "s" : "") + " without a price are not on the map.");
     msg.textContent = notes.join(" ");
   }
@@ -199,7 +209,7 @@
     $(btn).onclick = function (e) { e.stopPropagation(); var was = box.classList.contains("open"); closeAll(); if (!was) box.classList.add("open"); };
   }
   function build() {
-    var priced = DATA.filter(function (r) { return r.cap > 0; });
+    var priced = DATA.filter(function (r) { return r.cap > 0 && inMine(r, mineMode()); });
     function count(c) { return !META ? null : priced.filter(function (r) { return !c || r.chain === c; }).length; }
     menu("mG", "bG", "c", [
       { items: [["all", VIEW.all, count()], ["split", VIEW.split]] },
@@ -213,6 +223,18 @@
       b.appendChild(el("span", "f", PARAM[k].name)); b.appendChild(el("span", "s", PARAM[k].short));
       b.onclick = function () { st.k = k; build(); draw(); };
       par.appendChild(b);
+    });
+    var mine = $("mine"); mine.textContent = ""; mine.hidden = !ME;
+    pin.classList.toggle("full", !!ME);
+    if (ME) MINE.forEach(function (m) {
+      var n = DATA.filter(function (r) { return r.cap > 0 && inChain(r) && inMine(r, m[0]); }).length;
+      var b = el("button", m[0] === st.m ? "on" : "", m[1] + (META ? " \u00b7 " + n : "")); b.type = "button"; b.setAttribute("aria-pressed", String(m[0] === st.m));
+      b.onclick = function () {
+        st.m = m[0];
+        try { localStorage.setItem(MINE_LS, st.m); } catch (e) { /* без запоминания */ }
+        build(); if (META) book(); draw();
+      };
+      mine.appendChild(b);
     });
     var per = $("per"); per.textContent = "";
     PERIODS.forEach(function (p) {
@@ -231,14 +253,14 @@
     $("stamp").textContent = "Live figures · updated " + new Date(STAMP).toLocaleTimeString();
   }
 
-  /* список остановленных — только выбранной сети */
+  /* список остановленных — по тому же отбору; свои позиции помечены, чтобы не казались пропавшими */
   function book() {
     var b = $("book"), list = STOPPED.filter(inView), only = onlyChain();
     b.textContent = "";
     list.forEach(function (r) {
-      var a = el("a", null, r.symbol); a.href = "/bay/" + encodeURIComponent(r.key); a.appendChild(el("small", null, CHAINS[r.chain] || r.chain)); b.appendChild(a);
+      var a = el("a", null, r.symbol); a.href = "/bay/" + encodeURIComponent(r.key); a.appendChild(el("small", null, CHAINS[r.chain] || r.chain)); if (held(r)) a.appendChild(el("em", null, "your position")); b.appendChild(a);
     });
-    $("stoppedNote").textContent = !META ? "" : list.length ? "Tokens we no longer update." : only ? "Nothing stopped on " + CHAINS[only] + "." : "Nothing stopped yet.";
+    $("stoppedNote").textContent = !META ? "" : list.length ? "Tokens we no longer update." : mineMode() !== "all" ? "None of yours is stopped." : only ? "Nothing stopped on " + CHAINS[only] + "." : "Nothing stopped yet.";
   }
 
   /* Ocean Pulse: до трёх событий китов за сутки, карточка ведёт в Залив токена. Выводы о сделках — только там, где были сделки. */
@@ -263,9 +285,33 @@
     });
   }
 
+  /* свои позиции и избранное — только вошедшему: кошельки из «Моих кошельков» и тот, которым вошли; «смотреть как» подменяет их */
+  var asked = 0;
+  function loadMe() {
+    var n = ++asked;
+    function done(me) {
+      if (n !== asked) return;
+      ME = me; build(); if (META) { book(); draw(); }
+      repin();
+    }
+    Promise.all([import("/my-wallets.js"), import("/token-picker.js")]).then(function (mod) {
+      return mod[0].loadMine().then(function (mine) {
+        if (mine.where === "local") return done(null);
+        var addrs = mine.wallets.map(function (w) { return w.wallet; });
+        if (mine.address && !addrs.some(function (a) { return a.toLowerCase() === mine.address.toLowerCase(); })) addrs.unshift(mine.address);
+        var pos = addrs.length ? fetch("/api/mine-all?addrs=" + encodeURIComponent(addrs.slice(0, 20).join(",")), { credentials: "same-origin", headers: { "x-gate-quiet": "1" } }).then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); }) : Promise.resolve({ tokens: {} });
+        return Promise.all([pos, mod[1].loadFavs()]).then(function (x) {
+          var favs = {}; x[1].keys.forEach(function (k) { favs[k] = true; });
+          done({ held: x[0].tokens || {}, favs: favs });
+        });
+      });
+    }).catch(function () { done(null); });
+  }
+  window.addEventListener("gate:change", function (e) { if (e.detail && e.detail.address) loadMe(); else { asked++; ME = null; build(); if (META) { book(); draw(); } repin(); } });
+
   document.addEventListener("click", closeAll);
   window.addEventListener("resize", draw);
-  /* при прокрутке вниз наверху остаётся только переключатель периода; обёртка держит его место, чтобы страница не прыгала */
+  /* при прокрутке вниз наверху остаются переключатель своих токенов и период; обёртка держит его место, чтобы страница не прыгала */
   var pin = $("pin");
   function stick() {
     var on = pin.getBoundingClientRect().top <= 8;
@@ -274,9 +320,11 @@
     pin.style.height = on ? pin.offsetHeight + "px" : "";
     pin.classList.toggle("stuck", on);
   }
+  /* переключатель появился или пропал, пока плашка закреплена: размеры держателя считаются заново */
+  function repin() { pin.classList.remove("stuck"); pin.style.width = pin.style.height = ""; stick(); }
   window.addEventListener("scroll", stick, { passive: true });
   window.addEventListener("resize", stick);
-  build(); draw();
+  build(); draw(); loadMe();
   /* запрос стартует в <head> (window.__heat), чтобы данные шли параллельно со скриптом; без него — обычный fetch */
   (window.__heat || fetch("/api/heat").then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); })).then(function (j) {
     DATA = j.tokens || []; STOPPED = j.stopped || []; META = j.meta; STAMP = j.at; funnel(); build(); if (j.pulse) pulse(j.pulse); draw();
