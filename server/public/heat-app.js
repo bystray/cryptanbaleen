@@ -16,6 +16,10 @@
   function usd(v) { return v == null ? "—" : v < 0.01 ? "$" + v.toPrecision(2) : v < 100 ? "$" + v.toFixed(v < 1 ? 4 : 2) : "$" + Math.round(v).toLocaleString("en-US"); }
 
   var GRAY = [201, 204, 211], RED = [196, 60, 60], GREEN = [18, 134, 90];
+  /* доллары коротко и со знаком: +$48.2K, −$3.1M */
+  function money(v) { var a = Math.abs(v); return (v > 0 ? "+" : v < 0 ? "−" : "") + "$" + (a >= 1e6 ? (a / 1e6).toFixed(1) + "M" : a >= 1e3 ? (a / 1e3).toFixed(1) + "K" : a.toFixed(0)); }
+  /* изменение P/L китов за период в долларах и в процентах капитализации: по доле от капитализации выбирается сила цвета */
+  function plChange(r) { return r.pl && r.pl.change && r.pl.change[st.p] != null ? r.pl.change[st.p] : null; }
   function diverge(v, max, neg, pos, dead) {
     var a = Math.abs(v);
     if (a < dead) return GRAY;
@@ -43,7 +47,12 @@
     m: { name: "Whale median entry", short: "Median", lo: "median fell", hi: "median grew",
       color: function (r) { var c = medChange(r); return c == null ? GRAY : diverge(c, 0.5, RED, GREEN, 0.01); },
       main: function (r) { return r.median == null ? "—" : usd(r.median); },
-      sub: function (r) { var c = medChange(r); return c == null ? "" : signed(c * 100, 0, "%"); } }
+      sub: function (r) { var c = medChange(r); return c == null ? "" : signed(c * 100, 0, "%"); } },
+    p: { name: "Whales' P/L", short: "P/L", lo: "P/L fell", hi: "P/L grew",
+      color: function (r) { var c = plChange(r); return c == null ? GRAY : diverge(c / r.cap * 100, 5, RED, GREEN, 0.05); },
+      main: function (r) { var n = r.pl && r.pl.now; return n ? money(n.realized + n.unrealized) : "—"; },
+      /* две строки под итогом; на узкой плитке вместо слов буквы */
+      sub: function (r, w) { var n = r.pl && r.pl.now; if (!n) return ""; return [(w >= 130 ? "realized " : "R ") + money(n.realized), (w >= 130 ? "unrealized " : "U ") + money(n.unrealized)]; } }
   };
   var RAMP = "linear-gradient(90deg,rgb(196,60,60),#c9ccd3,rgb(18,134,90))";
   var GROUP = { none: "No grouping", chain: "By chain" };
@@ -99,8 +108,8 @@
       var fs = Math.max(11, Math.min(22, m * 0.13));
       var n = el("div", "nm", r.symbol); n.style.fontSize = fs + "px"; d.appendChild(n);
       var vl = el("div", "vl", par.main(r)); vl.style.fontSize = Math.max(10, fs * 0.85) + "px"; d.appendChild(vl);
-      var sub = m >= 84 ? par.sub(r) : "";
-      if (sub) { var sb = el("div", "vl sub", sub); sb.style.fontSize = Math.max(10, fs * 0.7) + "px"; d.appendChild(sb); }
+      var sub = m >= 84 ? par.sub(r, o.w) : "";
+      if (sub) [].concat(sub).forEach(function (line) { var sb = el("div", "vl sub", line); sb.style.fontSize = Math.max(10, fs * 0.7) + "px"; d.appendChild(sb); });
     }
     /* подсказки при наведении нет: цвет и значение читаются с самой плитки; для чтения с экрана у плитки есть название */
     d.setAttribute("aria-label", r.symbol + ", " + (CHAINS[r.chain] || r.chain));

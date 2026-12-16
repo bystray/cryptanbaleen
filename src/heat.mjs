@@ -1,5 +1,5 @@
 /* Данные тепловой карты китов (главная страница /sea): по каждому построенному токену цена, капитализация, число китов,
-   их доля эмиссии, медиана входа и изменение числа китов за 1 ч, 6 ч и неделю. Киты и их вход считаются как в мониторе лонгов (readRows). */
+   их доля эмиссии, медиана входа, реализованный и нереализованный P/L и их изменения за периоды. Киты и их вход считаются как в мониторе лонгов (readRows). */
 import { readRows, WHALE_PCT, median } from "./longs.mjs";
 import { dayChange } from "./sea.mjs";
 import { walletPeriod } from "./changes.mjs";
@@ -47,8 +47,39 @@ export function whaleMoves(rows, supply, { svc = new Set(), dev = null, now = Da
   return out;
 }
 
+/** Цена на прошлый момент по свечам [мс, o, h, l, c]: закрытие последней минутной свечи (если до неё не дальше часа), иначе часовой; null, если тогда цены не было. */
+export function priceThen(at, minutes, hours) {
+  const before = (list) => (list ?? []).filter((c) => c[0] <= at).at(-1);
+  const m = before(minutes);
+  if (m && at - m[0] < 3_600_000) return m[4];
+  return before(hours)?.[4] ?? null;
+}
+
+/**
+ * P/L нынешних китов (тот же круг, что в числе китов на плитке). realized — по всем их продажам, unrealized — остаток
+ * с известным входом по нынешней цене минус уплаченное; null, если цены нет. change[часы] — на сколько изменилась сумма
+ * этих двух за период у тех же кошельков: оба конца считаются проигрышем сделок (positionsAt), чтобы разность не зависела
+ * от способа расчёта; кошелёк, чьи сделки не достают до начала периода, в изменение не входит.
+ */
+export function whalePL(rows, supply, { svc = new Set(), dev = null, price = null, priceAt = () => null, now = Date.now(), hours = WHALE_HOURS } = {}) {
+  const whales = rows.filter((r) => !DEAD.has(r.wallet) && !svc.has(r.wallet) && r.wallet !== dev && r.entry_usd > 0 && (r.remaining / supply) * 100 >= WHALE_PCT);
+  const sum = (list, px) => list.reduce((s, p) => { s.realized += p.realized_usd; s.unrealized += p.priced_amount * px - p.cost_usd; return s; }, { realized: 0, unrealized: 0 });
+  if (!(price > 0)) return { now: null, change: {} };
+  const reach = whales.map((r) => ({ r, w: { balance: r.balance, trades: JSON.parse(r.trades || "[]"), ntr: r.ntr ?? 0 } }));
+  const change = {};
+  for (const h of hours) {
+    const since = now - h * 3_600_000, px = priceAt(since);
+    const list = reach.filter(({ w }) => walletPeriod(w, since).before != null).map(({ r }) => ({ ...r }));
+    if (!(px > 0) || !list.length) { change[h] = null; continue; }
+    const a = sum(positionsAt({ rows: list, supply, at: since }), px), b = sum(positionsAt({ rows: list, supply, at: now }), price);
+    change[h] = Math.round(b.realized + b.unrealized - a.realized - a.unrealized);
+  }
+  const t = sum(whales, price);
+  return { now: { realized: Math.round(t.realized), unrealized: Math.round(t.unrealized) }, change };
+}
+
 /** Строка карты из строки монитора лонгов (longRow), суточного изменения цены в процентах и движений китов (whaleMoves). */
-export function heatRow(row, d24, moves = {}) {
+export function heatRow(row, d24, moves = {}, pl = null) {
   const median = row.whales.median;
   return {
     key: row.key, symbol: row.symbol, name: row.name, chain: row.chain,
@@ -57,6 +88,8 @@ export function heatRow(row, d24, moves = {}) {
     median: median > 0 ? median : null,
     /** по периодам в часах: [стали, перестали, изменение доли китов в п.п., медиана входа китов на начало, на конец] */
     moves,
+    /** P/L нынешних китов в долларах: { now: { realized, unrealized } | null, change: { [часы]: изменение суммы } } */
+    pl,
     stale: row.stale,
   };
 }
@@ -79,7 +112,9 @@ export async function heatView(store, tokens, { hidden = false, now = Date.now()
     const row = await readRows(store, t, { now, condition, rows });
     const svc = new Set([...((await store.getMeta(t.address, "lockers")) ?? []), t.launchHook, t.manager, t.curve].filter(Boolean).map((a) => String(a).toLowerCase()));
     const devMeta = await store.getMeta(t.address, "dev"), dev = devMeta?.wallet ? String(devMeta.wallet).toLowerCase() : null;
-    list.push(heatRow(row, dayChange(await store.getMeta(t.address, "ohlc")), whaleMoves(rows, t.supply, { svc, dev, now })));
+    const ohlc = await store.getMeta(t.address, "ohlc"), ohlc1m = await store.getMeta(t.address, "ohlc1m");
+    list.push(heatRow(row, dayChange(ohlc), whaleMoves(rows, t.supply, { svc, dev, now }),
+      whalePL(rows, t.supply, { svc, dev, now, price: row.price, priceAt: (at) => priceThen(at, ohlc1m, ohlc) })));
   }
   meta.onMap = list.filter((r) => r.cap > 0).length;
   return { at: now, meta, hours: WHALE_HOURS, tokens: list, stopped };
