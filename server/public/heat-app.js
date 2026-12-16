@@ -12,10 +12,10 @@
   function el(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
   function mix(a, b, t) { return [0, 1, 2].map(function (i) { return Math.round(a[i] + (b[i] - a[i]) * t); }); }
   function step(t) { return Math.round(Math.min(1, Math.max(0, t)) * 5) / 5; }
-  function lum(c) { return 0.299 * c[0] + 0.587 * c[1] + 0.114 * c[2]; }
   function usd(v) { return v == null ? "—" : v < 0.01 ? "$" + v.toPrecision(2) : v < 100 ? "$" + v.toFixed(v < 1 ? 4 : 2) : "$" + Math.round(v).toLocaleString("en-US"); }
 
-  var GRAY = [201, 204, 211], RED = [196, 60, 60], GREEN = [18, 134, 90];
+  /* пастельные цвета макета: текст на плитках всегда тёмный */
+  var GRAY = [232, 237, 239], RED = [217, 162, 162], GREEN = [157, 201, 170];
   /* доллары коротко и со знаком: +$48.2K, −$3.1M */
   function money(v) { var a = Math.abs(v); return (v > 0 ? "+" : v < 0 ? "−" : "") + "$" + (a >= 1e6 ? (a / 1e6).toFixed(1) + "M" : a >= 1e3 ? (a / 1e3).toFixed(1) + "K" : a.toFixed(0)); }
   /* на сколько изменился P/L китов за выбранный период: { realized, unrealized } или null */
@@ -41,8 +41,15 @@
       /* сила цвета — изменение в долях капитализации */
       color: function (r) { var c = plChange(r); return c ? diverge((c.realized + c.unrealized) / r.cap * 100, 5, RED, GREEN, 0.05) : GRAY; },
       main: function (r) { var n = r.pl && r.pl.now; return n ? money(n.realized + n.unrealized) : "—"; },
-      /* крупно — сколько всего сейчас; под ним изменение за выбранный период и из чего оно сложилось; на узкой плитке вместо слов буквы */
-      sub: function (r, w) { var c = plChange(r); if (!c) return periodName() + ": no data"; return [periodName() + ": " + money(c.realized + c.unrealized), (w >= 130 ? "realized " : "R ") + money(c.realized), (w >= 130 ? "unrealized " : "U ") + money(c.unrealized)]; } },
+      /* крупно — сколько всего сейчас; внизу изменение за выбранный период и из чего оно сложилось, строки с нулём не пишутся;
+         на узкой плитке разбивки нет: без полных слов она непонятна */
+      sub: function (r, w) {
+        var c = plChange(r); if (!c) return periodName() + ": no data";
+        if (!c.realized && !c.unrealized) return periodName() + ": no change";
+        var out = [periodName() + ": " + money(c.realized + c.unrealized)];
+        if (w >= 130) { if (c.realized) out.push("Realized " + money(c.realized)); if (c.unrealized) out.push("\u0394 unrealized " + money(c.unrealized)); }
+        return out;
+      } },
     w: { name: "Whale count", short: "Count", lo: "fewer whales", hi: "more whales",
       color: function (r) { return diverge(net(r), 3, RED, GREEN, 0.5); },
       main: function (r) { var v = net(r); return v ? signed(v, 0, "") + (Math.abs(v) === 1 ? " whale" : " whales") : whalesText(r.whales); },
@@ -56,7 +63,7 @@
       main: function (r) { return r.median == null ? "—" : usd(r.median); },
       sub: function (r) { var c = medChange(r); return c == null ? "" : signed(c * 100, 0, "%"); } }
   };
-  var RAMP = "linear-gradient(90deg,rgb(196,60,60),#c9ccd3,rgb(18,134,90))";
+  var RAMP = "linear-gradient(90deg,rgb(217,162,162),rgb(232,237,239),rgb(157,201,170))";
   var GROUP = { none: "No grouping", chain: "By chain" };
   /* размер плитки: по умолчанию корень из капитализации (иначе один крупный токен занимает полкарты, а мелкие не видны), либо сама капитализация, либо все плитки равны */
   var SIZE = { sqrt: "Market cap, square root", cap: "Market cap", eq: "Equal tiles" };
@@ -94,28 +101,37 @@
     img.src = "/api/icon?key=" + encodeURIComponent(r.key);
     return a;
   }
+  /* плитка как в макете: сверху значок, тикер и сеть, посередине крупное значение, внизу подробности; на мелкой — значок и тикер по центру */
   function tile(o) {
-    var r = o.it.r, par = PARAM[st.k], col = par.color(r), m = Math.min(o.w, o.h), av = Math.max(0, Math.min(44, m * 0.36));
-    var d = el("a", "t" + (r.stale ? " old" : "") + (st.k === "p" && !plChange(r) ? " nd" : "")); /* нет данных — не то же, что без изменений: штриховка */
+    var r = o.it.r, par = PARAM[st.k], col = par.color(r), w = o.w - 4, h = o.h - 4, m = Math.min(w, h), small = m < 58;
+    var d = el("a", "t" + (small ? " mini" : "") + (r.stale ? " old" : "") + (st.k === "p" && !plChange(r) ? " nd" : "")); /* нет данных — не то же, что без изменений: штриховка */
     d.href = "/bay/" + encodeURIComponent(r.key);
-    d.style.cssText = "left:" + o.x + "px;top:" + o.y + "px;width:" + o.w + "px;height:" + o.h + "px;background-color:rgb(" + col.join(",") + ");color:" + (lum(col) > 170 ? "#10202e" : "#fff");
-    /* на мелкой плитке остаётся тикер, ужатый по ширине плитки; аватар только если помещается над ним */
-    var small = m < 58, tf = Math.min(11, (o.w - 4) / (r.symbol.length * 0.62));
-    if (small && tf >= 6 && o.h >= tf * 1.3 + 4) {
-      var avFit = av >= 12 && o.h >= av + tf * 1.3 + 8;
-      if (avFit) d.appendChild(avatar(r, av));
-      var tk = el("div", "nm", r.symbol); tk.style.fontSize = tf + "px"; tk.style.marginTop = avFit ? "2px" : "0"; d.appendChild(tk);
-    } else if (m >= 22 && av >= 12) d.appendChild(avatar(r, av));
-    if (!small) {
-      var fs = Math.max(11, Math.min(22, m * 0.13));
-      var n = el("div", "nm", r.symbol); n.style.fontSize = fs + "px"; d.appendChild(n);
-      var vl = el("div", "vl", par.main(r)); vl.style.fontSize = Math.max(10, fs * 0.85) + "px"; d.appendChild(vl);
-      /* строки под значением — сколько помещается по высоте; первая важнее остальных */
-      var ss = Math.max(10, fs * 0.7), room = Math.floor((o.h - (m >= 22 && av >= 12 ? av + 4 : 0) - fs * 2.3 - 6) / (ss * 1.2));
-      var sub = st.k === "p" || m >= 84 ? par.sub(r, o.w) : "";   /* у остальных параметров вторая строка только на крупных плитках */
-      /* разбивка P/L показывается только целиком: одна часть без другой вводит в заблуждение */
-      if (st.k === "p" && room < 3) room = Math.min(room, 1);
-      if (sub && room > 0) [].concat(sub).slice(0, room).forEach(function (line) { var sb = el("div", "vl sub", line); sb.style.fontSize = ss + "px"; d.appendChild(sb); });
+    d.style.cssText = "left:" + (o.x + 2) + "px;top:" + (o.y + 2) + "px;width:" + w + "px;height:" + h + "px;background-color:rgb(" + col.join(",") + ")";
+    if (small) {
+      /* тикер ужат по ширине плитки; значок только если помещается над ним */
+      var av = Math.max(0, Math.min(28, m * 0.45)), tf = Math.min(11, (w - 4) / (r.symbol.length * 0.62));
+      if (tf >= 6 && h >= tf * 1.3 + 4) {
+        if (av >= 12 && h >= av + tf * 1.3 + 8) d.appendChild(avatar(r, av));
+        var tk = el("div", "nm", r.symbol); tk.style.fontSize = tf + "px"; d.appendChild(tk);
+      } else if (m >= 16) d.appendChild(avatar(r, Math.min(av || 12, m - 4)));
+    } else {
+      var pad = m < 90 ? 6 : 10, inner = w - pad * 2, fs = Math.max(11, Math.min(15, m * 0.1)), ss = Math.max(10, Math.min(12, m * 0.09));
+      var ic = Math.round(Math.max(16, Math.min(28, m * 0.2))), stacked = inner < 96;
+      d.style.padding = pad + "px";
+      var head = el("div", "hd" + (stacked ? " col" : ""));
+      head.appendChild(avatar(r, ic));
+      var n = el("div", "nm", r.symbol); n.style.fontSize = fs + "px";
+      if (inner >= (r.symbol.length + r.chain.length) * fs * 0.62 + ic + 8) n.appendChild(el("small", null, " " + (CHAINS[r.chain] || r.chain)));
+      head.appendChild(n); d.appendChild(head);
+      var main = par.main(r), vf = Math.max(9, Math.min(30, m * 0.19, inner / (main.length * 0.6)));
+      var vl = el("div", "vl", main); vl.style.fontSize = vf + "px"; d.appendChild(vl);
+      /* строки под значением — сколько помещается по высоте; первая важнее остальных, разбивка показывается только целиком */
+      var headH = stacked ? ic + fs * 1.2 : Math.max(ic, fs * 1.2);
+      var room = Math.max(0, Math.floor((h - pad * 2 - headH - vf * 1.2 - 4) / (ss * 1.3)));
+      var lines = [].concat(st.k === "p" || m >= 84 ? par.sub(r, w) : "").filter(Boolean); /* у остальных параметров вторая строка только на крупных плитках */
+      var foot = el("div", "ft"); foot.style.fontSize = Math.max(8.5, Math.min(ss, inner / ((lines[0] || "").length * 0.55 || 1))) + "px"; /* на узкой плитке строка изменения ужимается, а не обрезается */
+      lines.slice(0, lines.length > room ? Math.min(room, 1) : room).forEach(function (line) { foot.appendChild(el("div", null, line)); });
+      d.appendChild(foot);
     }
     /* подсказки при наведении нет: цвет и значение читаются с самой плитки; для чтения с экрана у плитки есть название */
     d.setAttribute("aria-label", r.symbol + ", " + (CHAINS[r.chain] || r.chain));
