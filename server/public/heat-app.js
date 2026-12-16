@@ -318,6 +318,50 @@
     distribution: { name: "Distribution", unit: "of supply, sold" },
     unrealized: { name: "Unrealized P/L", unit: "unrealized change" }
   };
+  /* доказательство карточки: кошельки, из которых сложилось число; сверху внёсшие больше всех */
+  var PROOF_FIRST = 10;
+  function pct(v, d) { return signed(v, d, "%"); }
+  function proof(e, hours) {
+    var box = $("proof"), k = EVENT[e.type], share = e.type === "accumulation" || e.type === "distribution", money_ = e.type === "profit" || e.type === "loss";
+    var last = share ? "Bought / sold " + hours + "h" : money_ ? "Realized " + hours + "h" : "Unrealized change " + hours + "h";
+    box.textContent = "";
+    var head = el("div", "ph-head"), title = el("h3", null, e.symbol + " · " + k.name + " · " + hours + "h"); title.id = "proofTitle";
+    var x = el("button", "ph-x", "×"); x.type = "button"; x.setAttribute("aria-label", "Close"); x.onclick = function () { box.close(); };
+    head.appendChild(title); head.appendChild(el("b", e.value > 0 ? "up" : "down", share ? pct(e.value, 1) : money(e.value))); head.appendChild(x);
+    box.appendChild(head);
+    box.appendChild(el("p", "ph-sub", e.wallets.length + (e.wallets.length === 1 ? " wallet" : " wallets") + " behind this number · price now " + usd(e.price)));
+    var table = el("table"), tr = el("tr");
+    ["Wallet", "Holds", "Entry", "Worth now", "Realized total", last].forEach(function (h) { tr.appendChild(el("th", null, h)); });
+    table.appendChild(el("thead")).appendChild(tr);
+    var body = table.appendChild(el("tbody"));
+    function row(w) {
+      var r = el("tr");
+      function cell(label, text, cls) { var c = el("td", cls, text); c.setAttribute("data-l", label); r.appendChild(c); return c; }
+      var a = el("a", null, w.wallet.slice(0, 6) + "…" + w.wallet.slice(-4)); a.href = window.tokenExplorer(e.chain, w.wallet); a.target = "_blank"; a.rel = "noopener noreferrer nofollow"; a.title = w.wallet;
+      cell("Wallet", null, "ph-w").appendChild(a);
+      cell("Holds", w.share.toFixed(2) + "%");
+      cell("Entry", w.entry ? usd(w.entry) : "—");
+      cell("Worth now", w.value < 0.01 ? "$0" : usd(w.value));
+      cell("Realized total", Math.abs(w.realized) >= 1 ? money(w.realized) : "$0");
+      cell(last, share ? pct(w.delta, 2) : money(w.delta), w.delta > 0 ? "up" : w.delta < 0 ? "down" : "");
+      body.appendChild(r);
+    }
+    e.wallets.slice(0, PROOF_FIRST).forEach(row);
+    box.appendChild(table);
+    if (e.wallets.length > PROOF_FIRST) {
+      var more = el("button", "ph-more", "Show all " + e.wallets.length); more.type = "button";
+      more.onclick = function () { e.wallets.slice(PROOF_FIRST).forEach(row); more.remove(); };
+      box.appendChild(more);
+    }
+    var sum = e.wallets.reduce(function (s, w) { if (w.delta > 0) s.up += w.delta; else s.down += w.delta; return s; }, { up: 0, down: 0 });
+    box.appendChild(el("p", "ph-sum", share ? "Net trades of these wallets: " + pct(e.totals.traded, 2) + " of supply, holdings changed by " + pct(e.totals.held, 2) + ". The card shows the smaller of the two, so transfers do not count."
+      : "Gains " + money(sum.up) + " · losses " + money(sum.down) + (money_ ? ". The card shows the larger side." : " · net " + money(sum.up + sum.down))));
+    var go = el("a", "ph-go", "Open the " + e.symbol + " bay →"); go.href = "/bay/" + encodeURIComponent(e.key);
+    box.appendChild(go);
+    box.showModal();
+  }
+  /* щелчок по затемнению вокруг окна закрывает его */
+  $("proof").addEventListener("click", function (ev) { if (ev.target === this) this.close(); });
   function pulse(p) {
     var box = $("pulse"); box.textContent = "";
     $("pulseNote").textContent = p.events.length ? "" : "No significant whale events in the last " + p.hours + "h.";
@@ -328,6 +372,12 @@
       a.appendChild(el("b", e.value > 0 ? "up" : "down", share ? signed(e.value, 1, "%") : money(e.value)));
       a.appendChild(el("span", null, k.name + " · " + p.hours + "h"));
       a.appendChild(el("small", null, k.unit + (e.other ? " · " + k.other + money(e.other) : "")));
+      /* клик показывает кошельки за числом; Ctrl, Cmd и средняя кнопка по-прежнему открывают залив */
+      if (e.wallets) a.addEventListener("click", function (ev) {
+        if (ev.ctrlKey || ev.metaKey || ev.shiftKey || ev.button) return;
+        ev.preventDefault();
+        proof(e, p.hours);
+      });
       box.appendChild(a);
     });
   }

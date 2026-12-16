@@ -6,6 +6,7 @@
 <meta name="claude:viewport-fit-sides" content="cover">
 <!-- данные карты запрашиваются сразу, не дожидаясь heat-app.js; скрипт тоже стартует параллельно со стилями (defer) -->
 <script>window.__heat = fetch("/api/heat").then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); });window.__heat.catch(function () {});</script>
+<script defer src="/token-id.js"></script>
 <script defer src="/heat-app.js"></script>
 <title>Baleen · Where the whales are</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -58,9 +59,10 @@
       <li><b>Accumulation / Distribution:</b> 0.5% of supply or more bought or sold.</li>
       <li><b>Unrealized P/L:</b> a change of $2,000 or more that is at least 10% of the whales' positions.</li>
     </ol>
-    <p>Listed in this order, then by dollar size. Trades are collected every 10 minutes (quiet tokens less often). This block updates every 5 minutes.</p>
+    <p>Listed in this order, then by dollar size. Trades are collected every 10 minutes (quiet tokens less often). This block updates every 5 minutes. Click a card to see the wallets behind its number.</p>
   </div>
   <div id="pulse"></div>
+  <dialog id="proof" class="proof" aria-labelledby="proofTitle"></dialog>
   <p class="sub" id="pulseNote" aria-live="polite">Loading events…</p>
 </section>
 
