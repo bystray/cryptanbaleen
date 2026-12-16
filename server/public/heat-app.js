@@ -67,7 +67,7 @@
       sub: function (r) { return net(r) ? whalesText(r.whales) + " now" : ""; } },
     s: { name: "Whales' share", short: "Share", lo: "share fell", hi: "share grew",
       color: function (r) { var m = mv(r); return m ? diverge(m[2], 3, RED, GREEN, 0.05) : GRAY; },
-      main: function (r) { var m = mv(r); return m && Math.abs(m[2]) >= 0.05 ? signed(m[2], 1, " pp") : r.share.toFixed(0) + "%"; },
+      main: function (r) { var m = mv(r); return m && Math.abs(m[2]) >= 0.05 ? signed(m[2], 1, "%") : r.share.toFixed(0) + "%"; },
       sub: function (r) { var m = mv(r); return m && Math.abs(m[2]) >= 0.05 ? r.share.toFixed(0) + "% of supply" : ""; } },
     m: { name: "Whale median entry", short: "Median", lo: "median fell", hi: "median grew",
       color: function (r) { var c = medChange(r); return c == null ? GRAY : diverge(c, 0.5, RED, GREEN, 0.01); },
@@ -325,7 +325,7 @@
       var k = EVENT[e.type], share = e.type === "accumulation" || e.type === "distribution";
       var a = el("a", "ev"); a.href = "/bay/" + encodeURIComponent(e.key);
       a.appendChild(el("small", null, e.symbol + " · " + (CHAINS[e.chain] || e.chain)));
-      a.appendChild(el("b", e.value > 0 ? "up" : "down", share ? signed(e.value, 1, " pp") : money(e.value)));
+      a.appendChild(el("b", e.value > 0 ? "up" : "down", share ? signed(e.value, 1, "%") : money(e.value)));
       a.appendChild(el("span", null, k.name + " · " + p.hours + "h"));
       a.appendChild(el("small", null, k.unit + (e.other ? " · " + k.other + money(e.other) : "")));
       box.appendChild(a);
