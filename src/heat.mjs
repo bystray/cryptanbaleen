@@ -57,8 +57,8 @@ export function priceThen(at, minutes, hours) {
 
 /**
  * P/L нынешних китов (тот же круг, что в числе китов на плитке). realized — по всем их продажам, unrealized — остаток
- * с известным входом по нынешней цене минус уплаченное; null, если цены нет. change[часы] — на сколько изменилась сумма
- * этих двух за период у тех же кошельков: оба конца считаются проигрышем сделок (positionsAt), чтобы разность не зависела
+ * с известным входом по нынешней цене минус уплаченное; null, если цены нет. change[часы] — на сколько каждая из этих
+ * двух частей изменилась за период у тех же кошельков: оба конца считаются проигрышем сделок (positionsAt), чтобы разность не зависела
  * от способа расчёта; кошелёк, чьи сделки не достают до начала периода, в изменение не входит.
  */
 export function whalePL(rows, supply, { svc = new Set(), dev = null, price = null, priceAt = () => null, now = Date.now(), hours = WHALE_HOURS } = {}) {
@@ -72,7 +72,7 @@ export function whalePL(rows, supply, { svc = new Set(), dev = null, price = nul
     const list = reach.filter(({ w }) => walletPeriod(w, since).before != null).map(({ r }) => ({ ...r }));
     if (!(px > 0) || !list.length) { change[h] = null; continue; }
     const a = sum(positionsAt({ rows: list, supply, at: since }), px), b = sum(positionsAt({ rows: list, supply, at: now }), price);
-    change[h] = Math.round(b.realized + b.unrealized - a.realized - a.unrealized);
+    change[h] = { realized: Math.round(b.realized - a.realized), unrealized: Math.round(b.unrealized - a.unrealized) };
   }
   const t = sum(whales, price);
   return { now: { realized: Math.round(t.realized), unrealized: Math.round(t.unrealized) }, change };
@@ -88,7 +88,7 @@ export function heatRow(row, d24, moves = {}, pl = null) {
     median: median > 0 ? median : null,
     /** по периодам в часах: [стали, перестали, изменение доли китов в п.п., медиана входа китов на начало, на конец] */
     moves,
-    /** P/L нынешних китов в долларах: { now: { realized, unrealized } | null, change: { [часы]: изменение суммы } } */
+    /** P/L нынешних китов в долларах: { now: { realized, unrealized } | null, change: { [часы]: { realized, unrealized } | null } } */
     pl,
     stale: row.stale,
   };

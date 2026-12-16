@@ -73,7 +73,7 @@ test("whalePL: реализованный и нереализованный P/L 
   const pl = whalePL([r, fish], SUP, { price: 2, priceAt: () => 1, now: NOW, hours: [1, 3] });
   assert.deepEqual(pl.now, { realized: 10_000, unrealized: 15_000 });
   /* час назад: уже продал, цена 1 → 10 000 + 0; сейчас 10 000 + 15 000. Три часа назад: ещё не продавал, P/L 0 */
-  assert.deepEqual(pl.change, { 1: 15_000, 3: 25_000 });
+  assert.deepEqual(pl.change, { 1: { realized: 0, unrealized: 15_000 }, 3: { realized: 10_000, unrealized: 15_000 } });
 });
 
 test("whalePL: без цены ничего не считается; priceThen берёт минутную свечу, иначе часовую", () => {

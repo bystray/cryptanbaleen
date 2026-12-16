@@ -18,8 +18,9 @@
   var GRAY = [201, 204, 211], RED = [196, 60, 60], GREEN = [18, 134, 90];
   /* доллары коротко и со знаком: +$48.2K, −$3.1M */
   function money(v) { var a = Math.abs(v); return (v > 0 ? "+" : v < 0 ? "−" : "") + "$" + (a >= 1e6 ? (a / 1e6).toFixed(1) + "M" : a >= 1e3 ? (a / 1e3).toFixed(1) + "K" : a.toFixed(0)); }
-  /* изменение P/L китов за период в долларах и в процентах капитализации: по доле от капитализации выбирается сила цвета */
-  function plChange(r) { return r.pl && r.pl.change && r.pl.change[st.p] != null ? r.pl.change[st.p] : null; }
+  /* на сколько изменился P/L китов за выбранный период: { realized, unrealized } или null */
+  function plChange(r) { return (r.pl && r.pl.change && r.pl.change[st.p]) || null; }
+  function periodName() { return PERIODS.filter(function (p) { return p[0] === st.p; })[0][1]; }
   function diverge(v, max, neg, pos, dead) {
     var a = Math.abs(v);
     if (a < dead) return GRAY;
@@ -37,10 +38,11 @@
   /* параметр карты: что значит цвет и что написано на плитке (main — крупно, sub — мелко) */
   var PARAM = {
     p: { name: "Whales' P/L", short: "P/L", lo: "P/L fell", hi: "P/L grew",
-      color: function (r) { var c = plChange(r); return c == null ? GRAY : diverge(c / r.cap * 100, 5, RED, GREEN, 0.05); },
+      /* сила цвета — изменение в долях капитализации */
+      color: function (r) { var c = plChange(r); return c ? diverge((c.realized + c.unrealized) / r.cap * 100, 5, RED, GREEN, 0.05) : GRAY; },
       main: function (r) { var n = r.pl && r.pl.now; return n ? money(n.realized + n.unrealized) : "—"; },
-      /* две строки под итогом; на узкой плитке вместо слов буквы */
-      sub: function (r, w) { var n = r.pl && r.pl.now; if (!n) return ""; return [(w >= 130 ? "realized " : "R ") + money(n.realized), (w >= 130 ? "unrealized " : "U ") + money(n.unrealized)]; } },
+      /* крупно — сколько всего сейчас; под ним изменение за выбранный период и из чего оно сложилось; на узкой плитке вместо слов буквы */
+      sub: function (r, w) { var c = plChange(r); if (!c) return ""; return [periodName() + ": " + money(c.realized + c.unrealized), (w >= 130 ? "realized " : "R ") + money(c.realized), (w >= 130 ? "unrealized " : "U ") + money(c.unrealized)]; } },
     w: { name: "Whale count", short: "Count", lo: "fewer whales", hi: "more whales",
       color: function (r) { return diverge(net(r), 3, RED, GREEN, 0.5); },
       main: function (r) { var v = net(r); return v ? signed(v, 0, "") + (Math.abs(v) === 1 ? " whale" : " whales") : whalesText(r.whales); },
@@ -108,8 +110,12 @@
       var fs = Math.max(11, Math.min(22, m * 0.13));
       var n = el("div", "nm", r.symbol); n.style.fontSize = fs + "px"; d.appendChild(n);
       var vl = el("div", "vl", par.main(r)); vl.style.fontSize = Math.max(10, fs * 0.85) + "px"; d.appendChild(vl);
-      var sub = m >= 84 ? par.sub(r, o.w) : "";
-      if (sub) [].concat(sub).forEach(function (line) { var sb = el("div", "vl sub", line); sb.style.fontSize = Math.max(10, fs * 0.7) + "px"; d.appendChild(sb); });
+      /* строки под значением — сколько помещается по высоте; первая важнее остальных */
+      var ss = Math.max(10, fs * 0.7), room = Math.floor((o.h - (m >= 22 && av >= 12 ? av + 4 : 0) - fs * 2.3 - 6) / (ss * 1.2));
+      var sub = st.k === "p" || m >= 84 ? par.sub(r, o.w) : "";   /* у остальных параметров вторая строка только на крупных плитках */
+      /* разбивка P/L показывается только целиком: одна часть без другой вводит в заблуждение */
+      if (st.k === "p" && room < 3) room = Math.min(room, 1);
+      if (sub && room > 0) [].concat(sub).slice(0, room).forEach(function (line) { var sb = el("div", "vl sub", line); sb.style.fontSize = ss + "px"; d.appendChild(sb); });
     }
     /* подсказки при наведении нет: цвет и значение читаются с самой плитки; для чтения с экрана у плитки есть название */
     d.setAttribute("aria-label", r.symbol + ", " + (CHAINS[r.chain] || r.chain));
