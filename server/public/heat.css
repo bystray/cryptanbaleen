@@ -83,4 +83,5 @@ footer { margin-top: 40px; border-top: 1px solid var(--line); }
 .seg button:last-child { border-right: 0; }
 .seg button.on { background: var(--fg); color: #fff; }
 .per { flex-wrap: wrap; }
+.pin.stuck .bar { position: fixed; top: 0; left: 0; right: 0; z-index: 30; padding: 8px max(16px, calc((100vw - 1200px) / 2)); background: var(--bg); border-bottom: 1px solid var(--line); }
 .bays .sub { margin: 0 0 10px; color: var(--muted); font-size: 13px; }
