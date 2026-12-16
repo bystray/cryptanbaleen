@@ -82,7 +82,7 @@ export function whalePL(rows, supply, { svc = new Set(), dev = null, price = nul
 }
 
 /** Окно ленты Ocean Pulse и пороги значимости событий. Окно своё, от переключателя карты не зависит: за час реализаций почти не бывает. */
-export const PULSE = { hours: 24, realizedUsd: 100, supplyPP: 0.5, unrealizedUsd: 2000, unrealizedShare: 0.1, max: 3 };
+export const PULSE = { hours: 24, realizedUsd: 1000, supplyPP: 0.5, unrealizedUsd: 2000, unrealizedShare: 0.1, max: 3 };
 /* чем меньше, тем выше в ленте: сначала реализации, потом остатки, потом бумажное изменение */
 const RANK = { profit: 0, loss: 0, accumulation: 1, distribution: 1, unrealized: 2 };
 
