@@ -4,10 +4,16 @@ body { background: var(--bg); }
 /* место под кита занято до загрузки скрипта, чтобы страница не прыгала */
 .strip .whale-live { width: 340px; aspect-ratio: 716 / 424; margin: -6px 0 -6px auto; }
 .strip .whale-live + .fun { margin-left: 24px; }
+/* вода в шапке: холст с планктоном лежит над китом и под текстом, нажатий не перехватывает */
+.strip { position: relative; }
+.whale-water { position: absolute; left: 0; top: 0; z-index: 1; pointer-events: none; }
+.strip .tt, .strip .fun { position: relative; z-index: 2; }
+.strip h1, .strip .tt p { width: fit-content; }
 /* слоган уступает место, чтобы цифры не переносились на свою строку */
 @media (min-width: 761px) { .strip .tt { flex: 1 1 0; } }
 @media (max-width: 900px) { .strip .whale-live { order: -1; width: 260px; margin: 0; } .strip .whale-live + .fun { margin-left: auto; } }
 @media (max-width: 760px) { .strip .whale-live + .fun { margin-left: 0; } }
+@media (max-width: 760px) { .strip .whale-live { margin-left: auto; } }
 .strip .tt { min-width: 240px; }
 .strip h1 { font: 700 24px/1.12 var(--font-display); letter-spacing: -.02em; margin: 0; }
 .strip h1 em { font-style: normal; color: var(--accent); }
