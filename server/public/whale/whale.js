@@ -16,8 +16,10 @@ const SWARMS = 4, FEWEST = 3, SPLIT = 45, NEW_SWARM = 8, STRAYS = 0.3;
 const PAUSE = 18, PATIENCE = 42, ENOUGH = 55, SHARE = 0.45;
 /* еда: участок сцены 3…22 с проигрывается за 10 с; улыбка: 19.25…31.5 с той же сцены, в конце она складывается в знак Baleen.fit */
 const EAT_FROM = 3, EAT_TO = 22, EAT_SPEED = 1.9, GLOW_AT = 19.25, SMILE_END = 31.5;
-/* пасть в координатах сцены: перед мордой, у входа и внутри */
-const AHEAD = [40, 225], INSIDE = [215, 215];
+/* пасть в координатах сцены: перед мордой и у края кадра, откуда сцена выпускает частицы на ус */
+const AHEAD = [40, 225], MOUTH = [3, 235];
+/* по часам сцены: точки влетают в пасть с CATCH_FROM по CATCH_FROM + CATCH_SPAN — тогда же сцена сажает планктон на ус */
+const CATCH_FROM = 6.6, CATCH_SPAN = 5.2;
 /* уход и возвращение кита: тело гаснет до светящихся линий и так же проступает обратно */
 const ENTER_TIME = 3;
 const ease = (v) => { const u = Math.min(1, Math.max(0, v)); return u * u * (3 - 2 * u); };
@@ -212,7 +214,7 @@ function start(host) {
   function catchPrey(d) {
     d.meal = true;
     d.spot = [rand(-55, 20) * box.k * 2, rand(-35, 35) * box.k * 2];
-    d.sip = rand(0.2, 1); // в какой момент всасывания эту точку затянет
+    d.sip = Math.random(); // в какой момент захвата эту точку затянет
   }
   function hunt() {
     meals++;
@@ -233,7 +235,7 @@ function start(host) {
     d.x += (x - d.x) * k; d.y += (y - d.y) * k;
   }
   function meal(dt) {
-    const [ax, ay] = at(AHEAD), [ix, iy] = at(INSIDE);
+    const [ax, ay] = at(AHEAD), [mx, my] = at(MOUTH);
     const left = state === "gather" ? 6 - since : 1;
     /* пойманные стаи сами плывут к пасти */
     for (const w of swarms) {
@@ -244,10 +246,12 @@ function start(host) {
     for (let i = dots.length - 1; i >= 0; i--) {
       const d = dots[i];
       if (!d.meal) continue;
-      const progress = (act - 4.5) / 8; // всасывание: от открытой пасти до глотка
-      if (state === "eat" && progress > d.sip) {
-        pull(d, ix + d.spot[0] * 0.4, iy + d.spot[1] * 0.4, 0.25, dt);
-        if (Math.hypot(d.x - ix - d.spot[0] * 0.4, d.y - iy - d.spot[1] * 0.4) < 6 || act > 17) dots.splice(i, 1);
+      const due = CATCH_FROM + d.sip * CATCH_SPAN;
+      if (state === "eat" && act > due) {
+        /* дальше эту частицу ведёт сцена: на пластину уса, к основанию и внутрь пасти */
+        const x = mx, y = my + d.spot[1] * 0.3;
+        pull(d, x, y, 0.15, dt);
+        if (Math.hypot(d.x - x, d.y - y) < 8 || act > due + 0.9) dots.splice(i, 1);
       } else if (d.swarm) {
         const [x, y] = place(d, d.swarm, body);
         pull(d, x, y, Math.max(0.3, left * 0.25), dt);
