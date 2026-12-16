@@ -72,7 +72,8 @@ test("sea-dev.html: все подключаемые файлы существу�
 
 test("тёмной темы нет: ни одна страница и ни один общий стиль не переключаются по теме системы", () => {
   for (const f of [...SITE, "bay.css", "positions.css", "me.css", "admin.css", "sea-theme.css"])
-    assert.ok(!readFileSync(pub(f), "utf8").includes("prefers-color-scheme: dark"), f);
+    /* значки вкладки по теме системы — не тема страницы: их ссылки не в счёт */
+    assert.ok(!readFileSync(pub(f), "utf8").replace(/<link rel="icon"[^>]*>/g, "").includes("prefers-color-scheme: dark"), f);
 });
 
 /** Меню, которое site-nav.js строит на странице с адресом path; token — последний открытый токен. */
