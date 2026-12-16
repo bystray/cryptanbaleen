@@ -42,7 +42,7 @@
       color: function (r) { var c = plChange(r); return c ? diverge((c.realized + c.unrealized) / r.cap * 100, 5, RED, GREEN, 0.05) : GRAY; },
       main: function (r) { var n = r.pl && r.pl.now; return n ? money(n.realized + n.unrealized) : "—"; },
       /* крупно — сколько всего сейчас; под ним изменение за выбранный период и из чего оно сложилось; на узкой плитке вместо слов буквы */
-      sub: function (r, w) { var c = plChange(r); if (!c) return ""; return [periodName() + ": " + money(c.realized + c.unrealized), (w >= 130 ? "realized " : "R ") + money(c.realized), (w >= 130 ? "unrealized " : "U ") + money(c.unrealized)]; } },
+      sub: function (r, w) { var c = plChange(r); if (!c) return periodName() + ": no data"; return [periodName() + ": " + money(c.realized + c.unrealized), (w >= 130 ? "realized " : "R ") + money(c.realized), (w >= 130 ? "unrealized " : "U ") + money(c.unrealized)]; } },
     w: { name: "Whale count", short: "Count", lo: "fewer whales", hi: "more whales",
       color: function (r) { return diverge(net(r), 3, RED, GREEN, 0.5); },
       main: function (r) { var v = net(r); return v ? signed(v, 0, "") + (Math.abs(v) === 1 ? " whale" : " whales") : whalesText(r.whales); },
@@ -61,7 +61,7 @@
   /* размер плитки: по умолчанию корень из капитализации (иначе один крупный токен занимает полкарты, а мелкие не видны), либо сама капитализация, либо все плитки равны */
   var SIZE = { sqrt: "Market cap, square root", cap: "Market cap", eq: "Equal tiles" };
   var SIZEV = { sqrt: function (r) { return Math.sqrt(r.cap); }, cap: function (r) { return r.cap; }, eq: function () { return 1; } };
-  var st = { g: "none", p: 1, k: "w", z: "sqrt" };
+  var st = { g: "none", p: 1, k: "p", z: "sqrt" };
 
   /* squarified treemap */
   function worst(row, side) {
@@ -96,9 +96,9 @@
   }
   function tile(o) {
     var r = o.it.r, par = PARAM[st.k], col = par.color(r), m = Math.min(o.w, o.h), av = Math.max(0, Math.min(44, m * 0.36));
-    var d = el("a", "t" + (r.stale ? " old" : ""));
+    var d = el("a", "t" + (r.stale ? " old" : "") + (st.k === "p" && !plChange(r) ? " nd" : "")); /* нет данных — не то же, что без изменений: штриховка */
     d.href = "/bay/" + encodeURIComponent(r.key);
-    d.style.cssText = "left:" + o.x + "px;top:" + o.y + "px;width:" + o.w + "px;height:" + o.h + "px;background:rgb(" + col.join(",") + ");color:" + (lum(col) > 170 ? "#10202e" : "#fff");
+    d.style.cssText = "left:" + o.x + "px;top:" + o.y + "px;width:" + o.w + "px;height:" + o.h + "px;background-color:rgb(" + col.join(",") + ");color:" + (lum(col) > 170 ? "#10202e" : "#fff");
     /* на мелкой плитке остаётся тикер, ужатый по ширине плитки; аватар только если помещается над ним */
     var small = m < 58, tf = Math.min(11, (o.w - 4) / (r.symbol.length * 0.62));
     if (small && tf >= 6 && o.h >= tf * 1.3 + 4) {
@@ -177,8 +177,8 @@
 
   function funnel() {
     var f = $("fun"); f.textContent = "";
-    [["In the system", META.all], ["On the map", META.onMap, true], ["Stopped", META.stopped]].forEach(function (x) {
-      var d = el("div", "fs" + (x[2] ? " on" : "")); d.appendChild(el("div", "k", x[0])); d.appendChild(el("div", "n", String(x[1]))); f.appendChild(d);
+    [["In the system", META.all], ["On the map", META.onMap], ["Stopped", META.stopped]].forEach(function (x) {
+      var d = el("div", "fs"); d.appendChild(el("div", "k", x[0])); d.appendChild(el("div", "n", String(x[1]))); f.appendChild(d);
     });
     var b = $("book"); b.textContent = "";
     STOPPED.forEach(function (r) {
@@ -188,11 +188,33 @@
     $("stamp").textContent = "Live figures · updated " + new Date(STAMP).toLocaleTimeString();
   }
 
+  /* Ocean Pulse: до трёх событий китов за сутки, карточка ведёт в Залив токена. Выводы о сделках — только там, где были сделки. */
+  var EVENT = {
+    profit: { name: "Profit taking", unit: "gross, from sales", other: "losses " },
+    loss: { name: "Realized loss", unit: "gross, from sales", other: "gains " },
+    accumulation: { name: "Accumulation", unit: "of supply, bought" },
+    distribution: { name: "Distribution", unit: "of supply, sold" },
+    unrealized: { name: "Unrealized P/L", unit: "unrealized change" }
+  };
+  function pulse(p) {
+    var box = $("pulse"); box.textContent = "";
+    $("pulseNote").textContent = p.events.length ? "" : "No significant whale events in the last " + p.hours + "h.";
+    p.events.forEach(function (e) {
+      var k = EVENT[e.type], share = e.type === "accumulation" || e.type === "distribution";
+      var a = el("a", "ev"); a.href = "/bay/" + encodeURIComponent(e.key);
+      a.appendChild(el("small", null, e.symbol + " · " + (CHAINS[e.chain] || e.chain)));
+      a.appendChild(el("b", e.value > 0 ? "up" : "down", share ? signed(e.value, 1, " pp") : money(e.value)));
+      a.appendChild(el("span", null, k.name + " · " + p.hours + "h"));
+      a.appendChild(el("small", null, k.unit + (e.other ? " · " + k.other + money(e.other) : "")));
+      box.appendChild(a);
+    });
+  }
+
   document.addEventListener("click", closeAll);
   window.addEventListener("resize", draw);
   build(); draw();
   /* запрос стартует в <head> (window.__heat), чтобы данные шли параллельно со скриптом; без него — обычный fetch */
   (window.__heat || fetch("/api/heat").then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); })).then(function (j) {
-    DATA = j.tokens || []; STOPPED = j.stopped || []; META = j.meta; STAMP = j.at; funnel(); draw();
-  }).catch(function () { msg.textContent = "Could not load the chart. Reload the page to try again."; });
+    DATA = j.tokens || []; STOPPED = j.stopped || []; META = j.meta; STAMP = j.at; funnel(); if (j.pulse) pulse(j.pulse); draw();
+  }).catch(function () { msg.textContent = "Could not load the chart. Reload the page to try again."; $("pulseNote").textContent = "Could not load events."; });
 })();

@@ -78,6 +78,58 @@ export function whalePL(rows, supply, { svc = new Set(), dev = null, price = nul
   return { now: { realized: Math.round(t.realized), unrealized: Math.round(t.unrealized) }, change };
 }
 
+/** Окно ленты Ocean Pulse и пороги значимости событий. Окно своё, от переключателя карты не зависит: за час реализаций почти не бывает. */
+export const PULSE = { hours: 24, realizedUsd: 100, supplyPP: 0.5, unrealizedUsd: 2000, unrealizedShare: 0.1, max: 3 };
+/* чем меньше, тем выше в ленте: сначала реализации, потом остатки, потом бумажное изменение */
+const RANK = { profit: 0, loss: 0, accumulation: 1, distribution: 1, unrealized: 2 };
+
+/**
+ * Самое важное событие по токену за окно Pulse или null. Выборка — все, кто был китом на начало окна или является им сейчас,
+ * поэтому продавший всё не пропадает; кошелёк, чьи сделки не достают до начала окна, не считается.
+ * profit/loss — реализованное продажами за окно: прибыли и убытки кошельков складываются раздельно (other — вторая сторона).
+ * accumulation/distribution — только подтверждённое: и чистые покупки минус продажи на пуле, и изменение остатка одного знака,
+ * берётся меньшее из двух, поэтому переводы событием не становятся. unrealized — изменение бумажного результата (pl из whalePL).
+ * value — доллары, для accumulation/distribution — п.п. эмиссии; usd — доллары для порядка в ленте.
+ */
+export function whalePulse(rows, supply, { svc = new Set(), dev = null, price = null, pl = null, now = Date.now() } = {}) {
+  if (!(price > 0)) return null;
+  const since = now - PULSE.hours * 3_600_000;
+  const { limit, list } = candidates(rows, supply, { svc, dev });
+  const reach = [];
+  let traded = 0, held = 0;
+  for (const r of list) {
+    const trades = JSON.parse(r.trades || "[]");
+    const { before } = walletPeriod({ balance: r.balance, trades, ntr: r.ntr ?? 0 }, since);
+    if (before == null || (before < limit && r.balance < limit)) continue;
+    reach.push({ ...r });
+    held += r.balance - before;
+    for (const [sec, code, tokens] of trades) if (sec * 1000 >= since && (code === 1 || code === 2)) traded += code === 1 ? tokens : -tokens;
+  }
+  const was = new Map(positionsAt({ rows: reach, supply, at: since }).map((p) => [p.wallet, p.realized_usd]));
+  let gain = 0, loss = 0;
+  for (const p of positionsAt({ rows: reach, supply, at: now })) {
+    const d = p.realized_usd - (was.get(p.wallet) ?? 0);
+    if (d > 0) gain += d; else loss += d;
+  }
+  if (Math.max(gain, -loss) >= PULSE.realizedUsd) {
+    const up = gain >= -loss, value = Math.round(up ? gain : loss), rest = Math.round(up ? loss : gain);
+    return { type: up ? "profit" : "loss", value, other: rest || null, usd: Math.abs(value) };
+  }
+  const moved = traded > 0 && held > 0 ? Math.min(traded, held) : traded < 0 && held < 0 ? Math.max(traded, held) : 0;
+  const pp = (moved / supply) * 100;
+  if (Math.abs(pp) >= PULSE.supplyPP) return { type: pp > 0 ? "accumulation" : "distribution", value: Math.round(pp * 10) / 10, usd: Math.round(Math.abs(moved) * price) };
+  const d = pl?.change?.[PULSE.hours]?.unrealized;
+  if (d == null || Math.abs(d) < PULSE.unrealizedUsd) return null;
+  /* доля — от нынешней стоимости позиций с известным входом у нынешних китов */
+  const worth = rows.reduce((s, r) => (!DEAD.has(r.wallet) && !svc.has(r.wallet) && r.wallet !== dev && r.entry_usd > 0 && (r.remaining / supply) * 100 >= WHALE_PCT ? s + r.priced_amount * price : s), 0);
+  return Math.abs(d) >= worth * PULSE.unrealizedShare ? { type: "unrealized", value: d, usd: Math.abs(d) } : null;
+}
+
+/** Лента: не больше одного события на токен (items уже такие), по важности вида, затем по долларам. */
+export function rankPulse(items) {
+  return [...items].sort((a, b) => RANK[a.type] - RANK[b.type] || b.usd - a.usd).slice(0, PULSE.max);
+}
+
 /** Строка карты из строки монитора лонгов (longRow), суточного изменения цены в процентах и движений китов (whaleMoves). */
 export function heatRow(row, d24, moves = {}, pl = null) {
   const median = row.whales.median;
@@ -100,7 +152,7 @@ export function heatRow(row, d24, moves = {}, pl = null) {
  * stopped в ответе — сами остановленные токены (для списка под картой).
  */
 export async function heatView(store, tokens, { hidden = false, now = Date.now(), condition = "activity" } = {}) {
-  const list = [], stopped = [];
+  const list = [], stopped = [], events = [];
   const meta = { all: 0, tracking: 0, stopped: 0, onMap: 0 };
   for (const t of Object.values(tokens)) {
     if (!t.public && !hidden) continue;
@@ -113,9 +165,12 @@ export async function heatView(store, tokens, { hidden = false, now = Date.now()
     const svc = new Set([...((await store.getMeta(t.address, "lockers")) ?? []), t.launchHook, t.manager, t.curve].filter(Boolean).map((a) => String(a).toLowerCase()));
     const devMeta = await store.getMeta(t.address, "dev"), dev = devMeta?.wallet ? String(devMeta.wallet).toLowerCase() : null;
     const ohlc = await store.getMeta(t.address, "ohlc"), ohlc1m = await store.getMeta(t.address, "ohlc1m");
-    list.push(heatRow(row, dayChange(ohlc), whaleMoves(rows, t.supply, { svc, dev, now }),
-      whalePL(rows, t.supply, { svc, dev, now, price: row.price, priceAt: (at) => priceThen(at, ohlc1m, ohlc) })));
+    const pl = whalePL(rows, t.supply, { svc, dev, now, price: row.price, priceAt: (at) => priceThen(at, ohlc1m, ohlc) });
+    list.push(heatRow(row, dayChange(ohlc), whaleMoves(rows, t.supply, { svc, dev, now }), pl));
+    /* по устаревшим данным событий не объявляем */
+    const event = row.stale ? null : whalePulse(rows, t.supply, { svc, dev, now, price: row.price, pl });
+    if (event) events.push({ key: row.key, symbol: row.symbol, chain: row.chain, ...event });
   }
   meta.onMap = list.filter((r) => r.cap > 0).length;
-  return { at: now, meta, hours: WHALE_HOURS, tokens: list, stopped };
+  return { at: now, meta, hours: WHALE_HOURS, tokens: list, stopped, pulse: { hours: PULSE.hours, events: rankPulse(events) } };
 }

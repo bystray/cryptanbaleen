@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { heatRow, whaleMoves, whalePL, priceThen } from "../src/heat.mjs";
+import { heatRow, whaleMoves, whalePL, priceThen, whalePulse, rankPulse } from "../src/heat.mjs";
 
 const base = { key: "k", symbol: "K", name: "Kay", chain: "solana", price: 2, cap: 2000, stale: false };
 const SUP = 1_000_000, NOW = 1_700_000_000_000, sec = (msAgo) => Math.round((NOW - msAgo) / 1000), MIN = 60_000, HOUR = 3_600_000;
@@ -82,4 +82,36 @@ test("whalePL: без цены ничего не считается; priceThen �
   assert.equal(priceThen(NOW, minutes, hours), 7);
   assert.equal(priceThen(NOW - 2 * HOUR, minutes, hours), 2);
   assert.equal(priceThen(NOW - 10 * HOUR, minutes, hours), null);
+});
+
+const pos = (wallet, balance, trades) => w(wallet, balance, trades, { remaining: balance, priced_amount: balance, cost_usd: balance, realized_usd: 0 });
+const old = sec(200 * HOUR), recent = sec(2 * HOUR);
+
+test("whalePulse: продавший всё не выпадает; прибыль и убыток не гасят друг друга", () => {
+  const rows = [
+    pos("out", 0, [[old, 1, 20_000, 1], [recent, 2, 20_000, 1.1]]), // вышел с прибылью 2000
+    pos("cut", 15_000, [[old, 1, 20_000, 1], [recent, 2, 5_000, 0.6]]), // убыток 2000
+  ];
+  assert.deepEqual(whalePulse(rows, SUP, { price: 1, now: NOW }), { type: "profit", value: 2000, other: -2000, usd: 2000 });
+});
+
+test("whalePulse: перевод не накопление и не распределение, сделка — да", () => {
+  const moved = [pos("a", 0, [[old, 1, 20_000, 1], [recent, 4, 20_000, 0]])];
+  assert.equal(whalePulse(moved, SUP, { price: 1, now: NOW }), null);
+  const bought = [pos("b", 30_000, [[old, 1, 20_000, 1], [recent, 1, 10_000, 1]])];
+  assert.deepEqual(whalePulse(bought, SUP, { price: 2, now: NOW }), { type: "accumulation", value: 1, usd: 20_000 });
+});
+
+test("whalePulse: бумажное изменение — только выше обоих порогов; без цены и без событий — null", () => {
+  const rows = [pos("a", 20_000, [[old, 1, 20_000, 1]])];
+  const at = (unrealized) => whalePulse(rows, SUP, { price: 1, now: NOW, pl: { change: { 24: { realized: 0, unrealized } } } });
+  assert.deepEqual(at(-2500), { type: "unrealized", value: -2500, usd: 2500 });
+  assert.equal(at(1500), null);
+  assert.equal(at(0), null);
+  assert.equal(whalePulse(rows, SUP, { now: NOW }), null);
+});
+
+test("rankPulse: реализации выше остатков и бумажных, не больше трёх", () => {
+  const out = rankPulse([{ type: "unrealized", usd: 9000 }, { type: "accumulation", usd: 500 }, { type: "loss", usd: 100 }, { type: "unrealized", usd: 3000 }]);
+  assert.deepEqual(out.map((e) => e.type + e.usd), ["loss100", "accumulation500", "unrealized9000"]);
 });
