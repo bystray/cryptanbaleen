@@ -355,7 +355,7 @@
     }
     var sum = e.wallets.reduce(function (s, w) { if (w.delta > 0) s.up += w.delta; else s.down += w.delta; return s; }, { up: 0, down: 0 });
     box.appendChild(el("p", "ph-sum", share ? "Net trades of these wallets: " + pct(e.totals.traded, 2) + " of supply, holdings changed by " + pct(e.totals.held, 2) + ". The card shows the smaller of the two, so transfers do not count."
-      : "Gains " + money(sum.up) + " · losses " + money(sum.down) + (money_ ? ". The card shows the larger side." : " · net " + money(sum.up + sum.down))));
+      : "Gains " + money(Math.round(sum.up)) + " · losses " + money(Math.round(sum.down)) + (money_ ? ". The card shows the larger side." : " · net " + money(Math.round(sum.up + sum.down)))));
     var go = el("a", "ph-go", "Open the " + e.symbol + " bay →"); go.href = "/bay/" + encodeURIComponent(e.key);
     box.appendChild(go);
     box.showModal();
