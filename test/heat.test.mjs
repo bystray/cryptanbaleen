@@ -76,6 +76,16 @@ test("whalePL: реализованный и нереализованный P/L 
   assert.deepEqual(pl.change, { 1: { realized: 0, unrealized: 15_000 }, 3: { realized: 10_000, unrealized: 15_000 } });
 });
 
+test("whalePL: у токена моложе периода изменение — весь нынешний P/L с пометкой young", () => {
+  const r = w("a", 20_000, [[sec(5 * HOUR), 1, 20_000, 1]], { remaining: 20_000, priced_amount: 20_000, cost_usd: 20_000, realized_usd: 0 });
+  const priceAt = (at) => (at >= NOW - 6 * HOUR ? 1 : null);
+  const pl = whalePL([r], SUP, { price: 2, priceAt, born: NOW - 6 * HOUR, now: NOW, hours: [1, 168] });
+  assert.equal(pl.change[1].young, undefined);
+  assert.deepEqual(pl.change[168], { realized: 0, unrealized: 20_000, young: true });
+  /* цены нет по другой причине (время запуска неизвестно) — по-прежнему «нет данных» */
+  assert.equal(whalePL([r], SUP, { price: 2, priceAt, now: NOW, hours: [168] }).change[168], null);
+});
+
 test("whalePL: без цены ничего не считается; priceThen берёт минутную свечу, иначе часовую", () => {
   assert.deepEqual(whalePL([], SUP, { now: NOW }), { now: null, change: {} });
   const hours = [[NOW - 5 * HOUR, 1, 1, 1, 2]], minutes = [[NOW - 30 * MIN, 1, 1, 1, 7]];
