@@ -2,6 +2,7 @@
    Кадры берёт у whale/scene.js тем же способом, что кит в шапке (whale/whale.js); сам Guardian в залив не входит. */
 import { MOTIONS, SPECIES } from "/figures/registry.js";
 import { BUDGET } from "/figures/vector/index.js";
+import { buildGuardianSource, saveBytes } from "/figures/source.js";
 
 const $ = (s) => document.querySelector(s);
 const el = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; };
@@ -75,6 +76,23 @@ async function main() {
   }
   render(); setPlay(); requestAnimationFrame(tick);
 
+  /* ── архив исходников ── */
+  const EVENTS_TEXT = [
+    { name: "Calm swim", when: "by default", what: "The body swings, the mouth is closed; a 24 s loop." },
+    { name: "Eat", when: "a swarm of plankton is near, or 42 s have passed, with enough plankton", what: "The mouth opens and the plankton goes in." },
+    { name: "Smile", when: "after 5–8 meals", what: "The smile, the body melts to lines, the Baleen.fit sign." },
+    { name: "Return", when: "when enough plankton has arrived", what: "The body appears again." },
+    { name: "Still", when: "reduced motion, hidden tab, off screen", what: "One still whale, no plankton." },
+  ];
+  const dl = $("#gdl"); dl.addEventListener("click", async () => {
+    dl.disabled = true; const was = dl.textContent; dl.textContent = "Preparing…";
+    try {
+      const z = await buildGuardianSource({ get: async (u) => new Uint8Array(await (await fetch(u, { cache: "no-store" })).arrayBuffer()), times: { EAT_FROM, EAT_TO, EAT_SPEED, GLOW_AT, SMILE_END, ENTER_TIME }, events: EVENTS_TEXT });
+      saveBytes(z.name, z.bytes); $("#gdlmsg").textContent = z.name + " downloaded";
+    } catch (e) { $("#gdlmsg").textContent = "Could not make the archive: " + e.message; }
+    dl.disabled = false; dl.textContent = was;
+  });
+
   /* ── таблицы событий ── */
   table($("#gev"), ["Event", "Comes when", "What changes"], [
     ["Calm swim", "By default", "The body swings, the mouth is closed. 24 s loop."],
@@ -90,7 +108,7 @@ async function main() {
     ["Leap", "Dolphin", "Mostly buying: an arc above the water"],
     ["Tail slap", "Whale", "On hover: the body tilts around the nose"],
     ["Pace", "All", "From the trades in the period; no trades: stands still"],
-    ["Loss, mine", "All", "A pale body for a loss; a gold outline for your wallet"],
+    ["Loss, mine", "All", "A pale body for a loss; the gold set of pictures for your wallet"],
   ]);
 
   /* ── растр и вектор ── */
