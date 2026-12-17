@@ -27,6 +27,8 @@
  *     hint    текст пузыря у некликабельной фигуры (при наведении она всё равно реагирует: кит бьёт хвостом, крупный сыплет монеты)
  */
 
+import { defaultMotions, cleanMotions, motionParts } from "./figures/registry.js";
+
 const num = (v) => (v == null || Number.isNaN(Number(v)) ? null : Number(v));
 
 export const BAY_K = 70;            // ширина фигуры в px = BAY_K × √(доля эмиссии, %)
@@ -82,39 +84,39 @@ export function bayIcon(kind, mine) {
 }
 const BAY_WHALE_FIX = 0.924;   // √(0,1478 / 0,1731): площадь силуэта кита на единицу ширины² больше, чем у рыбки; с поправкой равные доли занимают равную площадь
 
-const CSS = [
-  ".bay-bob{animation:bay-bob var(--d,4s) ease-in-out infinite;animation-delay:var(--s,0s)}",
+const cssOf = (m) => [
+  m.bobRule,
   /* Фигура — слои-картинки: тело режется на полосы, каждая качается по вертикали со сдвигом фазы к носу (волна), плавники кита
      вращаются вокруг основания и едут вместе с телом. Амплитуда и скорость — от живости --k. */
   ".bay-loss{filter:saturate(var(--sat,1));opacity:var(--op,1)}",
   ".bay-fig{position:relative}.bay-fig img{position:absolute;left:0;top:0;width:100%;height:auto;max-width:none;pointer-events:none;user-select:none}",
-  ".bay-st{position:absolute;inset:0;animation:bay-wave var(--w,2.4s) ease-in-out infinite;animation-delay:var(--wd,0s);pointer-events:none}",
+  m.waveRule,
   /* Удар хвостом при наведении: весь кит поворачивается вокруг носа (свойство rotate, поверх качания на transform): взмах хвоста вверх,
      резко вниз, отскок. Поворот цельный, поэтому тело не рвётся. Сверху на полосы хвоста добавлен небольшой хлёст (translate): полосы
      смещаются мало и почти одинаково, иначе на стыках появляются ступеньки. --sg = -1 у перевёрнутого кита. */
-  ".bay-slap{animation:bay-bob var(--d,4s) ease-in-out infinite,bay-tilt .95s ease-in-out 1;animation-delay:var(--s,0s),0s;transform-origin:var(--po,95% 50%)}",
-  ".bay-slap .bay-st{animation:bay-wave var(--w,2.4s) ease-in-out infinite,bay-slap .95s ease-in-out 1;animation-delay:var(--wd,0s),var(--sd,0s)}",
-  "@keyframes bay-tilt{0%{rotate:var(--pitch,0deg)}22%{rotate:calc(var(--pitch,0deg) + 3deg * var(--k,1))}45%{rotate:calc(var(--pitch,0deg) - 8deg * var(--k,1))}70%{rotate:calc(var(--pitch,0deg) + 1.5deg * var(--k,1))}100%{rotate:var(--pitch,0deg)}}",
+  m.slapRule,
+  m.slapStRule,
+  m.tiltKey,
   "@keyframes bay-slap{0%{translate:0 0}22%{translate:0 calc(var(--wa,0px) * -0.8 * var(--sg,1))}45%{translate:0 calc(var(--wa,0px) * 2 * var(--sg,1))}70%{translate:0 calc(var(--wa,0px) * -0.4 * var(--sg,1))}100%{translate:0 0}}",
-  ".bay-flip{animation:bay-flip var(--w,2.4s) ease-in-out infinite}",
+  m.flipRule,
   /* Рыбка плывёт иначе, чем кит: корпус и хвост — цепочка из двух шарниров, хвост бьёт быстро и размашисто, корпус гнётся чуть-чуть,
      а сама фигура ходит рывками (бросок вперёд и медленное скольжение). Хвост запаздывает за корпусом: так выглядит волна. */
-  ".bay-fish{animation:bay-bob var(--d,4s) ease-in-out infinite,bay-dart var(--dart,2.6s) ease-out infinite;animation-delay:var(--s,0s)}",
+  m.fishRule,
   ".bay-seg{position:absolute;inset:0;pointer-events:none}",
-  ".bay-jpulse{transform-origin:50% 14%;animation:bay-jpulse var(--w,3s) ease-in-out infinite;animation-delay:var(--s,0s)}",
-  "@keyframes bay-jpulse{0%,100%{transform:scale(1,1)}50%{transform:scale(1.08,.92)}}",
-  ".bay-fbody{transform-origin:56% 50%;animation:bay-fbody var(--w,0.8s) ease-in-out infinite;animation-delay:calc(var(--s,0s) - var(--w,0.8s) * 0.5)}",
-  ".bay-ftail{transform-origin:23% 50%;animation:bay-ftail var(--w,0.8s) ease-in-out infinite;animation-delay:calc(var(--s,0s) - var(--w,0.8s) * 0.28)}",
-  "@keyframes bay-fbody{0%,100%{transform:rotate(calc(-4deg * var(--k,1)))}50%{transform:rotate(calc(4deg * var(--k,1)))}}",
-  "@keyframes bay-ftail{0%,100%{transform:rotate(calc(-13deg * var(--k,1)))}50%{transform:rotate(calc(13deg * var(--k,1)))}}",
+  m.jpulseRule,
+  m.jpulseKey,
+  m.fbodyRule,
+  m.ftailRule,
+  m.fbodyKey,
+  m.ftailKey,
   /* Прыжок дельфина (dir.leap, перекос в покупки): раз в несколько секунд дугой над водой, нос вверх на взлёте и вниз на спуске. Вместо рывка bay-dart:
      у обоих анимируется translate, а прыгающему дельфину рывки не нужны. Поворот входит в keyframes вместе с --pitch, как у bay-tilt. Высота дуги --lh. */
-  ".bay-leap{animation:bay-bob var(--d,4s) ease-in-out infinite,bay-leap var(--lp,8s) ease-in-out infinite;animation-delay:var(--s,0s)}",
-  "@keyframes bay-leap{0%,76%{translate:0 0;rotate:var(--pitch,0deg)}84%{translate:0 calc(var(--lh,14px) * -0.8);rotate:calc(var(--pitch,0deg) - 14deg)}90%{translate:0 calc(var(--lh,14px) * -1);rotate:var(--pitch,0deg)}96%{translate:0 calc(var(--lh,14px) * -0.3);rotate:calc(var(--pitch,0deg) + 24deg)}100%{translate:0 0;rotate:var(--pitch,0deg)}}",
-  "@keyframes bay-dart{0%,100%{translate:0 0}12%{translate:calc(var(--a,2px) * 2) 0}}",
-  "@keyframes bay-bob{0%,100%{transform:translateY(0)}50%{transform:translateY(calc(var(--a,2px) * var(--k,1)))}}",
-  "@keyframes bay-wave{0%,100%{transform:translateY(calc(var(--wa,0px) * -1))}50%{transform:translateY(var(--wa,0px))}}",
-  "@keyframes bay-flip{0%,100%{transform:rotate(calc(-8deg * var(--k,1)))}50%{transform:rotate(calc(8deg * var(--k,1)))}}",
+  m.leapRule,
+  m.leapKey,
+  m.dartKey,
+  m.bobKey,
+  m.waveKey,
+  m.flipKey,
   /* Подсказка над кликабельной фигурой («Want to see my trades?») и монеты изо рта кита: один общий слой в <body>, чтобы её не обрезали
      контейнеры и не ломали filter/transform самой фигуры. */
   ".bay-hint{position:fixed;z-index:60;left:0;top:0;max-width:240px;white-space:pre-line;padding:6px 10px;border-radius:10px;border:1px solid var(--border-strong,#d6dbe8);background:var(--bg-surface,#fff);color:var(--text-primary,#16213a);font:500 12px/1.3 system-ui,sans-serif;box-shadow:var(--shadow-2,0 4px 14px rgba(20,30,60,.18));pointer-events:none;opacity:0;transition:opacity .15s}",
@@ -137,20 +139,20 @@ const CSS = [
   /* Фонтан кита — выдох: быстрый столб вверх (b), потом капли разлетаются дугами в стороны и оседают (i); цикл 3,2 с: выдох и пауза до следующего.
      --fh — высота струи, --dx — куда летит капля, --fl — задержка капли. */
   ".bay-fount{position:absolute;left:70%;top:24%;width:0;height:0;pointer-events:none}",
-  ".bay-fount b{position:absolute;left:-5px;top:calc(var(--fh,24px) * -1);width:10px;height:var(--fh,24px);clip-path:polygon(40% 100%,60% 100%,100% 0,0 0);background:#62b8e0;transform-origin:50% 100%;opacity:0;animation:bay-jet 3.2s ease-out infinite}",
-  ".bay-fount i{position:absolute;left:-2px;top:-2px;width:4px;height:4px;border-radius:50%;background:#62b8e0;opacity:0;animation:bay-spray 3.2s ease-out infinite;animation-delay:var(--fl,0s)}",
+  ".bay-fount b{position:absolute;left:-5px;top:calc(var(--fh,24px) * -1);width:10px;height:var(--fh,24px);clip-path:polygon(40% 100%,60% 100%,100% 0,0 0);background:#62b8e0;transform-origin:50% 100%;opacity:0;animation:bay-jet " + m.fountDur + " ease-out infinite}",
+  ".bay-fount i{position:absolute;left:-2px;top:-2px;width:4px;height:4px;border-radius:50%;background:#62b8e0;opacity:0;animation:bay-spray " + m.fountDur + " ease-out infinite;animation-delay:var(--fl,0s)}",
   "@keyframes bay-jet{0%{transform:scaleY(0);opacity:0}10%{transform:scaleY(1);opacity:1}28%{transform:scaleY(.9);opacity:.95}42%{transform:scaleY(.35);opacity:0}100%{transform:scaleY(0);opacity:0}}",
   "@keyframes bay-spray{0%,9%{transform:translate(0,calc(var(--fh,24px) * -.7));opacity:0}15%{opacity:1}32%{transform:translate(calc(var(--dx,0px) * .55),calc(var(--fh,24px) * var(--fy,-1.1)));opacity:1}56%{transform:translate(var(--dx,0px),calc(var(--fh,24px) * -.05));opacity:0}100%{transform:translate(var(--dx,0px),calc(var(--fh,24px) * -.05));opacity:0}}",
   /* сделок за период нет: фигура замерла, анимации на паузе (на хвост кита при наведении это не действует: удар хвостом отдельный класс) */
   ".bay-still:not(.bay-slap),.bay-still:not(.bay-slap) *{animation-play-state:paused!important}",
-  ".bay-mhull{position:absolute;left:0;top:0;right:0;bottom:0;transform-origin:55% 50%;animation:bay-mpitch 2.4s ease-in-out infinite;animation-delay:var(--s,0s)}",
-  "@keyframes bay-mpitch{0%,50%,100%{transform:rotate(0) translateY(0)}25%{transform:rotate(-1.4deg) translateY(-.5%)}75%{transform:rotate(1.4deg) translateY(.5%)}}",
-  ".bay-mrud{animation-duration:1.2s;animation-timing-function:steps(4,end);animation-iteration-count:infinite;animation-direction:alternate}",
-  "@keyframes bay-mr-a{from{transform:rotate(-7deg)}to{transform:rotate(7deg)}}@keyframes bay-mr-b{from{transform:rotate(-5deg)}to{transform:rotate(5deg)}}@keyframes bay-mr-c{from{transform:rotate(-3deg)}to{transform:rotate(3deg)}}",
+  ".bay-mhull{position:absolute;left:0;top:0;right:0;bottom:0;transform-origin:55% 50%;animation:bay-mpitch " + m.hullDur + " ease-in-out infinite;animation-delay:var(--s,0s)}",
+  m.hullKey,
+  ".bay-mrud{animation-duration:" + m.rudDur + ";animation-timing-function:steps(4,end);animation-iteration-count:infinite;animation-direction:alternate}",
+  m.rudKeys,
   ".bay-mr-pc{animation-name:bay-mr-a}.bay-mr-ft{animation-name:bay-mr-b;animation-direction:alternate-reverse}.bay-mr-fb{animation-name:bay-mr-b}.bay-mr-dr{animation-name:bay-mr-c;animation-delay:-.4s}",
   ".bay-mprop{position:absolute;transform:scaleX(.3);pointer-events:none}.bay-mprop img{position:absolute;left:0;top:0;width:100%;height:100%;max-width:none}",
   "@keyframes bay-mspin{to{transform:rotate(360deg)}}",
-  ".bay-mspin{animation:bay-mspin .9s linear infinite}.bay-mg1{opacity:.32;animation-delay:-.87s}.bay-mg2{opacity:.18;animation-delay:-.84s}",
+  m.spinRule,
   ".bay-mwake{position:absolute;width:0;height:0;pointer-events:none}",
   ".bay-mwake i{position:absolute;left:0;top:0;width:var(--b,5px);height:var(--b,5px);margin:calc(var(--b,5px)/-2) 0 0 calc(var(--b,5px)/-2);box-sizing:border-box;border:1px solid rgba(100,155,200,.75);background:rgba(235,246,252,.55);border-radius:50%;opacity:0;animation:bay-mwk .8s linear infinite;animation-delay:var(--d,0s)}",
   ".bay-mwake b{position:absolute;left:0;top:0;width:18px;height:2px;margin-top:-1px;border-radius:1px;background:rgba(120,170,210,.7);opacity:0;animation:bay-mwk .5s linear infinite;animation-delay:var(--d,0s)}",
@@ -169,14 +171,52 @@ const watchTheme = () => {
     .observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
 };
 
+/* Движения (скорость, размах, углы) лежат данными: figures/registry.js описывает, что настраивается, сервер хранит опубликованный набор
+   (/api/figures/motions), админка правит его черновиком. Пока набор не пришёл, берётся копия из localStorage (прошлый заход), иначе значения
+   по умолчанию — те же, что раньше были вписаны в стили. Когда пришёл другой набор, стили переписываются на месте: идущие анимации подхватывают его без перезапуска. */
+const MOTIONS_KEY = "bay-motions-v1";
+let motionVals = defaultMotions();
+let motionPreview = false;   // страница показывает черновик (админка): опубликованный набор поверх него не ложится
+try {
+  const raw = typeof localStorage === "object" && localStorage.getItem(MOTIONS_KEY);
+  if (raw) motionVals = cleanMotions(JSON.parse(raw).values, { strict: false });
+} catch { /* битая копия — остаются значения по умолчанию */ }
+const writeStyles = () => {
+  const st = document.getElementById("bay-fig-css");
+  if (st) st.textContent = cssOf(motionParts(motionVals));
+};
+/** Применяет набор движений к стилям фигур сразу. preview: true — это черновик из админки, он не заменяется опубликованным и не запоминается. */
+export const setBayMotions = (values, { preview = false } = {}) => {
+  const next = cleanMotions(values, { strict: false });
+  if (preview) motionPreview = true;
+  else if (motionPreview) return;
+  if (JSON.stringify(next) === JSON.stringify(motionVals)) return;
+  motionVals = next;
+  writeStyles();
+};
+let motionsAsked = false;
+const loadMotions = () => {
+  if (motionsAsked || typeof fetch !== "function") return;
+  motionsAsked = true;
+  fetch("/api/figures/motions", { cache: "no-store" })
+    .then((r) => (r.ok ? r.json() : null))
+    .then((d) => {
+      if (!d?.values) return;
+      try { localStorage.setItem(MOTIONS_KEY, JSON.stringify({ version: d.version, values: d.values })); } catch { /* хранилище недоступно */ }
+      setBayMotions(d.values);
+    })
+    .catch(() => { /* сервер не ответил — остаётся то, что есть */ });
+};
+
 /** Подключает стили фигур в <head> один раз. Вызывается из bayFigure сама; снаружи нужна, если стили нужны раньше первой фигуры. */
 export const injectBayStyles = () => {
   watchTheme();
   if (document.getElementById("bay-fig-css")) return;
   const st = document.createElement("style");
   st.id = "bay-fig-css";
-  st.textContent = CSS;
+  st.textContent = cssOf(motionParts(motionVals));
   document.head.appendChild(st);
+  loadMotions();
 };
 
 /** Ширина фигуры в px по доле эмиссии. */
@@ -545,3 +585,6 @@ export const bayFigure = ({ whale, pct, mine, tip, entry, rate, index, onOpen, h
   };
   return s;
 };
+
+/** Весь CSS фигур по набору движений (по умолчанию — значения по умолчанию). Для тестов и страницы атласа. */
+export const bayCss = (values) => cssOf(motionParts(cleanMotions(values)));

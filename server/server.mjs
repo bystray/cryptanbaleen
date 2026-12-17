@@ -29,6 +29,8 @@ import { makeHoldingBook, makeMemoryHoldingBook, handleHoldings } from "../src/o
 import { makeCashReader, handleCash } from "../src/cash.mjs";
 import { makeVerdictBook, makeMemoryVerdictBook } from "../src/token-check.mjs";
 import { makeTokenJob, makeScheduleBook, makeMemoryScheduleBook, EVERY } from "../src/token-job.mjs";
+import { makeMotionBook, handleFigureMotions } from "../src/figure-motions.mjs";
+import { handleFigureWeights } from "../src/figure-weights.mjs";
 
 const PORT = +(process.argv[2] || process.env.PORT || 8788);
 const pub = (p) => fileURLToPath(new URL("./public/" + p, import.meta.url));
@@ -96,7 +98,7 @@ jobs.recover({ exists: (key) => !!findToken(key),
   .then((r) => r.interrupted && console.log(JSON.stringify({ recovered: r })))
   .catch((e) => console.error(JSON.stringify({ recover_error: String(e.message || e) })));
 /* страницы администратора: короткие адреса вместо имён файлов */
-const ADMIN_PAGES = { "/admin": "admin.html", "/admin/": "admin.html", "/admin/jobs": "admin-jobs.html", "/admin/access": "admin-access.html", "/admin/wallets": "admin-wallets.html", "/admin/history": "admin-history.html", "/admin/tracking": "admin-tracking.html", "/me": "me.html" };
+const ADMIN_PAGES = { "/admin": "admin.html", "/admin/": "admin.html", "/admin/jobs": "admin-jobs.html", "/admin/access": "admin-access.html", "/admin/wallets": "admin-wallets.html", "/admin/history": "admin-history.html", "/admin/tracking": "admin-tracking.html", "/admin/figures": "admin-figures.html", "/me": "me.html" };
 /* адреса, отдающие или меняющие данные одного токена из ?key= */
 const TOKEN_API = new Set(["/api/icon", "/api/token", "/api/bay", "/api/bay-traders", "/api/candles", "/api/medians", "/api/candle", "/api/candle-wallets", "/api/trades", "/api/wallet-tokens", "/api/wallet", "/api/mine", "/api/refresh", "/api/walkback", "/api/bubbles", "/api/bay-clusters", "/api/wallets-tokens", "/api/dev"]);
 
@@ -125,6 +127,8 @@ async function walkBack(key, wallet) {
 
 const seaCache = {};
 const cashReader = makeCashReader();
+/* движения фигур: черновик и опубликованные версии в data/figure-motions.json; правит администратор, опубликованное читают все */
+const motionBook = makeMotionBook(root("data/figure-motions.json"));
 /* монитор лонгов читает позиции всех токенов, поэтому ответ держится минуту; кэш свой для администратора и для всех и для каждого набора своих кошельков */
 /* карта китов считается секунды: готовый ответ отдаётся сразу, а устаревший пересчитывается в фоне, чтобы никто не ждал расчёта */
 const heatCache = {}, HEAT_TTL_MS = 60_000;
@@ -144,6 +148,8 @@ createServer(async (req, res) => {
   try {
     if (await gate.handle(req, res, u)) return;
     if (await handleAdminWallets(req, res, u, { session: gate.session, isAdmin: gate.isAdmin, book: labelBook, tokens, store }, json)) return;
+    if (await handleFigureMotions(req, res, u, { session: gate.session, isAdmin: gate.isAdmin, book: motionBook }, json)) return;
+    if (await handleFigureWeights(req, res, u, { session: gate.session, isAdmin: gate.isAdmin, dir: pub("assets/img/bay") }, json)) return;
     if (await handleHoldings(req, res, u, { session: gate.session, isAdmin: gate.isAdmin, labels: labelBook, holdings: holdingBook, verdicts: verdictBook, schedule: scheduleBook, job: tokenJob, every: EVERY, tokens, key: process.env.ALCHEMY_API_KEY || "", own: (a) => walletBook.list(a) }, json)) return;
     if (await handleCash(req, res, u, { session: gate.session, isAdmin: gate.isAdmin, reader: cashReader }, json)) return;
     /* история стены китов: только администратору, до общего разбора /api/admin/* */

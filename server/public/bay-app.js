@@ -1,4 +1,5 @@
 import { bayFigure, bayIcon, bayW, bayMechW, setBayHintHead, setBayHintExtra, showBayHint, hideBayHint, setBayHintAvoid } from "/bay-fig.js";
+import { mechKind } from "/figures/registry.js";
 import { openWalletModal } from "/wallet-modal.js";
 import { loadMine, orderTokens, lastSummary, getViewAs } from "/my-wallets.js";
 import { isTrade, placeTrades, tradeCell, tradeHead, sides, positionSummary, positionBlock, withOpen } from "/bay-trades.js";
@@ -2106,7 +2107,7 @@ function render() {
     const jump = el("button", "lm-bay-nomech", "No entry price: " + counted.length + " " + noun + ", hold " + nf(1).format(held) + " % of supply ↓");
     jump.type = "button"; jump.onclick = () => $("#mech")?.scrollIntoView({ behavior: "smooth", block: "center" });
     main.appendChild(jump);
-    const kindOf = (p) => (p >= 1 ? "shark" : p >= 0.3 ? "barracuda" : "drone");
+    const kindOf = mechKind;   // пороги видов — в figures/registry.js
     const NAME = { shark: "shark", barracuda: "barracuda", drone: "drone" };
     const box = el("div", "mech"); box.id = "mech";
     box.appendChild(el("div", "mech-h", "Mechanical predators: tokens obtained without a purchase on the pool (no entry price). Holders are sized by balance, those who exited by peak."));
