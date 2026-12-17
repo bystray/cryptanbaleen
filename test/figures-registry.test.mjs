@@ -104,3 +104,12 @@ test("whaleDir / fishDir: фонтан, наклон, прыжок дельфи�
   assert.equal(fishDir({ buys: 9, sells: 1 }, true).leap, true);
   assert.equal(fishDir({ buys: 9, sells: 1 }, false).leap, false);
 });
+
+import { VECTOR, BUDGET, checkVector } from "../server/public/figures/vector/index.js";
+test("векторные персонажи: ключи — виды из реестра, у каждого есть build и ratio", () => {
+  for (const [id, m] of Object.entries(VECTOR)) { assert.ok(SPECIES[id], "нет такого вида: " + id); assert.equal(checkVector(m), null, id); }
+  assert.equal(checkVector({}), "no build()");
+  assert.equal(checkVector({ build() {} }), "no ratio");
+  assert.equal(checkVector({ build() {}, ratio: 0.5 }), null);
+  assert.ok(BUDGET.elements > 0 && BUDGET.anims > 0);
+});

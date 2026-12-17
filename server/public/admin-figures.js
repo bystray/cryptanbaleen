@@ -2,6 +2,7 @@
    Виды, файлы и движения описаны в figures/registry.js; сами фигуры строит bay-fig.js, поэтому цифры не расходятся с сайтом. */
 import { bayFigure, bayCss, setBayMotions } from "/bay-fig.js";
 import { SPECIES, MOTIONS, motionBytes } from "/figures/registry.js";
+import { VECTOR, BUDGET, checkVector } from "/figures/vector/index.js";
 
 const $ = (s) => document.querySelector(s);
 const el = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; };
@@ -71,6 +72,33 @@ async function main() {
     const f = stage.querySelector(".bay-fig");
     cost[id] = { elements: f.querySelectorAll("*").length + 1, images: f.querySelectorAll("img").length, anims: f.getAnimations({ subtree: true }).filter((a) => a.playState === "running").length };
     for (const k of ["elements", "images", "anims"]) table.querySelector(`td[data-k="${k}"][data-id="${id}"]`).textContent = String(cost[id][k]);
+  }
+
+  /* векторные персонажи: слот на каждый вид; пока ни одного не нарисовано, слот пустой */
+  const vt = $("#vector"), vh = el("tr");
+  for (const [t, n] of [["Kind", 0], ["Raster now", 0], ["Raster load", 1], ["Vector", 0], ["Vector load", 1], ["Status", 0]]) vh.appendChild(Object.assign(el("th", "", t), n ? { className: "n" } : {}));
+  vt.appendChild(vh);
+  const ready = Object.keys(VECTOR).length;
+  $("#vecnote").textContent = "Where the new vector characters go, one kind at a time. Budget per figure: up to " + BUDGET.elements + " elements and " + BUDGET.anims + " animations. Drawn so far: " + ready + " of " + Object.keys(SPECIES).length + ". The site still draws the raster figures.";
+  for (const [id, s] of Object.entries(SPECIES)) {
+    const tr = el("tr"), m = VECTOR[id], bad = m ? checkVector(m) : null;
+    tr.appendChild(el("td", "", s.name));
+    const r0 = el("td"); r0.appendChild(bayFigure({ ...SAMPLE[id], tip: s.name, entry: 0.5, rate: 1, index: 1, dir: null })); tr.appendChild(r0);
+    tr.appendChild(el("td", "n", cost[id].elements + " el · " + cost[id].anims + " anim"));
+    const v = el("td", m && !bad ? "" : "muted");
+    if (m && !bad) { const st = el("div", "stage"); const f = el("div", "bay-fig"); m.build(f, { w: 120, h: Math.round(120 * m.ratio), mine: false, loss: false, dir: null, act: 0.7 }); st.appendChild(f); v.appendChild(st); }
+    else v.textContent = bad ? "Broken: " + bad : "Not drawn yet";
+    tr.appendChild(v);
+    const vc = el("td", "n", "—");
+    let status = bad ? ["Broken", "warn"] : ["Empty", "dim"];
+    if (m && !bad) {
+      const f = v.querySelector(".bay-fig");
+      const c = { elements: f.querySelectorAll("*").length + 1, anims: f.getAnimations({ subtree: true }).filter((a) => a.playState === "running").length };
+      vc.textContent = c.elements + " el · " + c.anims + " anim";
+      status = c.elements <= BUDGET.elements && c.anims <= BUDGET.anims ? ["Within budget", ""] : ["Over budget", "warn"];
+    }
+    tr.appendChild(vc); tr.appendChild(el("td", status[1], status[0]));
+    vt.appendChild(tr);
   }
 
   /* залив из N фигур */
