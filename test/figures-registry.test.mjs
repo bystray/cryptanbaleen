@@ -71,3 +71,36 @@ test("значения по умолчанию дают прежние стро�
   assert.match(q.rudKeys, /rotate\(-14deg\)\}to\{transform:rotate\(14deg\)\}\}@keyframes bay-mr-b\{from\{transform:rotate\(-10deg\)/);
   for (const k of Object.keys(p)) if (!["ftailKey", "ftailRule", "rudKeys"].includes(k)) assert.equal(q[k], p[k], k + " не должен меняться");
 });
+
+// Числа залива и реестра не должны разойтись: bay-app.js держит свои копии, пока их не вынесли сюда.
+import { readFileSync } from "node:fs";
+import { FISH_MIN } from "../src/changes.mjs";
+import { FISH_MIN_PCT, WHALE_DIR_MIN, WHALE_PITCH, FISH_PITCH_MAX, DOLPHIN_LEAP_MIN, isShown, whaleDir, fishDir } from "../server/public/figures/registry.js";
+
+test("порог видимости и числа направления совпадают с заливом", () => {
+  assert.equal(FISH_MIN_PCT, FISH_MIN * 100);
+  const src = readFileSync(new URL("../server/public/bay-app.js", import.meta.url), "utf8");
+  const m = src.match(/const WHALE_DIR_MIN = ([\d.]+), WHALE_PITCH = \[(\d+), (\d+)\], FISH_PITCH_MAX = (\d+), DOLPHIN_LEAP_MIN = ([\d.]+);/);
+  assert.ok(m, "строка с константами направления не найдена в bay-app.js");
+  assert.deepEqual([+m[1], +m[2], +m[3], +m[4], +m[5]], [WHALE_DIR_MIN, WHALE_PITCH[0], WHALE_PITCH[1], FISH_PITCH_MAX, DOLPHIN_LEAP_MIN]);
+});
+
+test("isShown: ниже порога не рисуется; вышедший механический — только с пиком ≥ 1 %", () => {
+  assert.equal(isShown({ hasEntry: true, pct: 0.04 }), false);
+  assert.equal(isShown({ hasEntry: true, pct: 0.05 }), true);
+  assert.equal(isShown({ hasEntry: false, pct: 0, peakPct: 0.9, exited: true }), false);
+  assert.equal(isShown({ hasEntry: false, pct: 0, peakPct: 1, exited: true }), true);
+  assert.equal(isShown({ hasEntry: false, pct: 0.2, peakPct: 0.2 }), true);
+});
+
+test("whaleDir / fishDir: фонтан, наклон, прыжок дельфина", () => {
+  assert.deepEqual(whaleDir({ buys: 9, sells: 1 }), { fountain: true, pitch: 0 });
+  assert.equal(whaleDir({ buys: 5, sells: 5 }), null);
+  assert.equal(whaleDir({ buys: 0, sells: 0 }), null);
+  assert.equal(whaleDir({ buys: 0, sells: 10 }).pitch, 65);
+  assert.equal(whaleDir({ buys: 4, sells: 6 }).pitch, 30);
+  assert.equal(fishDir({ buys: 5, sells: 5 }), null);
+  assert.equal(fishDir({ buys: 1, sells: 9 }).pitch, 20);
+  assert.equal(fishDir({ buys: 9, sells: 1 }, true).leap, true);
+  assert.equal(fishDir({ buys: 9, sells: 1 }, false).leap, false);
+});
