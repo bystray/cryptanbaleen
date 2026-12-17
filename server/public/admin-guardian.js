@@ -3,6 +3,7 @@
 import { MOTIONS, SPECIES } from "/figures/registry.js";
 import { BUDGET } from "/figures/vector/index.js";
 import { buildGuardianSource, saveBytes } from "/figures/source.js";
+import { currentVersion } from "/figures/versions.js";
 
 const $ = (s) => document.querySelector(s);
 const el = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; };
@@ -75,6 +76,8 @@ async function main() {
     render();
   }
   render(); setPlay(); requestAnimationFrame(tick);
+
+  $("#gver").textContent = "Version v" + currentVersion("guardian").v + " · " + currentVersion("guardian").note;
 
   /* ── архив исходников ── */
   const EVENTS_TEXT = [

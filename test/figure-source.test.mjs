@@ -3,16 +3,14 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
+import "../scripts/lib/browser-stubs.mjs";   // bay-fig.js — браузерный модуль; заглушки должны встать до его загрузки
 import { makeZip, crc32 } from "../server/public/figures/zip.js";
-import { buildSource, buildVectorSource, buildGuardianSource, readmeFor, sourceFiles } from "../server/public/figures/source.js";
+import { bayRig, bayCss } from "../server/public/bay-fig.js";
+import { FIGURE_VERSIONS, currentVersion, artHash } from "../server/public/figures/versions.js";
+import { buildSource, buildVectorSource, buildGuardianSource, readmeFor, sourceFiles, figureHash, guardianHash } from "../server/public/figures/source.js";
 import { SPECIES, MOTIONS, SPECIES_MOTIONS, defaultMotions } from "../server/public/figures/registry.js";
 
-// bay-fig.js рассчитан на браузер: до его загрузки подставляем пустые заглушки того, что он трогает при загрузке модуля
-const noop = () => {};
-const el = () => ({ style: {}, dataset: {}, classList: { add: noop, remove: noop, toggle: noop }, setAttribute: noop, appendChild: noop, addEventListener: noop, remove: noop });
-Object.assign(globalThis, { window: globalThis, addEventListener: noop, matchMedia: () => ({ matches: false, addEventListener: noop, addListener: noop }), localStorage: { getItem: () => null, setItem: noop },
-  document: { head: el(), body: el(), documentElement: el(), createElement: el, getElementById: () => null, querySelector: () => null, addEventListener: noop, hidden: false } });
-const { bayRig, bayCss } = await import("../server/public/bay-fig.js");
+
 
 const PUB = fileURLToPath(new URL("../server/public", import.meta.url));
 const get = async (u) => new Uint8Array(readFileSync(PUB + u));
@@ -53,7 +51,7 @@ test("у каждого вида в SPECIES_MOTIONS только настоящ�
 test("архив вида: README, rig, движения, CSS, манифест и картинки обоих наборов", async () => {
   for (const id of Object.keys(SPECIES)) {
     const { name, bytes } = await buildSource(id, env());
-    assert.equal(name, "baleen-figure-" + id + ".zip");
+    assert.equal(name, "baleen-figure-" + id + "-v" + currentVersion(id).v + ".zip");
     const z = readZip(bytes);
     for (const f of ["README.md", "rig.json", "motions.json", "bay-figures.css", "manifest.json"]) assert.ok(z[f], id + ": нет " + f);
     const readmeText = dec.decode(z["README.md"]);
@@ -92,4 +90,41 @@ test("архив Guardian и вектора: сцена, скрипт, мини�
   assert.match(dec.decode(z["README.md"]), /Calm swim/);
   const v = readZip((await buildVectorSource("whale", env({ get: async () => new TextEncoder().encode("export default {}") }))).bytes);
   assert.ok(v["whale.js"] && v["README.md"]);
+});
+
+test("версии: у каждого вида и у Guardian есть история 1, 2, 3… с датой, отпечатком и описанием", () => {
+  assert.deepEqual(Object.keys(FIGURE_VERSIONS).sort(), [...Object.keys(SPECIES), "guardian"].sort());
+  for (const [id, list] of Object.entries(FIGURE_VERSIONS)) {
+    assert.ok(list.length > 0, id);
+    list.forEach((e, i) => {
+      assert.equal(e.v, i + 1, id + ": номера идут подряд");
+      assert.match(e.date, /^\d{4}-\d{2}-\d{2}$/, id);
+      assert.match(e.hash, /^[0-9a-f]{12}$/, id + ": отпечаток");
+      assert.ok(e.note.length > 3, id + ": описание");
+    });
+  }
+});
+
+test("сторож: файлы на диске совпадают с отпечатком текущей версии (правка без новой версии не пройдёт)", async () => {
+  for (const id of Object.keys(SPECIES)) assert.equal(await figureHash(id, env()), currentVersion(id).hash, id + ": файлы изменены, поднимите версию: node scripts/figure-version.mjs " + id);
+  assert.equal(await guardianHash(env()), currentVersion("guardian").hash, "guardian: файлы изменены, поднимите версию: node scripts/figure-version.mjs guardian");
+});
+
+test("отпечаток не зависит от концов строк у текста и меняется от любой правки", async () => {
+  const lf = await artHash([{ name: "a.js", data: "x\ny\n" }, { name: "b.webp", data: new Uint8Array([1, 2, 3]) }]);
+  assert.equal(await artHash([{ name: "b.webp", data: new Uint8Array([1, 2, 3]) }, { name: "a.js", data: "x\r\ny\r\n" }]), lf);
+  assert.notEqual(await artHash([{ name: "a.js", data: "x\ny\n" }, { name: "b.webp", data: new Uint8Array([1, 2, 4]) }]), lf);
+  assert.notEqual(await artHash([{ name: "a.js", data: "x\ny\n" }, { name: "c.webp", data: new Uint8Array([1, 2, 3]) }]), lf);
+});
+
+test("архив несёт версию: в README, manifest и имени файла", async () => {
+  const { name, bytes, art } = await buildSource("whale", env({ version: 7 }));
+  assert.equal(name, "baleen-figure-whale-v1.zip");
+  assert.equal(art.matches, true);
+  const z = readZip(bytes), man = JSON.parse(dec.decode(z["manifest.json"]));
+  assert.equal(man.figureVersion, 1); assert.equal(man.motionsVersion, 7); assert.equal(man.fingerprint, currentVersion("whale").hash); assert.equal(man.fingerprintMatchesRecord, true);
+  assert.match(dec.decode(z["README.md"]), /Figure version: v1 \(files fingerprint [0-9a-f]{12}\)\. Motions version: v7/);
+  const g = readZip((await buildGuardianSource(env({ times: { EAT_FROM: 3, EAT_TO: 22, EAT_SPEED: 1.9, GLOW_AT: 19.25, SMILE_END: 31.5, ENTER_TIME: 3 }, events: [] }))).bytes);
+  assert.equal(JSON.parse(dec.decode(g["manifest.json"])).figureVersion, 1);
+  assert.match(dec.decode(g["README.md"]), /Version: v1 \(files fingerprint [0-9a-f]{12}\)\./);
 });

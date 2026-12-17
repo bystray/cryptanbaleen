@@ -4,6 +4,7 @@
  */
 import { SPECIES, MOTIONS, FIGURE_FILES, SPECIES_MOTIONS } from "./registry.js";
 import { makeZip, crc32 } from "./zip.js";
+import { currentVersion, artHash } from "./versions.js";
 
 /** Наборы картинок в архиве: светлый и «мой» (золотой). Тёмный сайт не использует. */
 export const SOURCE_SETS = { light: "", mine: "-mine" };
@@ -39,7 +40,10 @@ export function readmeFor(id, ctx) {
   const L = [];
   L.push(`# ${s.name}: source of a bay figure`, "");
   L.push(`Kind: ${id} (${s.origin}). Rule: ${s.rule}.`);
-  L.push(`Taken from the live site at motion version ${ctx.version ? "v" + ctx.version : "0 (built-in values)"}${ctx.at ? ", published " + ctx.at : ""}.`, "");
+  L.push(`Taken from the live site.`);
+  L.push(`Figure version: v${ctx.art?.v ?? "?"} (files fingerprint ${ctx.art?.hash ?? "unknown"}). Motions version: ${ctx.version ? "v" + ctx.version : "0 (built-in values)"}${ctx.at ? ", published " + ctx.at : ""}.`);
+  if (ctx.art && !ctx.art.matches) L.push(`WARNING: the files on the site do not match the recorded fingerprint of v${ctx.art.v}. Someone changed them without raising the version.`);
+  L.push("");
   L.push("## What is in this folder", "");
   L.push("- images/  the pictures of the figure, two sets: the plain one and the gold one for your own wallet (names end with -mine). A dark set is not needed: the site has no dark figures.");
   L.push("- rig.json  how the pictures are assembled: frame ratio, cuts, pivots, anchors, scales.");
@@ -65,6 +69,11 @@ export function readmeFor(id, ctx) {
   L.push("- head, mid, tail, pivot (fish-like kinds): head is where the fixed front part starts (% of the width); mid is the cut of the middle part, [from the right, from the left] in %; tail is the cut of the tail in %; pivot is [middle's pivot, tail's pivot] in % of the width.");
   L.push("- mechRig.shark: pivots of the four rudders in % of the picture, and prop: centre (cx, cy) and diameter (d) of the propeller in %.");
   L.push("- mechScale, widthPerRootPct, whaleWidthFix: how wide the figure is on the site: width = widthPerRootPct × √(share of supply, %), times the scale of the kind.", "");
+  L.push("## Versions", "");
+  L.push("- The figure version (the pictures and rig.json) and the motions version are separate numbers. Both are in manifest.json.");
+  L.push("- The fingerprint is a short checksum of the pictures and rig.json: if it differs from the one recorded for the version, the files were changed.");
+  L.push("- Keep manifest.json as it is when you hand the folder back: it says which version you started from. If the site has moved on to a newer version meanwhile, the changes are merged by hand.");
+  L.push("- Every installed change raises the figure version by one and gets a line in the history on /admin/figures.", "");
   L.push("## Where it lives in the code", "");
   L.push("- Pictures: server/public/assets/img/bay/");
   L.push("- Assembly (rig.json comes from here): server/public/bay-fig.js, BAY_ART and MECH_RIG");
@@ -78,6 +87,9 @@ export function readmeFor(id, ctx) {
   return L.join("\n") + "\n";
 }
 
+/** Содержимое rig.json вида: из него считается и отпечаток. */
+const rigFor = (id, env) => ({ kind: id, art: { [id]: env.rig.art[id] }, ...(id === "mech-shark" ? { mechRig: env.rig.mechRig } : {}), mechScale: env.rig.mechScale, widthPerRootPct: env.rig.widthPerRootPct, whaleWidthFix: env.rig.whaleWidthFix });
+
 /** Собрать архив фигуры. env: { get(url) → Uint8Array, measure(bytes) → {w,h}|null, values, version, at, rig, css, now } → { name, bytes } */
 export async function buildSource(id, env) {
   const files = [], missing = [];
@@ -87,19 +99,36 @@ export async function buildSource(id, env) {
     files.push({ ...f, bytes: data.length, data, dims: env.measure ? await env.measure(data) : null });
   }
   const motions = Object.fromEntries(SPECIES_MOTIONS[id].map((m) => [m, env.values?.[m] ?? {}]));
-  const rig = { kind: id, art: { [id]: env.rig.art[id] }, ...(id === "mech-shark" ? { mechRig: env.rig.mechRig } : {}), mechScale: env.rig.mechScale, widthPerRootPct: env.rig.widthPerRootPct, whaleWidthFix: env.rig.whaleWidthFix };
-  const readme = readmeFor(id, { ...env, files, missing });
+  const rigObj = rigFor(id, env);
+  const rigText = JSON.stringify(rigObj, null, 2) + "\n";
+  const hash = await artHash([...files.map((f) => ({ name: "images/" + f.name, data: f.data })), { name: "rig.json", data: rigText }]);
+  const ver = currentVersion(id), art = { v: ver?.v ?? null, hash, matches: ver?.hash === hash, note: ver?.note ?? "" };
+  const readme = readmeFor(id, { ...env, files, missing, art });
   const out = [
     { name: "README.md", data: readme },
-    { name: "rig.json", data: JSON.stringify(rig, null, 2) + "\n" },
+    { name: "rig.json", data: rigText },
     { name: "motions.json", data: JSON.stringify(motions, null, 2) + "\n" },
     { name: "bay-figures.css", data: env.css },
     ...files.map((f) => ({ name: "images/" + f.name, data: f.data })),
   ];
-  const manifest = { kind: id, format: 1, made: (env.now ?? new Date()).toISOString(), files: [] };
+  const manifest = { kind: id, format: 1, figureVersion: art.v, fingerprint: art.hash, fingerprintMatchesRecord: art.matches, motionsVersion: env.version ?? 0, made: (env.now ?? new Date()).toISOString(), files: [] };
   for (const f of out) { const d = typeof f.data === "string" ? new TextEncoder().encode(f.data) : f.data; manifest.files.push({ name: f.name, bytes: d.length, crc32: crc32(d).toString(16).padStart(8, "0") }); }
   out.push({ name: "manifest.json", data: JSON.stringify(manifest, null, 2) + "\n" });
-  return { name: "baleen-figure-" + id + ".zip", bytes: makeZip(out, env.now ?? new Date()) };
+  return { name: "baleen-figure-" + id + "-v" + (art.v ?? "x") + ".zip", bytes: makeZip(out, env.now ?? new Date()), art };
+}
+
+/** Отпечаток картинок и rig.json вида по тем же правилам, что у архива: для скрипта повышения версии и теста. env — как у buildSource. */
+export async function figureHash(id, env) {
+  const parts = [];
+  for (const f of sourceFiles(id)) { try { parts.push({ name: "images/" + f.name, data: await env.get(f.url) }); } catch (e) { if (f.set !== "mine") throw e; } }
+  const rig = rigFor(id, env);
+  parts.push({ name: "rig.json", data: JSON.stringify(rig, null, 2) + "\n" });
+  return artHash(parts);
+}
+/** Отпечаток Guardian: сцена, скрипт шапки и миниатюра. */
+export async function guardianHash(env) {
+  const [scene, whale, sm] = await Promise.all([env.get("/whale/scene.js"), env.get("/whale/whale.js"), env.get("/assets/img/whale-sm.webp")]);
+  return artHash([{ name: "whale/scene.js", data: scene }, { name: "whale/whale.js", data: whale }, { name: "whale-sm.webp", data: sm }]);
 }
 
 /** Архив готового векторного персонажа: его модуль и README с контрактом. */
@@ -117,8 +146,12 @@ export async function buildVectorSource(id, env) {
 export async function buildGuardianSource(env) {
   const [scene, whale, sm] = await Promise.all([env.get("/whale/scene.js"), env.get("/whale/whale.js"), env.get("/assets/img/whale-sm.webp")]);
   const T = env.times;
+  const hash = await guardianHash({ get: async (u) => ({ "/whale/scene.js": scene, "/whale/whale.js": whale, "/assets/img/whale-sm.webp": sm })[u] });
+  const ver = currentVersion("guardian"), matches = ver?.hash === hash;
   const readme = [`# Guardian: source of the king of whales`, "",
     "Guardian is the hero of the map header. He is not a kind of the bay and has no rule. This is the vector scene and the script that plays it.", "",
+    `Version: v${ver?.v ?? "?"} (files fingerprint ${hash}).${matches ? "" : " WARNING: the files on the site do not match the recorded fingerprint of this version."}`,
+    "The version covers scene.js, whale.js and the miniature. Keep manifest.json as it is when you hand the folder back: it says which version you started from. Every installed change raises the version by one.", "",
     "## What is in this folder", "",
     "- whale/scene.js  the vector scene as functions that return an SVG string: calm(body), baseFrame(t, filter, water, body) for eating and smile(t, plates, water, zoom, pose, own) for the smile. Time is in seconds of the scene.",
     "- whale/whale.js  the script of the header: plankton on a canvas over the scene, the state machine (calm, gather, eat, smile, gone, appear) and the melting effect.",
@@ -132,7 +165,8 @@ export async function buildGuardianSource(env) {
     "- Change the files and keep the exported names (calm, baseFrame, smile in scene.js; the exported times and effect in whale.js).",
     "- Hand back the folder with a short note. It is installed, the header is checked on the map and in this page, and it goes live only after approval.",
     "- The scene is large (hundreds of paths) on purpose: it is a hero. A figure for the bay has a budget of a few elements, see /admin/figures/guardian.", ""].join("\n");
-  return { name: "baleen-guardian-source.zip", bytes: makeZip([{ name: "README.md", data: readme }, { name: "whale/scene.js", data: scene }, { name: "whale/whale.js", data: whale }, { name: "whale-sm.webp", data: sm }], env.now ?? new Date()) };
+  const manifest = { kind: "guardian", format: 1, figureVersion: ver?.v ?? null, fingerprint: hash, fingerprintMatchesRecord: matches, made: (env.now ?? new Date()).toISOString(), files: [["whale/scene.js", scene], ["whale/whale.js", whale], ["whale-sm.webp", sm]].map(([name, d]) => ({ name, bytes: d.length, crc32: crc32(d).toString(16).padStart(8, "0") })) };
+  return { name: "baleen-guardian-source-v" + (ver?.v ?? "x") + ".zip", bytes: makeZip([{ name: "README.md", data: readme }, { name: "manifest.json", data: JSON.stringify(manifest, null, 2) + "\n" }, { name: "whale/scene.js", data: scene }, { name: "whale/whale.js", data: whale }, { name: "whale-sm.webp", data: sm }], env.now ?? new Date()) };
 }
 
 /** Скачать байты файлом (браузер). */

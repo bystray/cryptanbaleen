@@ -1,7 +1,8 @@
 /* Атлас фигур в админке: вес картинок по видам (с сервера) и нагрузка на браузер (меряется по живым фигурам), стоимость стилей движений.
    Виды, файлы и движения описаны в figures/registry.js; сами фигуры строит bay-fig.js, поэтому цифры не расходятся с сайтом. */
 import { bayFigure, bayCss, setBayMotions, bayRig } from "/bay-fig.js";
-import { buildSource, buildVectorSource, saveBytes } from "/figures/source.js";
+import { buildSource, buildVectorSource, saveBytes, figureHash, guardianHash } from "/figures/source.js";
+import { FIGURE_VERSIONS, currentVersion } from "/figures/versions.js";
 import { SPECIES, MOTIONS, motionBytes } from "/figures/registry.js";
 import { VECTOR, BUDGET, checkVector } from "/figures/vector/index.js";
 
@@ -56,7 +57,7 @@ async function main() {
     const w = weights.species[id], tr = el("tr"), stage = el("div", "stage");
     stages[id] = stage;
     const td0 = el("td"); td0.appendChild(stage); tr.appendChild(td0);
-    const td1 = el("td"); td1.append(el("b", "", s.name), el("br"), el("span", "tag", ORIGIN[s.origin]), el("br"), sourceButton("Download source", () => buildSource(id, sourceEnv(pub)), (t) => { $("#srcmsg").textContent = t; })); tr.appendChild(td1);
+    const td1 = el("td"); td1.append(el("b", "", s.name), el("br"), el("span", "tag", ORIGIN[s.origin]), " ", Object.assign(el("span", "tag", "v" + currentVersion(id).v), { title: currentVersion(id).note + " (fingerprint " + currentVersion(id).hash + ")" }), el("br"), sourceButton("Download source", () => buildSource(id, sourceEnv(pub)), (t) => { $("#srcmsg").textContent = t; })); tr.appendChild(td1);
     tr.appendChild(el("td", "muted", s.rule));
     const set = (k) => w.sets[k];
     tr.appendChild(el("td", "n", String(w.sets.light?.files ?? 0) + "/" + w.files));
@@ -119,6 +120,35 @@ async function main() {
     tr.appendChild(vc); tr.appendChild(sc);
     vt.appendChild(tr);
   }
+
+  /* версии фигурок: история и сверка файлов на сервере с записью */
+  const ft = $("#figver"), vh2 = el("tr");
+  for (const t of ["Kind", "Version", "Date", "Fingerprint", "What changed", "Files now"]) vh2.appendChild(el("th", "", t));
+  ft.appendChild(vh2);
+  const names = { ...Object.fromEntries(Object.entries(SPECIES).map(([id, s]) => [id, s.name])), guardian: "Guardian" };
+  const checks = {};
+  for (const id of Object.keys(FIGURE_VERSIONS)) {
+    const hist = FIGURE_VERSIONS[id].slice().reverse();
+    hist.forEach((e, i) => {
+      const tr = el("tr");
+      tr.append(el("td", "", i === 0 ? names[id] : ""), el("td", "n", "v" + e.v + (i === 0 ? " (current)" : "")), el("td", "", e.date), el("td", "dim", e.hash), el("td", "", e.note));
+      const ck = el("td", "dim", i === 0 ? "not checked" : ""); if (i === 0) checks[id] = ck; tr.appendChild(ck);
+      ft.appendChild(tr);
+    });
+  }
+  const vget = async (u) => { const r = await fetch(u, { cache: "no-store" }); if (!r.ok) throw new Error(u + ": " + r.status); return new Uint8Array(await r.arrayBuffer()); };
+  $("#figcheck").addEventListener("click", async () => {
+    const b = $("#figcheck"); b.disabled = true; $("#figmsg").textContent = "Checking the files on the server…";
+    const env = { get: vget, rig: bayRig() }; let bad = 0;
+    for (const id of Object.keys(FIGURE_VERSIONS)) {
+      try {
+        const h = id === "guardian" ? await guardianHash(env) : await figureHash(id, env), ok = h === currentVersion(id).hash;
+        checks[id].textContent = ok ? "match" : "DIFFERENT: " + h; checks[id].className = ok ? "" : "warn"; if (!ok) bad++;
+      } catch (e) { checks[id].textContent = "error: " + e.message; checks[id].className = "warn"; bad++; }
+    }
+    $("#figmsg").textContent = bad ? bad + " kind(s) differ from the recorded version: the files were changed without a new version." : "All files match the recorded versions. Motions are at " + (pub.version ? "v" + pub.version : "v0 (built-in values)") + ".";
+    b.disabled = false;
+  });
 
   /* залив из N фигур */
   const calc = $("#calc"), inputs = {};
