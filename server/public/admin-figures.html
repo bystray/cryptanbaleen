@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Figures — Baleen</title>
+<link rel="stylesheet" href="/admin.css">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500;700&family=Space+Grotesk:wght@500;600;700&display=swap">
+<link rel="stylesheet" href="/site.css">
+<link rel="icon" href="/favicon.ico" sizes="16x16 32x32 48x48">
+<link rel="icon" type="image/svg+xml" sizes="any" href="/icons/favicon.svg">
+<link rel="icon" type="image/png" sizes="32x32" media="(prefers-color-scheme: light)" href="/icons/light/32.png">
+<link rel="icon" type="image/png" sizes="16x16" media="(prefers-color-scheme: light)" href="/icons/light/16.png">
+<link rel="icon" type="image/png" sizes="32x32" media="(prefers-color-scheme: dark)" href="/icons/dark/32.png">
+<link rel="icon" type="image/png" sizes="16x16" media="(prefers-color-scheme: dark)" href="/icons/dark/16.png">
+<link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
+<link rel="mask-icon" href="/icons/safari-pinned-tab.svg" color="#145466">
+<link rel="manifest" href="/site.webmanifest">
+<style>
+  main { max-width:1100px; }
+  table.f { width:100%; border-collapse:collapse; font-size:13px; }
+  table.f th { text-align:left; font-weight:500; color:var(--text-muted); padding:6px 8px; border-bottom:1px solid var(--border); white-space:nowrap; }
+  table.f td { padding:8px; border-bottom:1px solid var(--border); vertical-align:middle; }
+  table.f td.n, table.f th.n { text-align:right; font-variant-numeric:tabular-nums; white-space:nowrap; }
+  .stage { width:150px; height:96px; display:flex; align-items:center; justify-content:center; background:var(--bg-page); border-radius:8px; }
+  .tag { display:inline-block; font-size:12px; padding:1px 8px; border-radius:8px; background:var(--bg-page); color:var(--text-muted); }
+  .dim { color:var(--text-muted); }
+  tr.tot td { font-weight:500; border-top:2px solid var(--border-strong); }
+  .calc { display:flex; flex-wrap:wrap; gap:8px 16px; margin:8px 0; }
+  .calc label { display:flex; flex-direction:column; font-size:12px; color:var(--text-muted); gap:2px; }
+  .calc input { width:76px; }
+  .big { display:flex; flex-wrap:wrap; gap:8px 28px; margin-top:6px; }
+  .big b { display:block; font-size:20px; font-weight:500; }
+  .scroll { overflow-x:auto; }
+</style>
+</head>
+<body>
+<header class="site-top">
+  <a class="brand" href="/sea" aria-label="Baleen sea chart">
+    <img src="/icons/light/shield-9.svg" width="26" height="26" alt="" aria-hidden="true">
+    Baleen
+  </a>
+  <nav aria-label="Sections"></nav>
+</header>
+<script src="/site-nav.js"></script>
+<div class="adm-head"><h1>Admin</h1>
+  <nav class="admin"><a href="/admin">Tokens</a><a href="/admin/tracking">Tracking</a><a href="/admin/jobs">Jobs</a><a href="/admin/wallets">Wallets</a><a href="/admin/access">Access</a><a href="/admin/history">History</a><a href="/admin/figures" aria-current="page">Figures</a></nav>
+</div>
+<main>
+  <p id="msg" role="status">Loading…</p>
+  <div id="view" hidden>
+    <section class="card">
+      <h2>Figures: files and load</h2>
+      <p class="muted">Weight of the picture files (read from the server) and what one figure costs the browser: elements, images and running animations, measured on the live figure in the first column. The dark set is not used by the site.</p>
+      <div class="scroll"><table class="f" id="species"></table></div>
+    </section>
+    <section class="card">
+      <h2>A bay of N figures</h2>
+      <p class="muted">Set how many figures of each kind are on screen. Files are downloaded once and cached; the load is paid on every figure.</p>
+      <div class="calc" id="calc"></div>
+      <div class="big" id="total"></div>
+    </section>
+    <section class="card">
+      <h2>Motions: published values and style weight</h2>
+      <p class="muted" id="motnote"></p>
+      <div class="scroll"><table class="f" id="motions"></table></div>
+    </section>
+  </div>
+</main>
+<script src="/token-id.js"></script>
+<script type="module" src="/admin-figures.js"></script>
+</body>
+</html>
