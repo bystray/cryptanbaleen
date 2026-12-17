@@ -34,6 +34,18 @@
   .big { display:flex; flex-wrap:wrap; gap:8px 28px; margin-top:6px; }
   .big b { display:block; font-size:20px; font-weight:500; }
   .scroll { overflow-x:auto; }
+  .strip { display:flex; flex-wrap:wrap; gap:12px; }
+  .pv { text-align:center; font-size:12px; color:var(--text-muted); }
+  .pv .stage { margin-bottom:4px; }
+  .edbar { display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin:8px 0; }
+  .edbar input { flex:1; min-width:220px; }
+  .pc { display:flex; align-items:center; gap:8px; margin:3px 0; font-size:13px; }
+  .pc span.l { min-width:150px; color:var(--text-muted); }
+  .pc input[type=range] { width:150px; }
+  .pc input[type=number] { width:70px; }
+  .pc.chg span.l { color:var(--accent); font-weight:500; }
+  .ver { display:flex; flex-wrap:wrap; gap:4px 14px; align-items:center; padding:6px 0; border-top:1px solid var(--border); font-size:13px; }
+  .ver:first-child { border-top:0; }
 </style>
 </head>
 <body>
@@ -63,9 +75,28 @@
       <div class="big" id="total"></div>
     </section>
     <section class="card">
-      <h2>Motions: published values and style weight</h2>
+      <h2>Preview</h2>
+      <p class="muted">These figures use the values you are editing below, before anything is published. Hover the whale for the tail slap.</p>
+      <div class="strip" id="strip"></div>
+    </section>
+    <section class="card">
+      <h2>Motions</h2>
+      <p class="muted">Change the values and watch the figures above. Save draft keeps them for you only; Publish puts them on the site, visitors get them on the next page load.</p>
+      <div class="edbar">
+        <span class="tag" id="state"></span>
+        <input type="text" id="note" maxlength="120" placeholder="Note for the version, e.g. wider tail beat" aria-label="Note for the version">
+        <button type="button" id="b-save">Save draft</button>
+        <button type="button" id="b-pub">Publish</button>
+        <button type="button" id="b-disc">Discard changes</button>
+      </div>
+      <p id="edmsg" role="status" class="muted"></p>
       <p class="muted" id="motnote"></p>
       <div class="scroll"><table class="f" id="motions"></table></div>
+    </section>
+    <section class="card">
+      <h2>History</h2>
+      <p class="muted">A rollback makes a new version with the old values, so it can be rolled back too. The last 50 versions are kept.</p>
+      <div id="hist"></div>
     </section>
   </div>
 </main>

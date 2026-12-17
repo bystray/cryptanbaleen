@@ -1,6 +1,6 @@
 /* Атлас фигур в админке: вес картинок по видам (с сервера) и нагрузка на браузер (меряется по живым фигурам), стоимость стилей движений.
    Виды, файлы и движения описаны в figures/registry.js; сами фигуры строит bay-fig.js, поэтому цифры не расходятся с сайтом. */
-import { bayFigure, bayCss } from "/bay-fig.js";
+import { bayFigure, bayCss, setBayMotions } from "/bay-fig.js";
 import { SPECIES, MOTIONS, motionBytes } from "/figures/registry.js";
 
 const $ = (s) => document.querySelector(s);
@@ -94,18 +94,127 @@ async function main() {
   for (const i of Object.values(inputs)) i.addEventListener("input", recalc);
   recalc();
 
-  /* движения: опубликованные значения и вес стилей */
-  const css = bayCss(motions.published.values), bytes = motionBytes(css);
-  $("#motnote").textContent = "Published version v" + motions.published.v + (motions.draft ? " (there is an unpublished draft)" : "") + ". All figure styles together: " + kb(new TextEncoder().encode(css).length) + ". A motion's weight is the size of the style rules that mention it; a rule shared by two motions is counted in both.";
+  /* редактор движений: правка идёт в cur, сразу видна на живых фигурах (setBayMotions с preview), на сайт попадает только по «Publish» */
+  const clone = (v) => JSON.parse(JSON.stringify(v));
+  const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+  let pub = motions.published, saved = motions.draft, versions = motions.versions ?? [];
+  let cur = clone(saved ?? pub.values);
+  let busy = false;
+
+  /* предпросмотр: по фигуре на каждое движение, у кита фонтан и удар хвостом по наведению, у дельфина прыжок */
+  const PREVIEW = [
+    ["Whale", { whale: true, pct: 3, dir: { fountain: true, pitch: 0 }, hint: "Tail slap" }, "fountain, hover: slap"],
+    ["Dolphin", { dolphin: true, pct: 0.8, dir: { fountain: false, pitch: -8, leap: true } }, "leaping"],
+    ["Fish", { pct: 0.6 }, ""], ["Barracuda", { mech: "barracuda", pct: 0.5 }, ""], ["Drone", { mech: "drone", pct: 0.2 }, ""],
+    ["Shark", { mech: "shark", pct: 1.5 }, "mechanical"], ["Jellyfish", { mech: "jelly", pct: 0.5 }, ""],
+  ];
+  PREVIEW.forEach(([name, p, note], n) => {
+    const box = el("div", "pv"), st = el("div", "stage");
+    st.appendChild(bayFigure({ ...p, tip: name, entry: 0.5, rate: 1, index: n + 2 }));
+    box.append(st, el("div", "", name + (note ? " · " + note : "")));
+    $("#strip").appendChild(box);
+  });
+
   const mt = $("#motions"), mh = el("tr");
-  for (const [t, n] of [["Motion", 0], ["Who", 0], ["Published values", 0], ["Style rules", 1]]) mh.appendChild(el("th", n ? "n" : "", t));
+  for (const [t, n] of [["Motion", 0], ["Who", 0], ["Values", 0], ["Style rules", 1]]) mh.appendChild(el("th", n ? "n" : "", t));
   mt.appendChild(mh);
+  const rows = {};   // id → { bytes, ctl: { param: { range, num, row } } }
+  const fmt = (v) => String(+Number(v).toFixed(3));
+  const setVal = (id, k, v) => {
+    const p = MOTIONS[id].params[k];
+    const x = Math.min(p.max, Math.max(p.min, Number.isFinite(+v) ? +v : p.def));
+    cur[id][k] = Math.round(x / p.step) * p.step > p.max ? p.max : +fmt(Math.round(x / p.step) * p.step);
+    sync();
+  };
   for (const [id, m] of Object.entries(MOTIONS)) {
-    const tr = el("tr"), v = motions.published.values[id];
-    tr.appendChild(el("td", "", m.name)); tr.appendChild(el("td", "muted", m.who));
-    tr.appendChild(el("td", "", Object.entries(m.params).map(([k, p]) => p.label.replace(/ ×$/, "") + " " + v[k] + (p.unit === "×" ? "×" : p.unit)).join(" · ")));
-    tr.appendChild(el("td", "n", NUM.format(bytes[id]) + " B"));
+    const tr = el("tr"), vals = el("td"), ctl = {};
+    for (const [k, p] of Object.entries(m.params)) {
+      const row = el("div", "pc"), range = el("input"), num = el("input");
+      range.type = "range"; num.type = "number";
+      for (const x of [range, num]) { x.min = String(p.min); x.max = String(p.max); x.step = String(p.step); }
+      range.setAttribute("aria-label", m.name + ": " + p.label); num.setAttribute("aria-label", m.name + ": " + p.label + " value");
+      range.addEventListener("input", () => setVal(id, k, range.value));
+      num.addEventListener("change", () => setVal(id, k, num.value));
+      row.append(el("span", "l", p.label), range, num, el("span", "dim", p.unit === "×" ? "" : p.unit));
+      vals.appendChild(row);
+      ctl[k] = { range, num, row };
+    }
+    const reset = el("button", "", "Default"); reset.type = "button";
+    reset.addEventListener("click", () => { cur[id] = clone(motions.defaults[id]); sync(); });
+    vals.appendChild(reset);
+    const bytes = el("td", "n");
+    tr.append(el("td", "", m.name), el("td", "muted", m.who), vals, bytes);
     mt.appendChild(tr);
+    rows[id] = { bytes, ctl };
   }
+
+  const stamp = (at) => (at ? new Date(at).toISOString().slice(0, 16).replace("T", " ") + " UTC" : "—");
+  function sync() {
+    setBayMotions(cur, { preview: true });
+    const css = bayCss(cur), bytes = motionBytes(css);
+    for (const [id, r] of Object.entries(rows)) {
+      for (const [k, c] of Object.entries(r.ctl)) {
+        c.range.value = String(cur[id][k]); c.num.value = fmt(cur[id][k]);
+        c.row.classList.toggle("chg", cur[id][k] !== pub.values[id][k]);
+      }
+      r.bytes.textContent = NUM.format(bytes[id]) + " B";
+    }
+    const dirty = !same(cur, saved ?? pub.values), drafted = saved && !same(saved, pub.values);
+    $("#state").textContent = dirty ? "Unsaved changes" : drafted ? "Draft saved, not published" : "Same as the site (v" + pub.v + ")";
+    $("#motnote").textContent = "Published: v" + pub.v + ". All figure styles together: " + kb(new TextEncoder().encode(css).length) + ". A motion's weight is the size of the style rules that mention it; a rule shared by two motions is counted in both. Changed values are highlighted.";
+  }
+  function history() {
+    const box = $("#hist"); box.textContent = "";
+    if (!versions.length) box.appendChild(el("p", "muted", "Nothing published yet: the site uses the built-in values."));
+    versions.forEach((x, n) => {
+      const r = el("div", "ver");
+      r.append(el("b", "", "v" + x.v), el("span", "muted", stamp(x.at)), el("span", "", x.note || "no note"));
+      if (n === 0) r.appendChild(el("span", "tag", "on the site"));
+      else {
+        const b = el("button", "", "Roll back to this"); b.type = "button";
+        b.addEventListener("click", () => act(() => post({ action: "rollback", version: x.v }), "Roll back the site to the values of v" + x.v + "? A new version is made, nothing is lost."));
+        r.appendChild(b);
+      }
+      box.appendChild(r);
+    });
+  }
+  const msg = (text, bad) => { const m = $("#edmsg"); m.textContent = text; m.className = bad ? "err" : "muted"; };
+  const post = async (body) => {
+    const r = await fetch("/api/admin/figures/motions", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(j.error || "The server answered " + r.status);
+    return j;
+  };
+  const take = (v) => { pub = v.published; saved = v.draft; versions = v.versions; };
+  /* действие над сервером: подтверждение, блокировка повторного нажатия, ответ — новое состояние */
+  async function act(run, ask) {
+    if (busy || (ask && !confirm(ask))) return;
+    busy = true; msg("Working…");
+    for (const b of document.querySelectorAll("#b-save,#b-pub,#b-disc")) b.disabled = true;
+    try {
+      const v = await run();
+      take(v); cur = clone(saved ?? pub.values); sync(); history();
+      msg("Done: the site now has v" + pub.v + (saved ? ", draft saved" : "") + ".");
+    } catch (e) { msg(e.message, true); }
+    busy = false;
+    for (const b of document.querySelectorAll("#b-save,#b-pub,#b-disc")) b.disabled = false;
+  }
+  $("#b-save").addEventListener("click", async () => {
+    if (busy) return;
+    busy = true; msg("Saving…");
+    try { take(await post({ action: "draft", values: cur })); sync(); history(); msg("Draft saved. The site still has v" + pub.v + "."); } catch (e) { msg(e.message, true); }
+    busy = false;
+  });
+  $("#b-pub").addEventListener("click", () => {
+    if (same(cur, pub.values)) return msg("Nothing to publish: the values equal the published version.", true);
+    act(async () => { await post({ action: "draft", values: cur }); const v = await post({ action: "publish", note: $("#note").value }); $("#note").value = ""; return v; }, "Publish these values to the site as v" + (pub.v + 1) + "? Visitors get them on their next page load.");
+  });
+  $("#b-disc").addEventListener("click", () => {
+    if (same(cur, pub.values) && !saved) return msg("Nothing to discard.");
+    act(async () => (saved ? post({ action: "discard" }) : { published: pub, draft: null, versions }), "Discard the changes and the saved draft? The values go back to the published version.");
+  });
+  addEventListener("beforeunload", (e) => { if (!same(cur, saved ?? pub.values)) { e.preventDefault(); e.returnValue = ""; } });
+  sync(); history();
+  if (saved) msg("A saved draft is open.");
 }
 main().catch((e) => { const m = $("#msg"); m.hidden = false; m.className = "err"; m.textContent = e.message; });
