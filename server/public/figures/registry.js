@@ -212,3 +212,14 @@ export function motionBytes(css, enc = (s) => new TextEncoder().encode(s).length
   const blocks = cssBlocks(css);
   return Object.fromEntries(Object.entries(MOTION_CSS).map(([id, names]) => [id, blocks.filter((b) => names.some((n) => b.includes(n))).reduce((n, b) => n + enc(b), 0)]));
 }
+
+/** Какие движения у какого вида (по MOTIONS.who): нужно, чтобы выдать в архиве исходников только свои. */
+export const SPECIES_MOTIONS = {
+  whale: ["bob", "wave", "flip", "slap", "fountain"],
+  dolphin: ["bob", "tail", "body", "dart", "leap"],
+  fish: ["bob", "tail", "body", "dart"],
+  "mech-shark": ["bob", "hull", "rudders", "prop"],
+  "mech-barracuda": ["bob", "tail", "body", "dart"],
+  "mech-drone": ["bob", "tail", "body", "dart"],
+  "mech-jelly": ["bob", "jelly"],
+};

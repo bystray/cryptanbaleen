@@ -588,3 +588,12 @@ export const bayFigure = ({ whale, pct, mine, tip, entry, rate, index, onOpen, h
 
 /** Весь CSS фигур по набору движений (по умолчанию — значения по умолчанию). Для тестов и страницы атласа. */
 export const bayCss = (values) => cssOf(motionParts(cleanMotions(values)));
+
+/** Описание сборки растровых фигур (кадр, якоря, шарниры, масштабы) для архива исходников в админке; светлый набор, он же у «моих». */
+export const bayRig = () => ({
+  art: BAY_ART.light,
+  mechRig: { shark: MECH_RIG.shark.light },
+  mechScale: MECH_SCALE,
+  widthPerRootPct: BAY_K,
+  whaleWidthFix: BAY_WHALE_FIX,
+});

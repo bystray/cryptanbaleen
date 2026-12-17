@@ -1,6 +1,7 @@
 /* Атлас фигур в админке: вес картинок по видам (с сервера) и нагрузка на браузер (меряется по живым фигурам), стоимость стилей движений.
    Виды, файлы и движения описаны в figures/registry.js; сами фигуры строит bay-fig.js, поэтому цифры не расходятся с сайтом. */
-import { bayFigure, bayCss, setBayMotions } from "/bay-fig.js";
+import { bayFigure, bayCss, setBayMotions, bayRig } from "/bay-fig.js";
+import { buildSource, buildVectorSource, saveBytes } from "/figures/source.js";
 import { SPECIES, MOTIONS, motionBytes } from "/figures/registry.js";
 import { VECTOR, BUDGET, checkVector } from "/figures/vector/index.js";
 
@@ -23,6 +24,22 @@ const get = async (url) => {
   return r.json();
 };
 
+/* окружение для архива исходников: файлы с сервера, размеры картинок, опубликованные движения на сегодня */
+const sourceEnv = (pub) => ({
+  get: async (u) => { const r = await fetch(u, { cache: "no-store" }); if (!r.ok) throw new Error(u + ": " + r.status); return new Uint8Array(await r.arrayBuffer()); },
+  measure: async (b) => { try { const m = await createImageBitmap(new Blob([b])); const d = { w: m.width, h: m.height }; m.close(); return d; } catch { return null; } },
+  values: pub.values, version: pub.version, at: pub.at, rig: bayRig(), css: bayCss(pub.values),
+});
+const sourceButton = (label, make, msg) => {
+  const b = el("button", "", label); b.type = "button";
+  b.addEventListener("click", async () => {
+    b.disabled = true; const was = b.textContent; b.textContent = "Preparing…";
+    try { const z = await make(); saveBytes(z.name, z.bytes); msg(z.name + " downloaded"); } catch (e) { msg("Could not make the archive: " + e.message); }
+    b.disabled = false; b.textContent = was;
+  });
+  return b;
+};
+
 async function main() {
   const [weights, motions] = await Promise.all([get("/api/admin/figures/weights"), get("/api/admin/figures/motions")]);
   $("#msg").hidden = true;
@@ -39,7 +56,7 @@ async function main() {
     const w = weights.species[id], tr = el("tr"), stage = el("div", "stage");
     stages[id] = stage;
     const td0 = el("td"); td0.appendChild(stage); tr.appendChild(td0);
-    const td1 = el("td"); td1.append(el("b", "", s.name), el("br"), el("span", "tag", ORIGIN[s.origin])); tr.appendChild(td1);
+    const td1 = el("td"); td1.append(el("b", "", s.name), el("br"), el("span", "tag", ORIGIN[s.origin]), el("br"), sourceButton("Download source", () => buildSource(id, sourceEnv(pub)), (t) => { $("#srcmsg").textContent = t; })); tr.appendChild(td1);
     tr.appendChild(el("td", "muted", s.rule));
     const set = (k) => w.sets[k];
     tr.appendChild(el("td", "n", String(w.sets.light?.files ?? 0) + "/" + w.files));
@@ -97,7 +114,9 @@ async function main() {
       vc.textContent = c.elements + " el · " + c.anims + " anim";
       status = c.elements <= BUDGET.elements && c.anims <= BUDGET.anims ? ["Within budget", ""] : ["Over budget", "warn"];
     }
-    tr.appendChild(vc); tr.appendChild(el("td", status[1], status[0]));
+    const sc = el("td", status[1], status[0]);
+    if (m && !bad) sc.append(el("br"), sourceButton("Download source", () => buildVectorSource(id, sourceEnv(pub)), (t) => { $("#srcmsg").textContent = t; }));
+    tr.appendChild(vc); tr.appendChild(sc);
     vt.appendChild(tr);
   }
 
