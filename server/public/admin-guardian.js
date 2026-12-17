@@ -87,13 +87,16 @@ async function main() {
     { name: "Return", when: "when enough plankton has arrived", what: "The body appears again." },
     { name: "Still", when: "reduced motion, hidden tab, off screen", what: "One still whale, no plankton." },
   ];
-  const dl = $("#gdl"); dl.addEventListener("click", async () => {
-    dl.disabled = true; const was = dl.textContent; dl.textContent = "Preparing…";
+  const fetchBytes = async (u) => new Uint8Array(await (await fetch(u, { cache: "no-store" })).arrayBuffer());
+  const measure = async (b) => { try { const m = await createImageBitmap(new Blob([b])); const d = { w: m.width, h: m.height }; m.close(); return d; } catch { return null; } };
+  for (const dl of document.querySelectorAll("[data-part]")) dl.addEventListener("click", async () => {
+    const all = document.querySelectorAll("[data-part]"), was = dl.textContent;
+    for (const x of all) x.disabled = true; dl.textContent = "Preparing…";
     try {
-      const z = await buildGuardianSource({ get: async (u) => new Uint8Array(await (await fetch(u, { cache: "no-store" })).arrayBuffer()), times: { EAT_FROM, EAT_TO, EAT_SPEED, GLOW_AT, SMILE_END, ENTER_TIME }, events: EVENTS_TEXT });
+      const z = await buildGuardianSource({ get: fetchBytes, measure, times: { EAT_FROM, EAT_TO, EAT_SPEED, GLOW_AT, SMILE_END, ENTER_TIME }, events: EVENTS_TEXT }, dl.dataset.part);
       saveBytes(z.name, z.bytes); $("#gdlmsg").textContent = z.name + " downloaded";
     } catch (e) { $("#gdlmsg").textContent = "Could not make the archive: " + e.message; }
-    dl.disabled = false; dl.textContent = was;
+    for (const x of all) x.disabled = false; dl.textContent = was;
   });
 
   /* ── таблицы событий ── */

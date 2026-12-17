@@ -10,6 +10,16 @@ test("маршрут страницы стоит среди админских",
   assert.match(read("../server/server.mjs"), /ADMIN_PAGES = \{[^}]*"\/admin\/figures\/guardian": "admin-guardian\.html"/);
 });
 
+test("адреса со слешем на конце тоже открывают админские страницы фигур", () => {
+  const src = read("../server/server.mjs");
+  assert.match(src, /"\/admin\/figures\/": "admin-figures\.html"/);
+  assert.match(src, /"\/admin\/figures\/guardian\/": "admin-guardian\.html"/);
+});
+
+test("со страницы фигур есть ссылка на страницу Guardian", () => {
+  assert.match(read("../server/public/admin-figures.html"), /href="\/admin\/figures\/guardian"/);
+});
+
 test("whale.js отдаёт странице времена событий и effect, а шапка стартует как раньше", () => {
   const src = read("../server/public/whale/whale.js");
   assert.match(src, /export \{[^}]*\bVIEW\b[^}]*\bEAT_FROM\b[^}]*\bGLOW_AT\b[^}]*\bSMILE_END\b[^}]*\bENTER_TIME\b[^}]*\beffect\b[^}]*\};?/);

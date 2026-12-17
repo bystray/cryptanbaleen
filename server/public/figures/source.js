@@ -143,30 +143,36 @@ export async function buildVectorSource(id, env) {
 }
 
 /** Архив Guardian: сцена, скрипт шапки, растровая миниатюра и README о его событиях. ev: [{name, when, what}] */
-export async function buildGuardianSource(env) {
+export async function buildGuardianSource(env, part = "all") {
   const [scene, whale, sm] = await Promise.all([env.get("/whale/scene.js"), env.get("/whale/whale.js"), env.get("/assets/img/whale-sm.webp")]);
   const T = env.times;
   const hash = await guardianHash({ get: async (u) => ({ "/whale/scene.js": scene, "/whale/whale.js": whale, "/assets/img/whale-sm.webp": sm })[u] });
   const ver = currentVersion("guardian"), matches = ver?.hash === hash;
-  const readme = [`# Guardian: source of the king of whales`, "",
-    "Guardian is the hero of the map header. He is not a kind of the bay and has no rule. This is the vector scene and the script that plays it.", "",
+  const vec = part !== "raster", ras = part !== "vector";
+  const dims = ras && env.measure ? await env.measure(sm) : null;
+  const L = [`# Guardian: ${{ all: "source of the king of whales", vector: "the vector scene (source)", raster: "the raster miniature (source)" }[part]}`, "",
+    "Guardian is the hero of the map header. He is not a kind of the bay and has no rule.", "",
     `Version: v${ver?.v ?? "?"} (files fingerprint ${hash}).${matches ? "" : " WARNING: the files on the site do not match the recorded fingerprint of this version."}`,
-    "The version covers scene.js, whale.js and the miniature. Keep manifest.json as it is when you hand the folder back: it says which version you started from. Every installed change raises the version by one.", "",
-    "## What is in this folder", "",
-    "- whale/scene.js  the vector scene as functions that return an SVG string: calm(body), baseFrame(t, filter, water, body) for eating and smile(t, plates, water, zoom, pose, own) for the smile. Time is in seconds of the scene.",
-    "- whale/whale.js  the script of the header: plankton on a canvas over the scene, the state machine (calm, gather, eat, smile, gone, appear) and the melting effect.",
-    "- whale-sm.webp  the raster miniature that the live whale replaced on the map. The site does not use it now.", "",
-    "## How it works", "",
+    "The version covers scene.js, whale.js and the miniature together, even when only a part of them is in this folder. Keep manifest.json as it is when you hand the folder back: it says which version you started from. Every installed change raises the version by one.", "",
+    "## What is in this folder", ""];
+  if (vec) L.push("- whale/scene.js  the vector scene as functions that return an SVG string: calm(body), baseFrame(t, filter, water, body) for eating and smile(t, plates, water, zoom, pose, own) for the smile. Time is in seconds of the scene.",
+    "- whale/whale.js  the script of the header: plankton on a canvas over the scene, the state machine (calm, gather, eat, smile, gone, appear) and the melting effect.");
+  if (ras) L.push(`- whale-sm.webp  the raster miniature (${sizesText(dims)}, ${kb(sm.length)}) that the live whale replaced on the map. The site does not use it now.`);
+  L.push("");
+  if (vec) L.push("## How it works", "",
     "Nothing is animated with CSS. Twenty-four times a second the script asks the scene for a new SVG string and puts it into the page; the plankton is drawn on a separate canvas. So the motion is changed in the scene's functions (scene.js), not with numbers in an editor.", "",
-    "## Events", "",
-    ...env.events.map((e) => `- ${e.name}: ${e.when}. ${e.what}`), "",
-    "Times in whale.js: eat plays the scene from second " + T.EAT_FROM + " to " + T.EAT_TO + " at ×" + T.EAT_SPEED + "; smile from " + T.GLOW_AT + " to " + T.SMILE_END + "; the return takes " + T.ENTER_TIME + " seconds.", "",
-    "## How to change it and hand it back", "",
-    "- Change the files and keep the exported names (calm, baseFrame, smile in scene.js; the exported times and effect in whale.js).",
-    "- Hand back the folder with a short note. It is installed, the header is checked on the map and in this page, and it goes live only after approval.",
-    "- The scene is large (hundreds of paths) on purpose: it is a hero. A figure for the bay has a budget of a few elements, see /admin/figures/guardian.", ""].join("\n");
-  const manifest = { kind: "guardian", format: 1, figureVersion: ver?.v ?? null, fingerprint: hash, fingerprintMatchesRecord: matches, made: (env.now ?? new Date()).toISOString(), files: [["whale/scene.js", scene], ["whale/whale.js", whale], ["whale-sm.webp", sm]].map(([name, d]) => ({ name, bytes: d.length, crc32: crc32(d).toString(16).padStart(8, "0") })) };
-  return { name: "baleen-guardian-source-v" + (ver?.v ?? "x") + ".zip", bytes: makeZip([{ name: "README.md", data: readme }, { name: "manifest.json", data: JSON.stringify(manifest, null, 2) + "\n" }, { name: "whale/scene.js", data: scene }, { name: "whale/whale.js", data: whale }, { name: "whale-sm.webp", data: sm }], env.now ?? new Date()) };
+    "## Events", "", ...env.events.map((e) => `- ${e.name}: ${e.when}. ${e.what}`), "",
+    "Times in whale.js: eat plays the scene from second " + T.EAT_FROM + " to " + T.EAT_TO + " at ×" + T.EAT_SPEED + "; smile from " + T.GLOW_AT + " to " + T.SMILE_END + "; the return takes " + T.ENTER_TIME + " seconds.", "");
+  if (ras) L.push("## The raster miniature", "", "One still picture of the whale: no parts, no motion, nothing is built from it. It is kept as a reference for the look and for the places where a small still image is needed.", "");
+  L.push("## How to change it and hand it back", "");
+  if (vec) L.push("- Vector: change the files and keep the exported names (calm, baseFrame, smile in scene.js; the exported times and effect in whale.js).",
+    "- The scene is large (hundreds of paths) on purpose: it is a hero. A figure for the bay has a budget of a few elements, see /admin/figures/guardian.");
+  if (ras) L.push("- Raster: keep the file name and the webp format; say in a note if the size changes.");
+  L.push("- Hand back the folder with a short note. It is installed, the header is checked on the map and on this page, and it goes live only after approval.", "");
+  const files = [...(vec ? [["whale/scene.js", scene], ["whale/whale.js", whale]] : []), ...(ras ? [["whale-sm.webp", sm]] : [])];
+  const manifest = { kind: "guardian", part, format: 1, figureVersion: ver?.v ?? null, fingerprint: hash, fingerprintMatchesRecord: matches, made: (env.now ?? new Date()).toISOString(), files: files.map(([name, d]) => ({ name, bytes: d.length, crc32: crc32(d).toString(16).padStart(8, "0") })) };
+  const label = part === "all" ? "source" : part;
+  return { name: "baleen-guardian-" + label + "-v" + (ver?.v ?? "x") + ".zip", bytes: makeZip([{ name: "README.md", data: L.join("\n") }, { name: "manifest.json", data: JSON.stringify(manifest, null, 2) + "\n" }, ...files.map(([name, data]) => ({ name, data }))], env.now ?? new Date()) };
 }
 
 /** Скачать байты файлом (браузер). */
