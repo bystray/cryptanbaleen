@@ -128,3 +128,16 @@ test("архив несёт версию: в README, manifest и имени фа
   assert.equal(JSON.parse(dec.decode(g["manifest.json"])).figureVersion, 1);
   assert.match(dec.decode(g["README.md"]), /Version: v1 \(files fingerprint [0-9a-f]{12}\)\./);
 });
+
+test("Guardian: отдельные архивы векторной части и растровой, у обоих версия целого", async () => {
+  const e = env({ times: { EAT_FROM: 3, EAT_TO: 22, EAT_SPEED: 1.9, GLOW_AT: 19.25, SMILE_END: 31.5, ENTER_TIME: 3 }, events: [{ name: "Calm swim", when: "by default", what: "x" }] });
+  const v = await buildGuardianSource(e, "vector"), r = await buildGuardianSource(e, "raster");
+  assert.equal(v.name, "baleen-guardian-vector-v1.zip"); assert.equal(r.name, "baleen-guardian-raster-v1.zip");
+  const zv = readZip(v.bytes), zr = readZip(r.bytes);
+  assert.ok(zv["whale/scene.js"] && zv["whale/whale.js"] && !zv["whale-sm.webp"]);
+  assert.ok(zr["whale-sm.webp"] && !zr["whale/scene.js"]);
+  assert.match(dec.decode(zv["README.md"]), /Calm swim/); assert.doesNotMatch(dec.decode(zr["README.md"]), /Calm swim/);
+  for (const z of [zv, zr]) { const m = JSON.parse(dec.decode(z["manifest.json"])); assert.equal(m.figureVersion, 1); assert.equal(m.fingerprint, currentVersion("guardian").hash); }
+  assert.equal(JSON.parse(dec.decode(zv["manifest.json"])).files.length, 2);
+  assert.equal((await buildGuardianSource(e)).name, "baleen-guardian-source-v1.zip");
+});
