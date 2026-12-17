@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Guardian — Baleen</title>
+<link rel="stylesheet" href="/admin.css">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500;700&family=Space+Grotesk:wght@500;600;700&display=swap">
+<link rel="stylesheet" href="/site.css">
+<link rel="icon" href="/favicon.ico" sizes="16x16 32x32 48x48">
+<link rel="icon" type="image/svg+xml" sizes="any" href="/icons/favicon.svg">
+<link rel="icon" type="image/png" sizes="32x32" media="(prefers-color-scheme: light)" href="/icons/light/32.png">
+<link rel="icon" type="image/png" sizes="16x16" media="(prefers-color-scheme: light)" href="/icons/light/16.png">
+<link rel="icon" type="image/png" sizes="32x32" media="(prefers-color-scheme: dark)" href="/icons/dark/32.png">
+<link rel="icon" type="image/png" sizes="16x16" media="(prefers-color-scheme: dark)" href="/icons/dark/16.png">
+<link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
+<link rel="mask-icon" href="/icons/safari-pinned-tab.svg" color="#145466">
+<link rel="manifest" href="/site.webmanifest">
+<style>
+  main { max-width:1100px; }
+  table.f { width:100%; border-collapse:collapse; font-size:13px; }
+  table.f th { text-align:left; font-weight:500; color:var(--text-muted); padding:6px 8px; border-bottom:1px solid var(--border); white-space:nowrap; }
+  table.f td { padding:8px; border-bottom:1px solid var(--border); vertical-align:top; }
+  table.f td.n, table.f th.n { text-align:right; font-variant-numeric:tabular-nums; white-space:nowrap; }
+  .scroll { overflow-x:auto; }
+  .dim { color:var(--text-muted); }
+  .player { display:grid; grid-template-columns:minmax(0,1.4fr) minmax(0,1fr); gap:16px; align-items:start; }
+  @media (max-width:820px) { .player { grid-template-columns:minmax(0,1fr); } }
+  #gstage { background:var(--bg-page); border-radius:10px; padding:8px; }
+  #gstage svg { display:block; width:100%; height:auto; overflow:visible; }
+  .ctl { display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin:8px 0; }
+  .ctl button[aria-pressed=true] { border-color:var(--accent); color:var(--accent); }
+  .ctl input[type=range] { flex:1; min-width:160px; }
+  .pair { display:grid; grid-template-columns:repeat(auto-fit,minmax(240px,1fr)); gap:12px; }
+  .pair figure { margin:0; text-align:center; font-size:13px; color:var(--text-muted); }
+  .pair .box { background:var(--bg-page); border-radius:10px; padding:8px; margin-bottom:6px; min-height:120px; display:flex; align-items:center; justify-content:center; }
+  .pair svg, .pair img { max-width:100%; height:auto; display:block; }
+  .sw { display:flex; flex-wrap:wrap; gap:8px; margin:8px 0; }
+  .sw span { display:inline-flex; align-items:center; gap:6px; font-size:12px; border:1px solid var(--border); border-radius:8px; padding:3px 8px 3px 4px; }
+  .sw i { width:18px; height:18px; border-radius:5px; border:1px solid var(--border-strong); display:inline-block; }
+  .two { display:grid; grid-template-columns:repeat(auto-fit,minmax(300px,1fr)); gap:16px; }
+  ul.rules { margin:6px 0 0; padding-left:18px; font-size:13px; }
+  ul.rules li { margin:4px 0; }
+</style>
+</head>
+<body>
+<header class="site-top">
+  <a class="brand" href="/sea" aria-label="Baleen sea chart">
+    <img src="/icons/light/shield-9.svg" width="26" height="26" alt="" aria-hidden="true">
+    Baleen
+  </a>
+  <nav aria-label="Sections"></nav>
+</header>
+<script src="/site-nav.js"></script>
+<div class="adm-head"><h1>Admin</h1>
+  <nav class="admin"><a href="/admin">Tokens</a><a href="/admin/tracking">Tracking</a><a href="/admin/jobs">Jobs</a><a href="/admin/wallets">Wallets</a><a href="/admin/access">Access</a><a href="/admin/history">History</a><a href="/admin/figures" aria-current="page">Figures</a></nav>
+</div>
+<main>
+  <p><a href="/admin/figures">← Figures</a></p>
+  <p id="msg" role="status">Loading…</p>
+  <div id="view" hidden>
+    <section class="card">
+      <h2>Guardian, the king of whales</h2>
+      <p class="muted">The hero of the map header. He is not a kind of the bay and has no rule: no wallet becomes Guardian. This page is a reference for drawing the new vector figures, and the place for his own events. If he ever joins the bay, the checklist at the bottom says what is missing.</p>
+      <div class="player">
+        <div id="gstage" aria-label="Guardian, live"></div>
+        <div>
+          <div class="muted">Event</div>
+          <div class="ctl" id="events" role="group" aria-label="Guardian event"></div>
+          <div class="ctl"><button type="button" id="play" aria-pressed="true">Pause</button>
+            <label class="dim">Speed <select id="speed"><option value="0.25">0.25×</option><option value="0.5">0.5×</option><option value="1" selected>1×</option></select></label></div>
+          <div class="ctl"><input type="range" id="pos" min="0" max="1" step="0.01" value="0" aria-label="Position in the event"><output id="posv" class="dim"></output></div>
+          <p class="muted" id="evnote"></p>
+        </div>
+      </div>
+    </section>
+    <section class="card">
+      <h2>His events and the bay's events</h2>
+      <p class="muted">They do not overlap and should not be mixed. Guardian's are stretches of one scene; the bay's are small motions of a figure, tuned in the motion editor.</p>
+      <div class="two">
+        <div class="scroll"><b>Guardian (the map header)</b><table class="f" id="gev"></table></div>
+        <div class="scroll"><b>Figures of the bay</b><table class="f" id="bev"></table></div>
+      </div>
+    </section>
+    <section class="card">
+      <h2>Raster and vector</h2>
+      <p class="muted">The only figure that has both. The raster is a miniature that the live whale replaced on the map; the site does not use it now.</p>
+      <div class="pair">
+        <figure><div class="box"><img id="rimg" src="/assets/img/whale-sm.webp" alt="Guardian, raster miniature" width="320"></div>Raster miniature</figure>
+        <figure><div class="box" id="vbox"></div>Vector, calm frame</figure>
+      </div>
+      <div class="scroll"><table class="f" id="gw"></table></div>
+    </section>
+    <section class="card">
+      <h2>Style to take</h2>
+      <p class="muted" id="stylenote"></p>
+      <div class="sw" id="colors" aria-label="Colors of the scene"></div>
+      <div class="two">
+        <div><b>Take</b><ul class="rules">
+          <li>The palette above and the way it is split between body, belly, thin lines and the accent.</li>
+          <li>Proportions, the shape of the head, the calm line of the back, the eye.</li>
+          <li>Thin glowing circuit lines on the body as the one decoration.</li>
+        </ul></div>
+        <div><b>Do not take</b><ul class="rules">
+          <li>The scene: water, plankton, and the sign at the end of the smile.</li>
+          <li>Frame-by-frame motion in JavaScript (24 frames per second).</li>
+          <li>Hundreds of paths: a bay figure has a budget of a few elements.</li>
+        </ul></div>
+      </div>
+    </section>
+    <section class="card">
+      <h2>Rules for the files of the bay figures</h2>
+      <p class="muted">One module per kind in <code>figures/vector/</code>. The list is built from the registry, so it does not go stale.</p>
+      <ul class="rules" id="rules"></ul>
+      <div class="scroll"><table class="f" id="mot"></table></div>
+      <div class="ctl"><button type="button" id="copy">Copy as text</button><span class="dim" id="copied" role="status"></span></div>
+    </section>
+    <section class="card">
+      <h2>If he joins the bay one day</h2>
+      <ul class="rules">
+        <li>Decide the rule: what makes a wallet Guardian (the biggest holder, a labelled wallet, the creator of a launch). It is a product decision, and there is none now.</li>
+        <li>Make a light version within the budget of a bay figure: a calm frame plus the bay motions. The current scene is far over it.</li>
+        <li>Move him from the characters to the kinds of the registry, with the rule, and add his slot to the vector characters table.</li>
+        <li>Keep the live scene for the header: the two do not replace each other.</li>
+      </ul>
+    </section>
+  </div>
+</main>
+<script type="module" src="/admin-guardian.js"></script>
+</body>
+</html>

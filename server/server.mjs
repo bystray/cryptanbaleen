@@ -98,7 +98,7 @@ jobs.recover({ exists: (key) => !!findToken(key),
   .then((r) => r.interrupted && console.log(JSON.stringify({ recovered: r })))
   .catch((e) => console.error(JSON.stringify({ recover_error: String(e.message || e) })));
 /* страницы администратора: короткие адреса вместо имён файлов */
-const ADMIN_PAGES = { "/admin": "admin.html", "/admin/": "admin.html", "/admin/jobs": "admin-jobs.html", "/admin/access": "admin-access.html", "/admin/wallets": "admin-wallets.html", "/admin/history": "admin-history.html", "/admin/tracking": "admin-tracking.html", "/admin/figures": "admin-figures.html", "/me": "me.html" };
+const ADMIN_PAGES = { "/admin": "admin.html", "/admin/": "admin.html", "/admin/jobs": "admin-jobs.html", "/admin/access": "admin-access.html", "/admin/wallets": "admin-wallets.html", "/admin/history": "admin-history.html", "/admin/tracking": "admin-tracking.html", "/admin/figures": "admin-figures.html", "/admin/figures/guardian": "admin-guardian.html", "/me": "me.html" };
 /* адреса, отдающие или меняющие данные одного токена из ?key= */
 const TOKEN_API = new Set(["/api/icon", "/api/token", "/api/bay", "/api/bay-traders", "/api/candles", "/api/medians", "/api/candle", "/api/candle-wallets", "/api/trades", "/api/wallet-tokens", "/api/wallet", "/api/mine", "/api/refresh", "/api/walkback", "/api/bubbles", "/api/bay-clusters", "/api/wallets-tokens", "/api/dev"]);
 

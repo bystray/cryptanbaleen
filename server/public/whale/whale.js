@@ -22,6 +22,8 @@ const AHEAD = [40, 225], MOUTH = [3, 235];
 const CATCH_FROM = 6.6, CATCH_SPAN = 5.2;
 /* уход и возвращение кита: тело гаснет до светящихся линий и так же проступает обратно */
 const ENTER_TIME = 3;
+/* для /admin/figures/guardian: страница-референс играет те же события теми же кадрами */
+export { VIEW, EAT_FROM, EAT_TO, EAT_SPEED, GLOW_AT, SMILE_END, ENTER_TIME, effect };
 const ease = (v) => { const u = Math.min(1, Math.max(0, v)); return u * u * (3 - 2 * u); };
 
 /* gone: 0 — кит целый, 1 — кита нет */
