@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="claude:viewport-fit-sides" content="cover">
+<meta name="robots" content="noindex">
+<title>Figure atlas · Baleen</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500;700&family=Space+Grotesk:wght@500;600;700&display=swap">
+<link rel="stylesheet" href="/positions.css">
+<link rel="stylesheet" href="/sea-theme.css">
+<link rel="stylesheet" href="/site.css">
+<link rel="stylesheet" href="/guide.css">
+<link rel="icon" href="/favicon.ico" sizes="16x16 32x32 48x48">
+<link rel="icon" type="image/svg+xml" sizes="any" href="/icons/favicon.svg">
+<link rel="icon" type="image/png" sizes="32x32" media="(prefers-color-scheme: light)" href="/icons/light/32.png">
+<link rel="icon" type="image/png" sizes="16x16" media="(prefers-color-scheme: light)" href="/icons/light/16.png">
+<link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
+<link rel="mask-icon" href="/icons/safari-pinned-tab.svg" color="#145466">
+<link rel="manifest" href="/site.webmanifest">
+<style>
+  .fa-ctl [hidden] { display: none; }
+  .fa-kind .fa-tag { align-self: flex-start; }
+  .fa-tag { display: inline-block; font-size: 12px; padding: 1px 8px; border-radius: 8px; border: 1px solid var(--line); color: var(--muted); }
+  .fa-kinds { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 12px; }
+  .fa-kind { display: flex; flex-direction: column; gap: 6px; padding: 12px 14px 14px; }
+  .fa-kind b { font-size: 16px; }
+  .fa-kind p { margin: 0; color: var(--muted); font-size: 13px; }
+  .fa-play { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 20px; padding: 18px; }
+  .fa-ctl { display: grid; gap: 12px; align-content: start; }
+  .fa-ctl label { display: grid; gap: 4px; font-size: 13px; color: var(--muted); }
+  .fa-ctl .row { display: flex; align-items: center; gap: 8px; }
+  .fa-ctl input[type=range] { flex: 1; }
+  .fa-ctl output { min-width: 44px; text-align: right; font-variant-numeric: tabular-nums; color: var(--fg); }
+  .fa-seg { display: flex; flex-wrap: wrap; gap: 6px; }
+  .fa-seg button { border: 1px solid var(--line); background: transparent; color: var(--fg); border-radius: 8px; padding: 5px 10px; font: inherit; font-size: 13px; cursor: pointer; }
+  .fa-seg button[aria-pressed=true] { border-color: var(--accent); color: var(--accent); }
+  .fa-out { display: flex; flex-direction: column; align-items: center; gap: 8px; text-align: center; }
+  .fa-out .gd-stage { min-height: 170px; width: 100%; }
+  .fa-out h3 { margin: 0; font: 600 20px var(--font-display); }
+  .fa-out ul { margin: 0; padding: 0; list-style: none; color: var(--muted); font-size: 13px; }
+  .fa-motions { width: 100%; border-collapse: collapse; font-size: 14px; }
+  .fa-motions th, .fa-motions td { text-align: left; padding: 8px 10px; border-top: 1px solid var(--line); vertical-align: top; }
+  .fa-motions th { color: var(--muted); font-weight: 500; border-top: 0; }
+  @media (max-width: 720px) { .fa-play { grid-template-columns: minmax(0, 1fr); } }
+</style>
+</head>
+<body>
+<header class="sea-top">
+  <a class="brand" href="/sea" aria-label="Baleen sea chart">
+    <img src="/icons/light/shield-9.svg" width="26" height="26" alt="" aria-hidden="true">
+    Baleen
+  </a>
+  <nav aria-label="Sections"></nav>
+</header>
+<script src="/site-nav.js"></script>
+<main class="gd">
+  <a class="gd-back" href="/sea">← Back to the chart</a>
+  <h1>Figure atlas</h1>
+  <p class="mute">Every kind of creature in a bay, the rule that makes a wallet one of them, and how it moves. Work in progress.</p>
+
+  <h2>Kinds</h2>
+  <p class="mute">A wallet is organic when it has an entry price, mechanical when it got its tokens without buying on the pool, and unknown when the source of the tokens is not resolved. Size comes from the share of supply.</p>
+  <div class="fa-kinds" id="kinds"></div>
+
+  <h2>Try it</h2>
+  <div class="gd-card fa-play">
+    <div class="fa-ctl">
+      <div><div class="mute" id="l-origin">Tokens came from</div>
+        <div class="fa-seg" id="origin" role="group" aria-labelledby="l-origin">
+          <button type="button" data-v="organic" aria-pressed="true">A purchase (entry price)</button>
+          <button type="button" data-v="mechanical" aria-pressed="false">No purchase</button>
+          <button type="button" data-v="unknown" aria-pressed="false">Not resolved</button>
+        </div></div>
+      <label>Share of supply now<span class="row"><input type="range" id="now" min="0" max="8" step="0.1" value="0.6"><output id="nowv"></output></span></label>
+      <label>Peak share<span class="row"><input type="range" id="peak" min="0" max="8" step="0.1" value="2"><output id="peakv"></output></span></label>
+      <label id="exrow"><span class="row"><input type="checkbox" id="exit"> Already exited (size by peak)</span></label>
+      <div id="entrybox"><div class="mute" id="l-entry">Entry against the market</div>
+        <div class="fa-seg" id="entry" role="group" aria-labelledby="l-entry">
+          <button type="button" data-v="profit" aria-pressed="true">In profit</button>
+          <button type="button" data-v="loss" aria-pressed="false">In loss</button>
+          <button type="button" data-v="deep" aria-pressed="false">Deep loss</button>
+        </div></div>
+      <div><div class="mute" id="l-move">What it did in the period</div>
+        <div class="fa-seg" id="move" role="group" aria-labelledby="l-move">
+          <button type="button" data-v="buy" aria-pressed="true">Buying</button>
+          <button type="button" data-v="sell" aria-pressed="false">Selling</button>
+          <button type="button" data-v="move" aria-pressed="false">Moving</button>
+          <button type="button" data-v="still" aria-pressed="false">Nothing</button>
+        </div></div>
+    </div>
+    <div class="fa-out">
+      <div class="gd-stage" id="stage"></div>
+      <h3 id="name"></h3>
+      <ul id="why"></ul>
+    </div>
+  </div>
+
+  <h2>Motions</h2>
+  <p class="mute" id="motnote"></p>
+  <div class="gd-card" style="padding: 6px 8px; overflow-x: auto"><table class="fa-motions" id="motions"></table></div>
+</main>
+<script type="module" src="/figures.js"></script>
+</body>
+</html>
