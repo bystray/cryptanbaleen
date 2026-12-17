@@ -35,6 +35,24 @@ const seg = (id, key) => {
   });
 };
 seg("origin", "origin"); seg("entry", "entry"); seg("move", "move");
+
+/* пресеты: по кнопке на вид, выставляют все переключатели так, чтобы получился именно он */
+const PRESET = {
+  whale: { origin: "organic", now: 3, peak: 3 }, dolphin: { origin: "organic", now: 0.6, peak: 2 }, fish: { origin: "organic", now: 0.3, peak: 0.3 },
+  "mech-shark": { origin: "mechanical", now: 2, peak: 2 }, "mech-barracuda": { origin: "mechanical", now: 0.5, peak: 0.5 },
+  "mech-drone": { origin: "mechanical", now: 0.15, peak: 0.15 }, "mech-jelly": { origin: "unknown", now: 0.5, peak: 0.5 },
+};
+const pressSeg = (id, v) => { for (const b of $("#" + id).querySelectorAll("button")) b.setAttribute("aria-pressed", String(b.dataset.v === v)); };
+for (const [id, s] of Object.entries(SPECIES)) {
+  const b = el("button", "", s.name); b.type = "button"; b.dataset.v = id; b.setAttribute("aria-pressed", "false");
+  b.addEventListener("click", () => {
+    const p = PRESET[id];
+    S.origin = p.origin; pressSeg("origin", p.origin);
+    $("#now").value = String(p.now); $("#peak").value = String(p.peak); $("#exit").checked = false;
+    run();
+  });
+  $("#preset").appendChild(b);
+}
 for (const id of ["now", "peak", "exit"]) $("#" + id).addEventListener("input", run);
 const pct1 = (v) => v.toFixed(1).replace(".", ",") + " %";
 
@@ -58,6 +76,7 @@ function run() {
   const fig = bayFigure({ ...ART[species], pct: c.size, tip: sp.name, entry: mech ? null : ENTRY[S.entry], rate: 1, index: 3, dir, act, gone: exited, hint: sp.name === "Whale" ? "Tail slap" : undefined });
   stage.appendChild(fig);
   $("#name").textContent = sp.name;
+  for (const b of $("#preset").querySelectorAll("button")) b.setAttribute("aria-pressed", String(b.dataset.v === species));
   const w = species.startsWith("mech") ? bayMechW(c.size, species.slice(5)) : bayW(c.size, species === "whale");
   const why = $("#why"); why.textContent = "";
   for (const t of [ORIGIN[c.origin] + ": " + sp.rule, "Width in a bay: about " + w + " px (from " + pct1(c.size) + ")"]) why.appendChild(el("li", "", t));
