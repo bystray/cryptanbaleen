@@ -15,6 +15,10 @@
 export const WHALE_PCT = 1;
 /** Порог барракуды у механических, % эмиссии; ниже — дрон. */
 export const BARRACUDA_PCT = 0.3;
+/** Ниже этой доли эмиссии (%) кошелёк в заливе не рисуется, а идёт в сводку «скрытых» (на сервере: FISH_MIN в src/changes.mjs). */
+export const FISH_MIN_PCT = 0.05;
+/** Направление по сделкам за период — те же числа, что в bay-app.js (whaleDir / fishDir); совпадение сторожит test/figures-registry.test.mjs. */
+export const WHALE_DIR_MIN = 0.6, WHALE_PITCH = [30, 65], FISH_PITCH_MAX = 25, DOLPHIN_LEAP_MIN = 0.6;
 
 /**
  * Виды. origin: organic (есть цена входа), mechanical (токены получены без покупки в пуле — цены входа нет), unknown (источник не разобран).
@@ -24,7 +28,7 @@ export const SPECIES = {
   whale: { origin: "organic", name: "Whale", rule: `Has an entry price and holds at least ${WHALE_PCT} % of supply now` },
   dolphin: { origin: "organic", name: "Dolphin", rule: `Has an entry price; peak was at least ${WHALE_PCT} %, now below it (a former whale)` },
   fish: { origin: "organic", name: "Fish", rule: `Has an entry price; never reached ${WHALE_PCT} %` },
-  "mech-shark": { origin: "mechanical", name: "Shark", rule: `No entry price; size at least ${WHALE_PCT} % (by balance, for those who exited by peak)` },
+  "mech-shark": { origin: "mechanical", name: "Shark", rule: `No entry price; size at least ${WHALE_PCT} % (by peak, if it has already sold everything)` },
   "mech-barracuda": { origin: "mechanical", name: "Barracuda", rule: `No entry price; size from ${BARRACUDA_PCT} % to ${WHALE_PCT} %` },
   "mech-drone": { origin: "mechanical", name: "Drone", rule: `No entry price; size below ${BARRACUDA_PCT} %` },
   "mech-jelly": { origin: "unknown", name: "Jellyfish", rule: "The source of the tokens is not resolved" },
@@ -33,6 +37,29 @@ export const ORIGINS = ["organic", "mechanical", "unknown"];
 
 /** Вид механической фигуры по размеру, % эмиссии: shark / barracuda / drone. */
 export const mechKind = (pct) => (pct >= WHALE_PCT ? "shark" : pct >= BARRACUDA_PCT ? "barracuda" : "drone");
+
+/**
+ * Рисуется ли кошелёк в заливе (иначе он только в сводке «скрытых»). Рисуются: доля не меньше FISH_MIN_PCT; а у механического, что уже вышел
+ * (остатка нет), — только если пик был не меньше WHALE_PCT и покупок в пуле не было. Свои кошельки пользователя рисуются всегда (здесь не учтено).
+ */
+export function isShown({ hasEntry = false, pct = 0, peakPct = 0, exited = false } = {}) {
+  if (!hasEntry && exited) return peakPct >= WHALE_PCT;
+  return pct >= FISH_MIN_PCT;
+}
+
+/** Кит: по сделкам за период (buys, sells) → { fountain, pitch } или null. Много покупок — фонтан, много продаж — нос вниз тем сильнее, чем больше доля продаж. */
+export function whaleDir({ buys = 0, sells = 0 } = {}) {
+  const n = buys + sells; if (!n) return null;
+  if (buys / n >= WHALE_DIR_MIN) return { fountain: true, pitch: 0 };
+  if (sells / n >= WHALE_DIR_MIN) { const t = (sells / n - WHALE_DIR_MIN) / (1 - WHALE_DIR_MIN); return { fountain: false, pitch: WHALE_PITCH[0] + (WHALE_PITCH[1] - WHALE_PITCH[0]) * t }; }
+  return null;
+}
+/** Рыба и дельфин: наклон пропорционален перевесу сделок (покупки — нос вверх, продажи — вниз); дельфин, что в основном покупал, ещё и прыгает. */
+export function fishDir({ buys = 0, sells = 0 } = {}, dolphin = false) {
+  const n = buys + sells; if (!n) return null;
+  const pitch = FISH_PITCH_MAX * (sells - buys) / n;
+  return Math.abs(pitch) < 1 ? null : { fountain: false, pitch, leap: !!dolphin && buys / n >= DOLPHIN_LEAP_MIN };
+}
 
 /**
  * Вид и причина по данным кошелька в токене.

@@ -1,7 +1,7 @@
 /* Публичный атлас фигур /figures: виды и правила из figures/registry.js, живая проверка «кто это» и опубликованные значения движений.
    Страницу не показывает никакая ссылка сайта: адрес знает тот, кому его дали. Фигуры строит bay-fig.js, поэтому здесь они такие же, как в заливе. */
 import { bayFigure, bayW, bayMechW } from "/bay-fig.js";
-import { SPECIES, MOTIONS, classify } from "/figures/registry.js";
+import { SPECIES, MOTIONS, FISH_MIN_PCT, classify, isShown, whaleDir, fishDir } from "/figures/registry.js";
 
 const $ = (s) => document.querySelector(s);
 const el = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; };
@@ -54,24 +54,36 @@ for (const [id, s] of Object.entries(SPECIES)) {
   $("#preset").appendChild(b);
 }
 for (const id of ["now", "peak", "exit"]) $("#" + id).addEventListener("input", run);
-const pct1 = (v) => v.toFixed(1).replace(".", ",") + " %";
+const pct1 = (v) => (v < 1 ? v.toFixed(2).replace(/0$/, "") : v.toFixed(1)) + " %";
 
 function run() {
   const now = +$("#now").value;
   let peak = +$("#peak").value;
-  if (peak < now) { peak = now; $("#peak").value = String(peak); }
+  const gone = S.origin === "mechanical" && $("#exit").checked;
+  $("#now").disabled = gone; /* вышедший: остатка нет, размер по пику */
+  if (!gone && peak < now) { peak = now; $("#peak").value = String(peak); }
   $("#nowv").textContent = pct1(now); $("#peakv").textContent = pct1(peak);
   const mech = S.origin !== "organic";
   const exited = S.origin === "mechanical" && $("#exit").checked;
   $("#exrow").hidden = S.origin !== "mechanical";
   $("#entrybox").hidden = mech;
-  const c = classify({ hasEntry: S.origin === "organic", unknown: S.origin === "unknown", pct: now, peakPct: peak, exited });
+  const hasEntry = S.origin === "organic";
+  const c = classify({ hasEntry, unknown: S.origin === "unknown", pct: exited ? 0 : now, peakPct: peak, exited });
+  const shown = isShown({ hasEntry, pct: exited ? 0 : now, peakPct: peak, exited });
+  const hid = $("#hid");
+  for (const b of $("#preset").querySelectorAll("button")) b.setAttribute("aria-pressed", "false");
+  if (!shown) {
+    $("#stage").textContent = ""; $("#name").textContent = "Not drawn"; $("#why").textContent = "";
+    hid.hidden = false;
+    hid.textContent = exited ? "A wallet with no balance left is drawn only if its peak was at least 1 % and it never bought on the pool." : "Below " + FISH_MIN_PCT + " % of supply a wallet is not drawn: it only counts in the hidden total. (Your own wallets are always drawn.)";
+    return;
+  }
+  hid.hidden = true;
   const species = c.species, sp = SPECIES[species];
   /* направление по сделкам и живость: как в заливе (у механических наклона нет) */
-  const buy = S.move === "buy", sell = S.move === "sell";
-  const dir = mech ? null : species === "whale" ? (buy ? { fountain: true, pitch: 0 } : sell ? { fountain: false, pitch: 45 } : null)
-    : buy ? { fountain: false, pitch: -15, leap: species === "dolphin" } : sell ? { fountain: false, pitch: 15 } : null;
-  const act = S.move === "still" ? 0 : S.move === "move" ? 0.3 : 0.7;
+  const e = { buy: { buys: 9, sells: 1 }, sell: { buys: 1, sells: 9 }, move: { buys: 5, sells: 5 }, still: { buys: 0, sells: 0 } }[S.move];
+  const dir = mech ? null : species === "whale" ? whaleDir(e) : fishDir(e, species === "dolphin");
+  const act = S.move === "still" ? 0 : 0.7;
   const stage = $("#stage"); stage.textContent = "";
   const fig = bayFigure({ ...ART[species], pct: c.size, tip: sp.name, entry: mech ? null : ENTRY[S.entry], rate: 1, index: 3, dir, act, gone: exited, hint: sp.name === "Whale" ? "Tail slap" : undefined });
   stage.appendChild(fig);

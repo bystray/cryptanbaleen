@@ -77,7 +77,7 @@
         </div></div>
       <label>Share of supply now<span class="row"><input type="range" id="now" min="0" max="8" step="0.1" value="0.6"><output id="nowv"></output></span></label>
       <label>Peak share<span class="row"><input type="range" id="peak" min="0" max="8" step="0.1" value="2"><output id="peakv"></output></span></label>
-      <label id="exrow"><span class="row"><input type="checkbox" id="exit"> Already exited (size by peak)</span></label>
+      <label id="exrow"><span class="row"><input type="checkbox" id="exit"> Sold everything, never bought on the pool (size by peak)</span></label>
       <div id="entrybox"><div class="mute" id="l-entry">Entry against the market</div>
         <div class="fa-seg" id="entry" role="group" aria-labelledby="l-entry">
           <button type="button" data-v="profit" aria-pressed="true">In profit</button>
@@ -86,16 +86,17 @@
         </div></div>
       <div><div class="mute" id="l-move">What it did in the period</div>
         <div class="fa-seg" id="move" role="group" aria-labelledby="l-move">
-          <button type="button" data-v="buy" aria-pressed="true">Buying</button>
-          <button type="button" data-v="sell" aria-pressed="false">Selling</button>
-          <button type="button" data-v="move" aria-pressed="false">Moving</button>
-          <button type="button" data-v="still" aria-pressed="false">Nothing</button>
+          <button type="button" data-v="buy" aria-pressed="true">Mostly buying</button>
+          <button type="button" data-v="sell" aria-pressed="false">Mostly selling</button>
+          <button type="button" data-v="move" aria-pressed="false">Evenly</button>
+          <button type="button" data-v="still" aria-pressed="false">No trades</button>
         </div></div>
     </div>
     <div class="fa-out">
       <div class="gd-stage" id="stage"></div>
       <h3 id="name"></h3>
       <ul id="why"></ul>
+      <p class="mute" id="hid" hidden></p>
     </div>
   </div>
 
