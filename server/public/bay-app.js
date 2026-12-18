@@ -162,15 +162,16 @@ function mineBlock(m, onlyMine, toggle) {
     body.appendChild(d);
   };
   /* направление открытой позиции: слово цветное (long зелёное, short красное), строка остаётся чёрной */
+  /* итог закрытой части: зелёный в плюсе, красный в минусе */
+  const sign = (v, text) => { const w = el("span", v >= 0 ? "pos" : "neg", text); return w; };
   const openLabel = (dir) => { const f = document.createDocumentFragment(), w = el("span", "dir " + dir, dir); f.append("Open · ", w); return f; };
   if (m.buy > 0) row("buy", ["Bought", String(m.buyN), "+" + fmtTok(m.buy), px(r.buyPx), usdText(m.buyUsd)]);
   if (m.sell > 0) row("sell", ["Sold", String(m.sellN), "−" + fmtTok(m.sell), px(r.sellPx), usdText(m.sellUsd)]);
-  if (r.closed) row("res", ["Closed", "", "", "", fmtMoney(r.closed.usd)]);
+  if (r.closed) row("res", ["Closed", "", "", "", sign(r.closed.usd, fmtMoney(r.closed.usd))]);
   if (r.open) {
     const o = r.open;
     row("res", [openLabel(o.dir), "", "=" + (o.tokens < 0 ? "−" : "") + fmtTok(Math.abs(o.tokens)), px(o.entry), usdText(o.cost)],
       o.dir === "short" ? "Sold more than bought in the selection: the rest was sold from the stock bought before it" : "Bought more than sold in the selection");
-    if (o.pl != null) row("res", ["P/L", "", "", "", fmtMoney(o.pl)], "Open part at the price now");
   }
   return box;
 }
