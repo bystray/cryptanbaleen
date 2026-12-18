@@ -2,7 +2,7 @@ import { bayFigure, bayIcon, bayW, bayMechW, setBayHintHead, setBayHintExtra, sh
 import { mechKind } from "/figures/registry.js";
 import { openWalletModal } from "/wallet-modal.js";
 import { loadMine, orderTokens, lastSummary, getViewAs } from "/my-wallets.js";
-import { isTrade, placeTrades, tradeCell, tradeHead, sides, positionSummary, positionBlock, withOpen } from "/bay-trades.js";
+import { isTrade, placeTrades, tradeCell, tradeHead, sides, positionSummary, positionBlock, withOpen, periodPnl } from "/bay-trades.js";
 import { mountPicker } from "/token-picker.js";
 import { wallFace, wallExpand, wallZoomOff } from "/wall-view.js";
 import { loadLabels, shownLabel, categoryName, categoryColor, labeledWallets, categoryCounts, categorySummary } from "/labels.js";
@@ -144,7 +144,7 @@ function mineTotals(wallets) {
   }
   return m;
 }
-function mineBlock(m, onlyMine, toggle) {
+function mineBlock(m, onlyMine, toggle, pnl = null) {
   const box = el("div", "lm-candle-mine"), net = m.buy - m.sell, cash = m.sellUsd - m.buyUsd;
   const avg = m.buy ? m.buyUsd / m.buy : m.sell ? m.sellUsd / m.sell : 0;
   const row = el("div", "lm-deal mine");
@@ -158,6 +158,18 @@ function mineBlock(m, onlyMine, toggle) {
   b.type = "button"; b.onclick = toggle;
   note.appendChild(b);
   box.append(row, note);
+  /* результат по моим сделкам выбранного периода (LIFO): реализованное, остаток по цене сейчас, итог */
+  if (pnl && pnl.n) {
+    const line = el("div", "lm-candle-pnl");
+    line.title = "LIFO over your trades in the selection only: a sale closes the latest purchase of the period. What is left is valued at the price now.";
+    for (const [name, v] of [["Realized", pnl.realized], ["Unrealized", pnl.open], ["Total PnL", pnl.result]]) {
+      const cell = el("span");
+      cell.append(el("small", null, name), el("b", v == null ? null : v >= 0 ? "up" : "dn", v == null ? "—" : fmtMoney(v)));
+      line.appendChild(cell);
+    }
+    box.appendChild(line);
+    if (pnl.outside > 0.001) box.appendChild(el("div", "lm-candle-minenote", "Sold " + fmtTok(pnl.outside) + " bought before the period: not counted"));
+  }
   return box;
 }
 const GROUPS_SHOWN = 3;
@@ -255,17 +267,26 @@ async function fillCandle(box, bar) {
   if (sum.groups?.length) box.appendChild(groupList(sum.groups, totals.buy.usd + totals.sell.usd));
   box.appendChild(el("div", "lm-candle-note", activeText() + (partial ? " · for " + partial + " wallets the history is truncated, totals may be incomplete" : "")));
   /* список кошельков и строка «Мои» над ним; «show only mine» оставляет в списке только мои */
-  let onlyMine = false;
+  let onlyMine = false, pnl = null, shownWallets = null;
   const render = (wallets) => {
+    shownWallets = wallets;
     const m = mineTotals(wallets);
     mineSlot.textContent = ""; slot.textContent = "";
-    if (m.wallets.length) mineSlot.appendChild(mineBlock(m, onlyMine, () => { onlyMine = !onlyMine; render(wallets); }));
+    if (m.wallets.length) mineSlot.appendChild(mineBlock(m, onlyMine, () => { onlyMine = !onlyMine; render(wallets); }, pnl));
     else onlyMine = false;
     slot.appendChild(walletList(onlyMine ? m.wallets : wallets));
   };
   try {
     const { wallets } = await cached("/api/candle-wallets" + candleQuery(bar));
-    if (!stale()) render(wallets);
+    if (!stale()) {
+      render(wallets);
+      /* сделки по одной нужны для LIFO: берутся из окна «Сделки» (там же кэш); без входа их нет, и строка результата не показывается */
+      if (mineTotals(wallets).wallets.length) myTradesOf(ST.key).then((t) => {
+        if (stale() || t.failed) return;
+        pnl = periodPnl(t.list, bar.from, bar.to, ST.data?.price);
+        render(shownWallets);
+      }, () => {});
+    }
   } catch (e) {
     if (stale()) return;
     /* без входа: запрос повторяется уже не тихо, и окно входа открывается с причиной отказа */

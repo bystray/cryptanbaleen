@@ -65,6 +65,31 @@ if (typeof document !== "undefined") {
 }
 
 /**
+ * Результат по своим сделкам за период [from, to) по LIFO: продажа закрывает самую позднюю покупку периода.
+ * Считаются только сделки периода: продажа сверх купленного в нём (из запаса до периода) в результат не входит, её объём — outside.
+ * Остаток покупок оценивается по цене сейчас (price): open — нереализованное, result — вместе с реализованным; без цены open и result — null.
+ * trades — сделки со временем t (мс), kind, tokens, px; кошельки в одной куче, порядок по времени.
+ */
+export function periodPnl(trades, from, to, price) {
+  const rows = (trades ?? []).filter((x) => isTrade(x) && x.t >= from && x.t < to).sort((a, b) => a.t - b.t);
+  const lots = [];
+  let realized = 0, outside = 0;
+  for (const x of rows) {
+    if (x.kind === "buy") { lots.push({ tokens: x.tokens, px: x.px }); continue; }
+    let need = x.tokens;
+    while (need > 1e-9 && lots.length) {
+      const l = lots[lots.length - 1], take = Math.min(need, l.tokens);
+      realized += take * (x.px - l.px); l.tokens -= take; need -= take;
+      if (l.tokens <= 1e-9) lots.pop();
+    }
+    if (need > 1e-9) outside += need;
+  }
+  const held = lots.reduce((a, l) => a + l.tokens, 0);
+  const open = price > 0 ? lots.reduce((a, l) => a + l.tokens * (price - l.px), 0) : null;
+  return { n: rows.length, realized, open, result: open == null ? null : realized + open, held, outside };
+}
+
+/**
  * Что из каждой покупки ещё на руках: проход по всем операциям кошелька в их порядке по LIFO, как на сервере
  * (покупка и приход переводом кладут партию сверху, продажа и уход переводом снимают с верхней).
  * rows — сделки кошелька из /api/trades, until — момент, на который смотрим. Возвращает операции до этого момента; у покупки open — остаток.

@@ -1,7 +1,7 @@
 // Колонка «Сделки» в Заливе: какой ряд получает сделку и как считаются итоги ряда.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { isTrade, placeTrades, sideTotals, sides, positionSummary, withOpen, parts } from "../server/public/bay-trades.js";
+import { isTrade, placeTrades, sideTotals, sides, positionSummary, withOpen, parts, periodPnl } from "../server/public/bay-trades.js";
 
 const tr = (kind, px, tokens = 1000, t = 1) => ({ kind, px, tokens, t });
 const ENTRIES = [0.001, 0.0005, 0.0002]; // киты сверху вниз: от дорогого входа к дешёвому
@@ -72,4 +72,19 @@ test("продажа закрывает по LIFO самые поздние по
   /* на момент до продажи всё открыто */
   assert.deepEqual(withOpen(rows, 2).map((x) => x.open), [100, 50]);
   assert.equal(parts(withOpen(rows, 2)).some((p) => p.closed), false);
+});
+
+test("результат за период по LIFO: продажа закрывает позднюю покупку, остаток по цене сейчас", () => {
+  const t = (at, kind, tokens, px) => ({ t: at, kind, tokens, px });
+  const r = periodPnl([t(1, "buy", 100, 1), t(2, "buy", 100, 2), t(3, "sell", 150, 3), t(99, "buy", 5, 1)], 0, 10, 4);
+  /* продано 100 из партии по 2 (+100) и 50 из партии по 1 (+100); осталось 50 по цене 1 → +150 при цене 4 */
+  assert.equal(r.realized, 200);
+  assert.equal(r.open, 150);
+  assert.equal(r.result, 350);
+  assert.deepEqual([r.held, r.outside, r.n], [50, 0, 3]);
+});
+
+test("продажа сверх купленного в периоде в результат не входит, без цены остаток не оценивается", () => {
+  const r = periodPnl([{ t: 1, kind: "sell", tokens: 30, px: 5 }, { t: 2, kind: "buy", tokens: 10, px: 1 }], 0, 10, null);
+  assert.deepEqual([r.realized, r.outside, r.open, r.result, r.held], [0, 30, null, null, 10]);
 });
