@@ -1,7 +1,7 @@
 // Кто торговал в интервале свечи. Берутся все кошельки с позицией, а не только фигуры Залива.
 // Операции кошелька: [секунды, код 1 покупка / 2 продажа / 3 приход / 4 уход, токены, цена, контрагент].
 
-const side = () => ({ tokens: 0, usd: 0, wallets: 0 });
+const side = () => ({ tokens: 0, usd: 0, wallets: 0, n: 0 });
 const amount = () => ({ tokens: 0, usd: 0 });
 
 const BURN = new Set(["0x0000000000000000000000000000000000000000", "0x000000000000000000000000000000000000dead", "0x00000000000000000000000000000000000dead0", "1nc1nerator11111111111111111111111111111111"]);
@@ -16,12 +16,12 @@ export function candleDeals(positions, from, to, serviceOf = () => null) {
   for (const p of positions) {
     /* сохранены только последние операции: если самая старая позже начала свечи, часть сделок могла не попасть */
     if (p.ntr > p.trades.length && p.trades.length && p.trades[0][0] * 1000 > from) partial++;
-    const w = { wallet: p.wallet, buy: 0, buyUsd: 0, sell: 0, sellUsd: 0 };
+    const w = { wallet: p.wallet, buy: 0, buyUsd: 0, buyN: 0, sell: 0, sellUsd: 0, sellN: 0 };
     for (const [sec, code, tokens, px] of p.trades) {
       const ms = sec * 1000;
       if (ms < from || ms >= to || (code !== 1 && code !== 2)) continue;
       const k = code === 1 ? "buy" : "sell";
-      w[k] += tokens; w[k + "Usd"] += tokens * (px || 0);
+      w[k] += tokens; w[k + "Usd"] += tokens * (px || 0); w[k + "N"]++;
     }
     if (!w.buy && !w.sell) continue;
     const service = serviceOf(p.wallet);
@@ -30,7 +30,7 @@ export function candleDeals(positions, from, to, serviceOf = () => null) {
       if (!w[k]) continue;
       const into = service === "burn" ? totals.burn : service === "hook" ? totals.hook[k] : totals[k];
       into.tokens += w[k]; into.usd += w[k + "Usd"];
-      if (!service) into.wallets++;
+      if (!service) { into.wallets++; into.n += w[k + "N"]; }
     }
     wallets.push(w);
   }
