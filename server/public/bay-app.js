@@ -146,28 +146,31 @@ function mineTotals(wallets) {
 /* Итог моих сделок в выделении, в колонках итогов: куплено, продано, закрытая часть (результат) и открытая (long или short, P/L по цене сейчас) */
 function mineBlock(m, onlyMine, toggle) {
   const box = el("div", "lm-candle-mine"), r = selectionResult(m, ST.data?.price);
-  const head = el("div", "lm-candle-minehead");
+  /* строки в обёртке с той же резервируемой полосой прокрутки, что у итогов и списка, иначе колонки встают правее */
+  const body = el("div", "lm-candle-minebody"), head = el("div", "lm-candle-minehead");
+  box.appendChild(body);
   head.appendChild(el("span", null, "Mine · " + m.wallets.length + (m.wallets.length === 1 ? " wallet" : " wallets")));
   const b = el("button", "lm-candle-mineonly", onlyMine ? "show all wallets" : "show only mine");
   b.type = "button"; b.onclick = toggle;
   head.appendChild(b);
-  box.appendChild(head);
-  const px = (v) => (v > 0 ? hoverCtx.fmtPxShort(v) : "—"), pct = (v) => (v == null ? "—" : (v >= 0 ? "+" : "−") + Math.abs(v * 100).toFixed(1) + "%");
+  body.appendChild(head);
+  const px = (v) => (v > 0 ? hoverCtx.fmtPxShort(v) : "—");
   const row = (cls, cells, title) => {
     const d = el("div", "lm-deal " + cls);
     if (title) d.title = title;
     for (const x of [...cells, null]) { const cell = el("span"); if (x != null) cell.append(x); d.appendChild(cell); }
-    box.appendChild(d);
+    body.appendChild(d);
   };
-  const tone = (v) => (v == null ? "" : v >= 0 ? " up" : " dn");
+  /* направление открытой позиции: слово цветное (long зелёное, short красное), строка остаётся чёрной */
+  const openLabel = (dir) => { const f = document.createDocumentFragment(), w = el("span", "dir " + dir, dir); f.append("Open · ", w); return f; };
   if (m.buy > 0) row("buy", ["Bought", String(m.buyN), "+" + fmtTok(m.buy), px(r.buyPx), usdText(m.buyUsd)]);
   if (m.sell > 0) row("sell", ["Sold", String(m.sellN), "−" + fmtTok(m.sell), px(r.sellPx), usdText(m.sellUsd)]);
-  if (r.closed) row("res" + tone(r.closed.usd), ["Closed", "", fmtTok(r.closed.tokens), pct(r.closed.pct), fmtMoney(r.closed.usd)]);
+  if (r.closed) row("res", ["Closed", "", fmtTok(r.closed.tokens), "", fmtMoney(r.closed.usd)]);
   if (r.open) {
     const o = r.open;
-    row("res", ["Open · " + o.dir, "", "=" + (o.tokens < 0 ? "−" : "") + fmtTok(Math.abs(o.tokens)), px(o.entry), usdText(o.cost)],
+    row("res", [openLabel(o.dir), "", "=" + (o.tokens < 0 ? "−" : "") + fmtTok(Math.abs(o.tokens)), px(o.entry), usdText(o.cost)],
       o.dir === "short" ? "Sold more than bought in the selection: the rest was sold from the stock bought before it" : "Bought more than sold in the selection");
-    if (o.pl != null) row("res" + tone(o.pl), ["P/L", "", "", pct(o.pct), fmtMoney(o.pl)], "Open part at the price now");
+    if (o.pl != null) row("res", ["P/L", "", "", "", fmtMoney(o.pl)], "Open part at the price now");
   }
   return box;
 }
