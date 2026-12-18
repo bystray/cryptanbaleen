@@ -34,6 +34,13 @@ test("адрес сжигания и контракт площадки не сч
   assert.equal(serviceKind(hook.toLowerCase(), undefined), null, "у токена без контракта площадки это обычный адрес");
 });
 
+test("считается число сделок: по кошельку и в итогах", () => {
+  const r = candleDeals([wallet("a", [[1000, 1, 5, 1], [1100, 1, 5, 1], [1200, 2, 3, 1]]), wallet("b", [[1300, 2, 1, 1]])], FROM, TO);
+  const a = r.wallets.find((w) => w.wallet === "a");
+  assert.deepEqual([a.buyN, a.sellN], [2, 1]);
+  assert.deepEqual([r.totals.buy.n, r.totals.sell.n], [2, 2]);
+});
+
 test("обрезанная история отмечается, только если может не хватать сделок этой свечи", () => {
   assert.equal(candleDeals([wallet("a", [[1000, 1, 1, 1]], 500)], FROM, TO).partial, 1);
   assert.equal(candleDeals([wallet("a", [[100, 1, 1, 1], [1000, 1, 1, 1]], 500)], FROM, TO).partial, 0);

@@ -116,21 +116,48 @@ function cached(path) {
 const usdText = (v) => (v > 0 ? (v < 10 ? "$" + nf(2).format(v) : fmtCap(v)) : "price unknown");
 /* Строка сделок за интервал читается как колонка сделок на лесенке: Tokens · Price · Paid/Rcv, «+» куплено, «−» продано.
    kind: buy, sell или service (служебный адрес, цвет не торговый); first и last — крайние ячейки: кошелёк и переход к фигуре */
-function dealRow(kind, tokens, usd, first = null, last = null, sign = kind === "sell" ? "−" : "+") {
+function dealRow(kind, tokens, usd, first = null, last = null, sign = kind === "sell" ? "−" : "+", count = null) {
   const row = el("div", "lm-deal " + kind);
   const price = tokens && usd > 0 ? hoverCtx.fmtPxShort(usd / tokens) : "—";
-  const cells = [first, tokens ? sign + fmtTok(tokens) : "—", price, usd > 0 ? usdText(usd) : "—", last];
+  const cells = [first, count > 0 ? String(count) : "—", tokens ? sign + fmtTok(tokens) : "—", price, usd > 0 ? usdText(usd) : "—", last];
   for (const x of cells) { const cell = el("span"); if (x != null) cell.append(x); row.appendChild(cell); }
   return row;
 }
 function totalsBlock(totals) {
   const box = el("div", "lm-candle-sum"), head = el("div", "lm-deal head");
-  for (const text of ["Wallet", "Tokens", "Price", "Paid/Rcv", ""]) head.appendChild(el("span", null, text));
+  for (const text of ["Wallet", "Trades", "Tokens", "Price", "Paid/Rcv", ""]) head.appendChild(el("span", null, text));
   box.appendChild(head);
   for (const [kind, word] of [["buy", "Bought"], ["sell", "Sold"]]) {
     const t = totals[kind];
-    box.appendChild(dealRow(kind, t.wallets ? t.tokens : 0, t.usd, word + " · " + t.wallets));
+    box.appendChild(dealRow(kind, t.wallets ? t.tokens : 0, t.usd, word + " · " + t.wallets, null, undefined, t.n));
   }
+  return box;
+}
+/* Мои кошельки в выделении: одна строка в тех же колонках, что итоги. Токены и сумма — чистые (куплено минус продано),
+   цена — средняя покупки, а если покупок не было, продажи. Служебные адреса не считаются. */
+function mineTotals(wallets) {
+  const m = { wallets: [], buy: 0, buyUsd: 0, buyN: 0, sell: 0, sellUsd: 0, sellN: 0 };
+  for (const w of wallets) {
+    if (w.service || !isMine(w.wallet)) continue;
+    m.wallets.push(w);
+    for (const k of ["buy", "sell"]) { m[k] += w[k]; m[k + "Usd"] += w[k + "Usd"]; m[k + "N"] += w[k + "N"] ?? 0; }
+  }
+  return m;
+}
+function mineBlock(m, onlyMine, toggle) {
+  const box = el("div", "lm-candle-mine"), net = m.buy - m.sell, cash = m.sellUsd - m.buyUsd;
+  const avg = m.buy ? m.buyUsd / m.buy : m.sell ? m.sellUsd / m.sell : 0;
+  const row = el("div", "lm-deal mine");
+  const cells = [m.wallets.length === 1 ? "Mine · 1 wallet" : "Mine · " + m.wallets.length + " wallets", String(m.buyN + m.sellN),
+    net ? (net > 0 ? "+" : "−") + fmtTok(Math.abs(net)) : "0", avg > 0 ? hoverCtx.fmtPxShort(avg) : "—",
+    Math.abs(cash) >= 0.5 ? (cash > 0 ? "+" : "−") + usdText(Math.abs(cash)) : "—", null];
+  for (const x of cells) { const cell = el("span"); if (x != null) cell.append(x); row.appendChild(cell); }
+  const note = el("div", "lm-candle-minenote");
+  note.append(el("span", null, m.buyN + (m.buyN === 1 ? " buy" : " buys") + " · " + m.sellN + (m.sellN === 1 ? " sell" : " sells") + " · "));
+  const b = el("button", "lm-candle-mineonly", onlyMine ? "show all wallets" : "show only mine");
+  b.type = "button"; b.onclick = toggle;
+  note.appendChild(b);
+  box.append(row, note);
   return box;
 }
 const GROUPS_SHOWN = 3;
@@ -190,15 +217,20 @@ function walletList(wallets) {
   /* только записи с фигурой: у создателя запуска и служебных адресов в реестре есть и строки без неё */
   const onBay = new Map(findReg.filter((r) => r.kind).map((r) => [r.a, r]));
   /* участники групп показываются всегда, даже если не входят в крупнейшие */
-  const shown = wallets.filter((w, i) => i < CANDLE_ROWS || (w.group && w.group <= GROUPS_SHOWN));
+  /* мои кошельки идут первыми, остальные в прежнем порядке (по обороту); мои показаны все, как бы мало они ни торговали */
+  const mine = wallets.filter((w) => !w.service && isMine(w.wallet)), rest = wallets.filter((w) => w.service || !isMine(w.wallet));
+  const shown = [...mine, ...rest.filter((w, i) => i < CANDLE_ROWS || (w.group && w.group <= GROUPS_SHOWN))];
   for (const w of shown) {
     const li = el("li"), who = el("span", "who");
+    const mark = !w.service && isMine(w.wallet);
+    if (mark) li.classList.add("mine");
     who.appendChild(copyAddress(w.wallet));
+    if (mark) who.appendChild(el("span", "mine-tag", "mine"));
     if (w.service) who.appendChild(el("span", "svc", SERVICE[w.service]));
     /* сначала покупка, как в итогах; у служебного адреса «+» — получено, «−» — отдано */
     const sides = ["buy", "sell"].filter((k) => w[k]);
     sides.forEach((k, i) => li.appendChild(dealRow(w.service ? "service" : k, w[k], w[k + "Usd"], i ? null : who,
-      i || w.service ? null : figureLink(onBay.get(w.wallet), w.wallet), k === "sell" ? "−" : "+")));
+      i || w.service ? null : figureLink(onBay.get(w.wallet), w.wallet), k === "sell" ? "−" : "+", w[k + "N"])));
     if (w.group && w.group <= GROUPS_SHOWN) li.appendChild(el("span", "grp-tag", "◆ group " + w.group));
     ul.appendChild(li);
   }
@@ -217,19 +249,28 @@ async function fillCandle(box, bar) {
   const { totals, partial } = sum, service = serviceText(totals);
   if (!totals.buy.wallets && !totals.sell.wallets && !service) { box.appendChild(el("div", "lm-candle-note", "No wallet trades in this interval")); return; }
   /* список кошельков — сразу под итогами: колонки у них общие */
-  const slot = el("div");
-  box.append(totalsBlock(totals), slot);
+  const slot = el("div"), mineSlot = el("div");
+  box.append(totalsBlock(totals), mineSlot, slot);
   if (service) box.appendChild(el("div", "lm-candle-note", service));
   if (sum.groups?.length) box.appendChild(groupList(sum.groups, totals.buy.usd + totals.sell.usd));
   box.appendChild(el("div", "lm-candle-note", activeText() + (partial ? " · for " + partial + " wallets the history is truncated, totals may be incomplete" : "")));
+  /* список кошельков и строка «Мои» над ним; «show only mine» оставляет в списке только мои */
+  let onlyMine = false;
+  const render = (wallets) => {
+    const m = mineTotals(wallets);
+    mineSlot.textContent = ""; slot.textContent = "";
+    if (m.wallets.length) mineSlot.appendChild(mineBlock(m, onlyMine, () => { onlyMine = !onlyMine; render(wallets); }));
+    else onlyMine = false;
+    slot.appendChild(walletList(onlyMine ? m.wallets : wallets));
+  };
   try {
     const { wallets } = await cached("/api/candle-wallets" + candleQuery(bar));
-    if (!stale()) slot.appendChild(walletList(wallets));
+    if (!stale()) render(wallets);
   } catch (e) {
     if (stale()) return;
     /* без входа: запрос повторяется уже не тихо, и окно входа открывается с причиной отказа */
     const b = el("button", "lm-candle-login", "Who exactly traded — after token sign-in →");
-    b.type = "button"; b.onclick = () => api("/api/candle-wallets" + candleQuery(bar)).then((x) => { slot.textContent = ""; slot.appendChild(walletList(x.wallets)); }, () => {});
+    b.type = "button"; b.onclick = () => api("/api/candle-wallets" + candleQuery(bar)).then((x) => { if (!stale()) render(x.wallets); }, () => {});
     slot.appendChild(b);
   }
 }
@@ -1577,12 +1618,32 @@ function wireLinks(list, links, rows) {
     const dots = e.target.closest(".lm-dots");
     if (e.target.closest(".lm-lkw")) return;
     if (!dots && e.target.closest(".bay-fig")) return;
-    const pin = dots && ST.pin !== dots.dataset.w ? dots.dataset.w : null;
-    const anchor = dots ? figs.get(dots.dataset.w) : figs.get(ST.pin);
+    pinTo(dots && ST.pin !== dots.dataset.w ? dots.dataset.w : null, dots?.dataset.w);
+  });
+  const pinTo = (pin, from) => {
+    const anchor = figs.get(from ?? ST.pin);
     ST.pin = pin; ST.unfold = new Set();
     clear();
     morph(() => { keepInPlace(anchor, () => { fold(pin); showList(); }); if (pin) bringIntoView(pin); }, pin ? 320 : 220, () => draw(pin));
-  });
+  };
+  /* Мышью по фигуре со связями: один клик — окно сделок, двойной — стрелки. Есть ли второй клик, на первом не известно, поэтому окно
+     открывается с паузой; у фигур без связей и на телефоне всё как было. Повторённый после паузы клик идёт с detail 0 и сюда не попадает. */
+  let waiting = 0;
+  const linked = (e) => { const f = e.target.closest?.(".bay-fig[data-wallet]"); return f && (adj.has(f.dataset.wallet) || f.closest(".lm-bay-dw")) ? f : null; }; /* связи есть у тех, под кем точки */
+  let byMouse = false;
+  list.addEventListener("pointerdown", (e) => { byMouse = e.pointerType === "mouse"; }, true);
+  list.addEventListener("mousedown", (e) => { if (e.detail > 1 && linked(e)) e.preventDefault(); }); /* двойной клик не выделяет текст ряда */
+  list.addEventListener("click", (e) => {
+    const fig = byMouse && e.detail > 0 && linked(e);
+    if (!fig) return;
+    e.stopPropagation(); e.preventDefault();
+    clearTimeout(waiting);
+    if (e.detail === 1) { waiting = setTimeout(() => { if (fig.isConnected) fig.click(); }, 250); return; }
+    if (e.detail !== 2) return;
+    const w = fig.dataset.wallet;
+    hideHover(); hideBayHint(fig);
+    pinTo(ST.pin !== w ? w : null, w);
+  }, true);
   /* Наведение мышью на фигуру рисует её связи тонкими линиями, остальные фигуры бледнеют. Закреплённые кликом стрелки важнее: пока они есть, наведение их не трогает. */
   let hov = null;
   list.addEventListener("pointerover", (e) => {
