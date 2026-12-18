@@ -225,7 +225,7 @@ function walletList(wallets) {
     const mark = !w.service && isMine(w.wallet);
     if (mark) li.classList.add("mine");
     who.appendChild(copyAddress(w.wallet));
-    if (mark) who.appendChild(el("span", "mine-tag", "mine"));
+    if (mark) { const name = ST.mine.get(w.wallet) || "mine", tag = el("span", "mine-tag", name); tag.title = name; who.appendChild(tag); }
     if (w.service) who.appendChild(el("span", "svc", SERVICE[w.service]));
     /* сначала покупка, как в итогах; у служебного адреса «+» — получено, «−» — отдано */
     const sides = ["buy", "sell"].filter((k) => w[k]);
@@ -306,10 +306,9 @@ function fmtCT(ms, stepMs) {
 async function api(path, options) { const r = await fetch(path, options); const j = await r.json(); if (!r.ok) throw new Error(j.error || r.status); return j; }
 
 /* Линии на графике: медианы китов и средних в каждой свече, свой средний вход и свои сделки. Выбор помнится на устройстве. */
-const CHART_LINES = [["med", "Whales", "#c99700"], ["mid", "Mid", "#8b5cf6"], ["me", "My entry", "#2f6bff"], ["deals", "My trades", "#1d9e75"], ["gap", "Gap", "#6a7280"]];
+const CHART_LINES = [["med", "Whales", "#c99700"], ["mid", "Mid", "#8b5cf6"], ["me", "My entry", "#2f6bff"], ["deals", "My trades", "#1d9e75"]];
 /* столбики разницы: полная высота — одна и та же сумма капитализации на любом токене и периоде, выше неё столбик обрезан со стрелкой */
-const GAP_FULL_USD = 120_000;
-const loadChartLines = () => { const all = { med: true, mid: true, me: true, deals: true, gap: true }; try { return { ...all, ...JSON.parse(localStorage.getItem("bay-chart-lines")) }; } catch { return all; } };
+const loadChartLines = () => { const all = { med: true, mid: true, me: true, deals: true }; try { return { ...all, ...JSON.parse(localStorage.getItem("bay-chart-lines")) }; } catch { return all; } };
 const chartLines = loadChartLines();
 const mediansCache = new Map(); // токен → { stamp, points }
 function mediansOf(key, stamp) {
@@ -330,14 +329,11 @@ function renderChart(panel, raw, hours) {
   }
   const key = ST.key, asOf = ST.data.asOf;
   const bar = el("div", "lm-chart-bar"), toggles = el("div", "lm-chart-toggles"), info = el("span", "lm-chart-info");
-  const readout = el("div", "lm-chart-ohlc");
   const canvas = el("canvas", "lm-chart-canvas");
   const barInfo = el("div", "lm-chart-bar-info");
   const deals = el("div", "lm-candle");
   bar.append(toggles, info);
-  const gap = el("div", "lm-chart-gap");
-  gap.hidden = true;
-  panel.append(bar, readout, canvas, barInfo, deals, gap);
+  panel.append(bar, canvas, barInfo, deals);
 
   /* свои кошельки с позицией: линия входа и кружки сделок есть только тогда */
   const mineFound = !!ST.me?.wallets.some((w) => w.found);
@@ -401,7 +397,7 @@ function renderChart(panel, raw, hours) {
     ctx.fillStyle = C.bg; ctx.fillRect(0, 0, W, H);
 
     if (!candles.length) {
-      geo = null; readout.textContent = "";
+      geo = null;
       ctx.fillStyle = C.text; ctx.font = "13px system-ui,sans-serif";
       ctx.textAlign = "center"; ctx.textBaseline = "middle";
       ctx.fillText("No price data", W / 2, H / 2); return;
@@ -518,63 +514,9 @@ function renderChart(panel, raw, hours) {
       ctx.fillStyle = C.text; ctx.fillRect(W - PAD.r + 2, hover.y - 8, PAD.r - 3, 16);
       label(hover.y, C.bg, fmtAxis(pOf(hover.y)));
     }
-    showReadout(hover ? hover.i : n - 1, series);
-    showGap(hover ? hover.i : sel(), W);
   };
   /* без курсора — конец выбранного интервала (на телефоне это способ посмотреть прошлое), иначе последняя свеча */
   const picked = () => (ST.chartBar ? candles.filter((c) => c.h >= ST.chartBar.from && c.h < ST.chartBar.to) : []);
-  const sel = () => { const last = picked().at(-1); return last ? candles.indexOf(last) : candles.length - 1; };
-
-  /* два столбика в углу: рынок минус медиана китов (жёлтый) и минус медиана средних (фиолетовый), скобка — разница между ними */
-  const showGap = (i, W) => {
-    const med = lineAt("med", i), mid = lineAt("mid", i);
-    gap.hidden = !chartLines.gap || (!med && !mid);
-    if (gap.hidden) return;
-    const market = candles[i].h + stepMs >= asOf && ST.data.price > 0 ? ST.data.price : candles[i].c;
-    const H = 40, full = GAP_FULL_USD / (ST.data.supply || 1);
-    /* черта — цена рынка: столбик вверх, когда рынок выше медианы, вниз, когда ниже. Высота одна и та же в обе стороны: если оба столбика смотрят
-       в одну сторону, черта стоит у края и вся высота достаётся им, если в разные — делится между ними */
-    const heights = [med, mid].map((line) => (line ? ((market - line) / full) * H : 0));
-    const rise = Math.max(0, ...heights), fall = Math.max(0, ...heights.map((h) => -h));
-    const up = Math.min(rise, fall ? Math.max(H - fall, H / 2) : H), base = 16 + up;
-    const under = base + Math.min(fall, H - up) + 16; // строка с кратностью — сразу под самым низким местом столбиков
-    const amount = (v) => (cap() ? compact.format(Math.abs(v) * ST.data.supply) : fmtP(Math.abs(v)));
-    const signed = (v) => (v >= 0 ? "+" : "−") + amount(v);
-    const text = (x, y, value, anchor = "middle", cls = "") => '<text x="' + x + '" y="' + y + '" text-anchor="' + anchor + '" class="' + cls + '">' + value + "</text>";
-    let out = "";
-    /* числа стоят по бокам от столбиков, на высоте их вершин: так они не наползают друг на друга */
-    const column = (line, x, color, labelX, anchor) => {
-      if (!line) return null;
-      const d = market - line, raw = (d / full) * H, h = Math.max(up - H, Math.min(up, raw)), top = base - h;
-      out += '<rect x="' + x + '" y="' + Math.min(base, top) + '" width="30" height="' + Math.max(1, Math.abs(h)) + '" fill="' + color + '"/>' +
-        (Math.abs(raw - h) > 0.5 ? text(x + 15, d >= 0 ? top + 13 : top - 4, d >= 0 ? "↑" : "↓", "middle", "over") : "") +
-        text(labelX, top + 5, signed(d), anchor, d >= 0 ? "v" : "v dn") + text(x + 15, under, "×" + (market / line).toFixed(1), "middle");
-      return top;
-    };
-    const a = column(med, 60, "#e0a800", 55, "end"), b = column(mid, 91, "#8b5cf6", 131, "start");
-    if (a != null && b != null) out += '<path d="M122 ' + a + "h5V" + b + 'h-5" class="br"/>' + text(131, Math.max((a + b) / 2 + 4, b + 21), amount(mid - med), "start", "g");
-    out += '<line x1="52" x2="129" y1="' + base + '" y2="' + base + '" class="br"/>';
-    if (fall && !rise) out += text(90.5, base - 5, "price"); // столбики висят вниз: без подписи не видно, от чего они отсчитаны
-    gap.innerHTML = '<svg role="img" aria-label="Market against whale and mid medians">' + out + "</svg>";
-    /* высота по содержимому: пустое поле закрывало бы свечи */
-    const svg = gap.firstChild, drawn = svg.getBBox();
-    svg.setAttribute("viewBox", "0 " + (drawn.y - 4) + " 184 " + (drawn.height + 8));
-    /* всегда в правом нижнем углу области свечей */
-    gap.style.left = canvas.offsetLeft + W - PAD.r - gap.offsetWidth - 4 + "px";
-    gap.style.top = canvas.offsetTop + canvas.clientHeight - PAD.b - gap.offsetHeight - 2 + "px";
-  };
-
-  /* строка над графиком: свеча под курсором (без курсора — последняя) и значения линий в ней */
-  const showReadout = (i, series) => {
-    const c = candles[i], move = (c.c / c.o - 1) * 100;
-    readout.textContent = "";
-    readout.append(el("span", null, fmtCT(c.h, stepMs)), el("span", null, "O " + fmtV(c.o) + "  H " + fmtV(c.hi) + "  L " + fmtV(c.lo) + "  C " + fmtV(c.c)),
-      el("span", move >= 0 ? "up" : "dn", (move >= 0 ? "+" : "") + move.toFixed(2) + "%"));
-    for (const l of series) {
-      if (!(l.values[i] > 0)) continue;
-      const s = el("span", null, (l.name === "med" ? "Whales " : "Mid ") + fmtV(l.values[i])); s.style.color = l.color; readout.append(s);
-    }
-  };
 
   const select = (b) => { ST.chartBar = b; reapplyChartFilter(); redraw(); updateInfo(); };
   /* шкала и подсказка в тех же единицах, что колонка входа: капитализация или цена */
@@ -608,7 +550,7 @@ function renderChart(panel, raw, hours) {
   }
   /* страница перестраивается не раз, поэтому каждый новый график сам дожидается ответа */
   const load = () => {
-    if (!chartLines.med && !chartLines.mid && !chartLines.gap) return;
+    if (!chartLines.med && !chartLines.mid) return;
     const m = mediansOf(key, ST.data.updatedAt ?? asOf);
     points = m.points;
     m.ready.then(() => { if (canvas.isConnected) { points = m.points; redraw(); } });
