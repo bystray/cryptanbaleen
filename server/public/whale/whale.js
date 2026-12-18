@@ -269,7 +269,7 @@ function start(host) {
       const near = swarms.some((w) => gap(w) < (size < 1 ? 80 : 140));
       if (n >= ENOUGH && swarms.length && (since >= PAUSE && near || since >= PATIENCE)) hunt();
     }
-    else if (state === "gather") { if (since >= 6) { act = EAT_FROM; to("eat"); } }
+    else if (state === "gather") { if (since >= (smileOn <= meals ? 2 : 6)) { act = EAT_FROM; to("eat"); } }
     else if (state === "eat") {
       act += dt * EAT_SPEED;
       if (meals >= smileOn && act >= GLOW_AT) { act = GLOW_AT; thin(); to("smile"); }
