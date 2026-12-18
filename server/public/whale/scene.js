@@ -203,9 +203,12 @@ function baseFrame(t,filter=true,water=true,body=t){
 }
 /* спокойное плавание с закрытой пастью */
 function calm(body){return fit(scene(body,0,0,6,true,false))}
+/* моргание по клику: секунд с клика, -1 — нет */
+let poke=-1
+const blinkNow=k=>{poke=k}
 function expression(markup,t){
  const ramp=(a,b)=>smooth((t-a)/(b-a)),blink=(a,b,c,d)=>ramp(a,a+b)-ramp(a+b+c,a+b+c+d)
- const z=blink(1.7,.26,.09,.46)+blink(20.65,.32,.11,.52)
+ const rk=t=>smooth((poke-t)/.32),z=Math.min(1,blink(1.7,.26,.09,.46)+blink(20.65,.32,.11,.52)+(poke>=0?rk(0)-smooth((poke-.43)/.52):0))
  const lock=ramp(.45,1.66)*(1-ramp(12.1,14.4))
  const x=round(.39*lock*(-5.3+.38*Math.sin(t*1.6)+2.5*ramp(6.6,9.3)+.95*ramp(9.6,12.1)))
  const y=round(.39*lock*(1.55+.28*Math.sin(t*1.3)+1.85*ramp(6.6,9.3)-.8*ramp(9.6,12.1)))
@@ -274,4 +277,4 @@ function frame(t,plates=true,water=true,zoom=1,pose=t,own=false){
 const emptyScene=baseFrame(0).split("</defs>")[0]+"</defs></svg>"
 
 
-export { baseFrame, calm, frame as smile };
+export { baseFrame, calm, frame as smile, blinkNow };

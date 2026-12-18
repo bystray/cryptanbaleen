@@ -1,7 +1,7 @@
 /* Вода в шапке карты: планктон приплывает и множится стаями, а кит плавает и ест стаю, что подошла к морде.
    Кит — векторная сцена (scene.js), планктон — точки на отдельном холсте поверх него и под текстом.
    Вне экрана и в скрытой вкладке всё стоит; при «уменьшить движение» остаётся неподвижный кит без планктона. */
-import { baseFrame, calm, smile } from "./scene.js";
+import { baseFrame, calm, smile, blinkNow } from "./scene.js";
 
 const STEP = 1000 / 24;
 /* поле кадра обрезано до кита с раскрытой пастью */
@@ -60,7 +60,7 @@ function start(host) {
   let body = 0, act = 0, state = "calm", since = 0, opacity = 1;
   let meals = 0, smileOn = 5 + Math.floor(Math.random() * 4);
   let chance = 1, chanceLeft = 4, debt = 0;
-  let last = null, raf = 0, seen = true;
+  let last = null, raf = 0, seen = true, poke = -1;
 
   /* ---- размеры ---- */
   function measure() {
@@ -269,7 +269,7 @@ function start(host) {
       const near = swarms.some((w) => gap(w) < (size < 1 ? 80 : 140));
       if (n >= ENOUGH && swarms.length && (since >= PAUSE && near || since >= PATIENCE)) hunt();
     }
-    else if (state === "gather") { if (since >= 6) { act = EAT_FROM; to("eat"); } }
+    else if (state === "gather") { if (since >= (smileOn <= meals ? 2 : 6)) { act = EAT_FROM; to("eat"); } }
     else if (state === "eat") {
       act += dt * EAT_SPEED;
       if (meals >= smileOn && act >= GLOW_AT) { act = GLOW_AT; thin(); to("smile"); }
@@ -310,6 +310,7 @@ function start(host) {
   }
   function simulate(dt) {
     body = (body + dt) % 24;
+    if (poke >= 0) { poke += dt; if (poke > 1) poke = -1; blinkNow(poke); }
     grow(dt);
     migrate(dt);
     for (const d of dots) if (!d.meal) drift(d, dt);
@@ -347,6 +348,15 @@ function start(host) {
     else populate();
     whale(); sea();
   }
+
+  /* клик по киту: следующая охота — последняя, после неё кит тает в улыбку */
+  host.style.cursor = "pointer";
+  host.addEventListener("click", () => {
+    if (still.matches) return;
+    poke = 0; blinkNow(0);
+    if (state === "calm") { smileOn = meals + 1; hunt(); }
+    else if (state === "gather" || state === "eat") smileOn = Math.min(smileOn, meals);
+  });
 
   reset();
   new ResizeObserver(() => {
