@@ -348,6 +348,14 @@ function start(host) {
     whale(); sea();
   }
 
+  /* клик по киту: следующая охота — последняя, после неё кит тает в улыбку */
+  host.style.cursor = "pointer";
+  host.addEventListener("click", () => {
+    if (still.matches) return;
+    if (state === "calm") { smileOn = meals + 1; hunt(); }
+    else if (state === "gather" || state === "eat") smileOn = Math.min(smileOn, meals);
+  });
+
   reset();
   new ResizeObserver(() => {
     measure();
