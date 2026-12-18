@@ -1,7 +1,7 @@
 // Колонка «Сделки» в Заливе: какой ряд получает сделку и как считаются итоги ряда.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { isTrade, placeTrades, sideTotals, sides, positionSummary, withOpen, parts, periodPnl } from "../server/public/bay-trades.js";
+import { isTrade, placeTrades, sideTotals, sides, positionSummary, withOpen, parts, selectionResult } from "../server/public/bay-trades.js";
 
 const tr = (kind, px, tokens = 1000, t = 1) => ({ kind, px, tokens, t });
 const ENTRIES = [0.001, 0.0005, 0.0002]; // киты сверху вниз: от дорогого входа к дешёвому
@@ -74,17 +74,24 @@ test("продажа закрывает по LIFO самые поздние по
   assert.equal(parts(withOpen(rows, 2)).some((p) => p.closed), false);
 });
 
-test("результат за период по LIFO: продажа закрывает позднюю покупку, остаток по цене сейчас", () => {
-  const t = (at, kind, tokens, px) => ({ t: at, kind, tokens, px });
-  const r = periodPnl([t(1, "buy", 100, 1), t(2, "buy", 100, 2), t(3, "sell", 150, 3), t(99, "buy", 5, 1)], 0, 10, 4);
-  /* продано 100 из партии по 2 (+100) и 50 из партии по 1 (+100); осталось 50 по цене 1 → +150 при цене 4 */
-  assert.equal(r.realized, 200);
-  assert.equal(r.open, 150);
-  assert.equal(r.result, 350);
-  assert.deepEqual([r.held, r.outside, r.n], [50, 0, 3]);
+test("итог выбранных сделок: закрытая часть и открытая long от средней цены покупок", () => {
+  const r = selectionResult({ buy: 5e6, buyUsd: 3500, buyN: 3, sell: 3e6, sellUsd: 2400, sellN: 2 }, 0.00075);
+  assert.ok(Math.abs(r.closed.usd - 300) < 1e-6 && Math.abs(r.closed.pct - (8 / 7 - 1)) < 1e-9 && r.closed.tokens === 3e6);
+  assert.equal(r.open.dir, "long");
+  assert.ok(Math.abs(r.open.tokens - 2e6) < 1e-6 && Math.abs(r.open.cost - 1400) < 1e-6 && Math.abs(r.open.pl - 100) < 1e-6 && Math.abs(r.open.pct - 100 / 1400) < 1e-9);
 });
 
-test("продажа сверх купленного в периоде в результат не входит, без цены остаток не оценивается", () => {
-  const r = periodPnl([{ t: 1, kind: "sell", tokens: 30, px: 5 }, { t: 2, kind: "buy", tokens: 10, px: 1 }], 0, 10, null);
-  assert.deepEqual([r.realized, r.outside, r.open, r.result, r.held], [0, 30, null, null, 10]);
+test("продано больше, чем куплено: закрыто купленное, остаток — short от средней цены продаж", () => {
+  const r = selectionResult({ buy: 1e6, buyUsd: 700, buyN: 1, sell: 3e6, sellUsd: 2400, sellN: 3 }, 0.00075);
+  assert.ok(Math.abs(r.closed.usd - 100) < 1e-6);
+  assert.equal(r.open.dir, "short");
+  assert.ok(Math.abs(r.open.tokens + 2e6) < 1e-6 && Math.abs(r.open.cost - 1600) < 1e-6 && Math.abs(r.open.pl - 100) < 1e-6);
+});
+
+test("только покупки, только продажи, равные объёмы и неизвестная цена", () => {
+  assert.equal(selectionResult({ buy: 10, buyUsd: 10, buyN: 1, sell: 0, sellUsd: 0, sellN: 0 }, 2).closed, null);
+  assert.equal(selectionResult({ buy: 0, buyUsd: 0, buyN: 0, sell: 10, sellUsd: 20, sellN: 1 }, 1).closed, null);
+  assert.equal(selectionResult({ buy: 10, buyUsd: 10, buyN: 1, sell: 10, sellUsd: 12, sellN: 1 }, 1).open, null);
+  const r = selectionResult({ buy: 10, buyUsd: 10, buyN: 1, sell: 0, sellUsd: 0, sellN: 0 }, null);
+  assert.deepEqual([r.open.pl, r.open.pct], [null, null]);
 });

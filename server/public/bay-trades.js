@@ -65,28 +65,25 @@ if (typeof document !== "undefined") {
 }
 
 /**
- * Результат по своим сделкам за период [from, to) по LIFO: продажа закрывает самую позднюю покупку периода.
- * Считаются только сделки периода: продажа сверх купленного в нём (из запаса до периода) в результат не входит, её объём — outside.
- * Остаток покупок оценивается по цене сейчас (price): open — нереализованное, result — вместе с реализованным; без цены open и result — null.
- * trades — сделки со временем t (мс), kind, tokens, px; кошельки в одной куче, порядок по времени.
+ * Итог моих сделок в выбранном периоде от средней цены покупок. m — суммы по моим кошелькам: buy/sell (токены), buyUsd/sellUsd, buyN/sellN;
+ * price — цена сейчас. closed — закрытая часть: min(куплено, продано) токенов, результат в долларах и в процентах от покупки.
+ * open — что осталось: long, если куплено больше (цена входа — средняя покупка), short, если продано больше (цена входа — средняя продажа,
+ * то есть продано из запаса до периода); tokens у short отрицательные, cost — вложено (long) или получено (short), pl — результат остатка
+ * по цене сейчас, pct — от cost. Разница меньше полупроцента оборота считается нулём. Без цены сейчас pl и pct равны null.
  */
-export function periodPnl(trades, from, to, price) {
-  const rows = (trades ?? []).filter((x) => isTrade(x) && x.t >= from && x.t < to).sort((a, b) => a.t - b.t);
-  const lots = [];
-  let realized = 0, outside = 0;
-  for (const x of rows) {
-    if (x.kind === "buy") { lots.push({ tokens: x.tokens, px: x.px }); continue; }
-    let need = x.tokens;
-    while (need > 1e-9 && lots.length) {
-      const l = lots[lots.length - 1], take = Math.min(need, l.tokens);
-      realized += take * (x.px - l.px); l.tokens -= take; need -= take;
-      if (l.tokens <= 1e-9) lots.pop();
-    }
-    if (need > 1e-9) outside += need;
+export function selectionResult(m, price) {
+  const buyPx = m.buy > 0 ? m.buyUsd / m.buy : 0, sellPx = m.sell > 0 ? m.sellUsd / m.sell : 0;
+  const matched = Math.min(m.buy, m.sell);
+  const closed = matched > 0 && buyPx > 0 ? { tokens: matched, usd: matched * (sellPx - buyPx), pct: sellPx / buyPx - 1 } : null;
+  let net = m.buy - m.sell;
+  if (Math.abs(net) <= Math.max(m.buy, m.sell) * 0.005) net = 0;
+  let open = null;
+  if (net !== 0) {
+    const long = net > 0, entry = long ? buyPx : sellPx, tokens = Math.abs(net), cost = tokens * entry;
+    const pl = price > 0 && entry > 0 ? tokens * (long ? price - entry : entry - price) : null;
+    open = { dir: long ? "long" : "short", tokens: long ? tokens : -tokens, entry, cost, pl, pct: pl != null && cost > 0 ? pl / cost : null };
   }
-  const held = lots.reduce((a, l) => a + l.tokens, 0);
-  const open = price > 0 ? lots.reduce((a, l) => a + l.tokens * (price - l.px), 0) : null;
-  return { n: rows.length, realized, open, result: open == null ? null : realized + open, held, outside };
+  return { buyPx, sellPx, closed, open };
 }
 
 /**
