@@ -270,6 +270,7 @@
   .lm-deal > span:nth-child(n+2):nth-child(-n+5) { font-family:ui-monospace,Consolas,monospace; }
   .lm-deal.buy { color:var(--up, #12865a); } .lm-deal.sell { color:var(--down, #c43c3c); } .lm-deal.service { color:var(--text-muted); }
   .lm-deal.res { color:var(--text-primary); font-weight:600; }
+  .lm-candle-mine .lm-deal.buy, .lm-candle-mine .lm-deal.sell { color:var(--text-primary); }
   .lm-deal .dir.long { color:var(--up, #12865a); } .lm-deal .dir.short { color:var(--down, #c43c3c); }
   .lm-candle-mine { margin:4px -7px; padding:4px 6px; background:var(--bg-accent, rgba(40,100,255,.08)); border:1px solid var(--border-accent, var(--accent)); border-radius:8px; }
   .lm-candle-minehead { display:flex; justify-content:space-between; align-items:center; font-size:12px; font-weight:600; color:var(--text-primary); }

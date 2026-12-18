@@ -165,7 +165,7 @@ function mineBlock(m, onlyMine, toggle) {
   const openLabel = (dir) => { const f = document.createDocumentFragment(), w = el("span", "dir " + dir, dir); f.append("Open · ", w); return f; };
   if (m.buy > 0) row("buy", ["Bought", String(m.buyN), "+" + fmtTok(m.buy), px(r.buyPx), usdText(m.buyUsd)]);
   if (m.sell > 0) row("sell", ["Sold", String(m.sellN), "−" + fmtTok(m.sell), px(r.sellPx), usdText(m.sellUsd)]);
-  if (r.closed) row("res", ["Closed", "", fmtTok(r.closed.tokens), "", fmtMoney(r.closed.usd)]);
+  if (r.closed) row("res", ["Closed", "", "", "", fmtMoney(r.closed.usd)]);
   if (r.open) {
     const o = r.open;
     row("res", [openLabel(o.dir), "", "=" + (o.tokens < 0 ? "−" : "") + fmtTok(Math.abs(o.tokens)), px(o.entry), usdText(o.cost)],
